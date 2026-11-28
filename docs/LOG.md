@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-28 — T-088, T-380, T-393 — Chat controls after an upgrade
+
+Codex enabled dictation by default, clarified unavailable microphone hints, and hid the coordinator's token footer in the chat. Remote chats closed by an older build can be continued when a saved terminal report confirms the latest close. The executor still validates the requested continuation.
+
+## 2026-11-28 — T-391 — Refresh the open network update review
+
+Codex refreshed the review from live update results and device presence. The Chromium and WebKit fixtures verified that a confirmed installation updates the open dialog while the device is still reporting its old version, and that a presence update also refreshes the row.
+
 ## 2026-11-28 — T-391 — Keep chat tabs in place when an update waits
 
 Codex moved the local restart-wait status into the fixed window notification stack. Chromium and WebKit verified that showing and hiding the status leaves the task tab at the same position, and that opening the restart details still works.

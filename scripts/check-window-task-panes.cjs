@@ -75,7 +75,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             json.task.state='interrupted';
             json.task.can_continue=true;
             json.task.remote={id:'pc1',name:'Проверочный компьютер'};
-            json.items.push({kind:'report',verified:true,at:new Date().toISOString(),text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли.'});
+            json.items.push({kind:'report',verified:true,at:new Date().toISOString(),text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли.\n[Messenger] Tokens of this task so far: new input 100, output 10.'});
           }
           if(json.task.id==='game-4'&&stoppedPrimary){
             json.task.state='cancelled';
@@ -180,6 +180,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
     await reportedFiles.getByText('Показать ещё (1)',{exact:true}).click();
     await reportedFiles.getByRole('button',{name:'Src/Four.cs',exact:true}).waitFor();
+    await content(first).getByText(/Тесты прошли/).waitFor();
+    assert.equal(await content(first).getByText(/Tokens of this task so far/).count(),0);
     assert.equal(await content(first).locator('.am-disposition .am-file-link').count(),0);
     assert.equal(await mainTitle.isVisible(),false);
     assert.equal(await strip.evaluate(node=>!!node.closest('.am-task-toolbar')),true);

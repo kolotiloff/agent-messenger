@@ -12,7 +12,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
   try {
     const page = await browser.newPage({viewport: {width: 1120, height: 720}, deviceScaleFactor: 2, colorScheme: 'dark'});
     page.setDefaultTimeout(5000);
-    let cursor = 1, mark, wake, releaseCancel, downloadProgress, holdVersionCheck;
+    let cursor = 1, mark, wake, releaseCancel, downloadProgress, holdVersionCheck, networkReview;
     const cancellations=[];
     const updateRequests=[];
     let cancelResponse='ok';
@@ -39,7 +39,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         }
         if (body.action === 'update') {
           updateRequests.push(body.device);
-          publish('waiting');
+          if(!networkReview)publish('waiting');
+          else if(body.device===peer.id)publish('waiting',undefined,'upd-review');
         }
         if (body.action === 'cancel-update') {
           cancellations.push(body);
@@ -320,6 +321,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('#settings-open').click();
     await page.locator('#settings-menu-open').click();
     let finishVersionCheck;
+    networkReview=true;
     holdVersionCheck=new Promise(resolve=>{finishVersionCheck=resolve;});
     await networkCheck.click();
     const review=page.locator('#network-update-dialog');
@@ -337,12 +339,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(updateRequests.length,priorRequests,'review must precede any update requests');
     const firstPeer=review.locator('li').filter({hasText:'ПК-1'});
     await firstPeer.getByRole('button',{name:'Обновить',exact:true}).click();
-    await firstPeer.getByText('Запрос отправлен',{exact:true}).waitFor();
+    await firstPeer.getByText('Обновление уже идёт',{exact:true}).waitFor();
     assert.deepEqual(updateRequests.slice(priorRequests),[peer.id]);
     await review.getByRole('button',{name:'Обновить компьютеры'}).click();
     await review.locator('li').filter({hasText:'ПК-2'}).getByText('Запрос отправлен',{exact:true}).waitFor();
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'manual-network-requested.png')});
     assert.deepEqual(updateRequests.slice(priorRequests),[peer.id,'second']);
+    reply('done',published,mark.id);
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await firstPeer.getByText('Установлена последняя версия',{exact:true}).waitFor();
+    assert.equal(await firstPeer.getByText('v1.0.7',{exact:true}).count(),1,
+      'the open review must show the version confirmed by the reply before presence catches up');
+    const secondPeer=review.locator('li').filter({hasText:'ПК-2'});
+    server.peers.find(device=>device.id==='second').version=published;
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await secondPeer.getByText('Установлена последняя версия',{exact:true}).waitFor();
     await review.getByRole('button',{name:'Закрыть',exact:true}).click();
     await page.locator('#settings-close').click();
     // Use the actual window with simulated macOS updater callbacks.

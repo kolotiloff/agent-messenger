@@ -797,7 +797,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-send-icon { width:var(--am-control); height:var(--am-control); min-height:var(--am-control); padding:0; flex-shrink:0; border-radius:var(--am-radius-m); }
 /* T-124: a drawn icon, so it sits in the middle like the stop square. */
 #am-concept .am-send-icon svg { width:var(--am-action-icon-size); height:var(--am-action-icon-size); fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
-#am-concept .am-send-icon:disabled { background:transparent; color:var(--am-disabled-text); }
+#am-concept .am-send-icon:is(:disabled,[aria-disabled="true"]) { background:transparent; color:var(--am-disabled-text); }
 #am-concept .am-dictation-entry { position:relative; flex:1; min-width:0; }
 #am-concept .am-dictation-entry:has(.am-dictation-display:not([hidden])) textarea { opacity:0; }
 #am-concept .am-dictation-display {
@@ -841,6 +841,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-composer-route-label > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-compose-access { display:inline-flex; align-items:center; justify-content:center; flex:none; color:var(--am-text); }
 #am-concept .am-composer-details > .am-compose-access { width:var(--am-control-compact); height:var(--am-control-compact); }
+#am-concept #answer-context .am-compose-access:disabled { background:transparent; }
+#am-concept #answer-context .am-select-trigger:disabled .am-select-chevron { display:none; }
 #am-concept .am-compose-access.am-full-access { color:var(--am-full-access); }
 #am-concept .am-compose-access > svg { width:var(--am-space-4); height:var(--am-space-4); flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 #am-concept button.am-token-indicator { display:grid; place-items:center; flex:none; width:var(--am-control-compact); height:var(--am-control-compact); min-height:var(--am-control-compact); padding:0; border-radius:var(--am-radius-s); color:var(--am-muted); }
