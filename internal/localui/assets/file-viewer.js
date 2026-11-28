@@ -62,9 +62,8 @@ window.taskFiles = (() => {
     return parent;
   }
 
-  function legacyLine(parent, line, source) {
-    const spans = line.split(/(,\s*)/);
-    const paths = spans.filter((_, index) => index % 2 === 0 && spans[index].trim());
+  function legacyEntries(spans) {
+    const paths = spans.filter((part, index) => index % 2 === 0 && part.trim());
     const entries = paths.map(path => {
       const pieces = path.match(/^(\s*(?:[-*]\s+)?)(.+?)(\s*)$/);
       if (!pieces) return null;
@@ -73,7 +72,13 @@ window.taskFiles = (() => {
       if (!ref || !path.includes('/') && !path.includes('\\') && /\s/.test(raw)) return null;
       return {prefix:pieces[1], raw, suffix:pieces[3], ref};
     });
-    if (!entries.length || entries.some(entry => !entry)) return false;
+    return entries.length && entries.every(Boolean) ? entries : null;
+  }
+
+  function legacyLine(parent, line, source) {
+    const spans = line.split(/(,\s*)/);
+    const entries = legacyEntries(spans);
+    if (!entries) return false;
     let position = 0;
     for (const [index, value] of spans.entries()) {
       if (index % 2 || !value.trim()) { parent.append(value); continue; }
@@ -81,6 +86,36 @@ window.taskFiles = (() => {
       parent.append(item.prefix, fileButton(item.raw, item.ref, source), item.suffix);
     }
     return true;
+  }
+
+  function reportFileList(text) {
+    const lines = text.split('\n');
+    const files = new Map();
+    const prose = [];
+    let fence = '';
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
+      const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+      if (marker && (!fence || marker[0] === fence[0] && marker.length >= fence.length)) fence = fence ? '' : marker;
+      const heading = !fence && line.match(legacyHeading);
+      if (!heading) { prose.push(line); continue; }
+      let last = index;
+      let part = line.slice(heading[0].length);
+      if (!part.trim() && last + 1 < lines.length) part = lines[++last];
+      const entries = legacyEntries(part.split(/(,\s*)/));
+      if (!entries) { prose.push(line); continue; }
+      while (part.trimEnd().endsWith(',') || /^\s*[-*]\s+/.test(lines[last+1] || '')) {
+        const next = lines[last+1] || '';
+        const more = legacyEntries(next.split(/(,\s*)/));
+        if (!more) break;
+        entries.push(...more);
+        last++;
+        part = next;
+      }
+      for (const entry of entries) files.set(entry.ref.path, entry);
+      index = last;
+    }
+    return {text:prose.join('\n'), files};
   }
 
   function paragraph(parent, text, source, report) {
@@ -422,7 +457,7 @@ window.taskFiles = (() => {
   }
   function link(label, path, source) {
     const name = path.split(slash).pop();
-    return name ? fileButton(label, {path, name, line:0}, source) : document.createTextNode(label);
+    return name ? fileButton(label, reference(path) || {path, name, line:0}, source) : document.createTextNode(label);
   }
-  return {paragraph, link, saved};
+  return {paragraph, link, saved, reportFileList};
 })();

@@ -45,6 +45,7 @@
   'Название задачи':'Task title',
 
   'Изменённые файлы':'Changed files',
+  'Файлы из отчёта':'Files from the report',
   'Как на компьютере исполнителя':'Use executor settings',
   'Использовать доступ, заданный для этого агента.':'Use the access configured for this agent.',
   'Полный доступ':'Full access',

@@ -664,6 +664,10 @@ func (s *Store) ComputerAgents() ([]ComputerAgent, error) {
 }
 
 func insertTaskEvent(tx *sql.Tx, project, task, audience, kind, text, question string, senders ...MessageSender) error {
+	return insertTaskEventWithChanges(tx, project, task, audience, kind, text, question, nil, senders...)
+}
+
+func insertTaskEventWithChanges(tx *sql.Tx, project, task, audience, kind, text, question string, changes []ReportFileChange, senders ...MessageSender) error {
 	link, err := taskLink(tx, task)
 	if err != nil {
 		return err
@@ -679,8 +683,8 @@ func insertTaskEvent(tx *sql.Tx, project, task, audience, kind, text, question s
 		audience = AudienceLog
 	}
 	sender := coordinatorSender(AudienceCoordinator, senders)
-	if _, err := tx.Exec(`INSERT INTO task_events(project,task_id,audience,kind,text,question_id,created_at,sender_agent,sender_model) VALUES (?,?,?,?,?,?,?,?,?)`,
-		project, task, audience, kind, text, nullString(sql.NullString{String: question, Valid: question != ""}), now(), sender.Agent, sender.Model); err != nil {
+	if _, err := tx.Exec(`INSERT INTO task_events(project,task_id,audience,kind,text,question_id,created_at,sender_agent,sender_model,report_file_changes) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		project, task, audience, kind, text, nullString(sql.NullString{String: question, Valid: question != ""}), now(), sender.Agent, sender.Model, encodeReportFileChanges(changes)); err != nil {
 		return err
 	}
 	// The coordinator also learns of a worker's question to the owner and
@@ -703,7 +707,7 @@ func insertTaskEvent(tx *sql.Tx, project, task, audience, kind, text, question s
 	if link.origin == nil || sent == AudienceLog || kind == "answered" {
 		return nil
 	}
-	return forwardTaskEvent(tx, *link.origin, task, sent, kind, text, question)
+	return forwardTaskEvent(tx, *link.origin, task, sent, kind, text, question, changes)
 }
 
 // RenameTask edits the title on the originating computer. Its next shared
@@ -2032,7 +2036,11 @@ func publishDisposition(tx *sql.Tx, t Task, r TaskRun) error {
 		if err := forwardImages(tx, t.ID, r.ID); err != nil {
 			return err
 		}
-		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "report", text, "")
+		changes, err := runReportFileChanges(tx, r.ID)
+		if err != nil {
+			return err
+		}
+		return insertTaskEventWithChanges(tx, t.Project, t.ID, AudienceCoordinator, "report", text, "", changes)
 	case DispositionAsk, DispositionAskOwner:
 		audience, state := AudienceCoordinator, "waiting_coordinator"
 		if r.Disposition == DispositionAskOwner || t.SenderAgent == AudienceOwner {

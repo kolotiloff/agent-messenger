@@ -19,6 +19,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     page.on('pageerror',error=>errors.push(error.message));
     let stoppedPrimary=false;
     let startedTask=null;
+    let showFirstFrame;
+    const firstFrame=new Promise(resolve=>{showFirstFrame=resolve;});
     await page.addInitScript(macTitlebar => {
       if(window===window.top){
         window.amMacTitlebar=macTitlebar;
@@ -55,7 +57,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           ...json.recent.find(task=>task.project==='game'),id:'game-3',project:'game',title:'Звуки меню'
         });
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
-          if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{name:'Проверочный компьютер'}};
+          if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
           if(request.frame().parentFrame()&&task.id==='game-2')return {...task,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:'cancelled',can_continue:true};
           return task;
@@ -67,7 +69,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if(json.task.id==='game-1'){
             json.task.state='interrupted';
             json.task.can_continue=true;
-            json.task.remote={name:'Проверочный компьютер'};
+            json.task.remote={id:'pc1',name:'Проверочный компьютер'};
+            json.items.push({kind:'report',verified:true,at:new Date().toISOString(),text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли.'});
           }
           if(json.task.id==='game-4'&&stoppedPrimary){
             json.task.state='cancelled';
@@ -79,6 +82,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         return route.fulfill({json});
       }
       if (url.pathname === '/' || url.pathname === '/task-pane') {
+        if(url.pathname==='/task-pane'&&url.searchParams.get('task')==='game-1')await firstFrame;
         const body = (await fs.readFile(path.join(assets,'index.html'),'utf8'))
           .replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
         const ancestors=url.pathname==='/'?"'none'":"'self'";
@@ -137,7 +141,22 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#stats-dialog').waitFor({state:'hidden'});
     };
     await open(first);
+    const loadingFrame=panel(first).locator('iframe');
+    assert.equal(await loadingFrame.evaluate(node=>getComputedStyle(node).visibility),'hidden');
+    showFirstFrame();
     await content(first).getByText('Ответ по задаче game-1').waitFor();
+    await content(first).locator('#answer-context').getByRole('button',{name:'Модель',exact:true}).click();
+    const remoteModels=content(first).locator('#answer-model-menu');
+    await remoteModels.getByRole('option',{name:'Codex Astra 6.2 High',exact:true}).click();
+    assert.equal(await loadingFrame.getAttribute('data-ready'),'');
+    assert.equal(await content(first).locator('html').getAttribute('data-theme'),await page.locator('html').getAttribute('data-theme'));
+    const reportedFiles=content(first).locator('.am-file-changes');
+    await reportedFiles.getByText('Файлы из отчёта (4)',{exact:true}).waitFor();
+    assert.equal(await reportedFiles.getByRole('button').count(),3);
+    assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
+    await reportedFiles.getByText('Показать ещё (1)',{exact:true}).click();
+    await reportedFiles.getByRole('button',{name:'Src/Four.cs',exact:true}).waitFor();
+    assert.equal(await content(first).locator('.am-disposition .am-file-link').count(),0);
     assert.equal(await mainTitle.isVisible(),false);
     assert.equal(await strip.evaluate(node=>!!node.closest('.am-task-toolbar')),true);
     const singleInset=(await tabChip(third).boundingBox()).x-(await page.locator('#task-layout').boundingBox()).x;
@@ -440,8 +459,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await mainTitle.textContent(),'Новая задача');
     await page.locator('#machines .am-sidebar-task').filter({hasText:initialTitle}).click();
     await primary.waitFor();
-    await page.locator('#answer-model').click();
-    await page.getByRole('menuitemradio',{name:'Astra 6.2 High',exact:true}).click();
+    await page.locator('#answer-context').getByRole('button',{name:'Модель',exact:true}).click();
+    await page.locator('#answer-model-menu').getByRole('option',{name:'Codex Astra 6.2 High',exact:true}).click();
     await page.locator('#answer-access').click();
     await page.getByRole('menuitemradio',{name:/С ограничениями/}).click();
     await primary.fill('Продолжи проверку');

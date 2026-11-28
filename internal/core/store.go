@@ -1408,8 +1408,9 @@ func emptyDetail(detail string) string {
 // inside the immediate transaction so concurrent upgrades cannot race.
 func ensureRemoteLiveUsage(db *sql.DB) error {
 	var count int
-	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('tasks')
- WHERE name IN ('remote_live_tokens','remote_live_ordinal','context_snapshot','requested_access','origin_title_version','archive_state','archive_version')`).Scan(&count); err != nil || count == 7 {
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM pragma_table_info('tasks')
+ WHERE name IN ('remote_live_tokens','remote_live_ordinal','context_snapshot','requested_access','origin_title_version','archive_state','archive_version'))
+ + (SELECT count(*) FROM pragma_table_info('task_events') WHERE name='report_file_changes')`).Scan(&count); err != nil || count == 8 {
 		return err
 	}
 	tx, err := db.Begin()
@@ -1436,6 +1437,9 @@ func ensureRemoteLiveUsage(db *sql.DB) error {
 		return err
 	}
 	if err := ensureColumn(tx, "tasks", "archive_version", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := ensureColumn(tx, "task_events", "report_file_changes", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	return tx.Commit()

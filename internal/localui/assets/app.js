@@ -43,7 +43,7 @@
     const menu=document.createElement('div');menu.id=select.id+'-menu';menu.className='am-select-menu';menu.setAttribute('popover','auto');menu.setAttribute('role',searchable?'dialog':'listbox');menu.setAttribute('aria-label',label);menu.tabIndex=-1;
     let search,empty;
     const list=searchable?el('div',undefined,'am-draft-model-options'):menu;
-    const grouped=select.id==='task-draft-model';
+    const grouped=['task-draft-model','answer-model'].includes(select.id);
     const groups=new Map();
     if(searchable){
       menu.classList.add('am-searchable-select');
@@ -828,7 +828,14 @@
     tabNode.draggable=true;
     const pane={id:task.id,project:name,title:task.title,placement,cell,header,node,chat,tab:tabNode,label,close};
     cell.dataset.taskPane=task.id;
-    chat.addEventListener('load',()=>paneVisibility(pane,!node.hidden));
+    chat.addEventListener('load',()=>{
+      const child=chat.contentWindow;
+      if(child?.messengerPaneAppearance){
+        child.messengerPaneAppearance(document.documentElement.dataset.theme,root.dataset.chatFont);
+        chat.dataset.ready='';
+      }
+      paneVisibility(pane,!node.hidden);
+    });
     label.onclick=()=>{
       if(draftOpen&&pane===paneActive)$('task-draft-text').focus({preventScroll:true});
       else activatePane(pane);
@@ -4089,9 +4096,16 @@
     const headRow=el('div',undefined,'am-task-head-row');headRow.append(title);
     return headRow;
   }
-  function fileChangeCard(files,run,fileSource){
+  function addFileChange(files,path,description){
+    const file=files.get(path)||{added:0,removed:0,counted:true};
+    const counts=/^\+(\d+) −(\d+)$/.exec(description||'');
+    if(counts){file.added+=Number(counts[1]);file.removed+=Number(counts[2]);}
+    else file.counted=false;
+    files.set(path,file);
+  }
+  function fileChangeCard(files,key,fileSource,reported=false){
     const card=el('section',undefined,'am-file-changes');
-    const header=el('div',tr('Изменённые файлы')+' ('+files.size+')','am-file-change-row');
+    const header=el('div',(reported?tr('Файлы из отчёта'):tr('Изменённые файлы'))+' ('+files.size+')','am-file-change-row');
     const counts=(added,removed)=>{
       const pair=el('span',undefined,'am-file-counts');
       pair.append(el('span','+'+added,'am-status-good'),el('span','−'+removed,'am-status-bad'));
@@ -4103,12 +4117,13 @@
     }
     card.append(header);
     const more=el('details');
-    more.dataset.key='changes-'+run;
+    more.dataset.key='changes-'+key;
     more.append(el('summary',tr('Показать ещё')+' ('+(files.size-3)+')'));
     let index=0;
     for(const [path,file] of files){
       const row=el('div',undefined,'am-file-change-row am-small');
-      row.append(fileSource&&!fileSource.remote&&window.taskFiles?window.taskFiles.link(path,path,fileSource):el('span',path));
+      const label=file.raw||path;
+      row.append(fileSource&&window.taskFiles?window.taskFiles.link(label,label,fileSource):el('span',label));
       if(file.counted)row.append(counts(file.added,file.removed));
       (index++<3?card:more).append(row);
     }
@@ -4289,9 +4304,9 @@
       out.push(g);group=content;return content;
     };
     const workerMessages=new Map();
-    function appendWorkerText(it,cls){
+    function appendWorkerText(it,cls,text=it.text){
       const content=workerGroup(it.at);
-      content.append(richText(it.text,cls,reportFiles));
+      content.append(richText(text,cls,reportFiles));
       if(taskSidebarPreview&&it.text){
         const article=content.closest('article');
         const message=workerMessages.get(article)||{parts:[]};
@@ -4332,11 +4347,7 @@
         const batch=collectTools(index);
         if(it.title==='applied_file_change'&&it.run>0&&it.text){
           const files=appliedFiles.get(it.run)||new Map();
-          const file=files.get(it.text)||{added:0,removed:0,counted:true};
-          const counts=/^\+(\d+) −(\d+)$/.exec(it.description||'');
-          if(counts){file.added+=Number(counts[1]);file.removed+=Number(counts[2]);}
-          else file.counted=false;
-          files.set(it.text,file);
+          addFileChange(files,it.text,it.description);
           appliedFiles.set(it.run,files);
         }
         const line=toolLine(it,toolAction(it));line.dataset.key='t'+index;
@@ -4346,7 +4357,15 @@
         continue;
       }
       if(it.kind==='report'||it.kind==='question'){
-        const c=appendWorkerText(it,'am-disposition');
+        const finalReport=it.verified&&it.kind==='report'&&it.audience!=='held';
+        let changes=finalReport?appliedFiles.get(it.run):null;
+        if(finalReport&&it.file_changes?.length){
+          changes=new Map();
+          for(const change of it.file_changes)addFileChange(changes,change.path,change.counts);
+        }
+        const listed=finalReport?window.taskFiles?.reportFileList(it.text):null;
+        if(listed&&changes)for(const path of changes.keys())listed.files.delete(path);
+        const c=appendWorkerText(it,'am-disposition',listed?.text??it.text);
         if(it.images?.length)c.append(pictures(it.images));
         if(it.kind==='report'&&replyProgress.has(it.run)){
           const earlier=replyProgress.get(it.run).filter(text=>text.trim()&&text.trim()!==it.text.trim());
@@ -4357,10 +4376,11 @@
             c.querySelector('.am-disposition')?.before(details);
           }
         }
-        if(it.verified&&it.kind==='report'&&it.audience!=='held'&&appliedFiles.has(it.run)){
-          c.append(fileChangeCard(appliedFiles.get(it.run),it.run,reportFiles));
+        if(changes){
+          c.append(fileChangeCard(changes,index,reportFiles));
           appliedFiles.delete(it.run);
         }
+        if(listed?.files.size)c.append(fileChangeCard(listed.files,'report-'+index,reportFiles,true));
         let note;
         if(!it.verified&&it.kind==='report'&&it.state==='running'){group=null;continue;}
         if(!it.verified)note=delivery(it.kind==='report'?tr('Отчёт сохранён без подтверждения запуска'):tr('Не опубликовано: запуск не прошёл проверку'),'am-status-bad');
@@ -4519,10 +4539,12 @@
     if(t?.remote?.from)return tr('Писать исполнителю можно на компьютере «')+t.remote.name+'»';
     return tr('Написать исполнителю…');
   }
-  const continuationSettings=new Map();
+  const continuationSettings=paneHost?.messengerContinuationSettings||new Map();
+  if(!paneHost)window.messengerContinuationSettings=continuationSettings;
   function continuationModels(t){
-    const agents=t.remote?(server?.peers||[]).find(p=>p.id===t.remote.id)?.agents:view?.agents;
-    return orderedModels(new Set(agents?.find(a=>a.agent===t.agent)?.models||[]));
+    const network=paneHost?paneHost.messengerPaneServer?.():server;
+    const computer=t.remote&&!t.remote.from ? network?.peers?.find(p=>p.id===t.remote.id) : {agents:view?.agents};
+    return taskDraftModels(computer).filter(([key])=>key.startsWith(t.agent+':'));
   }
   function canSelectContinuationSettings(t){
     return canDraftTaskMessage(t)&&!t.owner_question&&(t.can_continue||t.state==='running')&&!t.remote?.unaccepted;
@@ -4531,37 +4553,52 @@
     const pending=continuationSettings.get(t.id)||{};
     const model=$('answer-model'),access=$('answer-access');
     const editable=canSelectContinuationSettings(t)&&!answering&&!stopProgress(t);
-    model.disabled=!editable||!continuationModels(t).length;
-    model.textContent=pending.model?modelName(pending.model):taskModelLabel(t);
-    model.title=model.disabled?taskModelDetail(t):tr('Модель следующего запуска');
+    const current=t.ran_model||t.model||'';
+    const key=t.agent+':'+current;
+    const choices=continuationModels(t);
+    const currentChoice=[key,(names[t.agent]||t.agent)+' '+(current?modelName(current):taskModelLabel(t))];
+    const modelOptions=choices.some(([id])=>id===key)?choices:[currentChoice,...choices];
+    const selectedKey=pending.model?t.agent+':'+pending.model:key;
+    if(pending.model&&!modelOptions.some(([id])=>id===selectedKey)){
+      modelOptions.push([selectedKey,(names[t.agent]||t.agent)+' '+modelName(pending.model)]);
+    }
+    projectOptions(model,modelOptions,selectedKey,!editable||!choices.some(([id])=>id!==key));
+    const picker=selectViews.get(model.id);
+    picker?.sync();
+    if(picker)picker.trigger.title=model.disabled?taskModelDetail(t):tr('Модель следующего запуска');
     access.disabled=!editable;
     const remote=t.remote&&!t.remote.from?(t.remote.name||tr('компьютере исполнителя')):'';
     const inherits=!pending.access||pending.access==='default';
     showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent,pending.access==='full'&&!!remote);
     if(!access.disabled)access.title=tr('Уровень защиты следующего запуска')+' · '+access.getAttribute('aria-label');
   }
-  function selectContinuationSetting(event,key){
+  function setContinuationSetting(task,key,value){
+    const next={...continuationSettings.get(task.id)};
+    if(value)next[key]=value;
+    else delete next[key];
+    if(Object.keys(next).length)continuationSettings.set(task.id,next);
+    else continuationSettings.delete(task.id);
+    answerControls();
+  }
+  $('answer-model').addEventListener('change',event=>{
+    const task=selectedTaskRow();
+    if(!canSelectContinuationSettings(task))return;
+    const model=event.currentTarget.value.slice(task.agent.length+1);
+    setContinuationSetting(task,'model',model===(task.ran_model||task.model||'')?'':model);
+  });
+  $('answer-access').addEventListener('click',event=>{
     const task=selectedTaskRow(),button=event.currentTarget,rect=button.getBoundingClientRect();
     if(!canSelectContinuationSettings(task))return;
-    const pending=continuationSettings.get(task.id)||{};
-    const choices=key==='model'
-      ?continuationModels(task).map(model=>[model,modelName(model),''])
-      :composerAccessChoices(task.agent,!!task.remote).map(([value,...labels])=>[value||'default',...labels]);
+    const pending=continuationSettings.get(task.id);
+    const choices=composerAccessChoices(task.agent,!!task.remote).map(([value,...labels])=>[value||'default',...labels]);
     const entries=[['',tr('Оставить текущую настройку'),''],...choices].map(([value,text,detail])=>({
-      text,detail,selected:(pending[key]||'')===value,pick:()=>{
-        const next={...pending};
-        if(value)next[key]=value;
-        else delete next[key];
-        if(Object.keys(next).length)continuationSettings.set(task.id,next);
-        else continuationSettings.delete(task.id);
-        answerControls();
+      text,detail,selected:(pending?.access||'')===value,pick:()=>{
+        setContinuationSetting(task,'access',value);
         button.focus();
       }
     }));
     popMenu(rect.left,rect.bottom,entries,null,'',button);
-  }
-  $('answer-model').addEventListener('click',event=>selectContinuationSetting(event,'model'));
-  $('answer-access').addEventListener('click',event=>selectContinuationSetting(event,'access'));
+  });
   function settingsNeedStop(t){
     return !!t&&!t.owner_question&&continuationSettings.has(t.id)&&!t.can_continue;
   }
@@ -5629,6 +5666,8 @@
         const sharedRuns=()=>JSON.stringify([view,taskListView(passiveProject())].flatMap(snapshot=>(snapshot?.shared||[]).flatMap(p=>p.tasks.filter(t=>(!t.started_at||t.pending_launch||!peerFresh(p))&&sharedWorkerRunning(t)).map(t=>t.id))));
         const previous=sharedRuns(),previousPeers=welcomePeerCount(),wasHosting=!!server?.host?.running;
         server=next;
+        if(selectedTaskRow())answerControls();
+        forEachPaneWindow(child=>child.messengerPaneServerChanged?.());
         updateOpenAgentLimits();
         if(draftOpen)renderTaskDraft();
         else if(tab==='tasks'&&setupPaneShown()&&(previousPeers!==welcomePeerCount()||wasHosting!==!!next.host?.running||
@@ -7046,6 +7085,7 @@
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
   if(taskSidebarPreview){
     enhanceSelect($('stats-computer'));
+    enhanceSelect($('answer-model'),true);
     const draftContextIcons={
       'task-draft-project':folderIconPaths,
       'task-draft-computer':serverIconPaths
@@ -7771,6 +7811,7 @@
     }).catch(()=>{});
   }
   if(paneHost){
+    window.messengerPaneServerChanged=()=>{if(embeddedChatVisible&&selectedTaskRow())answerControls();};
     window.messengerPaneAppearance=(theme,font)=>{
       applyTheme(theme);chatFont.value=font;applyChatFont();
     };
@@ -7793,6 +7834,7 @@
     });
     return;
   }
+  window.messengerPaneServer=()=>server;
   loadSleep();setInterval(loadSleep,5000);
   show('tasks');loadMachineOrder();refresh().then(loadWindowSetup);loadDiscovery();pollSetup();setInterval(()=>{if(setupPending)pollSetup();},2000);
   setInterval(updateTimers,1000);

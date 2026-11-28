@@ -426,6 +426,27 @@ func toolSummary(input map[string]any) string {
 // TaskFeedEntries turns one event line into window items. Calls of the
 // Kotel worker tools are left out: the report and questions are shown
 // from their verified records instead.
+// A file change is counted from its unified diff hunks. Metadata and binary
+// changes without hunks carry a path only.
+func codexChangedLines(diff string) string {
+	var added, removed int
+	var hunk bool
+	for _, line := range strings.Split(diff, "\n") {
+		switch {
+		case strings.HasPrefix(line, "@@"):
+			hunk = true
+		case hunk && strings.HasPrefix(line, "+"):
+			added++
+		case hunk && strings.HasPrefix(line, "-"):
+			removed++
+		}
+	}
+	if !hunk {
+		return ""
+	}
+	return fmt.Sprintf("+%d −%d", added, removed)
+}
+
 func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 	var e map[string]any
 	if json.Unmarshal(line, &e) != nil {
@@ -542,11 +563,13 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 				if path == "" {
 					continue
 				}
-				title := "Изменение файлов"
+				feed := FeedEntry{Kind: "tool", Title: "Изменение файлов", Text: path}
 				if item["status"] == "completed" {
-					title = "applied_file_change"
+					feed.Title = "applied_file_change"
+					diff, _ := entry["diff"].(string)
+					feed.Description = codexChangedLines(diff)
 				}
-				out = append(out, FeedEntry{Kind: "tool", Title: title, Text: path})
+				out = append(out, feed)
 			}
 		case "mcp_tool_call":
 			server, _ := item["server"].(string)

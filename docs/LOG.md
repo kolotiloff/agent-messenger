@@ -3,6 +3,10 @@
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
 
+## 2026-11-28 — T-363, T-393, T-394 — Report files and conversation panes
+
+Reused the draft model picker in saved conversations and supplied the peer catalog to embedded panes. Added a themed loading state for embedded conversations. Remote reports now carry the verified file changes from the publishing run. Older reports use their explicit file lists, and Codex line counts come from the diff hunks. Chromium and WebKit passed the related pane, archive, file and dictation scenarios. The release uses the existing signed update channel.
+
 ## 2026-11-28 — T-393 — Chat continuation settings
 
 - Added model and access menus to the chat composer and routed their selections through the same-session continuation after the current run ends.

@@ -359,7 +359,7 @@ if (require.main === module) (async()=>{
     await preview.keyboard.press('Escape');
     await tokenMenu.waitFor({state:'hidden'});
     assert.equal(await tokenCount.evaluate(node=>node===document.activeElement),true);
-    assert.match(await preview.locator('#answer-model').textContent(),/Sol 6\.2 Medium/);
+    assert.match(await preview.locator('#answer-context .am-select-value').textContent(),/Sol 6\.2 Medium/);
     const initialComposerBottom=await composerBottom();
     const localHeader=card(preview,'local').locator('.am-sidebar-disclosure[draggable=true]');
     const peerHeader=card(preview,'pc1').locator('.am-sidebar-disclosure[draggable=true]');
@@ -578,7 +578,7 @@ if (require.main === module) (async()=>{
         return [style.fontFamily,style.fontSize,style.fontWeight,style.lineHeight];
       });
       assert.equal(await draftPage.locator('#am-concept').getAttribute('data-chat-font'),'inter');
-      const replyModelStyle=await labelStyle(draftPage.locator('#answer-model'));
+      const replyModelStyle=await labelStyle(draftPage.locator('#answer-context .am-select-value'));
       const replyAccess=draftPage.locator('#answer-access');
       await replyAccess.waitFor();
       assert.equal(await replyAccess.getAttribute('aria-label'),'Полный доступ');
@@ -1238,7 +1238,7 @@ if (require.main === module) (async()=>{
       assert.equal(await draftPage.evaluate(()=>window.testCopiedMessage),directTask.title);
       await draftPage.locator('#answer-text').fill('Уточнение исполнителю');
       assert.equal(await replyAccess.getAttribute('aria-label'),'Доступ на ПК-1');
-      assert.equal(await replyAccess.getAttribute('title'),'Доступ задаётся на ПК-1');
+      assert.equal(await replyAccess.getAttribute('title'),'Уровень защиты следующего запуска · Доступ на ПК-1');
       assert.equal(await accessBelow(replyAccess),true);
       assert.equal(await draftPage.locator('#answer-project').textContent(),'Инструменты');
       assert.equal(await draftPage.locator('#answer-computer').textContent(),'ПК-1');
@@ -1246,7 +1246,7 @@ if (require.main === module) (async()=>{
       const footerCenters=await draftPage.locator('#answer-context').evaluate(async footer=>{
         await document.fonts.ready;
         const canvas=document.createElement('canvas').getContext('2d');
-        return [...footer.querySelectorAll('#answer-model,#answer-access > svg,#answer-tokens > svg')].map(node=>{
+        return [...footer.querySelectorAll('.am-select-value,#answer-access > svg,#answer-tokens > svg')].map(node=>{
           const bounds=node.getBoundingClientRect();
           if(node instanceof SVGElement){
             const graphic=node.getBBox();
