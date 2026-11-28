@@ -8,7 +8,9 @@ set -euo pipefail
 go_bin="${GO_BIN:-go}"
 "$go_bin" version
 "$go_bin" vet ./...
-"$go_bin" test -count=1 -timeout=10m \
+# The complete core suite can exceed ten minutes on a hosted runner
+# because each SQLite fixture flushes its own database.
+"$go_bin" test -count=1 -timeout=15m \
   ./internal/platform ./internal/control ./internal/core ./internal/broker \
   ./internal/localui ./internal/mcp ./internal/adapters ./internal/diagnostics ./internal/selfupdate
 "$go_bin" test -count=1 -timeout=10m ./internal/supervisor \

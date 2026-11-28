@@ -3,6 +3,10 @@
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
 
+## 2026-11-28 — T-393 — Keep the split model menu open
+
+Codex cancelled the preview 151 workflow after the Linux WebKit job timed out selecting a model. Model menus now follow their trigger when the viewport changes, and identical refresh values leave the trigger intact. The task pane fixture checks an open menu through a viewport resize and compares empty composer positions separately from draft height. The Windows runtime check retains the complete SQLite suite with a 15-minute package budget after the hosted run reached the old limit during a database flush. The Mac and Linux race runner uses the same 25-minute package budget as the existing older-Go job after the stable-Go Mac job reached 15 minutes in the core suite.
+
 ## 2026-11-28 — T-363, T-393, T-394 — Report files and conversation panes
 
 Reused the draft model picker in saved conversations and supplied the peer catalog to embedded panes. Added a themed loading state for embedded conversations. Remote reports now carry the verified file changes from the publishing run. Older reports use their explicit file lists, and Codex line counts come from the diff hunks. Chromium and WebKit passed the related pane, archive, file and dictation scenarios. The release uses the existing signed update channel.
