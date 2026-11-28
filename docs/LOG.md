@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-28 — T-338, T-393, T-394 — Verify the combined Kotel preview
+
+Codex published preview 152 in release run 114 after the split-window checks passed on PR #262. Signed upgrades and the public channel passed on macOS arm64, Linux amd64 and arm64, and Windows amd64 and arm64. The isolated Mac MCP rehearsal preserved the project and device identity across 119, local 152 and rollback to 119. The live Mac still held an uncertain run, so its data root stayed in place.
+
 
 ## 2026-11-28 — T-393 — Keep the split model menu open
 
