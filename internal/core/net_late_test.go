@@ -18,9 +18,18 @@ func TestReportAfterCancelReachesTheCoordinator(t *testing.T) {
 	m := p.mirror(t, id)
 	p.carry(t, false)
 	// Closed here while the worker went on there.
-	if _, err := p.a.st.db.Exec(`UPDATE tasks SET state='cancelled' WHERE id=?`, id); err != nil {
+	detail := remoteCloseUnconfirmedPrefix + " executor outcome unknown"
+	if _, err := p.a.st.db.Exec(`UPDATE tasks SET state='cancelled', detail=?, finished_at=? WHERE id=?`, detail, now(), id); err != nil {
 		t.Fatal(err)
 	}
+	checkContinue := func(want bool) {
+		t.Helper()
+		feed, err := p.a.st.TaskFeed(id)
+		if err != nil || feed.Task.CanContinue != want {
+			t.Fatalf("CanContinue = %v, want %v (remote: %+v, err: %v)", feed.Task.CanContinue, want, feed.Task.Remote, err)
+		}
+	}
+	checkContinue(false)
 	r := p.b.launch(t, m.ID, "019a0000-0000-7000-8000-0000000000e1")
 	p.b.dispose(t, r, DispositionReport, "committed cs:42")
 	if _, err := p.b.st.FinishTaskRun(r.ID, cleanExit); err != nil {
@@ -52,6 +61,15 @@ func TestReportAfterCancelReachesTheCoordinator(t *testing.T) {
 	if !shown {
 		t.Fatal("late report not in the window's feed")
 	}
+	// Older versions kept the report but left the unconfirmed close marker.
+	if _, err := p.a.st.db.Exec(`UPDATE tasks SET detail=? WHERE id=?`, detail, id); err != nil {
+		t.Fatal(err)
+	}
+	checkContinue(true)
+	if _, err := p.a.st.db.Exec(`UPDATE tasks SET finished_at=? WHERE id=?`, time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano), id); err != nil {
+		t.Fatal(err)
+	}
+	checkContinue(false)
 }
 
 // T-150: a computer reports how long its oldest unsent message waited; the

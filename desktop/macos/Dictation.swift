@@ -127,7 +127,7 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
             .appendingPathComponent("Voice Models", isDirectory: true)
     }
 
-    private var enabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+    private var enabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
     private var selected: String? { UserDefaults.standard.string(forKey: Self.modelKey) }
 
     private func installedURL(_ model: DictationModel) -> URL? {

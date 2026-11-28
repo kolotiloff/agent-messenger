@@ -2122,6 +2122,7 @@
     else if(!pending.isEqualNode(next))pending.replaceWith(next);
   }
   function renderMachines(){
+    renderNetworkUpdateReview();
     if(draggedMachine||paneDragging)return;
     collectNotices();
     pickedComputers=new Set();
@@ -4155,7 +4156,10 @@
         if(!['text','report','question'].includes(item.kind))items.push(preview);
         preview=null;
       }
-      items.push(item);
+      const text=(item.kind==='report'||item.kind==='outcome')&&item.text
+        ? item.text.replace(/(?:^|\r?\n)\[Messenger\] Tokens of this task so far:[^\r\n]*/g,'')
+        : item.text;
+      items.push(text===item.text?item:{...item,text});
     }
     if(preview)items.push(preview);
     return items;
@@ -6414,6 +6418,7 @@
     return best;
   }
   let updateCheckScope='',checkedLocalUpdate='',networkUpdatesSending=false;
+  let networkUpdateReview=null;
   function localUpdateRunning(){return !!(updateRun&&!updateRun.error);}
   function renderManualUpdateControls(installed=''){
     const version=$('settings-program-version');
@@ -6447,8 +6452,9 @@
     updateCheckScope=scope;
     renderManualUpdateControls();
     if(review){
-      renderNetworkUpdateReview('',network);
+      networkUpdateReview={network,published:'',feedback:new Map()};
       review.showModal();
+      renderNetworkUpdateReview();
     }else updateNotice('updating',tr('Проверка обновлений…'),target?.name||'');
     try{
       const result=await postAPI('/api/update-check',{},24500);
@@ -6464,7 +6470,10 @@
         await loadServer();
         if(!network||updateNetwork()!==network)throw Error(tr('Сеть недоступна.'));
         if(review){
-          if(review.open)renderNetworkUpdateReview(published,network);
+          if(networkUpdateReview){
+            networkUpdateReview.published=published;
+            renderNetworkUpdateReview();
+          }
         }else{
           const peer=server?.peers?.find(item=>item.id===scope);
           if(!peer||!peerFresh(peer))throw Error(tr('Компьютер не в сети.'));
@@ -6482,8 +6491,12 @@
     }catch(error){
       const title=tr('Не удалось проверить обновления');
       const detail=error.message===tr('Не удалось проверить обновления.')?'':tr(error.message);
-      if(review)$('network-update-note').textContent=[title,detail].filter(Boolean).join('. ');
-      else updateNotice('bad',title,detail);
+      if(review){
+        if(networkUpdateReview){
+          networkUpdateReview.error=[title,detail].filter(Boolean).join('. ');
+          renderNetworkUpdateReview();
+        }
+      }else updateNotice('bad',title,detail);
     }finally{
       updateCheckScope='';
       renderManualUpdateControls();
@@ -6503,56 +6516,80 @@
     if(versionOlder(installed,published))return {installed,status:tr('Опубликована ')+versionName(published),available:true};
     return {installed,status:tr('Установлена последняя версия')};
   }
-  function renderNetworkUpdateReview(published,network){
+  function renderNetworkUpdateReview(){
+    const review=networkUpdateReview;
+    if(!review||!$('network-update-dialog').open)return;
+    const {published,network,feedback}=review;
     const rows=$('network-update-rows'),submit=$('network-update-send');
-    const peers=[...(server?.peers||[])].sort((a,b)=>Number(!!a.host)-Number(!!b.host));
-    const targets=[];
+    const connected=network&&network===updateNetwork();
+    const peers=connected?[...(server?.peers||[])].sort((a,b)=>Number(!!a.host)-Number(!!b.host)):[];
+    const entries=peers.map(peer=>{
+      const state=networkUpdateStatus(peer,published);
+      const pending=feedback.get(peer.id);
+      const mark=updateMark(peer);
+      const reply=(server?.updates||[]).find(update=>update.computer===peer.id);
+      if(pending&&state.available){
+        if(mark?.id&&mark.id!==pending.previousRequest){
+          if(mark?.state==='failed'||mark?.state==='refused'){
+            state.status=capital(reply?.request_id===mark.id&&reply.text||tr('Обновление не установлено. Программа осталась прежней.'));
+          }else if(mark?.state==='cancelled')state.status=tr('Обновление отменено');
+        }else if(reply?.stale&&reply.request_id!==pending.previousReply){
+          state.status=tr('Компьютер не ответил об обновлении');
+        }else{
+          state.status=pending.text;
+          state.available=false;
+        }
+      }
+      return {id:peer.id,name:peer.name||tr('Компьютер'),host:!!peer.host,...state};
+    });
+    const targets=entries.filter(entry=>entry.available);
+    const note=review.error||(!connected?tr('Сеть недоступна.'):!published?tr('Проверка обновлений…'):!entries.length?tr('В сети нет других компьютеров.'):targets.length?
+      tr('Компьютеры проверят обновление перед установкой. Если есть выполняющиеся задачи, установка подождёт.')+(targets.some(entry=>entry.host)?' '+tr('Запрос серверу уйдёт последним. При перезапуске сервера связь временно пропадёт.'):''):'');
+    const snapshot=JSON.stringify([entries,note,networkUpdatesSending]);
+    if(snapshot===review.snapshot)return;
+    review.snapshot=snapshot;
+    const focused=rows.contains(document.activeElement)?document.activeElement.dataset.device:'';
     rows.replaceChildren();
-    for(const peer of peers){
-      const {installed,status,available}=networkUpdateStatus(peer,published);
-      const feedback=el('span',status,'am-muted');
+    for(const {id,name,installed,status,available} of entries){
       const row=el('li',undefined,'am-network-update-row');
       const outcome=el('div',undefined,'am-network-update-outcome');
-      outcome.append(feedback);
+      outcome.append(el('span',status,'am-muted'));
       if(available){
         const button=el('button',tr('Обновить'));button.type='button';
-        const target={peer,feedback,button};
-        button.onclick=()=>void send([target]);
+        button.dataset.device=id;
+        button.disabled=networkUpdatesSending;
+        button.onclick=()=>void send([id]);
         outcome.append(button);
-        targets.push(target);
       }
-      row.append(el('span',peer.name||tr('Компьютер')),el('span',versionName(installed)||'—','am-muted'),outcome);
+      row.append(el('span',name),el('span',versionName(installed)||'—','am-muted'),outcome);
       rows.append(row);
     }
-    $('network-update-note').textContent=!published?tr('Проверка обновлений…'):!rows.children.length?tr('В сети нет других компьютеров.'):targets.length?
-      tr('Компьютеры проверят обновление перед установкой. Если есть выполняющиеся задачи, установка подождёт.')+(targets.some(({peer})=>peer.host)?' '+tr('Запрос серверу уйдёт последним. При перезапуске сервера связь временно пропадёт.'):''):'';
+    $('network-update-note').textContent=note;
     submit.hidden=!targets.length;
-    submit.disabled=false;
-    submit.onclick=()=>void send(targets.filter(target=>!target.button.hidden));
+    submit.disabled=networkUpdatesSending;
+    submit.onclick=()=>void send(targets.map(entry=>entry.id));
+    if(focused)[...rows.querySelectorAll('button')].find(button=>button.dataset.device===focused)?.focus({preventScroll:true});
     async function send(selected){
       if(networkUpdatesSending)return;
       networkUpdatesSending=true;
-      submit.disabled=true;
-      for(const {button} of targets)button.disabled=true;
       renderManualUpdateControls();
+      renderNetworkUpdateReview();
       try{
-        for(const {peer,feedback,button} of selected){
-          button.hidden=true;
-          const current=server?.peers?.find(item=>item.id===peer.id);
-          if(!current||updateNetwork()!==network||!networkUpdateStatus(current,published).available){
-            feedback.textContent=tr('Пропущено: состояние изменилось');
-            continue;
-          }
-          feedback.textContent=tr('Отправка запроса…');
+        for(const id of selected){
+          const current=server?.peers?.find(item=>item.id===id);
+          if(!current||updateNetwork()!==network||!networkUpdateStatus(current,published).available)continue;
+          const pending={text:tr('Отправка запроса…'),previousRequest:updateMark(current)?.id,
+            previousReply:(server?.updates||[]).find(update=>update.computer===id)?.request_id};
+          feedback.set(id,pending);
+          renderNetworkUpdateReview();
           const error=await requestUpdate(current);
-          feedback.textContent=error||tr('Запрос отправлен');
+          pending.text=error||tr('Запрос отправлен');
+          renderNetworkUpdateReview();
         }
       }finally{
         networkUpdatesSending=false;
-        for(const {button} of targets)button.disabled=false;
-        submit.hidden=targets.every(({button})=>button.hidden);
-        submit.disabled=false;
         renderManualUpdateControls();
+        renderNetworkUpdateReview();
       }
     }
   }
@@ -6560,7 +6597,10 @@
   $('settings-update-install').onclick=startCheckedLocalUpdate;
   $('settings-network-update-check').onclick=()=>void manualUpdateCheck('network');
   $('network-update-close').onclick=()=>$('network-update-dialog').close();
-  $('network-update-dialog').addEventListener('close',renderNotices);
+  $('network-update-dialog').addEventListener('close',()=>{
+    if(!$('network-update-dialog').open)networkUpdateReview=null;
+    renderNotices();
+  });
   // The update icon names the action or shows its active progress.
   function updateTip(version,busy){
     let text=busy==='installing'?tr('Обновление устанавливается'):busy?tr('Обновление загружается'):version?tr('Обновить версию'):tr('Обновить');
@@ -7241,6 +7281,7 @@
     const square=['M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'];
     const targets=[];
     let ready=false;
+    let unavailable=tr('Настройте диктовку в разделе «Голос»');
     let active=null;
     let microphoneTest=null;
     let heldShortcut=null;
@@ -7267,9 +7308,11 @@
       const pressed=active?.target===target;
       const recording=pressed&&event==='recording';
       const processing=pressed&&event==='processing';
-      const label=!ready?tr('Настройте диктовку в разделе «Голос»'):
+      const label=!ready?unavailable:
         recording||processing?tr('Завершить диктовку'):pressed?tr('Отменить диктовку'):tr('Диктовать');
-      target.button.disabled=!ready||processing;
+      target.button.disabled=processing;
+      if(!ready)target.button.setAttribute('aria-disabled','true');
+      else target.button.removeAttribute('aria-disabled');
       target.button.setAttribute('aria-pressed',String(pressed));
       target.button.setAttribute('aria-label',label);
       target.button.title=label;
@@ -7430,10 +7473,15 @@
     }
     window.messengerDictationModels=state=>{
       showVoiceSettings(state);
-      if(ready===state.ready)return;
+      const hint=!state.supported?tr('Диктовка недоступна в этой версии Kotel'):
+        !state.enabled?tr('Включите диктовку в разделе «Голос»'):
+        state.models.some(model=>model.state==='installed')?messages['model-not-ready']:
+        tr('Скачайте модель распознавания в разделе «Голос»');
+      if(ready===state.ready&&unavailable===hint)return;
       ready=state.ready;
+      unavailable=hint;
       if(!ready)cancel();
-      for(const target of targets)paint(target);
+      for(const target of targets)paint(target,active?.target===target?active.event:'');
     };
     window.messengerDictationEvent=({id,event,text})=>{
       if(microphoneTest===id){

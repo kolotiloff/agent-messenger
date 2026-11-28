@@ -234,13 +234,14 @@ type Task struct {
 	FromNetwork bool
 	// FullAccess lifts the agent's own permission checks and sandbox for
 	// this task's runs (T-054, D-065), copied from the agent at start.
-	FullAccess      bool
-	RequestedAccess string
-	Version         int
-	OpenQuestion    *TaskQuestion
-	archiveState    string
-	archiveVersion  int64
-	launchedSession bool
+	FullAccess           bool
+	RequestedAccess      string
+	Version              int
+	OpenQuestion         *TaskQuestion
+	archiveState         string
+	archiveVersion       int64
+	launchedSession      bool
+	remoteTerminalReport bool
 }
 
 // TaskQuestion is a question that a verified run asked.
@@ -1101,12 +1102,16 @@ func insertTaskRun(tx *sql.Tx, task string, ordinal int, kind, input string, sen
 const taskColumns = `id,project,computer,provider,profile,folder,title,text,state,COALESCE(session_id,''),detail,created_at,updated_at,COALESCE(finished_at,''),cli_path,environment,cancel_requested,version,COALESCE(model,''),COALESCE(ran_model,''),COALESCE(failure_reason,''),COALESCE(failure_reset,''),origin_peer IS NOT NULL,full_access,sender_agent,sender_model,requested_access,archive_state,archive_version,
 CASE WHEN session_id IS NOT NULL AND state IN ('cancelled','interrupted','blocked')
  THEN EXISTS(SELECT 1 FROM task_runs WHERE task_id=tasks.id AND ordinal=1 AND (identity_bound=1 OR pid IS NOT NULL))
- ELSE session_id IS NOT NULL END`
+ ELSE session_id IS NOT NULL END,
+CASE WHEN state='cancelled' AND detail LIKE '` + remoteCloseUnconfirmedPrefix + `%' AND remote_task IS NOT NULL AND origin_peer IS NULL
+ THEN EXISTS(SELECT 1 FROM task_events WHERE project=tasks.project AND task_id=tasks.id AND kind='late_report'
+   AND rtrim(created_at,'Z')>=rtrim(tasks.finished_at,'Z'))
+ ELSE 0 END`
 
 func scanTask(scan func(...any) error) (Task, error) {
 	var t Task
 	var cancel, origin, full int
-	err := scan(&t.ID, &t.Project, &t.Computer, &t.Provider, &t.Profile, &t.Folder, &t.Title, &t.Text, &t.State, &t.SessionID, &t.Detail, &t.CreatedAt, &t.UpdatedAt, &t.FinishedAt, &t.CLI, &t.Environment, &cancel, &t.Version, &t.Model, &t.RanModel, &t.FailureReason, &t.FailureReset, &origin, &full, &t.SenderAgent, &t.SenderModel, &t.RequestedAccess, &t.archiveState, &t.archiveVersion, &t.launchedSession)
+	err := scan(&t.ID, &t.Project, &t.Computer, &t.Provider, &t.Profile, &t.Folder, &t.Title, &t.Text, &t.State, &t.SessionID, &t.Detail, &t.CreatedAt, &t.UpdatedAt, &t.FinishedAt, &t.CLI, &t.Environment, &cancel, &t.Version, &t.Model, &t.RanModel, &t.FailureReason, &t.FailureReset, &origin, &full, &t.SenderAgent, &t.SenderModel, &t.RequestedAccess, &t.archiveState, &t.archiveVersion, &t.launchedSession, &t.remoteTerminalReport)
 	t.CancelRequested, t.FromNetwork, t.FullAccess = cancel != 0, origin != 0, full != 0
 	return t, err
 }

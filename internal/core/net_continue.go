@@ -49,7 +49,7 @@ func peerBuildAtLeast(version string, since int) bool {
 const remoteCloseUnconfirmedPrefix = "closed on this computer;"
 
 func remoteCloseUnconfirmed(t Task) bool {
-	return t.State == "cancelled" && strings.HasPrefix(t.Detail, remoteCloseUnconfirmedPrefix)
+	return t.State == "cancelled" && strings.HasPrefix(t.Detail, remoteCloseUnconfirmedPrefix) && !t.remoteTerminalReport
 }
 
 // continueRemoteTask sends the coordinator's follow-up to the computer that
