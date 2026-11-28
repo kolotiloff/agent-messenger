@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-391 places the local restart-wait status in the window’s fixed notification area. The chat tab stays in the top bar while the update waits or finishes. The status still opens the restart details. The pane fixture verifies the tab position and the details button in Chromium and WebKit.
+
 [Kotel 1.0.17 preview 152](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.17-preview.152) is public. [Release run 114](https://github.com/kolotiloff/agent-messenger/actions/runs/46174189846) built `95c737961302d5c5c400e8f811fe77d3ac112f0f` and verified the signed upgrade and public channel on five targets. It includes PRs #261 and #262. The split-pane checks passed in Chromium and WebKit. The combined update keeps personal chats in Projects until manually archived, routes ordinary task selections to the active pane, and reserves new panes for explicit split actions. It also includes themed archive loading, a shared composer, continuations with selected settings, attachments, file summaries and local dictation.
 
 T-338 remains open. An isolated Mac coordinator probe passed with 119, preview 152 and rollback to 119 using one test data root. It checked the device ID, project visibility and MCP requests without calling a model. Moving a production data root still requires a quiescent pilot, provider permission checks and proof that managed and offline installations can use the signed channel. After publication, the live Mac still held one reservation with an uncertain stream, and five connected peers still reported 119, with four worker runs reported in total.

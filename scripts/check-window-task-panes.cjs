@@ -19,6 +19,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     page.on('pageerror',error=>errors.push(error.message));
     let stoppedPrimary=false;
     let startedTask=null;
+    let updateBlocked=true;
     let showFirstFrame;
     const firstFrame=new Promise(resolve=>{showFirstFrame=resolve;});
     await page.addInitScript(macTitlebar => {
@@ -37,9 +38,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const request = route.request();
       const url = new URL(request.url());
       if (url.pathname.startsWith('/api/')) {
+        if(url.pathname==='/api/client-info'&&!request.frame().parentFrame())
+          return route.fulfill({json:{client:'running',restart:true,outdated:updateBlocked}});
         if (url.pathname==='/api/task') reads.push({id:url.searchParams.get('id'),pane:request.frame().parentFrame()!=null});
         if (request.method()==='POST') {
           writes.push({path:url.pathname, body:request.postDataJSON()});
+          if(url.pathname==='/api/restart-client'&&updateBlocked)
+            return route.fulfill({status:409,json:{ok:false,state:'confirm',running:1,known:true,tasks:[]}});
           if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:[{path:'photo.png',data:'AAH/'}]}});
           if(url.pathname==='/api/task-start'){
             const payload=request.postDataJSON();
@@ -98,6 +103,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const mainTitle=page.locator('#task-head h3');
     const initialTab=page.locator('#task-head').getByRole('tab');
     const initialTitle=await initialTab.textContent();
+    const waiting=page.locator('#notices #restart-wait-show');
+    const beforeWait=await initialTab.boundingBox();
+    await page.locator('#restart-go').click();
+    await waiting.waitFor();
+    assert.deepEqual(await initialTab.boundingBox(),beforeWait,'A waiting update must not move the chat tab');
+    await waiting.click();
+    await page.locator('#restart-dialog').getByRole('button',{name:'Закрыть',exact:true}).click();
+    updateBlocked=false;
+    await waiting.waitFor({state:'hidden'});
+    assert.deepEqual(await initialTab.boundingBox(),beforeWait,'Finishing an update must not move the chat tab');
     await initialTab.evaluate(button=>{
       const row=button.closest('.am-task-toolbar').getBoundingClientRect();
       const tab=button.closest('.am-pane-tab').getBoundingClientRect();
