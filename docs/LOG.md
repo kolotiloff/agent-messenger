@@ -5,7 +5,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-28 — T-393 — Keep the split model menu open
 
-Codex cancelled the preview 151 workflow after the Linux WebKit job timed out selecting a model. Model menus now follow their trigger when the viewport changes, and identical refresh values leave the trigger intact. The task pane fixture checks an open menu through a viewport resize and compares empty composer positions separately from draft height. The Windows runtime check retains the complete SQLite suite with a 15-minute package budget after the hosted run reached the old limit during a database flush.
+Codex cancelled the preview 151 workflow after the Linux WebKit job timed out selecting a model. Model menus now follow their trigger when the viewport changes, and identical refresh values leave the trigger intact. The task pane fixture checks an open menu through a viewport resize and compares empty composer positions separately from draft height. The Windows runtime check retains the complete SQLite suite with a 15-minute package budget after the hosted run reached the old limit during a database flush. The Mac and Linux race runner uses the same 25-minute package budget as the existing older-Go job after the stable-Go Mac job reached 15 minutes in the core suite.
 
 ## 2026-11-28 — T-363, T-393, T-394 — Report files and conversation panes
 

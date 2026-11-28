@@ -16,8 +16,8 @@ fi
 sh -n scripts/install-server.sh
 "$go_bin" mod verify
 "$go_bin" vet ./...
-# Older Go race runners need a longer budget for the complete SQLite suite.
-test_timeout="${GO_TEST_TIMEOUT:-15m}"
+# Hosted Go race runners need up to 25 minutes for the complete SQLite suite.
+test_timeout="${GO_TEST_TIMEOUT:-25m}"
 case "$("$go_bin" env GOOS)" in
   darwin) CGO_ENABLED=1 "$go_bin" test -race -count=1 -timeout="$test_timeout" -ldflags=-linkmode=external ./... ;;
   linux) CGO_ENABLED=1 "$go_bin" test -race -count=1 -timeout="$test_timeout" ./... ;;
