@@ -192,6 +192,8 @@ func taskLink(tx *sql.Tx, task string) (taskLinks, error) {
 
 // netBody is the content of a message. Task is always the origin's task ID.
 type netBody struct {
+	FileChanges []ReportFileChange `json:"file_changes,omitempty"`
+
 	Attachments      []TaskAttachment `json:"attachments,omitempty"`
 	Access           string           `json:"access,omitempty"`
 	Kind             string           `json:"kind"`
@@ -826,7 +828,7 @@ func answerRemoteTask(machine, tx *sql.Tx, t Task, remote netLink, question, opI
 	}
 	// The op id names this answer, not only the question: a question that
 	// opens again after a refusal (row 26) gets a second answer.
-	return enqueueNet(tx, remote.broker, remote.peer, "answer."+question+"."+opID, t.ID, netBody{Kind: "answer", Task: t.ID, Question: question, OpID: opID, Text: text, By: by, SenderAgent: sender.Agent, SenderModel: sender.Model})
+	return enqueueTaskMessage(machine, tx, remote, "answer."+question+"."+opID, t.ID, opID, netBody{Kind: "answer", Task: t.ID, Question: question, OpID: opID, Text: text, By: by, SenderAgent: sender.Agent, SenderModel: sender.Model})
 }
 
 // cancelRemoteTask asks the computer that runs the task to cancel it. A
@@ -903,7 +905,7 @@ func cancelRemoteTask(machine, tx *sql.Tx, t Task, remote netLink) (string, erro
 // ---- executing side ----
 
 // forwardTaskEvent queues an event of a task that another computer started.
-func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, question string) error {
+func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, question string, changes []ReportFileChange) error {
 	var state, detail string
 	var reason, reset, finished sql.NullString
 	if err := tx.QueryRow(`SELECT state,detail,failure_reason,failure_reset,finished_at FROM tasks WHERE id=?`, task).Scan(&state, &detail, &reason, &reset, &finished); err != nil {
@@ -934,7 +936,7 @@ func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, questio
 			analytics, _ = json.Marshal(run)
 		}
 	}
-	return enqueueNet(tx, o.broker, o.peer, "event."+id, task, netBody{Kind: "event", Task: o.task, State: state, Detail: clip(detail, 2000), Audience: audience, Event: kind, Text: text, Question: question, Failure: reason.String, Reset: reset.String, Usage: usage, DurationMS: duration, Analytics: analytics})
+	return enqueueNet(tx, o.broker, o.peer, "event."+id, task, netBody{Kind: "event", Task: o.task, State: state, Detail: clip(detail, 2000), Audience: audience, Event: kind, Text: text, Question: question, Failure: reason.String, Reset: reset.String, Usage: usage, DurationMS: duration, Analytics: analytics, FileChanges: changes})
 }
 
 // ---- sending ----
@@ -1197,7 +1199,7 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 				return err
 			}
 			return insertTaskEvent(tx, project, task, AudienceCoordinator, "failed", why, "")
-		case "continue":
+		case "continue", continueWithSettingsKind:
 			t, err := scanTask(tx.QueryRow(`SELECT `+taskColumns+` FROM tasks WHERE id=?`, task).Scan)
 			if err != nil {
 				return err
@@ -1369,7 +1371,7 @@ func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 	if b.Kind == "start_with_attachments" {
 		valid = valid && len(b.Attachments) > 0 && ValidTaskAccess(b.Access)
 		b.Kind = "start"
-	} else if len(b.Attachments) > 0 {
+	} else if len(b.Attachments) > 0 && b.Kind != "note" && b.Kind != "answer" && b.Kind != "continue" && b.Kind != continueWithSettingsKind {
 		valid = false
 	}
 	if b.Kind == "start_with_access" {
@@ -1504,7 +1506,10 @@ func applyAnswer(machine, tx *sql.Tx, from netLink, opID string, b netBody) erro
 		return err
 	}
 	err = savepoint(tx, func() error {
-		return answerTask(machine, tx, t.ID, b.Question, "net:"+from.broker+":"+from.peer+":"+opID, b.Text, b.By, true, false, MessageSender{Agent: b.SenderAgent, Model: b.SenderModel})
+		op := "net:" + from.broker + ":" + from.peer + ":" + opID
+		return withMessageAttachments(tx, t.ID, op, "answer", b.Text, b.Attachments, func() error {
+			return answerTask(machine, tx, t.ID, b.Question, op, b.Text, b.By, true, false, MessageSender{Agent: b.SenderAgent, Model: b.SenderModel})
+		})
 	})
 	if errors.Is(err, ErrRejected) {
 		// State tells the asking computer whether the question is still open
@@ -1674,8 +1679,8 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		// event, and the task stays closed.
 		if b.Event == "report" || b.Event == "failed" {
 			what := map[string]string{"report": "its report", "failed": "its failure"}[b.Event]
-			return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "late_report",
-				"This task was closed here before; "+name+" sent "+what+" afterwards. Its work may already be in the project; the task stays closed:\n"+clip(b.Text, MaxDispositionText+1000), "")
+			return insertTaskEventWithChanges(tx, t.Project, t.ID, AudienceCoordinator, "late_report",
+				"This task was closed here before; "+name+" sent "+what+" afterwards. Its work may already be in the project; the task stays closed:\n"+clip(b.Text, MaxDispositionText+1000), "", b.reportChanges())
 		}
 		return insertTaskEvent(tx, t.Project, t.ID, audience, b.Event, clip(b.Text, MaxDispositionText+1000), "")
 	}
@@ -1763,7 +1768,7 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 			return err
 		}
 	}
-	return insertTaskEvent(tx, t.Project, t.ID, b.Audience, b.Event, text, question)
+	return insertTaskEventWithChanges(tx, t.Project, t.ID, b.Audience, b.Event, text, question, b.reportChanges())
 }
 
 // reopenable tells whether a question whose answer another computer refused

@@ -86,6 +86,7 @@ if (require.main === module) (async()=>{
       if(desktop==='windows'){window.amFrameless=true;window.amWindow=()=>{};}
       window.nativeAppMessages=[];
       window.webkit={messageHandlers:{app:{postMessage:message=>window.nativeAppMessages.push(message)}}};
+      if(window.amDesktop==='mac')window.webkit.messageHandlers.composerDictation={postMessage:()=>{}};
       if(desktop==='mac-titlebar'){
         window.amMacTitlebar=true;
         window.webkit.messageHandlers.titlebar={postMessage:geometry=>{window.titlebarGeometry=geometry;}};
@@ -139,9 +140,13 @@ if (require.main === module) (async()=>{
         ]}},
         agents[1]
       ]}};
-      if(url.pathname==='/api/server')return {json:{...fixture,peers:[{...fixture.peers[0],age:100,agents:[
-        {agent:'cursor',limit:{state:'ok',window:'7d',used_percent:0}}
-      ]}]}};
+      if(url.pathname==='/api/server')return {json:{...fixture,peers:[
+        {...fixture.peers[0],age:100,agents:[{agent:'cursor',limit:{state:'ok',window:'7d',used_percent:0}}]},
+        {id:'empty',name:'Без замеров',age:0,agents:[]},
+        ...Array.from({length:6},(_,index)=>({id:'limits-'+index,name:'Компьютер '+index,age:0,agents:[
+          {agent:'cursor',limit:{state:'ok',window:'7d'}}
+        ]}))
+      ]}};
     },true);
     const limits=limitsPage.getByRole('dialog',{name:'Лимиты агентов'});
     const limitsButton=limitsPage.getByRole('button',{name:'Лимиты агентов'});
@@ -154,9 +159,44 @@ if (require.main === module) (async()=>{
     await limits.getByText('Срок сброса прошёл',{exact:true}).waitFor();
     assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
     assert.ok((await limits.boundingBox()).y<(await limitsButton.boundingBox()).y);
+    const limitsHeader=limits.locator('.am-agent-limits-header');
+    const limitsContent=limits.locator('#agent-limits-body');
+    assert.equal(await limitsHeader.getByText('Использовано',{exact:true}).count(),0);
+    assert.equal(await limitsContent.evaluate(node=>getComputedStyle(node).marginBlockEnd),'16px');
+    const insets=node=>{const style=getComputedStyle(node);return [style.paddingBlock,style.paddingInline];};
+    const limitsInsets=await limitsHeader.evaluate(insets);
+    const headerBefore=await limitsHeader.boundingBox();
+    assert.ok((await limitsContent.boundingBox()).y>=headerBefore.y+headerBefore.height-1);
+    assert.ok(await limitsContent.evaluate(node=>node.scrollHeight>node.clientHeight));
+    await limitsContent.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+    assert.ok(await limitsContent.evaluate(node=>node.scrollTop>0));
+    assert.equal(await limits.evaluate(node=>node.scrollTop),0);
+    assert.equal((await limitsHeader.boundingBox()).y,headerBefore.y);
+    const limitsFilter=limits.locator('button[aria-controls="limits-computer-menu"]');
+    const limitChoices=limits.getByRole('listbox',{name:'Фильтр по компьютеру'});
+    await limitsFilter.press('ArrowDown');
+    await limitChoices.waitFor();
+    await limitsPage.keyboard.press('Escape');
+    await limitChoices.waitFor({state:'hidden'});
+    assert.equal(await limitsFilter.evaluate(button=>button===document.activeElement),true);
+    assert.equal(await limits.isVisible(),true);
+    await select(limitsPage,'limits-computer','ПК-1');
+    assert.equal(await limits.locator('.am-agent-limits-group').count(),1);
+    assert.equal(await limitsContent.evaluate(node=>node.scrollTop),0);
+    await limits.getByText('ПК-1 · Устаревшие данные',{exact:true}).waitFor();
+    assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
+    await select(limitsPage,'limits-computer','Без замеров');
+    await limits.getByText('Замеров лимитов пока нет.').waitFor();
+    await select(limitsPage,'limits-computer','Все компьютеры');
+    assert.equal(await limits.locator('.am-agent-limits-group').count(),8);
     await limitsPage.keyboard.press('Escape');
     await limits.waitFor({state:'hidden'});
     assert.equal(await limitsButton.evaluate(button=>button===document.activeElement),true);
+    await limitsButton.click();
+    await limits.waitFor();
+    const outside=await limitsPage.locator('#thread').boundingBox();
+    await limitsPage.mouse.click(outside.x+outside.width-20,outside.y+20);
+    await limits.waitFor({state:'hidden'});
     await limitsPage.context().close();
     for(const theme of ['light','dark']){
       const page=await open(projects,{width:1200,height:800},theme,undefined,true);
@@ -274,8 +314,8 @@ if (require.main === module) (async()=>{
     const oldDate=await chatDate.getAttribute('datetime');
     const sameDate=tasks.game.find(t=>t.id==='game-1').created_at;
     const otherDate=tasks.tools.find(t=>t.id==='tools-1').created_at;
-    assert.equal(await preview.locator('#task-head > h3').innerText(),'Параллельная задача');
-    assert.deepEqual(await preview.locator('#task-head > *').evaluateAll(nodes=>nodes.map(node=>node.tagName)),['H3']);
+    await preview.locator('#task-head').getByRole('tab',{name:'Параллельная задача',exact:true}).waitFor();
+    await preview.locator('#task-head').getByRole('button',{name:'Закрыть вкладку Параллельная задача',exact:true}).waitFor();
     assert.equal(await chatDate.evaluate(node=>getComputedStyle(node).alignSelf),'center');
     assert.equal(await thread.locator('.am-outgoing .am-message-content').first().evaluate(node=>getComputedStyle(node).padding),'12px');
     const reportStatus=thread.locator('.am-delivery-close');
@@ -311,6 +351,7 @@ if (require.main === module) (async()=>{
     await tokenCount.click();
     const tokenMenu=preview.locator('#answer-token-menu');
     await tokenMenu.waitFor();
+    assert.deepEqual(await tokenMenu.evaluate(insets),limitsInsets);
     assert.deepEqual(await tokenMenu.locator('p:visible').allTextContents(),[
       'Контекстное окно 89\u00a0% заполнено',
       '212 тыс. / 238 тыс. токенов'
@@ -318,7 +359,7 @@ if (require.main === module) (async()=>{
     await preview.keyboard.press('Escape');
     await tokenMenu.waitFor({state:'hidden'});
     assert.equal(await tokenCount.evaluate(node=>node===document.activeElement),true);
-    assert.match(await preview.locator('#answer-model').textContent(),/Sol 6\.2 Medium/);
+    assert.match(await preview.locator('#answer-context .am-select-value').textContent(),/Sol 6\.2 Medium/);
     const initialComposerBottom=await composerBottom();
     const localHeader=card(preview,'local').locator('.am-sidebar-disclosure[draggable=true]');
     const peerHeader=card(preview,'pc1').locator('.am-sidebar-disclosure[draggable=true]');
@@ -422,12 +463,21 @@ if (require.main === module) (async()=>{
       await preview.locator('#compose[data-task="tools-2"]').waitFor();
       await answer.fill('Черновик для удалённого компьютера');
       assert.equal(await send.isEnabled(),true);
+      const lostBar=preview.locator('#lost-bar');
+      const replyComposer=preview.locator('#compose');
+      const composerInset=()=>replyComposer.evaluate(node=>getComputedStyle(node).paddingBlockStart);
+      assert.equal(await composerInset(),'0px');
       remoteLost=true;
-      await preview.locator('#lost-bar').waitFor();
+      await lostBar.waitFor();
+      assert.equal(await composerInset(),'12px');
+      const banner=await lostBar.boundingBox();
+      const field=await replyComposer.locator('.am-compose-field').boundingBox();
+      assert(field.y-banner.y-banner.height>=12,'The connection warning must clear the input field');
       assert.equal(await send.isDisabled(),true);
       await answer.fill('Изменённый черновик без связи');
       remoteLost=false;
-      await preview.locator('#lost-bar').waitFor({state:'hidden'});
+      await lostBar.waitFor({state:'hidden'});
+      assert.equal(await composerInset(),'0px');
       assert.equal(await send.isEnabled(),true);
       assert.equal(await answer.inputValue(),'Изменённый черновик без связи');
     }finally{sameFeed.release();otherWindow.release();otherFeed.release();await preview.close();}
@@ -514,7 +564,8 @@ if (require.main === module) (async()=>{
       await draftPage.locator('#task-stop').waitFor();
       const composerStyle=field=>field.evaluate(node=>{
         const style=getComputedStyle(node),input=getComputedStyle(node.querySelector('textarea'));
-        const icons=[node.firstElementChild,node.lastElementChild].map(button=>{
+        const buttons=node.querySelectorAll(':scope > button');
+        const icons=[buttons[0],buttons[buttons.length-1]].map(button=>{
           const style=getComputedStyle(button);
           return [style.width,style.height,style.borderRadius,button.querySelector('svg').innerHTML];
         });
@@ -527,10 +578,10 @@ if (require.main === module) (async()=>{
         return [style.fontFamily,style.fontSize,style.fontWeight,style.lineHeight];
       });
       assert.equal(await draftPage.locator('#am-concept').getAttribute('data-chat-font'),'inter');
-      const replyModelStyle=await labelStyle(draftPage.locator('#answer-model'));
+      const replyModelStyle=await labelStyle(draftPage.locator('#answer-context .am-select-value'));
       const replyAccess=draftPage.locator('#answer-access');
       await replyAccess.waitFor();
-      assert.equal(await replyAccess.getAttribute('aria-label'),'Любые команды');
+      assert.equal(await replyAccess.getAttribute('aria-label'),'Полный доступ');
       assert.equal(await local.locator('.am-sidebar-task').filter({hasText:'Экран настроек'}).locator('[data-elapsed-from]').textContent(),', 1 мин');
       for(const theme of ['light','dark']){
         const colors=await replyAccess.evaluate((node,theme)=>{
@@ -557,13 +608,23 @@ if (require.main === module) (async()=>{
         return mode.height>0&&mode.top>=field.bottom&&mode.left>=model.right&&mode.right<=field.right;
       });
       assert.equal(await accessBelow(replyAccess),true);
-      assert.deepEqual(await draftPage.locator('#compose .am-compose-field').evaluate(field=>{
-        const stop=field.querySelector('#task-stop').getBoundingClientRect();
-        const send=field.querySelector('#answer-send').getBoundingClientRect();
-        const icons=Array.from(field.querySelectorAll('#task-stop > svg,#answer-send > svg'),svg=>svg.getBoundingClientRect().width);
-        const box=field.getBoundingClientRect();
-        return [stop.width,stop.height,send.width,send.height,send.left-stop.right,box.right-send.right,...icons];
-      }),[32,32,32,32,4,5,16,16]);
+      assert.equal(await draftPage.locator('#answer-project').textContent(),'Игра');
+      assert.equal(await draftPage.locator('#answer-computer').textContent(),'Мак');
+      const replyStop=draftPage.locator('#task-stop'),replySend=draftPage.locator('#answer-send');
+      const replyInput=draftPage.locator('#answer-text');
+      assert.equal(await replySend.isVisible(),false);
+      const stopBounds=await replyStop.boundingBox();
+      assert.equal(await replyStop.evaluate(button=>getComputedStyle(button).borderRadius),'12px');
+      await replyInput.fill('Проверка кнопки отправки');
+      assert.equal(await replyStop.isVisible(),false);
+      assert.deepEqual(await replySend.boundingBox(),stopBounds);
+      assert.deepEqual(await replySend.evaluate(button=>{
+        const style=getComputedStyle(button);
+        return [style.borderRadius,style.backgroundColor,button.querySelector('path').getAttribute('d')];
+      }),['12px','rgba(0, 0, 0, 0)','M12 20V4m-7 7 7-7 7 7']);
+      await replyInput.fill('');
+      assert.equal(await replySend.isVisible(),false);
+      assert.deepEqual(await replyStop.boundingBox(),stopBounds);
       const disclosure=local.locator('.am-sidebar-disclosure');
       assert.equal(await disclosure.locator('svg').count(),0);
       assert.deepEqual(await disclosure.boundingBox(),await local.locator('.am-machine-name').boundingBox());
@@ -667,7 +728,7 @@ if (require.main === module) (async()=>{
       assert.equal(await remote.evaluate(node=>node.getBoundingClientRect().height),29);
       assert.match(await draftPage.locator('#thread .am-meta-author').last().textContent(),/, исполнитель$/);
       const authorWeights=await draftPage.locator('#thread .am-meta-author .am-inline-role').evaluateAll(roles=>roles.map(role=>[getComputedStyle(role).fontWeight,getComputedStyle(role.parentElement).fontWeight]));
-      assert(authorWeights.length&&authorWeights.every(([role,author])=>role==='400'&&Number(author)>400),JSON.stringify(authorWeights));
+      assert(authorWeights.length&&authorWeights.every(([role,author])=>role==='400'&&author==='400'),JSON.stringify(authorWeights));
       assert.equal(await draftPage.locator('#thread .am-role').count(),0);
       for(const panel of [local.locator('.am-machine-label'),...await draftPage.locator('#thread .am-meta-author').all()]){
         const [base,role]=await panel.evaluate(node=>{
@@ -733,13 +794,8 @@ if (require.main === module) (async()=>{
         const css=getComputedStyle(item);
         return [css.height,css.borderRadius,css.backgroundColor];
       });
-      const openSetup=general.getByRole('button',{name:'Открыть',exact:true});
-      assert(await openSetup.evaluate(button=>{
-        const label=document.createRange();label.selectNodeContents(button);
-        const style=getComputedStyle(button);
-        return Math.abs(button.getBoundingClientRect().width-label.getBoundingClientRect().width-
-          parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd))<1;
-      }),'first-run setup button should fit its label and insets');
+      assert.equal(await general.getByText('Первоначальная настройка',{exact:true}).count(),0,
+        'General must not offer the paused setup wizard');
       const settingsControl=await controlStyle(general.locator('.am-select-trigger').first());
       const settingsControlWidth=(await general.locator('.am-select-trigger').first().boundingBox()).width;
       const topLeft=async locator=>{
@@ -807,10 +863,10 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',agents:'#agents-settings-title'}[section];
-        const firstControl={server:'#computer-name',project:'#project-page-name',agents:'#agents-computer + .am-select-trigger'}[section];
+        const firstControl={server:'#computer-name',project:'#project-page-name'}[section];
         assert.deepEqual(await topLeft(screen.locator(firstHeading)),generalTitle,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
-        assert.deepEqual(await topLeft(screen.locator(firstControl)),generalField,section);
+        if(firstControl)assert.deepEqual(await topLeft(screen.locator(firstControl)),generalField,section);
         if(section==='server'){
           assert.equal(await screen.locator('#network-roster').count(),0);
           await screen.getByRole('tab',{name:'Свой сервер'}).click();
@@ -913,7 +969,7 @@ if (require.main === module) (async()=>{
       await settingsOpen.click();
       await draftPage.locator('#settings-menu-open').click();
       await settingsNav.locator('[data-tab=agents]').click();
-      assert.equal(await draftPage.locator('#agents-computer').inputValue(),'local');
+      assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
       assert.deepEqual(await settingsDialog.locator('[data-agent-group=installed] .am-agent-card').evaluateAll(cards=>
         cards.map(card=>card.dataset.provider)),['claude','codex']);
       await settingsDialog.locator('[data-agent-group=available] .am-agent-card[data-provider=cursor]')
@@ -927,8 +983,8 @@ if (require.main === module) (async()=>{
       await settingsDialog.locator('.am-agent-card[data-provider=codex]').getByRole('button',{name:'Настройки',exact:true}).click();
       await agentSettings.waitFor();
       assert.equal(await headerHeight('#agent-setup .am-dialog-header'),dialogHeaderHeight);
-      assert(await agentSettings.locator('.am-agent-settings-rows').evaluate(rows=>
-        Array.from(rows.children).every(row=>{
+      assert(await agentSettings.locator('.am-agent-settings-rows > .am-setting-row').evaluateAll(rows=>
+        rows.every(row=>{
           const [label,controls]=row.children;
           const center=element=>{const box=element.getBoundingClientRect();return box.top+box.height/2;};
           return getComputedStyle(row).borderTopWidth==='1px'&&Math.abs(center(label)-center(controls))<1;
@@ -957,8 +1013,6 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await controlStyle(modelPicker.locator('#agent-model-save')),settingsControl);
       await modelPicker.getByRole('button',{name:'Отмена',exact:true}).click();
       await agentSettings.getByRole('button',{name:'Закрыть',exact:true}).click();
-      await select(draftPage,'agents-computer','ПК-1');
-      assert.equal(await draftPage.locator('#agents-computer').inputValue(),'pc1');
       const selectedChat=await draftPage.locator('#thread').textContent();
       await settingsDialog.locator('#settings-close').click();
       await settingsDialog.waitFor({state:'hidden'});
@@ -976,7 +1030,7 @@ if (require.main === module) (async()=>{
       const balanced=field=>field.evaluate(node=>{
         const text=node.querySelector('textarea');
         const textLeft=text.getBoundingClientRect().left;
-        const leading=[...node.querySelectorAll('button:not([hidden]) svg')].map(icon=>icon.getBoundingClientRect()).filter(icon=>icon.right<textLeft);
+        const leading=[...node.querySelectorAll('button svg')].map(icon=>icon.getBoundingClientRect()).filter(icon=>icon.width>0&&icon.right<textLeft);
         const start=textLeft+parseFloat(getComputedStyle(text).paddingLeft);
         return Math.abs((leading[0].left-node.getBoundingClientRect().left)-(start-leading.at(-1).right))<=1;
       });
@@ -1000,8 +1054,8 @@ if (require.main === module) (async()=>{
       const modelTrigger=form.getByRole('button',{name:'Модель',exact:true});
       assert.equal(await modelTrigger.evaluate(node=>{
         const context=node.closest('.am-draft-options'),field=context.previousElementSibling;
-        const [plus,shield,text,send]=Array.from(field.children,item=>item.getBoundingClientRect());
-        return plus.right<=shield.left&&shield.right<=text.left&&text.right<=send.left&&plus.top===shield.top&&shield.top===text.top&&text.top===send.top&&
+        const [plus,text,mic]=Array.from(field.children).filter(item=>!item.hidden).map(item=>item.getBoundingClientRect());
+        return plus.right<=text.left&&text.right<=mic.left&&plus.top===text.top&&text.top===mic.top&&
           context.querySelectorAll('.am-select-trigger').length===3&&
           field.getBoundingClientRect().bottom<context.getBoundingClientRect().top;
       }),true);
@@ -1025,19 +1079,24 @@ if (require.main === module) (async()=>{
       assert(await addPath.evaluate(async button=>{
         await Promise.all(button.getAnimations().map(animation=>animation.finished));
         const style=getComputedStyle(button),icon=getComputedStyle(button.querySelector('svg'));
-        return style.borderRadius==='8px'&&style.width==='32px'&&style.height==='32px'&&
+        return style.borderRadius==='12px'&&style.width==='32px'&&style.height==='32px'&&
           icon.width==='16px'&&icon.height==='16px'&&style.backgroundColor!=='rgba(0, 0, 0, 0)';
       }));
       await select(draftPage,'task-draft-computer','Мак');
-      assert.equal(await form.locator('#task-draft-access').getAttribute('aria-label'),'Обычный доступ');
-      assert.equal(await form.locator('.am-compose-field > #task-draft-access').isVisible(),true);
+      assert.equal(await form.locator('#task-draft-access').getAttribute('aria-label'),'С ограничениями');
       const shield=form.locator('#task-draft-access');
+      assert.equal(await shield.evaluate(node=>{
+        const foot=node.closest('.am-composer-context');
+        const field=foot.previousElementSibling;
+        return node.getBoundingClientRect().top>=field.getBoundingClientRect().bottom;
+      }),true);
       await shield.press('Space');
-      const defaultAccess=draftPage.getByRole('menuitemradio',{name:'По настройкам исполнителя'});
+      const defaultAccess=draftPage.getByRole('menuitemradio',{name:'Как на компьютере исполнителя'});
       await defaultAccess.waitFor();
       assert.equal(await defaultAccess.getAttribute('aria-checked'),'true');
       await defaultAccess.press('ArrowDown');
-      const standardAccess=draftPage.getByRole('menuitemradio',{name:'Обычный доступ'});
+      const standardAccess=draftPage.getByRole('menuitemradio',{name:'С ограничениями'});
+      assert.match(await standardAccess.locator('.am-menu-option-detail').textContent(),/песочнице|правилам Claude Code/);
       assert.equal(await standardAccess.evaluate(node=>node===document.activeElement),true);
       await standardAccess.press('Escape');
       assert.equal(await shield.evaluate(node=>node===document.activeElement),true);
@@ -1179,12 +1238,15 @@ if (require.main === module) (async()=>{
       assert.equal(await draftPage.evaluate(()=>window.testCopiedMessage),directTask.title);
       await draftPage.locator('#answer-text').fill('Уточнение исполнителю');
       assert.equal(await replyAccess.getAttribute('aria-label'),'Доступ на ПК-1');
-      assert.equal(await replyAccess.getAttribute('title'),'Доступ задаётся на ПК-1');
+      assert.equal(await replyAccess.getAttribute('title'),'Уровень защиты следующего запуска · Доступ на ПК-1');
       assert.equal(await accessBelow(replyAccess),true);
+      assert.equal(await draftPage.locator('#answer-project').textContent(),'Инструменты');
+      assert.equal(await draftPage.locator('#answer-computer').textContent(),'ПК-1');
+      assert.equal(await draftPage.locator('#answer-context .am-composer-route button').count(),0);
       const footerCenters=await draftPage.locator('#answer-context').evaluate(async footer=>{
         await document.fonts.ready;
         const canvas=document.createElement('canvas').getContext('2d');
-        return [...footer.querySelectorAll('#answer-model,#answer-access > svg,#answer-tokens > svg')].map(node=>{
+        return [...footer.querySelectorAll('.am-select-value,#answer-access > svg,#answer-tokens > svg')].map(node=>{
           const bounds=node.getBoundingClientRect();
           if(node instanceof SVGElement){
             const graphic=node.getBBox();
@@ -1203,11 +1265,32 @@ if (require.main === module) (async()=>{
       assert.equal(footerCenters.length,3);
       assert(Math.max(...footerCenters)-Math.min(...footerCenters)<=0.5,JSON.stringify(footerCenters));
       const viewportEnd=await draftPage.locator('#thread').evaluate(thread=>{
-        const field=document.querySelector('#compose .am-compose-field').getBoundingClientRect();
         const footer=thread.parentElement.querySelector('.am-chat-footer').getBoundingClientRect();
-        return [thread.getBoundingClientRect().bottom,field.top,footer.top,getComputedStyle(thread).bottom];
+        return [thread.getBoundingClientRect().bottom,footer.bottom,footer.height];
       });
-      assert(Math.abs(viewportEnd[0]-viewportEnd[1])<1,JSON.stringify(viewportEnd));
+      assert(viewportEnd[2]>0&&Math.abs(viewportEnd[0]-viewportEnd[1])<1,JSON.stringify(viewportEnd));
+      await conversation.evaluate(thread=>{
+        thread.scrollTop=thread.scrollHeight;
+      });
+      const finalActions=conversation.locator('.am-message-actions').last();
+      const assertComposerClearance=async()=>{
+        const gap=await finalActions.evaluate(actions=>
+          document.querySelector('#compose .am-compose-field').getBoundingClientRect().top
+          -actions.getBoundingClientRect().bottom);
+        assert(gap>=31,gap+'px between chat actions and composer');
+      };
+      await finalActions.locator('time').hover();
+      await assertComposerClearance();
+      const answer=draftPage.locator('#answer-text');
+      const shortAnswerHeight=(await answer.boundingBox()).height;
+      await answer.fill('Уточнение исполнителю\nВторая строка\nТретья строка');
+      assert((await answer.boundingBox()).height>shortAnswerHeight);
+      const distance=await conversation.evaluate(thread=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        resolve(thread.scrollHeight-thread.clientHeight-thread.scrollTop);
+      }))));
+      assert(distance<=1,distance+'px from the end of the chat after the composer grew');
+      await assertComposerClearance();
+      await answer.fill('Уточнение исполнителю');
       if(process.env.SCREENSHOT_DIR){
         const field=await draftPage.locator('#compose .am-compose-field').boundingBox();
         const foot=await draftPage.locator('#answer-context').boundingBox();
@@ -1216,7 +1299,7 @@ if (require.main === module) (async()=>{
         }});
       }
       await draftPage.locator('#answer-add').click();
-      assert.equal(await pathMenu.getByRole('button',{name:'Добавить файл…'}).isVisible(),false);
+      await pathMenu.getByRole('button',{name:'Добавить файл…'}).waitFor();
       await pathMenu.getByRole('button',{name:'Указать путь…'}).click();
       await remotePath.fill('docs/reply.md');
       await remotePath.press('Enter');
@@ -1321,16 +1404,17 @@ if (require.main === module) (async()=>{
       await draftPage.getByRole('button',{name:'Отмена',exact:true}).click();
       assert.equal(hides(),initialHides);
       const headingStyles=()=>draftPage.evaluate(()=>{
-        return ['#project-heading','#task-head > h3','#task-list-heading'].map(selector=>{
+        return ['#project-heading','#task-head :is(h3,[role=tab])','#task-list-heading'].map(selector=>{
           const heading=document.querySelector(selector),style=getComputedStyle(heading);
           const bounds=heading.getBoundingClientRect();
           return [style.fontSize,style.fontWeight,style.lineHeight,bounds.top+bounds.height/2];
         });
       });
       const [projectHeading,taskHeading,archiveHeading]=await headingStyles();
-      assert.deepEqual(taskHeading.slice(0,3),projectHeading.slice(0,3));
-      assert.equal(taskHeading[3],await verticalCenter(plus));
-      assert.deepEqual(archiveHeading.slice(0,3),projectHeading.slice(0,3));
+      assert.deepEqual(projectHeading.slice(0,3),['14px','400','21px']);
+      assert.deepEqual(taskHeading.slice(0,3),['14px','400','21px']);
+      assert.equal(taskHeading[3],await verticalCenter(draftPage.locator('#list-toggle')));
+      assert.deepEqual(archiveHeading.slice(0,3),taskHeading.slice(0,3));
       assert(archiveHeading[3]>taskHeading[3]);
       await archive.getByText('Инструменты, Готовый отчёт',{exact:true}).waitFor();
       assert.deepEqual((await archive.locator('.am-task-title').allTextContents()).sort(),['Игра, Звуки меню','Инструменты, Готовый отчёт','Инструменты, Отчёт другого компьютера']);
@@ -1532,7 +1616,7 @@ if (require.main === module) (async()=>{
       const start=await date.boundingBox();
       assert.equal(start.y-box.y-box.height,12);
       await mac.locator('.am-sidebar-task').filter({hasText:'Экран настроек'}).click();
-      await mac.locator('#task-head h3').getByText('Экран настроек').waitFor();
+      await mac.locator('#task-head').getByRole('tab',{name:'Экран настроек',exact:true}).waitFor();
       await mac.locator('#thread').getByText('Принято на компьютере ПК-1 $&',{exact:true}).waitFor();
       assert.equal(await date.getAttribute('datetime'),tasks.game[0].created_at);
       assert(await date.evaluate(n=>n===n.parentNode.firstElementChild&&n.parentNode.id==='thread'));
@@ -1623,7 +1707,10 @@ if (require.main === module) (async()=>{
     const browserPreview=await open(projects,{width:1150,height:770},'dark',(url,p)=>{
       if(url.pathname!=='/api/server')return;
       const server=reply(url,p,projects);
-      return {json:{...server,peers:server.peers.map(peer=>peer.id==='pc2'?{...peer,age:90}:peer)}};
+      return {json:{...server,peers:[
+        ...server.peers.map(peer=>peer.id==='pc2'?{...peer,age:90}:peer),
+        {id:'relay',name:'VPS',age:0,agents:[],ready:{accept:true,projects:['game']}},
+      ]}};
     },true,null);
     try{
       const toggle=browserPreview.locator('#list-toggle');
@@ -1640,8 +1727,10 @@ if (require.main === module) (async()=>{
         await header.hover();
         assert.equal(await plus.evaluate(node=>getComputedStyle(node).opacity),'1');
         const rowFill=await header.evaluate(node=>getComputedStyle(node).backgroundColor);
+        const idleColor=await plus.evaluate(node=>getComputedStyle(node).color);
         await plus.hover();
         assert.equal(await plus.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
+        assert.notEqual(await plus.evaluate(node=>getComputedStyle(node).color),idleColor);
         assert.equal(await header.evaluate(node=>getComputedStyle(node).backgroundColor),rowFill);
         const aligned=await header.evaluate(row=>{
           const edge=row.getBoundingClientRect();
@@ -1742,6 +1831,9 @@ if (require.main === module) (async()=>{
       await reverseLocal.locator('.am-sidebar-disclosure').click();
       if(process.env.SCREENSHOT_DIR)await machines.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'project-computer.png')});
       await group('По компьютеру');
+      const relayHeader=card(browserPreview,'relay').locator('.am-machine-name');
+      await relayHeader.hover();
+      assert.equal(await relayHeader.locator('.am-group-new').count(),0);
       await checkGroupPlus(card(browserPreview,'pc1').locator('.am-machine-name'));
       assert.equal(await browserPreview.locator('#task-draft-computer').inputValue(),'pc1');
       await card(browserPreview,'local').locator('.am-sidebar-task').filter({hasText:'Экран настроек'}).click();
@@ -1749,6 +1841,9 @@ if (require.main === module) (async()=>{
       const computerMenu=browserPreview.locator('#device-menu');
       await computerMenu.getByText('v1.0.5',{exact:true}).waitFor();
       const peerUpdate=computerMenu.getByRole('menuitem',{name:'Обновить версию'});
+      assert.deepEqual(await computerMenu.getByRole('menuitem').allTextContents(),['Обновить версию']);
+      await browserPreview.mouse.move(0,0);
+      await computerMenu.waitFor();
       await peerUpdate.hover();
       const spacing=await peerUpdate.evaluate(async row=>{
         await Promise.all(row.getAnimations().map(animation=>animation.finished));
@@ -1836,11 +1931,11 @@ if (require.main === module) (async()=>{
       const modal=compactPreview.locator('#settings-dialog');
       await modal.waitFor();
       assert.equal(await modal.evaluate(node=>node.scrollWidth>node.clientWidth),false);
-      assert.deepEqual(await modal.locator('.am-settings-nav [data-tab]').evaluateAll(tabs=>tabs.map(tab=>tab.dataset.tab)),['settings','project','agents','server']);
+      assert.deepEqual(await modal.locator('.am-settings-nav [data-tab]').evaluateAll(tabs=>tabs.map(tab=>tab.dataset.tab)),['settings','project','agents','voice','server']);
       assert.deepEqual(await modal.locator('.am-settings-nav [data-tab] > svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height,icon.getAttribute('aria-hidden')];
-      })),Array(4).fill([16,16,'true']));
+      })),Array(5).fill([16,16,'true']));
       await modal.locator('[data-tab=server]').click();
       const name=modal.getByRole('textbox',{name:'Имя в сети',exact:true});
       const nameLabel=modal.locator('label[for=computer-name] > span');
@@ -1869,6 +1964,16 @@ if (require.main === module) (async()=>{
       assert.deepEqual(addedProject,{name:'Черновики',folder:'/Проекты/Черновики'});
       assert.equal(await compactPreview.locator('#task-draft-text').inputValue(),'Черновик');
       assert.equal(await compactPreview.locator('#task-draft-send').isEnabled(),true);
+      assert.deepEqual(await compactPreview.locator('#task-draft .am-compose-field').evaluate(field=>{
+        const box=field.getBoundingClientRect();
+        const add=field.querySelector('#task-draft-add').getBoundingClientRect();
+        const send=field.querySelector('#task-draft-send').getBoundingClientRect();
+        const microphone=field.querySelector('.am-dictation-button');
+        const mic=microphone.getBoundingClientRect();
+        const input=field.querySelector('textarea').getBoundingClientRect();
+        return [add.left-box.left,box.right-mic.right,box.bottom-send.bottom,add.top-box.top,input.width>32,
+          mic.width,mic.left-send.right,getComputedStyle(microphone).borderRadius];
+      }),[9,9,9,9,true,32,8,'12px']);
     }finally{await compactPreview.close();}
 
     const single=await open(projects.slice(0,1),{width:1100,height:706},'light');

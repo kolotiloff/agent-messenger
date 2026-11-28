@@ -144,6 +144,7 @@ func TestCodexReconnectNeedsConfirmedCompletion(t *testing.T) {
 func TestConfirmedFileChangeFeed(t *testing.T) {
 	for _, tc := range []struct{ provider, event, path, counts string }{
 		{"codex", `{"type":"item.completed","item":{"type":"file_change","status":"completed","changes":[{"path":"docs/guide.md"}]}}`, "docs/guide.md", ""},
+		{"codex", `{"type":"item.completed","item":{"type":"file_change","status":"completed","changes":[{"path":"docs/guide.md","diff":"--- a/docs/guide.md\n+++ b/docs/guide.md\n@@ -1,2 +1,3 @@\n Context\n-old\n+++new\n+example\n"}]}}`, "docs/guide.md", "+2 −1"},
 		{"codex", `{"type":"item.completed","item":{"type":"file_change","status":"failed","changes":[{"path":"docs/guide.md"}]}}`, "", ""},
 		{"cursor", `{"type":"tool_call","subtype":"completed","tool_call":{"writeToolCall":{"result":{"success":{"path":"docs/a.md","linesCreated":5}}}}}`, "docs/a.md", ""},
 		{"cursor", `{"type":"tool_call","subtype":"completed","tool_call":{"readToolCall":{"result":{"success":{"path":"docs/a.md"}}}}}`, "", ""},

@@ -660,7 +660,8 @@ type FeedItem struct {
 	State    string `json:"state,omitempty"`
 	// Images are the pictures the worker attached to this report or
 	// question (T-175).
-	Images []TaskImage `json:"images,omitempty"`
+	Images      []TaskImage        `json:"images,omitempty"`
+	FileChanges []ReportFileChange `json:"file_changes,omitempty"`
 }
 
 // TaskFeed is a task with its feed.
@@ -875,15 +876,15 @@ func (s *Store) remoteEvents(f *TaskFeed) error {
 	if err := picRows.Err(); err != nil {
 		return err
 	}
-	rows, err := s.db.Query(`SELECT audience,kind,text,created_at,sender_agent,sender_model FROM task_events WHERE task_id=? ORDER BY seq`, f.Task.ID)
+	rows, err := s.db.Query(`SELECT audience,kind,text,created_at,sender_agent,sender_model,report_file_changes FROM task_events WHERE task_id=? ORDER BY seq`, f.Task.ID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	disposed := 0
 	for rows.Next() {
-		var audience, kind, text, at, senderAgent, senderModel string
-		if err := rows.Scan(&audience, &kind, &text, &at, &senderAgent, &senderModel); err != nil {
+		var audience, kind, text, at, senderAgent, senderModel, fileChanges string
+		if err := rows.Scan(&audience, &kind, &text, &at, &senderAgent, &senderModel, &fileChanges); err != nil {
 			return err
 		}
 		switch kind {
@@ -902,7 +903,7 @@ func (s *Store) remoteEvents(f *TaskFeed) error {
 		case "accepted":
 			f.Items = append(f.Items, FeedItem{Kind: "accepted", Author: "messenger", Text: f.Task.Remote.Name, At: at, Verified: true})
 		case "report", "late_report":
-			f.Items = append(f.Items, FeedItem{Kind: "report", Author: "worker", Text: text, At: at, Verified: true, State: "finished", Images: pics[disposed]})
+			f.Items = append(f.Items, FeedItem{Kind: "report", Author: "worker", Text: text, At: at, Verified: true, State: "finished", Images: pics[disposed], FileChanges: decodeReportFileChanges(fileChanges)})
 		case "failed", "blocked", "interrupted", "cancelled", "continue_refused":
 			f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: text, At: at, State: kind, Verified: true})
 		}

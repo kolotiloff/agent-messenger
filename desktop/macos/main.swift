@@ -110,6 +110,7 @@ private enum DraftDrop: String, Error {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    private let localPreview = Bundle.main.object(forInfoDictionaryKey: "AMLocalDesktopPreview") as? Bool == true
     var window: NSWindow!
     var web: WKWebView!
     var statusView: NSStackView!
@@ -152,7 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/AgentMessenger")
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }
         catch { fatalLaunch("Не удалось открыть каталог приложения."); return }
-        lockFD = Darwin.open(folder.appendingPathComponent("desktop.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        let lockName = localPreview ? "desktop-preview.lock" : "desktop.lock"
+        lockFD = Darwin.open(folder.appendingPathComponent(lockName).path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard lockFD >= 0, flock(lockFD, LOCK_EX | LOCK_NB) == 0 else {
             if let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").first(where: { $0.processIdentifier != getpid() }) {
                 other.activate(options: [.activateAllWindows])
@@ -164,6 +166,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if let resource = Bundle.main.url(forResource: "KotelIcon", withExtension: "icns"),
            let icon = NSImage(contentsOf: resource) {
             NSApp.applicationIconImage = icon
+        }
+        if localPreview, let installed = UserDefaults.standard.persistentDomain(forName: "io.github.kolotiloff.agent-messenger") {
+            UserDefaults.standard.register(defaults: installed.filter { ["appearance", "chatFont"].contains($0.key) })
         }
         applyTheme(UserDefaults.standard.string(forKey: "appearance") ?? "system")
         buildMenu()
@@ -184,6 +189,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             guard let data = try? JSONSerialization.data(withJSONObject: payload),
                   let json = String(data: data, encoding: .utf8) else { return }
             self?.web?.evaluateJavaScript("window.messengerDictationEvent?.(\(json))")
+        }
+        dictation.onModels = { [weak self] models in
+            guard let data = try? JSONSerialization.data(withJSONObject: models),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            self?.web?.evaluateJavaScript("window.messengerDictationModels?.(\(json))")
         }
         refreshPageScripts(config.userContentController)
         updates.onStatus = { [weak self] _ in self?.showUpdateStatus() }
@@ -358,7 +368,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard let executable = Bundle.main.url(forResource: "kotel", withExtension: nil) else { message("В приложении отсутствует клиент. Заново распакуйте проверенную сборку."); return }
         let process = Process(); process.executableURL = executable
         var args: [String] = []
-        if let root = UserDefaults.standard.string(forKey: "dataRoot"), !root.isEmpty { args += ["--root", root] }
+        let installedRoot = localPreview ? UserDefaults.standard.persistentDomain(forName: "io.github.kolotiloff.agent-messenger")?["dataRoot"] as? String : nil
+        if let root = UserDefaults.standard.string(forKey: "dataRoot") ?? installedRoot, !root.isEmpty { args += ["--root", root] }
         args.append("desktop"); process.arguments = args
         let output = Pipe(), errors = Pipe(), lifetime = Pipe()
         process.standardOutput = output; process.standardError = errors; process.standardInput = lifetime
@@ -405,8 +416,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url, let allowed = origin,
               url.scheme == allowed.scheme, url.host == allowed.host, url.port == allowed.port,
-              url.user == nil, url.password == nil, url.path == "/", url.query == nil,
-              navigationAction.targetFrame?.isMainFrame == true else { decisionHandler(.cancel); return }
+              url.user == nil, url.password == nil, let frame = navigationAction.targetFrame
+        else { decisionHandler(.cancel); return }
+        let allowedPage = frame.isMainFrame ? (url.path == "/" && url.query == nil) : url.path == "/task-pane"
+        guard allowedPage else { decisionHandler(.cancel); return }
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { statusSpinner.stopAnimation(nil); statusView.isHidden = true; web.isHidden = false; showUpdateStatus() }
@@ -513,6 +526,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             }
         }
     }
+    private func handleDictation(_ body: [String: Any]) {
+        switch body["action"] as? String {
+        case "models": dictation.reportModels()
+        case "download":
+            if let model = body["model"] as? String { dictation.downloadModel(model) }
+        case "select":
+            if let model = body["model"] as? String { dictation.selectModel(model) }
+        case "remove-model":
+            if let model = body["model"] as? String { dictation.removeModel(model) }
+        case "cancel-download":
+            if let model = body["model"] as? String { dictation.cancelDownload(model) }
+        case "set-enabled":
+            if let enabled = body["enabled"] as? Bool {
+                dictation.setEnabled(enabled)
+            } else if let enabled = body["enabled"] as? String, ["true", "false"].contains(enabled) {
+                dictation.setEnabled(enabled == "true")
+            }
+        case "start", "test-microphone", "stop", "cancel":
+            guard let id = body["id"] as? String, UUID(uuidString: id) != nil else { return }
+            switch body["action"] as? String {
+            case "start", "test-microphone":
+                guard window.isKeyWindow else { dictation.onEvent?(id, "failed", nil); return }
+                let requestedLanguage = body["language"] as? String ?? "auto"
+                let language = ["ru", "en"].contains(requestedLanguage) ? requestedLanguage : "auto"
+                if body["action"] as? String == "test-microphone" {
+                    dictation.testMicrophone(id, language: language)
+                } else {
+                    let silence = body["silence"] as? Int ?? 0
+                    dictation.start(id, language: language, silence: [5, 15, 30].contains(silence) ? silence : 0)
+                }
+            case "stop": dictation.stop(id)
+            default: dictation.cancel(id)
+            }
+        default: break
+        }
+    }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame,
               let page = message.frameInfo.request.url, let origin = origin,
@@ -522,17 +571,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if message.name == "folder", message.body as? String == "pick" { pickProjectFolder() }
         if message.name == "reportFileWindow", let body = message.body as? [String: Any] { openReportWindow(body) }
         if message.name == "reportFileSave", let body = message.body as? [String: String] { saveReportFile(body) }
-        if message.name == "composerDictation", let body = message.body as? [String: String],
-           let id = body["id"], UUID(uuidString: id) != nil {
-            switch body["action"] {
-            case "start":
-                guard window.isKeyWindow else { dictation.onEvent?(id, "failed", nil); return }
-                let language = body["language"] == "en" ? "en-US" : "ru-RU"
-                dictation.start(id, locale: Locale(identifier: language))
-            case "stop": dictation.stop(id)
-            case "cancel": dictation.cancel(id)
-            default: break
-            }
+        if message.name == "composerDictation", let body = message.body as? [String: Any] {
+            handleDictation(body)
         }
         // Quits only the app; the background client and its reservations stay.
         if message.name == "app", message.body as? String == "quit" { NSApp.terminate(nil) }

@@ -49,6 +49,9 @@ func TestRemoteTaskContinue(t *testing.T) {
 	}
 	p.carry(t, false)
 	checkLive(&tokens)
+	if err := p.b.st.AppendTaskRunItem(r.ID, "tool", "applied_file_change", "level1.cs", "+4 −1"); err != nil {
+		t.Fatal(err)
+	}
 	p.b.dispose(t, r, DispositionReport, "Level 1 is built")
 	if _, err := p.b.st.FinishTaskRun(r.ID, cleanExit); err != nil {
 		t.Fatal(err)
@@ -96,6 +99,9 @@ func TestRemoteTaskContinue(t *testing.T) {
 	if err != nil || r2.Kind != "continue" || brief.FollowUp != "Add level 2" {
 		t.Fatalf("brief %+v %+v %v", r2, brief, err)
 	}
+	if err := p.b.st.AppendTaskRunItem(r2.ID, "tool", "applied_file_change", "level2.cs", ""); err != nil {
+		t.Fatal(err)
+	}
 	p.b.dispose(t, r2, DispositionReport, "Level 2 is built")
 	if _, err := p.b.st.FinishTaskRun(r2.ID, cleanExit); err != nil {
 		t.Fatal(err)
@@ -105,6 +111,24 @@ func TestRemoteTaskContinue(t *testing.T) {
 	events := p.a.events(t, AudienceCoordinator, 0)
 	if task.State != "done" || events[len(events)-1].Text != "Level 2 is built" {
 		t.Fatalf("second report %+v %+v", task, events)
+	}
+	feed, err := p.a.st.TaskFeed(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ReportFileChange{{Path: "level1.cs", Counts: "+4 −1"}, {Path: "level2.cs"}}
+	var reports int
+	for _, item := range feed.Items {
+		if item.Kind != "report" {
+			continue
+		}
+		if reports >= len(want) || len(item.FileChanges) != 1 || item.FileChanges[0] != want[reports] {
+			t.Fatalf("file changes of report %d: %+v", reports, item.FileChanges)
+		}
+		reports++
+	}
+	if reports != len(want) {
+		t.Fatalf("got %d reports, want %d", reports, len(want))
 	}
 	if err := p.b.st.ContinueTask(m.ID, "c-b", "x", AudienceCoordinator); !errors.Is(err, ErrRejected) {
 		t.Fatalf("b's coordinator continued a's task: %v", err)

@@ -208,6 +208,7 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 		Type, ID, Text, Command, Status, Server, Tool, Query string
 		Changes                                              []struct {
 			Path string `json:"path"`
+			Diff string `json:"diff,omitempty"`
 		}
 	}
 	if json.Unmarshal(raw, &item) != nil {
