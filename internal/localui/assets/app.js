@@ -68,7 +68,7 @@
     trigger.setAttribute('popovertarget',menu.id);
     trigger.setAttribute('aria-controls',menu.id);select.after(trigger);(select.closest('dialog,[popover]')||root).append(menu);select.hidden=true;
     select.labels[0]?.addEventListener('click',event=>{event.preventDefault();trigger.focus();});
-    let options=[];
+    let options=[],displayedValue,displayedLabel;
     const isOpen=()=>menu.matches(':popover-open');
     function close(restore=false){if(isOpen())menu.hidePopover();trigger.setAttribute('aria-expanded','false');if(restore)trigger.focus();}
     function renderLabel(node,option,provider=''){
@@ -84,11 +84,15 @@
     }
     function sync(){
       const option=select.selectedOptions[0];
-      const provider=grouped&&names[option?.value.split(':',1)[0]];
-      if(provider&&option.textContent.startsWith(provider+' ')){
-        value.replaceChildren(el('span',provider,'am-model-trigger-provider'),
-          el('span',option.textContent.slice(provider.length),'am-muted'));
-      }else renderLabel(value,option);
+      const currentValue=option?.value,currentLabel=option?.textContent||tr('Нет данных');
+      if(displayedValue!==currentValue||displayedLabel!==currentLabel){
+        displayedValue=currentValue;displayedLabel=currentLabel;
+        const provider=grouped&&names[currentValue?.split(':',1)[0]];
+        if(provider&&currentLabel.startsWith(provider+' ')){
+          value.replaceChildren(el('span',provider,'am-model-trigger-provider'),
+            el('span',currentLabel.slice(provider.length),'am-muted'));
+        }else renderLabel(value,option);
+      }
       if(iconPaths){
         trigger.title=label+', '+value.textContent;
         trigger.setAttribute('aria-label',trigger.title);
@@ -173,7 +177,11 @@
     });
     menu.addEventListener('toggle',()=>trigger.setAttribute('aria-expanded',String(isOpen())));
     new MutationObserver(()=>{close();sync();}).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
-    window.addEventListener('resize',()=>close());select.addEventListener('change',sync);
+    window.addEventListener('resize',()=>{
+      if(grouped){if(isOpen())positionPopover(menu,trigger,276,true);}
+      else close();
+    });
+    select.addEventListener('change',sync);
     selectViews.set(select.id,{sync,trigger});sync();
     return trigger;
   }
