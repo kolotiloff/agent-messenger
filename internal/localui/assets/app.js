@@ -1490,7 +1490,8 @@
     const layer=$('window-setup-dialog')?.open?$('window-setup-dialog'):$('settings-dialog').open?$('settings-dialog'):noticeHome;
     if(box.parentNode!==layer)layer.prepend(box);
     const visible=notices.filter(n=>noticeMode!=='off'||n.key==='manual-update-check'||n.key.startsWith('window-setup-test-'));
-    box.replaceChildren();box.hidden=!visible.length;
+    const cards=$('notice-cards');
+    cards.replaceChildren();cards.hidden=!visible.length;
     for(const n of visible){
       const card=el('div',undefined,'am-notice am-notice-'+n.kind);card.dataset.key=n.key;
       const icon=n.kind==='updating'?updateSpinner():document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -1507,7 +1508,7 @@
         button.type='button';button.onclick=n.action;card.append(button);
       }
       card.append(close);
-      box.append(card);
+      cards.append(card);
     }
     updateNoticeTooltips();
   }
