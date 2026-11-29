@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-372 hides pane expansion when only one chat is visible, including with the archive open. T-398 reserves Escape for an open file menu instead of stopping the task. The full split-pane fixture passed in Chromium and WebKit, including sending a dictated reply after dismissing the file menu.
+
 T-372 extends the archive divider through the caption row beside side-by-side chat panes. The archive toggle stays in place, and the divider disappears when the archive is closed or a pane is expanded.
 
 T-397 collapses a multiline new-task composer to one line while the launch request runs. If launch fails, the full draft and its height return. The Chromium and WebKit fixtures verified both states in a narrow window.

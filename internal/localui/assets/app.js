@@ -636,7 +636,7 @@
     const primary=paneBoard?null:layout.querySelector(':scope > .am-chat');
     const cells=workspacePanes().filter(pane=>!pane.cell.hidden);
     const panes=[primary,reader,...cells.map(pane=>pane.cell)].filter(Boolean);
-    const split=panes.length>1||!$('task-panel').hidden;
+    const split=panes.length>1;
     if(expandedPane&&(!panes.includes(expandedPane)||!split))expandedPane=null;
     const expandedCell=cells.find(pane=>pane.cell===expandedPane);
     const mode=expandedPane===null?'':expandedPane===reader?'reader':
@@ -7633,8 +7633,9 @@
   $('lost-close').addEventListener('click',()=>closeHere());
   document.addEventListener('keydown',e=>{
     const task=selectedTaskRow();
-    if(tab==='tasks'&&e.key==='Escape'&&!e.isComposing&&task&&canStopTask(task)&&!stopProgress(task)&&!$('compose').hidden&&!$('compose').inert&&
-      !document.querySelector('dialog[open]')&&!e.target.closest?.('[role=listbox],[aria-expanded=true],.am-pane-toolbar,.am-pane-cell')){
+    if(tab==='tasks'&&e.key==='Escape'&&!e.defaultPrevented&&!e.isComposing&&task&&canStopTask(task)&&!stopProgress(task)&&!$('compose').hidden&&!$('compose').inert&&
+      !document.querySelector('dialog[open], [popover]:popover-open:not(.am-button-tooltip)')&&
+      !e.target.closest?.('[role=listbox],[aria-expanded=true],.am-pane-toolbar,.am-pane-cell')){
       e.preventDefault();stopSelectedTask();
     }
   });
