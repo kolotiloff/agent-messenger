@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-367 — Show parallel work in the public overview
+
+Capture both themes from the current window in Chromium with fictional projects and agents. Show two active conversations side by side and a third project in the sidebar. Update the README to describe split conversations, reply controls and file previews.
+
 ## 2026-11-29 — T-391 — Check the notification stack independently of restart status
 
 Count the remote update cards in their own stack and verify that the local restart status is hidden in this fixture. The restart control shares the window overlay but is separate from the three-card queue. PR #267.
