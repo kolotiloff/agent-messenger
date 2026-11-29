@@ -629,12 +629,13 @@
   }
   function placePaneCaption(positions){
     const layout=$('task-layout');
-    const top=positions.length<=1?[]:narrowPaneLayout.matches?positions.slice(0,1):positions.filter(position=>position.top===0);
+    const fileOpen=layout.hasAttribute('data-file-active');
+    const top=fileOpen||positions.length<=1?[]:narrowPaneLayout.matches?positions.slice(0,1):positions.filter(position=>position.top===0);
     const first=taskPanes.get(top[0]?.node)?.header;
     const last=taskPanes.get(top.at(-1)?.node)?.header;
     const destination=last||paneToolbar;
     layout.toggleAttribute('data-split-caption',!!last);
-    paneToolbar.hidden=!!last||(draftOpen&&!paneActive);
+    paneToolbar.hidden=!!last||(!fileOpen&&draftOpen&&!paneActive);
     for(const {header} of taskPanes.values()){
       header.toggleAttribute('data-caption',top.some(position=>taskPanes.get(position.node).header===header));
       header.toggleAttribute('data-caption-start',header===first);
@@ -642,8 +643,17 @@
     }
     if(paneStrip.parentElement!==destination)destination.append(paneStrip);
     paneStrip.setAttribute('role',last?'presentation':'tablist');
+    window.taskFiles.placeTabs(last);
   }
   narrowPaneLayout.addEventListener('change',syncTaskPanes);
+  $('task-layout').addEventListener('fileviewchange',()=>{
+    const fileOpen=$('task-layout').hasAttribute('data-file-active');
+    if(primaryTab){
+      primaryTab.tab.toggleAttribute('data-active',!fileOpen);
+      primaryTab.label.setAttribute('aria-selected',String(!fileOpen));
+    }
+    syncTaskPanes();
+  });
   if(!paneHost)window.messengerPaneTitle=(frame,title)=>{
     const pane=taskPanes.get(frame.closest('.am-pane-cell')?.dataset.taskPane);
     if(!pane||pane.chat!==frame)return;
@@ -670,6 +680,7 @@
     if(!primaryPane){primary.removeAttribute('role');primary.removeAttribute('aria-labelledby');}
     $('task-head').hidden=!!paneActive||!draftOpen;
     const shown=pane=>!!paneActive&&(pane===paneActive||pane.placement==='alongside');
+    const fileOpen=$('task-layout').hasAttribute('data-file-active');
     const ordered=[...taskPanes.values()];
     const visibleIDs=ordered.filter(shown).map(pane=>pane.id),visible=visibleIDs.length;
     const primaryParent=primaryPane?.cell||paneGrid;
@@ -679,7 +690,7 @@
       for(const pane of ordered.slice().reverse()){
         const active=pane===paneActive,showing=shown(pane);
         const full=primaryParent===pane.cell;
-        const localTab=visible>1&&showing;
+        const localTab=!fileOpen&&visible>1&&showing;
         pane.cell.hidden=!showing;
         pane.node.hidden=!showing||full;
         paneVisibility(pane,showing&&!full);
@@ -692,10 +703,10 @@
           if(pane.tab.parentNode!==paneStrip||pane.tab.nextElementSibling!==nextTab)paneStrip.insertBefore(pane.tab,nextTab);
           nextTab=pane.tab;
         }
-        pane.tab.toggleAttribute('data-active',active);
+        pane.tab.toggleAttribute('data-active',active&&!fileOpen);
         setTaskTabTitle(pane,draftOpen&&active?tr('Новая задача'):pane.title);
         pane.label.setAttribute('aria-controls',full?primary.id:pane.node.id);
-        pane.label.setAttribute('aria-selected',String(active||localTab));
+        pane.label.setAttribute('aria-selected',String(!fileOpen&&(active||localTab)));
         pane.label.tabIndex=active||visible>1?0:-1;
         pane.close.tabIndex=pane.label.tabIndex;
       }
@@ -707,6 +718,7 @@
     paneBoard.toggleAttribute('data-single',visible<=1);
   }
   function activatePane(pane){
+    window.taskFiles.returnToChat();
     // A regular tab can already be visible beside a split pane. Keep it
     // in that split when focus moves to another visible tab.
     if(paneActive&&paneActive!==pane&&!paneActive.cell.hidden&&!pane.cell.hidden)paneActive.placement='alongside';
@@ -718,6 +730,7 @@
     savePanes();
   }
   function switchActivePane(task,name){
+    window.taskFiles.returnToChat();
     const previous=paneActive,pane=taskPanes.get(task.id);
     if(pane&&!pane.cell.hidden){activatePane(pane);return;}
     replacePaneTask(previous,task,name);
@@ -773,6 +786,7 @@
       tab.setAttribute('data-active','');label.setAttribute('aria-selected','true');
       strip.append(tab);
       const dismiss=()=>{clearTaskWorkspace();renderMachines();focusEmptyWorkspace();};
+      label.onclick=()=>window.taskFiles.returnToChat();
       close.onclick=dismiss;
       label.onkeydown=event=>{
         if(event.key==='Delete'){event.preventDefault();dismiss();}
@@ -2728,6 +2742,7 @@
         row.append(agent,el('span',t.title,'am-task-title'),status);
       }
       row.addEventListener('click',()=>{
+        window.taskFiles.returnToChat();
         if(paneBoard){switchActivePane(t,name);return;}
         if(name!==project){selectProject(name,t.id,'');return;}
         if(draftOpen)closeTaskDraft();
@@ -3117,6 +3132,7 @@
     feedSignature='';
   }
   function openTaskDraft(focus=true,name,computer){
+    window.taskFiles.returnToChat();
     draftOpen=true;
     $('task-new').setAttribute('aria-expanded','true');
     $('task-draft').hidden=false;
@@ -3866,6 +3882,9 @@
     for(const notice of root.querySelectorAll('[data-show-after][hidden]')){
       if(now>=Number(notice.dataset.showAfter))notice.hidden=false;
     }
+    for(const status of thread.querySelectorAll('[data-hide-after]:not([hidden])')){
+      if(now>=Number(status.dataset.hideAfter))status.hidden=true;
+    }
     for(const timer of root.querySelectorAll('[data-command-start]')){
       timer.textContent=commandElapsed(Number(timer.dataset.commandStart));
     }
@@ -3988,9 +4007,11 @@
     viewerApply();
   }
   function openPicture(list,at){
+    if(paneHost){paneHost.messengerOpenPicture?.(list,at);return;}
     viewer.list=list;viewerShow(at);
     const d=$('picture-dialog');if(!d.open)d.showModal();
   }
+  if(!paneHost)window.messengerOpenPicture=openPicture;
   async function copyPicture(){
     const img=$('picture-image'),button=$('picture-copy'),status=$('picture-copy-status');
     if(pictureCopyPending||!img.complete||!img.naturalWidth)return;
@@ -4040,7 +4061,22 @@
     });
     // A click on the dimmed area outside the window closes it.
     d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});
-    stage.addEventListener('wheel',e=>{e.preventDefault();viewerZoom(viewer.scale*Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.002)),e.clientX,e.clientY);},{passive:false});
+    let wheelFrame=0,wheelZoom=0,wheelX=0,wheelY=0;
+    stage.addEventListener('wheel',event=>{
+      event.preventDefault();
+      const unit=event.deltaMode===1?16:event.deltaMode===2?stage.clientHeight:1;
+      wheelZoom-=event.deltaY*unit*(event.ctrlKey?0.01:0.002);
+      wheelX=event.clientX;wheelY=event.clientY;
+      if(wheelFrame)return;
+      wheelFrame=requestAnimationFrame(()=>{
+        if(d.open)viewerZoom(viewer.scale*Math.exp(wheelZoom),wheelX,wheelY);
+        wheelFrame=wheelZoom=0;
+      });
+    },{passive:false});
+    d.addEventListener('close',()=>{
+      cancelAnimationFrame(wheelFrame);
+      wheelFrame=wheelZoom=0;
+    });
     let drag=null;
     stage.addEventListener('pointerdown',e=>{
       if(e.button!==0||e.target.closest('button'))return;
@@ -4169,7 +4205,24 @@
     if(preview)items.push(preview);
     return items;
   }
+  let filePress=null;
+  const taskThread=$('thread');
+  taskThread.addEventListener('pointerdown',event=>{
+    if(event.button===0&&event.target.closest('.am-file-changes-more > summary,.am-file-link'))filePress=event.pointerId;
+  });
+  function releaseFilePress(event){
+    if(event.type!=='blur'&&filePress!==event.pointerId)return;
+    const pressed=filePress;
+    if(pressed===null)return;
+    setTimeout(()=>{
+      if(filePress!==pressed)return;
+      filePress=null;
+      renderThread();
+    },0);
+  }
+  for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,releaseFilePress);
   function renderFeed(t){
+    if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
     const signature=JSON.stringify([t,feed.items,online]);if(signature===feedSignature)return;
     const items=visibleFeedItems(feed.items||[]);
@@ -4400,11 +4453,12 @@
             c.querySelector('.am-disposition')?.before(details);
           }
         }
+        const fileKey=it.run||it.at||index;
         if(changes){
-          c.append(fileChangeCard(changes,index,reportFiles));
+          c.append(fileChangeCard(changes,fileKey,reportFiles));
           appliedFiles.delete(it.run);
         }
-        if(listed?.files.size)c.append(fileChangeCard(listed.files,'report-'+index,reportFiles,true));
+        if(listed?.files.size)c.append(fileChangeCard(listed.files,'report-'+fileKey,reportFiles,true));
         let note;
         if(!it.verified&&it.kind==='report'&&it.state==='running'){group=null;continue;}
         if(!it.verified)note=delivery(it.kind==='report'?tr('Отчёт сохранён без подтверждения запуска'):tr('Не опубликовано: запуск не прошёл проверку'),'am-status-bad');
@@ -4500,7 +4554,7 @@
     else if(!online)text=tr('Клиент недоступен');
     else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch)text=taskStatus(t)[0];
     else if(t.quiet?.final_at){
-      if(quiet)return null;
+      if(quiet&&!quiet.hidden)return null;
       text=tr('Завершает работу');
     }else{
       working=true;
@@ -4512,6 +4566,7 @@
     const progress=el('div',text,'am-turn-progress am-small am-muted');
     progress.classList.toggle('am-tool-running-label',working);
     progress.setAttribute('role','status');
+    if(t.quiet?.final_at&&quiet?.dataset.showAfter&&!sending)progress.dataset.hideAfter=quiet.dataset.showAfter;
     return progress;
   }
   function nearBottom(thread){return thread.scrollHeight-thread.clientHeight-thread.scrollTop<40;}
@@ -5631,6 +5686,7 @@
       row.append(when,titleCell,duration,tokens);
       if(!task.usage_missing&&typeof task.input_tokens==='number')tokens.title=usageLong(task);
       row.addEventListener('click',()=>{
+        window.taskFiles.returnToChat();
         if(paneBoard){
           show('tasks');
           switchActivePane({...task,title:task.title||tr('Без названия')},task.project||project);
@@ -6855,6 +6911,7 @@
     });
   }
   function selectProject(name,task='',computer,shared=null){
+    if(task||shared)window.taskFiles.returnToChat();
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
     if(!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();

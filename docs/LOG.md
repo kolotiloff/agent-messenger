@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-28 — T-268, T-361, T-363 and T-390 — Pictures, file tabs and limits
+
+The main window opens images from any pane and coalesces wheel zoom updates. Local Markdown uses workspace tabs and a file actions menu. Report disclosures retain their open state through feed refreshes. The limits list indents agents and keeps dividers between computers. Remote file previews still require a content transfer mechanism.
+
 ## 2026-11-28 — T-385 — Activity in the conversation
 
 Live phase labels scroll with the messages. Running commands use the action group. Reasoning is shown from provider lifecycle events with no reasoning content in the feed.

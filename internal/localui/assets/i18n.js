@@ -13,6 +13,7 @@
   'Остановите текущий запуск, чтобы продолжить с новыми настройками.':'Stop the current run to continue with the new settings.',
 
   'Открытые файлы':'Open files',
+  'Действия с файлом':'File actions',
   'Открыть файл':'Open file',
   'Открыть в отдельном окне':'Open in a separate window',
   'Не удалось открыть отдельное окно':'Could not open a separate window',

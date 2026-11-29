@@ -32,7 +32,7 @@ window.taskFiles = (() => {
     const link = make('button', label, 'am-file-link');
     link.type = 'button';
     link.title = ref.path;
-    link.addEventListener('click', () => open(ref, source));
+    link.addEventListener('click', () => open(ref, source, /\.(?:ps1|cmd|bat|sh|bash|zsh|fish|py|rb|pl)$/i.test(ref.name)));
     link.addEventListener('contextmenu', event => {
       event.preventDefault();
       showLinkMenu(ref, source, link, event.clientX, event.clientY);
@@ -213,13 +213,13 @@ window.taskFiles = (() => {
     return target;
   }
 
-  let panel, tabs, pathLabel, body, status, actions, linkMenu;
+  let layout, panel, tabs, body, status, actions, actionButton, linkMenu;
   const documents = [];
   const nativeSaves = new Map();
   let active;
 
   function setup() {
-    const layout = document.getElementById('task-layout') || document.getElementById('am-concept');
+    layout = document.getElementById('task-layout') || document.getElementById('am-concept');
     panel = make('section', undefined, 'am-file-viewer');
     panel.hidden = true;
     panel.setAttribute('aria-label', tr('Содержимое файла'));
@@ -230,38 +230,95 @@ window.taskFiles = (() => {
     const toolbar = layout.querySelector('.am-task-toolbar');
     if (toolbar) toolbar.insertBefore(tabs, toolbar.lastElementChild);
     else panel.append(tabs);
-    pathLabel = make('div', undefined, 'am-file-path am-muted');
-    actions = make('div', undefined, 'am-file-actions');
+    actionButton = make('button', '⋯', 'am-icon-btn am-chrome-icon am-file-menu-button');
+    actionButton.type = 'button';
+    actionButton.title = tr('Действия с файлом');
+    actionButton.setAttribute('aria-label', actionButton.title);
+    actionButton.setAttribute('aria-expanded', 'false');
+    actionButton.setAttribute('aria-haspopup', 'menu');
+    actionButton.setAttribute('popovertarget', 'am-file-actions');
+    actionButton.hidden = true;
+    if (toolbar) toolbar.insertBefore(actionButton, toolbar.lastElementChild);
+    else panel.append(actionButton);
+    actions = make('div', undefined, 'am-select-menu am-context-menu am-file-actions');
+    actions.id = 'am-file-actions';
+    actions.setAttribute('role', 'menu');
+    actions.setAttribute('popover', 'auto');
+    document.getElementById('am-concept').append(actions);
+    actions.addEventListener('beforetoggle', event => {
+      const open = event.newState === 'open';
+      actionButton.setAttribute('aria-expanded', String(open));
+      if (open) requestAnimationFrame(() => {
+        if (!actions.matches(':popover-open')) return;
+        const anchor = actionButton.getBoundingClientRect();
+        actions.style.left = Math.max(0, anchor.right - actions.offsetWidth) + 'px';
+        actions.style.top = anchor.bottom + 'px';
+        actions.firstElementChild?.focus({preventScroll:true});
+      });
+    });
+    actions.addEventListener('keydown', event => {
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      const items = [...actions.querySelectorAll('button:enabled')];
+      const at = items.indexOf(document.activeElement);
+      items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    });
     status = make('p', undefined, 'am-file-status am-muted');
     status.setAttribute('role', 'status');
     body = make('div', undefined, 'am-dialog-body am-file-content');
     body.id = 'am-file-content';
     body.tabIndex = 0;
     body.setAttribute('role', 'tabpanel');
-    panel.append(pathLabel, actions, status, body);
+    panel.append(status, body);
     layout.append(panel);
+  }
+
+  function placeTabs(header) {
+    if (!tabs) return;
+    const holder = header || actionButton.parentElement;
+    if (tabs.parentElement !== holder) holder.insertBefore(tabs, header ? null : actionButton);
+  }
+
+  function setActiveFile(shown) {
+    layout.toggleAttribute('data-file-active', shown);
+    panel.hidden = actionButton.hidden = !shown;
+    tabs.hidden = !documents.length;
+    layout.dispatchEvent(new Event('fileviewchange', {bubbles:true}));
+  }
+
+  function returnToChat() {
+    if (!active) return;
+    active.scroll = body.scrollTop;
+    active.tab.removeAttribute('data-active');
+    active.button.setAttribute('aria-selected', 'false');
+    active = null;
+    if (actions.matches(':popover-open')) actions.hidePopover();
+    setActiveFile(false);
   }
 
   function closeTab(doc) {
     const index = documents.indexOf(doc);
     documents.splice(index, 1);
     doc.tab.remove();
-    if (doc !== active) { active?.button.focus(); return; }
+    tabs.hidden = !documents.length;
+    if (doc !== active) return;
     const next = documents[index] || documents[index - 1];
     if (next) { show(next); next.button.focus(); return; }
-    active = null;
-    panel.hidden = tabs.hidden = true;
+    returnToChat();
     body.replaceChildren();
     actions.replaceChildren();
-    (doc.opener?.isConnected ? doc.opener : document.getElementById('thread'))?.focus({preventScroll:true});
+    const opener = doc.opener?.isConnected ? doc.opener : layout.querySelector('[role=tab][aria-selected=true], #thread');
+    opener?.focus({preventScroll:true});
   }
 
   function addTab(ref, source, key) {
     const tab = make('div', undefined, 'am-pane-tab');
+    tab.setAttribute('role', 'presentation');
     const button = make('button', ref.name, 'am-quiet-button');
     button.type = 'button';
     button.id = 'am-file-tab-' + crypto.randomUUID();
     button.title = ref.path;
+    button.setAttribute('aria-selected', 'false');
     button.setAttribute('role', 'tab');
     button.setAttribute('aria-controls', body.id);
     const close = make('button', undefined, 'am-icon-btn am-close-x');
@@ -272,6 +329,7 @@ window.taskFiles = (() => {
     const doc = {ref, source, key, tab, button, opener:document.activeElement, scroll:0};
     button.onclick = () => show(doc);
     button.onkeydown = event => {
+      if (event.key === 'Delete') { event.preventDefault(); closeTab(doc); return; }
       const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
       if (!offset) return;
       event.preventDefault();
@@ -303,6 +361,8 @@ window.taskFiles = (() => {
     };
     linkMenu.replaceChildren(
       item('Открыть файл', () => open(ref, source)),
+      ...(!source.remote && !/\.(?:md|markdown|mdown)$/i.test(ref.name)
+        ? [item('Открыть в отдельном окне', () => open(ref, source, true))] : []),
       item('Копировать путь', () => { void navigator.clipboard.writeText(ref.path).catch(() => {}); }),
     );
     linkMenu.showPopover();
@@ -311,10 +371,31 @@ window.taskFiles = (() => {
     linkMenu.firstElementChild.focus({preventScroll:true});
   }
 
-  function action(label, listener) {
-    const button = make('button', tr(label), 'am-inline-action');
+  const actionIcons = {
+    copyPath:'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
+    window:'M14 4h6v6M20 4l-9 9M11 5H5v14h14v-6',
+    copy:'M8 8h12v12H8zM16 8V4H4v12h4',
+    download:'M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4',
+    edit:'M4 20l5-1 11-11-4-4L5 15zM13 7l4 4',
+    folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+  };
+
+  function action(label, icon, listener) {
+    const button = make('button', tr(label), 'am-select-option');
     button.type = 'button';
-    button.addEventListener('click', listener);
+    button.setAttribute('role', 'menuitem');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', actionIcons[icon]);
+    svg.append(path);
+    button.prepend(svg);
+    button.addEventListener('click', () => {
+      actions.hidePopover();
+      actionButton.focus({preventScroll:true});
+      listener();
+    });
     actions.append(button);
     return button;
   }
@@ -352,11 +433,35 @@ window.taskFiles = (() => {
     setStatus(doc, tr(result === 'saved' ? 'Файл сохранён' : 'Не удалось сохранить файл'));
   }
 
-  async function open(ref, source) {
+  async function open(ref, source, separate = false, opener) {
+    if (location.pathname === '/task-pane' && window.parent !== window) {
+      return window.parent.taskFiles.open(ref, source, separate, window.frameElement);
+    }
+    if (separate && !source.remote) {
+      const popup = nativeWindow.webkit?.messageHandlers?.reportFileWindow ? undefined : createPreviewWindow();
+      let shown = false;
+      try {
+        if (popup !== null) {
+          const file = await source.request(ref, 'preview');
+          if (file.format && !popup?.closed) { openSeparate({ref, file}, popup); shown = true; return; }
+          return openTab(ref, source, opener, file);
+        }
+      } catch (error) {
+        return openTab(ref, source, opener, undefined, error.message);
+      } finally {
+        // A populated preview must stay open after the file request returns.
+        if (popup && !shown) popup.close();
+      }
+    }
+    return openTab(ref, source, opener);
+  }
+
+  async function openTab(ref, source, opener, loaded, failure) {
     if (!panel) setup();
     const key = JSON.stringify([source.scope, source.remote, ref.path]);
     const existing = documents.find(doc => doc.key === key);
     const doc = existing || addTab(ref, source, key);
+    if (opener) doc.opener = opener;
     if (ref.line && ref.line !== doc.ref.line) {
       doc.ref = ref;
       doc.scroll = 0;
@@ -368,7 +473,8 @@ window.taskFiles = (() => {
     doc.button.focus({preventScroll:true});
     if (existing || source.remote) return;
     try {
-      doc.file = await source.request(ref, 'preview');
+      if (failure) throw Error(failure);
+      doc.file = loaded || await source.request(ref, 'preview');
       doc.message = !doc.file.format ? tr(doc.file.can_save ? 'Этот формат нельзя прочитать в окне.' : 'Файл слишком большой для просмотра.') : '';
     } catch (error) { doc.message = error.message; }
     if (doc === active) render(doc, true);
@@ -377,25 +483,30 @@ window.taskFiles = (() => {
   function show(doc) {
     if (active && active !== doc) active.scroll = body.scrollTop;
     active = doc;
-    panel.hidden = tabs.hidden = false;
+    setActiveFile(true);
     for (const item of documents) {
-      item.button.tabIndex = item === doc ? 0 : -1;
+      item.tab.toggleAttribute('data-active', item === doc);
       item.button.setAttribute('aria-selected', String(item === doc));
     }
     body.setAttribute('aria-labelledby', doc.button.id);
     render(doc, !doc.scroll);
   }
 
-  function openSeparate(doc) {
+  function createPreviewWindow() {
+    const popup = window.open('', '_blank', 'popup,resizable,width=860,height=680');
+    if (popup) popup.opener = null;
+    return popup;
+  }
+
+  function openSeparate(doc, previewWindow) {
     const {file, ref} = doc;
     const handler = nativeWindow.webkit?.messageHandlers?.reportFileWindow;
     if (handler) {
       handler.postMessage({name:file.name || ref.name, text:file.text || '', line:ref.line});
       return;
     }
-    const popup = window.open('', '_blank', 'popup,resizable,width=860,height=680');
+    const popup = previewWindow === undefined ? createPreviewWindow() : previewWindow;
     if (!popup) { setStatus(doc, tr('Не удалось открыть отдельное окно')); return; }
-    popup.opener = null;
     const preview = popup.document;
     preview.title = file.name || ref.name;
     const theme = getComputedStyle(document.getElementById('am-concept'));
@@ -425,18 +536,18 @@ window.taskFiles = (() => {
   function render(doc, revealLine) {
     const {ref, source, file} = doc;
     const path = file?.path || ref.path;
-    pathLabel.textContent = path;
+    doc.button.title = path;
     status.textContent = doc.message || '';
     body.replaceChildren();
     actions.replaceChildren();
-    action('Копировать путь', copy(doc, path));
+    action('Копировать путь', 'copyPath', copy(doc, path));
     if (!file) return;
     if (file.format) {
-      action('Открыть в отдельном окне', () => openSeparate(doc));
-      action('Копировать содержимое файла', copy(doc, file.text || ''));
+      action('Открыть в отдельном окне', 'window', () => openSeparate(doc));
+      action('Копировать содержимое файла', 'copy', copy(doc, file.text || ''));
     }
-    const run = (verb, label, then) => {
-      const button = action(label, async () => {
+    const run = (verb, label, icon, then) => {
+      const button = action(label, icon, async () => {
         button.disabled = true;
         try {
           const result = await source.request(ref, verb);
@@ -445,9 +556,9 @@ window.taskFiles = (() => {
         finally { button.disabled = false; }
       });
     };
-    if (file.can_save) run('download', 'Сохранить как…', value => save(doc, value.data, value.name));
-    if (file.can_edit) run('edit', 'Открыть в текстовом редакторе');
-    if (file.can_reveal) run('reveal', 'Показать в папке');
+    if (file.can_save) run('download', 'Сохранить как…', 'download', value => save(doc, value.data, value.name));
+    if (file.can_edit) run('edit', 'Открыть в текстовом редакторе', 'edit');
+    if (file.can_reveal) run('reveal', 'Показать в папке', 'folder');
     const directory = ref.path.slice(0, Math.max(ref.path.lastIndexOf('/'), ref.path.lastIndexOf('\\')) + 1);
     const target = file.format === 'markdown' ? markdown(body, file.text || '', {...source, directory}, ref.line)
       : file.format === 'text' ? plain(body, file.text || '', ref.line) : null;
@@ -459,5 +570,5 @@ window.taskFiles = (() => {
     const name = path.split(slash).pop();
     return name ? fileButton(label, reference(path) || {path, name, line:0}, source) : document.createTextNode(label);
   }
-  return {paragraph, link, saved, reportFileList};
+  return {paragraph, link, open, returnToChat, placeTabs, saved, reportFileList};
 })();

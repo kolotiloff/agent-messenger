@@ -179,14 +179,19 @@ if (require.main === module) (async()=>{
       const headingStyle=getComputedStyle(group.firstElementChild);
       const providers=[...group.querySelectorAll('.am-agent-limits-provider')].map(provider=>{
         const style=getComputedStyle(provider);
-        return [style.marginBlockStart,style.paddingBlockStart,style.borderBlockStartStyle];
+        return [style.marginBlockStart,style.marginInlineStart,style.borderBlockStartStyle];
       });
-      return {insets:[groupStyle.paddingBlockStart,headingStyle.marginBlockEnd,groupStyle.paddingBlockEnd],providers};
+      return {insets:[groupStyle.paddingBlockStart,headingStyle.marginBlockEnd,groupStyle.paddingBlockEnd],divider:groupStyle.borderBlockStartStyle,providers};
     }));
     assert.ok(limitSpacing.some(group=>group.providers.length>1));
-    for(const group of limitSpacing){
+    for(const [index,group] of limitSpacing.entries()){
       assert.deepEqual(group.insets,['16px','16px','16px']);
-      for(const provider of group.providers.slice(1))assert.deepEqual(provider,['8px','8px','solid']);
+      assert.equal(group.divider,index?'solid':'none');
+      for(const [agent,provider] of group.providers.entries()){
+        assert.equal(provider[0],agent?'16px':'0px');
+        assert.ok(parseFloat(provider[1])>0);
+        assert.equal(provider[2],'none');
+      }
     }
     const insets=node=>{const style=getComputedStyle(node);return [style.paddingBlock,style.paddingInline];};
     const limitsInsets=await limitsHeader.evaluate(insets);

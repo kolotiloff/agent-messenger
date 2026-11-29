@@ -17,7 +17,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     if(output)await fs.mkdir(output,{recursive:true});
     const reads = [], writes = [], errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    let stoppedPrimary=false;
+    let stoppedPrimary=false,reportRevision=0;
+    const reportAt=new Date().toISOString();
     let startedTask=null;
     let updateBlocked=true;
     let showFirstFrame;
@@ -45,6 +46,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           writes.push({path:url.pathname, body:request.postDataJSON()});
           if(url.pathname==='/api/restart-client'&&updateBlocked)
             return route.fulfill({status:409,json:{ok:false,state:'confirm',running:1,known:true,tasks:[]}});
+          if(url.pathname==='/api/task-file')return route.fulfill({json:{name:'Guide.md',path:'/fixture/Docs/Guide.md',format:'markdown',text:'# Guide'}});
           if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:[{path:'photo.png',data:'AAH/'}]}});
           if(url.pathname==='/api/task-start'){
             const payload=request.postDataJSON();
@@ -56,6 +58,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         }
         if(url.pathname==='/api/task'&&startedTask&&url.searchParams.get('id')===startedTask.id)
           return route.fulfill({json:{task:startedTask,items:[{kind:'task',author:'owner',at:startedTask.created_at,text:startedTask.title}]}});
+        if(url.pathname==='/api/task-image')return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBC4AAAAASUVORK5CYII=','base64')});
         const json=reply(url,url.searchParams.get('project') || 'game',projects);
         if(url.pathname==='/api/window'&&startedTask?.project===json.project)json.tasks=[...json.tasks,startedTask];
         if(url.pathname==='/api/usage-stats')json.recent.push({
@@ -63,7 +66,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         });
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
           if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
-          if(request.frame().parentFrame()&&task.id==='game-2')return {...task,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
+          if(task.id==='game-2')return {...task,remote:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:'cancelled',can_continue:true};
           return task;
         });
@@ -75,14 +78,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             json.task.state='interrupted';
             json.task.can_continue=true;
             json.task.remote={id:'pc1',name:'Проверочный компьютер'};
-            json.items.push({kind:'report',verified:true,at:new Date().toISOString(),text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли.\n[Messenger] Tokens of this task so far: new input 100, output 10.'});
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли. '+reportRevision+'\n[Messenger] Tokens of this task so far: new input 100, output 10.', images:[{id:'fixture-image',name:'check.png'}]});
           }
           if(json.task.id==='game-4'&&stoppedPrimary){
             json.task.state='cancelled';
             json.task.can_continue=true;
             json.items.push({kind:'outcome',state:'cancelled',at:new Date().toISOString(),text:'the task was cancelled; its report, if any, was not published'});
           }
-          if(json.task.id==='game-2')json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
+          if(json.task.id==='game-2'){
+            delete json.task.remote;
+            json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md).'});
+          }
         }
         return route.fulfill({json});
       }
@@ -195,9 +202,24 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(fileSpacing.rowGap,0);
     assert.equal(fileSpacing.rowHeight,fileSpacing.lineHeight);
     assert.equal(fileSpacing.marker,'none');
-    await reportedFiles.getByText('Показать ещё (1)',{exact:true}).click();
+    const moreFiles=reportedFiles.getByText('Показать ещё (1)',{exact:true});
+    await moreFiles.hover();
+    await page.mouse.down();
+    reportRevision=1;
+    await page.waitForResponse(response=>new URL(response.url()).searchParams.get('id')==='game-1');
+    await page.mouse.up();
     await reportedFiles.getByRole('button',{name:'Src/Four.cs',exact:true}).waitFor();
-    await content(first).getByText(/Тесты прошли/).waitFor();
+    await content(first).getByText('Тесты прошли. 1',{exact:false}).waitFor();
+    await content(first).getByRole('img',{name:'check.png'}).click();
+    const photo=page.getByRole('dialog',{name:'check.png'});
+    await photo.waitFor();
+    assert.ok((await photo.boundingBox()).width>1300);
+    assert.equal(await content(first).locator('#picture-dialog[open]').count(),0);
+    await photo.locator('img').hover();
+    await page.mouse.wheel(0,-280);
+    await photo.locator('#picture-zoom-reset').getByText(/^(?:1[1-9]\d|[2-8]\d\d)%$/).waitFor();
+    await page.keyboard.press('Escape');
+    await photo.waitFor({state:'hidden'});
     assert.equal(await content(first).getByText(/Tokens of this task so far/).count(),0);
     assert.equal(await content(first).locator('.am-disposition .am-file-link').count(),0);
     assert.equal(await mainTitle.isVisible(),false);
@@ -320,6 +342,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await primary.inputValue(),'Основной черновик');
     assert.equal(await strip.isVisible(),false);
     assert.equal(await sidebarTask.getAttribute('aria-pressed'),'true');
+    await content(second).getByRole('button',{name:'Guide',exact:true}).click();
+    const fileTab=page.getByRole('tab',{name:'Guide.md',exact:true});
+    const fileView=page.locator('.am-file-viewer');
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    assert.equal(await fileTab.getAttribute('aria-selected'),'true');
+    assert.equal(await content(second).locator('.am-file-viewer').count(),0);
+    assert.equal(await fileTab.evaluate(node=>!!node.closest('.am-task-toolbar')),true);
+    assert.equal((await fileView.boundingBox()).width,(await page.locator('#task-layout').boundingBox()).width);
+    await tab(first).click();
+    await fileView.waitFor({state:'hidden'});
+    await fileTab.waitFor();
+    assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
+    await fileTab.click();
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
+    await fileView.waitFor({state:'hidden'});
+    assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
     assert.notEqual(await page.evaluate(()=>window.taskUsedMachineDragImage),true);
     assert.equal(writes.some(write=>write.path==='/api/machine-order'),false);
     async function verifySplit(){

@@ -594,8 +594,8 @@ func TestRemoteTaskProgressReachesTheStarter(t *testing.T) {
 	if f.Items[6].Title != "Команда" || f.Items[6].Description != "List level files" {
 		t.Fatalf("tool title %+v", f.Items[6])
 	}
-	if f.Items[3].Title != "cmd-1" || f.Items[5].Title != "cmd-1" {
-		t.Fatalf("command activity %+v %+v", f.Items[3], f.Items[5])
+	if f.Items[5].Title != "cmd-1" || f.Items[7].Title != "cmd-1" {
+		t.Fatalf("command activity %+v %+v", f.Items[5], f.Items[7])
 	}
 	// Progress is for the window only: the coordinator gets no event for it.
 	for _, e := range p.a.events(t, AudienceCoordinator, 0) {

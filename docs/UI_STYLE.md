@@ -33,7 +33,7 @@ Live activity scrolls with the conversation. The active command group shows elap
 
 Report file cards use the command group's section gap above the card and its disclosure chevron for additional files. File rows have no vertical padding between them.
 
-In the limits popover, use the section gap above and below each computer group and below the computer name. Separate adjacent agents on the same computer with an inset rule and a control gap on each side.
+In the limits popover, use the section gap above and below each computer group and below the computer name. Indent agents by the same amount as tasks under computers. Use a section gap between agents and a rule between computers.
 
 The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses a static ring.
 

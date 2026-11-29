@@ -1074,3 +1074,7 @@ The chat composer can select the model and access for the next launch of an exis
 ## D-282 — Put live activity in the conversation
 
 T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed.
+
+## D-283 — Use the workspace for report previews
+
+Open pictures in the main window and update wheel zoom once per frame around the pointer. Open local Markdown files in the task toolbar with the file name and a single action menu. Retain the chat layout and draft behind the file view. A script opens as read-only text in a separate window. Keep the registered executor workspace check for file reads. Indent agents in usage limits and use divider lines between computers.
