@@ -4115,7 +4115,7 @@
   }
   function fileChangeCard(files,key,fileSource,reported=false){
     const card=el('section',undefined,'am-file-changes');
-    const header=el('div',(reported?tr('Файлы из отчёта'):tr('Изменённые файлы'))+' ('+files.size+')','am-file-change-row');
+    const header=el('div',(reported?tr('Файлы из отчёта'):tr('Изменённые файлы'))+' ('+files.size+')','am-file-change-row am-file-change-heading');
     const counts=(added,removed)=>{
       const pair=el('span',undefined,'am-file-counts');
       pair.append(el('span','+'+added,'am-status-good'),el('span','−'+removed,'am-status-bad'));
@@ -4133,7 +4133,15 @@
     for(const [path,file] of files){
       const row=el('div',undefined,'am-file-change-row am-small');
       const label=file.raw||path;
-      row.append(fileSource&&window.taskFiles?window.taskFiles.link(label,label,fileSource):el('span',label));
+      const tail=Math.max(label.lastIndexOf('/'),label.lastIndexOf('\\'))+1;
+      const split=tail<label.length?tail:0;
+      const entry=fileSource&&window.taskFiles&&tail<label.length?window.taskFiles.link(label,label,fileSource):el('span',label);
+      entry.classList.add('am-file-change-path');
+      entry.title ||= label;
+      entry.setAttribute('aria-label',label);
+      entry.replaceChildren(el('span',label.slice(split),'am-file-change-name'));
+      if(split)entry.append(el('span',label.slice(0,split-1)||label[0],'am-file-change-directory'));
+      row.append(entry);
       if(file.counted)row.append(counts(file.added,file.removed));
       (index++<3?card:more).append(row);
     }

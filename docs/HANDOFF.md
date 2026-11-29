@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-363 tightens the report file rows, shows the file name before a muted directory, and uses the same disclosure chevron as the conversation's command groups. Opening a file still uses the full path. Counts come from file change events recorded for the publishing run.
+
 T-393 recognizes a saved late executor report when an older version left a remote conversation marked as closed locally with an unknown outcome. Only a report received after the latest close counts. The conversation can then be continued explicitly with another model or protection level. Disabled selectors keep a neutral appearance.
 
 T-380 enables dictation by default when no preference has been saved. Unavailable microphones point to the missing setup step. T-088 keeps the coordinator's usage line in the report data and hides it from the chat.
