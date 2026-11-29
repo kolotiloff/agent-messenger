@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Keep command disclosures in transcript order
+
+Codex fixed a PR #279 audit finding on `codex/t397-command-event-order`. Chromium and WebKit reproduced the split disclosure on the audited head and verified the updated command, intervening progress, mixed action count, and final report.
+
 ## 2026-11-29 — T-397 — Preserve chat position when the reply field resizes
 
 PR #277 applies the new footer inset in the input event. Both local browser engines reproduced the previous 42 px inset mismatch and passed 240 growth and shrink updates per engine across three viewport sizes, at the end and above it. The browser assertion also checks the geometry in the input event.

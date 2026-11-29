@@ -4559,11 +4559,40 @@
     if(links.length)markMissingFiles(fileSource,links);
     return card;
   }
+  const commandIdentity=it=>JSON.stringify([it.run||0,it.title]);
+  const isTurnBoundary=it=>['task','answer','report','question','outcome'].includes(it.kind);
+  function commandResults(raw){
+    const pending=new Map(),results=new Map(),paired=new Set();
+    let previous;
+    const isCommandResult=it=>it?.kind==='tool'&&isCommandTool((it.title||'').toLowerCase());
+    const sameCommand=(start,result)=>start.text===result.text&&start.run===result.run;
+    for(const it of raw){
+      if(isTurnBoundary(it))pending.clear();
+      // Codex includes the command text at launch and emits the detailed tool
+      // row immediately before the corresponding end, which carries the ID.
+      if(it.kind==='command_start'&&it.text)pending.set(commandIdentity(it),it);
+      if(it.kind==='command_end'){
+        const key=commandIdentity(it),start=pending.get(key);
+        if(start&&isCommandResult(previous)&&sameCommand(start,previous)){
+          results.set(start,previous);
+          paired.add(previous);
+        }
+        pending.delete(key);
+      }
+      // Owner notes can be merged by timestamp between the two provider events.
+      if(it.kind!=='note')previous=it;
+    }
+    // A refresh can stop between the tool row and its end. The existing
+    // launch row covers that command until the end identifies its exact slot.
+    if(isCommandResult(previous)&&[...pending.values()].some(start=>sameCommand(start,previous)))paired.add(previous);
+    return {results,paired};
+  }
   // A provider snapshot replaces the preview of the same text. Keep an
   // interrupted preview when no completed text arrived for it.
   function visibleFeedItems(raw){
     const items=[];
     const thinking=new Map();
+    const {results,paired}=commandResults(raw);
     let preview=null;
     for(const [sourceIndex,item] of raw.entries()){
       if(item.kind==='thinking_start'){
@@ -4576,8 +4605,9 @@
         thinking.delete(item.title);
         continue;
       }
-      if(['task','answer','report','question','outcome'].includes(item.kind))thinking.clear();
+      if(isTurnBoundary(item))thinking.clear();
       if(item.kind==='command_end'){items.push(item);continue;}
+      if(paired.has(item))continue;
       if(item.kind==='text_delta'){
         if(!preview)preview={...item,kind:'text',text:''};
         preview.text+=item.text;
@@ -4591,7 +4621,8 @@
       const text=(item.kind==='report'||item.kind==='outcome')&&item.text
         ? item.text.replace(/(?:^|\r?\n)\[Messenger\] Tokens of this task so far:[^\r\n]*/g,'')
         : item.text;
-      if(item.kind==='command_start'||item.kind==='tool')items.push({...item,sourceIndex});
+      if(item.kind==='command_start')items.push({...item,sourceIndex,commandResult:results.get(item)});
+      else if(item.kind==='tool')items.push({...item,sourceIndex});
       else items.push(text===item.text?item:{...item,text});
     }
     if(preview)items.push(preview);
@@ -4816,24 +4847,30 @@
     const appliedFiles=new Map();
     const pending=new Map(), unfinished=new Set();
     for(const [index,it] of items.entries()){
-      if(it.kind==='command_start'){pending.set(it.title,index);unfinished.add(index);}
-      if(it.kind==='command_end'){unfinished.delete(pending.get(it.title));pending.delete(it.title);}
-      if(['task','answer','report','question','outcome'].includes(it.kind))pending.clear();
+      if(it.kind==='command_start'){pending.set(commandIdentity(it),index);unfinished.add(index);}
+      if(it.kind==='command_end'){
+        const key=commandIdentity(it);
+        unfinished.delete(pending.get(key));pending.delete(key);
+      }
+      if(isTurnBoundary(it))pending.clear();
     }
     const running=t.state==='running'&&!t.pending_launch&&!t.remote?.unaccepted&&!taskUnreachable(t)&&!stopProgress(t)&&!t.quiet?.final_at&&online;
     const live=new Set(running?pending.values():[]);
-    // Lifecycle entries supply the heading only. Tool rows still come from the
-    // provider's original feed, in the same order and with the same content.
-    const collectTools=key=>tools??={key,lines:[],thoughts:[],commands:[],commandsOnly:true,reads:0,searches:0,unfinished:0,active:0,start:0,tracked:0};
+    const collectTools=key=>tools??={key,lines:[],thoughts:[],commandsOnly:true,reads:0,searches:0,unfinished:0,active:0,start:0,tracked:0};
+    const appendTool=(batch,it,key)=>{
+      const action=toolAction(it);
+      batch.at??=it.at;
+      batch.lines.push(addToolLine(it,'t'+key,action));
+      if(action.kind==='read')batch.reads++;
+      if(action.kind==='search')batch.searches++;
+      batch.commandsOnly&&=isCommandTool((it.title||'').toLowerCase());
+    };
     const flushTools=()=>{
       if(tools?.lines.length||tools?.tracked){
         const {key,lines,thoughts,commandsOnly,reads,searches,unfinished,active,start,tracked}=tools;
         const host=workerGroup(tools.at);
         if(!tracked&&lines.length===1){host.append(lines[0]);}
         else{
-          for(const command of tools.commands){
-            if(command.active&&!command.shown)lines.push(addToolLine({title:'Bash',text:command.text},'t'+command.index));
-          }
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
           const summary=el(lines.length?'summary':'div');
@@ -5020,15 +5057,15 @@
     let waitingQuestion=false,textPosition=0;
     const runningCommands=new Set();
     for(const [index,it] of items.entries()){
-      if(it.kind==='command_end'){runningCommands.delete(it.title);continue;}
+      if(it.kind==='command_end'){runningCommands.delete(commandIdentity(it));continue;}
       if(it.kind==='command_start'){
-        runningCommands.add(it.title);
+        runningCommands.add(commandIdentity(it));
         const batch=collectTools(it.sourceIndex);
         batch.tracked++;
         batch.at??=it.at;
         if(unfinished.has(index))batch.unfinished++;
         const active=live.has(index);
-        if(it.text)batch.commands.push({text:it.text,index:it.sourceIndex,active,shown:false});
+        if(it.text)appendTool(batch,it.commandResult||{title:'Bash',text:it.text},it.sourceIndex);
         const start=Date.parse(it.at||'');
         if(active){
           batch.active++;
@@ -5048,7 +5085,7 @@
         continue;
       }
       if(it.kind!=='tool')flushTools();
-      if(['task','answer','report','question','outcome'].includes(it.kind))runningCommands.clear();
+      if(isTurnBoundary(it))runningCommands.clear();
       if(it.kind==='task'){outgoingMessage(it,initialDelivery);continue;}
       if(it.kind==='note'){
         const delivery={
@@ -5073,17 +5110,7 @@
           addFileChange(files,it.text,it.description);
           appliedFiles.set(it.run,files);
         }
-        let key=it.sourceIndex;
-        if(isCommandTool((it.title||'').toLowerCase())){
-          const command=batch.commands.find(command=>!command.shown&&command.text===it.text);
-          if(command){command.shown=true;key=command.index;}
-        }
-        const action=toolAction(it);
-        batch.at??=it.at;
-        batch.lines.push(addToolLine(it,'t'+key,action));
-        if(action.kind==='read')batch.reads++;
-        if(action.kind==='search')batch.searches++;
-        batch.commandsOnly&&=isCommandTool((it.title||'').toLowerCase());
+        appendTool(batch,it,it.sourceIndex);
         continue;
       }
       if(it.kind==='report'||it.kind==='question'){
