@@ -629,13 +629,12 @@
   }
   function placePaneCaption(positions){
     const layout=$('task-layout');
-    const fileOpen=layout.hasAttribute('data-file-active');
-    const top=fileOpen||positions.length<=1?[]:narrowPaneLayout.matches?positions.slice(0,1):positions.filter(position=>position.top===0);
+    const top=positions.length<=1?[]:narrowPaneLayout.matches?positions.slice(0,1):positions.filter(position=>position.top===0);
     const first=taskPanes.get(top[0]?.node)?.header;
     const last=taskPanes.get(top.at(-1)?.node)?.header;
     const destination=last||paneToolbar;
     layout.toggleAttribute('data-split-caption',!!last);
-    paneToolbar.hidden=!!last||(!fileOpen&&draftOpen&&!paneActive);
+    paneToolbar.hidden=!!last||(draftOpen&&!paneActive);
     for(const {header} of taskPanes.values()){
       header.toggleAttribute('data-caption',top.some(position=>taskPanes.get(position.node).header===header));
       header.toggleAttribute('data-caption-start',header===first);
@@ -643,17 +642,8 @@
     }
     if(paneStrip.parentElement!==destination)destination.append(paneStrip);
     paneStrip.setAttribute('role',last?'presentation':'tablist');
-    window.taskFiles.placeTabs(last);
   }
   narrowPaneLayout.addEventListener('change',syncTaskPanes);
-  $('task-layout').addEventListener('fileviewchange',()=>{
-    const fileOpen=$('task-layout').hasAttribute('data-file-active');
-    if(primaryTab){
-      primaryTab.tab.toggleAttribute('data-active',!fileOpen);
-      primaryTab.label.setAttribute('aria-selected',String(!fileOpen));
-    }
-    syncTaskPanes();
-  });
   if(!paneHost)window.messengerPaneTitle=(frame,title)=>{
     const pane=taskPanes.get(frame.closest('.am-pane-cell')?.dataset.taskPane);
     if(!pane||pane.chat!==frame)return;
@@ -680,7 +670,6 @@
     if(!primaryPane){primary.removeAttribute('role');primary.removeAttribute('aria-labelledby');}
     $('task-head').hidden=!!paneActive||!draftOpen;
     const shown=pane=>!!paneActive&&(pane===paneActive||pane.placement==='alongside');
-    const fileOpen=$('task-layout').hasAttribute('data-file-active');
     const ordered=[...taskPanes.values()];
     const visibleIDs=ordered.filter(shown).map(pane=>pane.id),visible=visibleIDs.length;
     const primaryParent=primaryPane?.cell||paneGrid;
@@ -690,7 +679,7 @@
       for(const pane of ordered.slice().reverse()){
         const active=pane===paneActive,showing=shown(pane);
         const full=primaryParent===pane.cell;
-        const localTab=!fileOpen&&visible>1&&showing;
+        const localTab=visible>1&&showing;
         pane.cell.hidden=!showing;
         pane.node.hidden=!showing||full;
         paneVisibility(pane,showing&&!full);
@@ -703,10 +692,10 @@
           if(pane.tab.parentNode!==paneStrip||pane.tab.nextElementSibling!==nextTab)paneStrip.insertBefore(pane.tab,nextTab);
           nextTab=pane.tab;
         }
-        pane.tab.toggleAttribute('data-active',active&&!fileOpen);
+        pane.tab.toggleAttribute('data-active',active);
         setTaskTabTitle(pane,draftOpen&&active?tr('Новая задача'):pane.title);
         pane.label.setAttribute('aria-controls',full?primary.id:pane.node.id);
-        pane.label.setAttribute('aria-selected',String(!fileOpen&&(active||localTab)));
+        pane.label.setAttribute('aria-selected',String(active||localTab));
         pane.label.tabIndex=active||visible>1?0:-1;
         pane.close.tabIndex=pane.label.tabIndex;
       }
@@ -718,7 +707,6 @@
     paneBoard.toggleAttribute('data-single',visible<=1);
   }
   function activatePane(pane){
-    window.taskFiles.returnToChat();
     // A regular tab can already be visible beside a split pane. Keep it
     // in that split when focus moves to another visible tab.
     if(paneActive&&paneActive!==pane&&!paneActive.cell.hidden&&!pane.cell.hidden)paneActive.placement='alongside';
@@ -730,7 +718,6 @@
     savePanes();
   }
   function switchActivePane(task,name){
-    window.taskFiles.returnToChat();
     const previous=paneActive,pane=taskPanes.get(task.id);
     if(pane&&!pane.cell.hidden){activatePane(pane);return;}
     replacePaneTask(previous,task,name);
@@ -786,7 +773,7 @@
       tab.setAttribute('data-active','');label.setAttribute('aria-selected','true');
       strip.append(tab);
       const dismiss=()=>{clearTaskWorkspace();renderMachines();focusEmptyWorkspace();};
-      label.onclick=()=>window.taskFiles.returnToChat();
+      label.onclick=()=>$('thread').focus();
       close.onclick=dismiss;
       label.onkeydown=event=>{
         if(event.key==='Delete'){event.preventDefault();dismiss();}
@@ -2742,7 +2729,6 @@
         row.append(agent,el('span',t.title,'am-task-title'),status);
       }
       row.addEventListener('click',()=>{
-        window.taskFiles.returnToChat();
         if(paneBoard){switchActivePane(t,name);return;}
         if(name!==project){selectProject(name,t.id,'');return;}
         if(draftOpen)closeTaskDraft();
@@ -3132,7 +3118,6 @@
     feedSignature='';
   }
   function openTaskDraft(focus=true,name,computer){
-    window.taskFiles.returnToChat();
     draftOpen=true;
     $('task-new').setAttribute('aria-expanded','true');
     $('task-draft').hidden=false;
@@ -4273,7 +4258,7 @@
         if(!start&&lines.length===1){host.append(lines[0]);}
         else{
           const command=tools.command;
-          const liveCommand=start&&command?{title:'Команда',text:command}:null;
+          const liveCommand=start&&command?{title:'Bash',text:command}:null;
           if(liveCommand)lines.push(toolLine(liveCommand,toolAction(liveCommand)));
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
@@ -5686,7 +5671,6 @@
       row.append(when,titleCell,duration,tokens);
       if(!task.usage_missing&&typeof task.input_tokens==='number')tokens.title=usageLong(task);
       row.addEventListener('click',()=>{
-        window.taskFiles.returnToChat();
         if(paneBoard){
           show('tasks');
           switchActivePane({...task,title:task.title||tr('Без названия')},task.project||project);
@@ -6911,7 +6895,6 @@
     });
   }
   function selectProject(name,task='',computer,shared=null){
-    if(task||shared)window.taskFiles.returnToChat();
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
     if(!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();

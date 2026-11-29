@@ -32,7 +32,7 @@ window.taskFiles = (() => {
     const link = make('button', label, 'am-file-link');
     link.type = 'button';
     link.title = ref.path;
-    link.addEventListener('click', () => open(ref, source, /\.(?:ps1|cmd|bat|sh|bash|zsh|fish|py|rb|pl)$/i.test(ref.name)));
+    link.addEventListener('click', () => open(ref, source));
     link.addEventListener('contextmenu', event => {
       event.preventDefault();
       showLinkMenu(ref, source, link, event.clientX, event.clientY);
@@ -213,7 +213,7 @@ window.taskFiles = (() => {
     return target;
   }
 
-  let layout, panel, tabs, body, status, actions, actionButton, linkMenu;
+  let layout, panel, tabs, body, status, actions, actionButton, expandButton, linkMenu;
   const documents = [];
   const nativeSaves = new Map();
   let active;
@@ -227,9 +227,7 @@ window.taskFiles = (() => {
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', tr('Открытые файлы'));
     tabs.hidden = true;
-    const toolbar = layout.querySelector('.am-task-toolbar');
-    if (toolbar) toolbar.insertBefore(tabs, toolbar.lastElementChild);
-    else panel.append(tabs);
+    const header = make('div', undefined, 'am-pane-header am-file-header');
     actionButton = make('button', '⋯', 'am-icon-btn am-chrome-icon am-file-menu-button');
     actionButton.type = 'button';
     actionButton.title = tr('Действия с файлом');
@@ -238,8 +236,11 @@ window.taskFiles = (() => {
     actionButton.setAttribute('aria-haspopup', 'menu');
     actionButton.setAttribute('popovertarget', 'am-file-actions');
     actionButton.hidden = true;
-    if (toolbar) toolbar.insertBefore(actionButton, toolbar.lastElementChild);
-    else panel.append(actionButton);
+    expandButton = make('button', undefined, 'am-icon-btn am-chrome-icon');
+    expandButton.type = 'button';
+    expandButton.onclick = () => expand(!layout.hasAttribute('data-file-expanded'));
+    expand(false);
+    header.append(tabs, expandButton, actionButton);
     actions = make('div', undefined, 'am-select-menu am-context-menu am-file-actions');
     actions.id = 'am-file-actions';
     actions.setAttribute('role', 'menu');
@@ -269,21 +270,31 @@ window.taskFiles = (() => {
     body.id = 'am-file-content';
     body.tabIndex = 0;
     body.setAttribute('role', 'tabpanel');
-    panel.append(status, body);
+    panel.append(header, body);
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && layout.hasAttribute('data-file-expanded')) {
+        event.preventDefault();
+        expand(false);
+      }
+    });
     layout.append(panel);
   }
 
-  function placeTabs(header) {
-    if (!tabs) return;
-    const holder = header || actionButton.parentElement;
-    if (tabs.parentElement !== holder) holder.insertBefore(tabs, header ? null : actionButton);
+  function expand(expanded) {
+    layout.toggleAttribute('data-file-expanded', expanded);
+    expandButton.title = tr(expanded ? 'Вернуть файл в колонку' : 'Развернуть файл');
+    expandButton.setAttribute('aria-label', expandButton.title);
+    expandButton.innerHTML = expanded
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6m0-6-6 6m16-10h-6V4m0 6 6-6"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>';
   }
 
   function setActiveFile(shown) {
     layout.toggleAttribute('data-file-active', shown);
-    panel.hidden = actionButton.hidden = !shown;
+    panel.hidden = !shown;
+    actionButton.hidden = !shown;
+    if (!shown) expand(false);
     tabs.hidden = !documents.length;
-    layout.dispatchEvent(new Event('fileviewchange', {bubbles:true}));
   }
 
   function returnToChat() {
@@ -338,6 +349,14 @@ window.taskFiles = (() => {
       next.button.focus();
     };
     close.onclick = () => closeTab(doc);
+    tab.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      requestAnimationFrame(() => {
+        if (!tab.isConnected) return;
+        show(doc);
+        if (!actions.matches(':popover-open')) actions.showPopover();
+      });
+    });
     tab.append(button, close);
     tabs.append(tab);
     documents.push(doc);
@@ -361,7 +380,7 @@ window.taskFiles = (() => {
     };
     linkMenu.replaceChildren(
       item('Открыть файл', () => open(ref, source)),
-      ...(!source.remote && !/\.(?:md|markdown|mdown)$/i.test(ref.name)
+      ...(!source.remote
         ? [item('Открыть в отдельном окне', () => open(ref, source, true))] : []),
       item('Копировать путь', () => { void navigator.clipboard.writeText(ref.path).catch(() => {}); }),
     );
@@ -372,6 +391,7 @@ window.taskFiles = (() => {
   }
 
   const actionIcons = {
+    source:'m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18',
     copyPath:'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
     window:'M14 4h6v6M20 4l-9 9M11 5H5v14h14v-6',
     copy:'M8 8h12v12H8zM16 8V4H4v12h4',
@@ -467,7 +487,7 @@ window.taskFiles = (() => {
       doc.scroll = 0;
     }
     if (!existing) doc.message = source.remote
-      ? tr('Файл находится на компьютере «{computer}».').replace('{computer}', () => source.remote)
+      ? tr('Откройте файл в Kotel на компьютере «{computer}».').replace('{computer}', () => source.remote)
       : tr('Открываем файл…');
     show(doc);
     doc.button.focus({preventScroll:true});
@@ -538,10 +558,17 @@ window.taskFiles = (() => {
     const path = file?.path || ref.path;
     doc.button.title = path;
     status.textContent = doc.message || '';
-    body.replaceChildren();
+    body.replaceChildren(status);
     actions.replaceChildren();
     action('Копировать путь', 'copyPath', copy(doc, path));
     if (!file) return;
+    if (file.format === 'markdown') {
+      action(doc.raw ? 'Показать Markdown' : 'Показать исходный текст', 'source', () => {
+        doc.raw = !doc.raw;
+        doc.scroll = 0;
+        render(doc, true);
+      });
+    }
     if (file.format) {
       action('Открыть в отдельном окне', 'window', () => openSeparate(doc));
       action('Копировать содержимое файла', 'copy', copy(doc, file.text || ''));
@@ -560,8 +587,8 @@ window.taskFiles = (() => {
     if (file.can_edit) run('edit', 'Открыть в текстовом редакторе', 'edit');
     if (file.can_reveal) run('reveal', 'Показать в папке', 'folder');
     const directory = ref.path.slice(0, Math.max(ref.path.lastIndexOf('/'), ref.path.lastIndexOf('\\')) + 1);
-    const target = file.format === 'markdown' ? markdown(body, file.text || '', {...source, directory}, ref.line)
-      : file.format === 'text' ? plain(body, file.text || '', ref.line) : null;
+    const target = file.format === 'markdown' && !doc.raw ? markdown(body, file.text || '', {...source, directory}, ref.line)
+      : file.format ? plain(body, file.text || '', ref.line) : null;
     if (target) target.classList.add('am-file-target');
     body.scrollTop = doc.scroll;
     if (target && revealLine) body.scrollTop = target.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 2;
@@ -570,5 +597,5 @@ window.taskFiles = (() => {
     const name = path.split(slash).pop();
     return name ? fileButton(label, reference(path) || {path, name, line:0}, source) : document.createTextNode(label);
   }
-  return {paragraph, link, open, returnToChat, placeTabs, saved, reportFileList};
+  return {paragraph, link, open, saved, reportFileList};
 })();
