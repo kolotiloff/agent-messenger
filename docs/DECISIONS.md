@@ -674,7 +674,7 @@ The window replaces the cancel control with an hourglass during submission and w
 
 ## D-201 — Window tooltip wording (T-295)
 
-Use sentence case without an ending period for short tooltips. Keep normal punctuation for multi-sentence explanations. A button tooltip names the action. A noninteractive update indicator describes its state, and a cancellation button exposes the state as an accessible description.
+Use sentence case without an ending period for short tooltips. Keep normal punctuation for multi-sentence explanations. A button tooltip names the action. Use a complete sentence when the tooltip explains a setting and a colon when it pairs a label with the selected value. A noninteractive update indicator describes its state, and a cancellation button exposes the state as an accessible description.
 
 ## D-202 — Observe quiet Codex workers (T-290)
 
@@ -1083,4 +1083,72 @@ Open pictures in the main window and update wheel zoom once per frame around the
 
 ## D-284 — Keep the conversation date below its tab
 
-Each conversation starts below its own tab. Its centered date is the first item in the thread and scrolls with the messages. Panes without a dated conversation omit the date. The sidebar limits ring uses one neutral color. An accent arc represents measured context usage in the reply footer.
+Each conversation starts below its own tab. Its centered date is the first item in the thread and scrolls with the messages. Open active conversations with the date in view and equal gaps around it. Panes without a dated conversation omit the date. The sidebar limits ring uses one neutral color. An accent arc represents measured context usage in the reply footer.
+
+## D-285 — Follow the sidebar project filter in the archive
+
+Show one list ordered by completion time, newest first. With All projects selected, include the project name on each row and merge the visible history from all projects. Selecting a project limits the list to its tasks. Page requests and archive actions continue to use each task's project.
+
+## D-286 — Enable coordination through the owner's chat message
+
+T-396 records a project-local grant when an owner message in a chat running on this computer explicitly begins with the coordinator directive. The grant follows the same saved conversation across turns. Only the current run may use the project task tools, after Kotel verifies the run receipt and conversation identity. An assigned task cannot grant itself coordinator tools. The standalone worker guard and the executor's access policy stay in force.
+
+The existing claim still selects one active coordinator per project on each computer. Assignments use the ordinary network route, so questions and reports go to the computer that assigned them. A direct chat reads them through the project's replayable event stream. A stopped turn can read them again when the owner resumes it.
+
+The owner can start that chat on a compatible peer. Only the explicit owner start operation records the grant on the peer and in the originating chat row. An ordinary network assignment cannot acquire the grant from its text. Unsupported peers are rejected before the task is sent. The sidebar marks the saved chat grant. A running coordinator uses the existing wait tool for outstanding assignments and reports their results to the owner.
+
+## D-287 — Keep live progress in the conversation
+
+Use the shared chat status style for delivery, wait and outcome messages. Keep the worker row visible while waiting for its first output, including after a reasoning phase ends. Once output starts, show live labels only for an observed phase or an outstanding wait. Render partial replies from provider events and replace the preview with the completed text when available. Use a shorter mailbox interval while a remote run can produce output, preserving the ordinary cadence for presence, acceptance checks and shared lists.
+
+## D-288 — Confirm local file availability in conversation cards
+
+Check report and change-card paths inside the registered local copy of the task project. Show a muted caption and plain text for confirmed missing files. Leave existing links available when local project state or path availability cannot be established. Use the same path scope as the file viewer.
+
+## D-289 — Separate the history of future tasks by profile
+
+Agent settings can prepare and select a profile under the computer's Kotel data directory. Tasks retain their saved profile for all subsequent runs. The action leaves existing histories and credentials in place. Cursor needs separate overrides for configuration and history, and still uses shared sign-in. A marker limits the extra history override to managed profiles so earlier custom profiles keep their original history location.
+
+## D-290 — Display a one-minute minimum for task durations
+
+Use the same elapsed-time formatter for every agent and task state. At minute precision, show a minimum of one minute. Keep the existing rounding for longer durations and the second-by-second timer for active commands.
+
+## D-291 — Keep speech output separate from dictation
+
+Use the system voice by default. The local Mac preview can install offline voices and read individual messages or opted-in replies. Default notifications cover new owner questions while the window is in the background. A coordination mark belongs to the session that has the stored project grant.
+
+Use the standard green for the coordinator mark immediately before the model icon. Voice download progress updates preserve the action button and its focus.
+
+On macOS post system notifications and let the owner test a banner in Settings. Surface authorization or delivery failures and check for events from the native window while it is in the background.
+
+## D-292 — Keep reply submission independent of the live phase
+
+Keep pending send feedback within the reply composer. Continue following the transcript when the reader is already at the end. An active turn keeps one activity indicator while its phase label changes. A newly delivered owner message appears with a brief opacity transition when motion is enabled.
+
+Keep a newly created task selected until it appears in the sidebar snapshot. Use “Waiting for a reply” before the first worker activity. For an owner chat, ask the agent to emit a public reply before recording the same text in its report. Only actual fragments are streamed.
+
+## D-293 — Continue archived chats from the regular composer
+
+Opening an archived chat leaves it in the archive. Accepting a follow-up from the composer returns the conversation to the current list and resumes its recorded session. Store the archive change with the follow-up, including one queued for another computer. A rejected submission leaves the archive unchanged. Manual restoration remains available in the archive menu.
+
+## D-294 — Use compact button tooltips and computer limit cards
+
+Use one compact tooltip style for button hints. Show the first on mouse hover after 250 ms, follow nearby buttons immediately for 500 ms, and show keyboard focus hints immediately. Position the hint above the button when there is room.
+
+Give each reporting computer a limits card. Align the computer heading and provider groups to the same inset and use the same padding on both sides of each separator. Reserve a track for every reported usage window or unknown provider. Unknown and expired usage has an empty gray track. Keep the archive toolbar toggle and archive filter on one right-hand column.
+
+## D-295 — Match the approved limits and tooltip surfaces
+
+Refines the spacing in D-294. Place inset rules between providers. Balance the visible gap from the progress track to the rule against the gap from the rule to the next provider mark. Use sidebar metadata typography for usage labels and the chosen palette for the limits surfaces, borders, and bars. The compact tooltip uses the approved borderless surface and follows the wording conventions in D-201.
+
+## D-296 — Keep delivery status outside outgoing messages
+
+Task acceptance and follow-up delivery have a persistent shared-style caption beneath the corresponding message. The timestamp and actions remain available on hover or focus. A reply to a worker question needs no separate confirmation about continuing the session. Keep pending and failed send feedback with the composer.
+
+## D-297 — Preview interactive project HTML in the chat and file viewer
+
+An explicit HTML attachment or completed HTML code fence can open an interactive preview in the chat. A project HTML file can also be opened in a file tab with its source available. A separate window is available from the preview. The document runs in an isolated frame with local interaction, embedded media and no network resources. The existing scoped project file reader may embed bounded local CSS image and font assets before display.
+
+## D-298 — Expand a single workspace pane
+
+Use one diagonal-arrow control to expand a conversation or file pane across the workspace and restore the split layout. Expansion is temporary, keeps the pane mounted, and preserves the split tree, open tabs and archive visibility. File links open in the right column. Dragging a file tab changes its placement independently of expansion.

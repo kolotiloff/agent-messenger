@@ -74,6 +74,44 @@ body.am-frameless #am-concept .am-chat-layout.am-queue-collapsed[data-file-activ
   padding-inline:max(var(--am-gap-section), calc((100% - var(--am-chat-max)) / 2));
   overflow-wrap: anywhere;
 }
+#am-concept .am-file-content:has(> .am-file-html-preview) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+#am-concept .am-file-content:has(> .am-file-html-preview) > .am-file-status {
+  margin-inline: var(--am-gap-section);
+}
+#am-concept .am-file-html-preview {
+  flex: 1;
+  inline-size: 100%;
+  border: 0;
+}
+#am-concept .am-html-preview-panel:not([hidden]) {
+  display: block;
+  margin-block: var(--am-gap-content);
+  overflow: hidden;
+  border: 1px solid var(--am-line);
+  border-radius: var(--am-radius-s);
+}
+#am-concept .am-html-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--am-gap-control);
+  padding: var(--am-gap-control);
+}
+#am-concept .am-html-preview-panel > [role="status"]:not(:empty) {
+  display: block;
+  margin: var(--am-gap-content);
+  color: var(--am-muted);
+}
+#am-concept .am-html-preview-panel > iframe {
+  display: block;
+  inline-size: 100%;
+  block-size: clamp(16rem, 45vh, 32rem);
+  border: 0;
+}
 #am-concept .am-file-content :is(h1,h2,h3,h4,h5,h6,p,ol,ul,blockquote) {
   margin-block: 0 var(--am-space-3);
 }
@@ -88,18 +126,60 @@ body.am-frameless #am-concept .am-chat-layout.am-queue-collapsed[data-file-activ
   white-space: pre-wrap;
   font: var(--am-text-s)/1.5 var(--am-mono);
 }
-#am-concept .am-file-table {
-  max-width: 100%;
+#am-concept .am-file-table-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
   margin-block-end: var(--am-space-3);
+}
+#am-concept .am-file-table {
   border-collapse: collapse;
   text-align: start;
 }
 #am-concept .am-file-table :is(th,td) {
   padding: var(--am-space-1) var(--am-space-2);
   border: 1px solid var(--am-line);
+  overflow-wrap: normal;
+  vertical-align: top;
 }
 #am-concept .am-file-target { background: var(--am-selected); }
 #am-concept .am-pane-header > .am-file-header { flex:1; }
+#am-concept .am-pane-cell > .am-pane-header > .am-pane-expand {
+  order:1;
+  align-self:center;
+  flex:none;
+  margin-inline:auto var(--am-gap-control);
+}
+#am-concept #task-layout[data-pane-expanded] { grid-template-columns:minmax(0,1fr); }
+#am-concept #task-layout[data-pane-expanded] > .am-queue-panel,
+#am-concept #task-layout[data-pane-expanded]:not([data-pane-expanded=reader]) > .am-file-viewer,
+#am-concept #task-layout[data-pane-expanded=reader] > :is(.am-chat,.am-pane-board),
+#am-concept #task-layout[data-pane-expanded] > .am-task-toolbar > #list-toggle { display:none; }
+#am-concept #task-layout[data-pane-expanded=reader]::before { content:none; }
+#am-concept #task-layout[data-pane-expanded=reader] > .am-file-viewer {
+  grid-area:1 / 1 / -1 / -1;
+  border-inline-start:0;
+}
+#am-concept #task-layout[data-pane-expanded=reader] > .am-task-toolbar { visibility:hidden; }
+#am-concept #task-layout[data-pane-expanded] .am-pane-board .am-pane-grid {
+  grid-template:minmax(0,1fr) / minmax(0,1fr) !important;
+  grid-auto-rows:auto;
+  overflow:hidden;
+}
+#am-concept #task-layout[data-pane-expanded] .am-pane-grid > :is(.am-chat,.am-pane-cell):not([data-expanded-pane]) { display:none; }
+#am-concept #task-layout[data-pane-expanded] .am-pane-grid > [data-expanded-pane] { grid-area:1 / 1 !important; }
+#am-concept #task-layout[data-pane-expanded=tile] .am-pane-cell[data-expanded-pane] > .am-pane-header {
+  min-block-size:var(--am-caption-height);
+}
+body.am-frameless #am-concept #task-layout[data-pane-expanded=reader] > .am-file-viewer > .am-file-header,
+body.am-frameless #am-concept #task-layout[data-pane-expanded=tile] [data-expanded-pane] > .am-pane-header {
+  padding-inline-end:calc(3 * var(--am-window-button-width) + 2 * var(--am-space-1));
+}
+@media (min-width:621px) {
+  body.am-mac-titlebar #am-concept.am-nav-collapsed #task-layout:is([data-pane-expanded=reader],[data-pane-expanded=tile])
+    :is(.am-pane-cell[data-expanded-pane],.am-file-viewer) > .am-pane-header:not([data-caption-start]) {
+    padding-inline-start:calc(var(--am-mac-caption-reserve) + var(--am-control-compact) + var(--am-gap-content));
+  }
+}
 #am-concept .am-file-header[data-docked] .am-pane-tab > [role=tab],
 #am-concept .am-file-tabs .am-pane-tab,
 #am-concept .am-file-tabs .am-pane-tab > [role=tab] { cursor:grab; }

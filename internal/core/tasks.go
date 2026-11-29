@@ -792,6 +792,8 @@ type StartTaskRequest struct {
 	SenderAgent, SenderModel string
 	// ByOwner starts a direct conversation from the window.
 	ByOwner bool
+	// remoteCoordinator is set only by admission of an explicit network start.
+	remoteCoordinator bool
 	// Model is the worker's model; empty means the CLI's own default.
 	Model string
 	// Rules are the project's worker rules of the computer that started the
@@ -1071,6 +1073,11 @@ func recordLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, origin *ne
 	if err := insertTaskRun(tx, id, 1, "start", r.Text); err != nil {
 		return "", err
 	}
+	if r.ByOwner && (origin == nil || r.remoteCoordinator) {
+		if err := enableChatCoordinator(tx, r.Project, id, r.Text); err != nil {
+			return "", err
+		}
+	}
 	return id, insertTaskEvent(tx, r.Project, id, AudienceLog, "started", taskTitle(r.Title, r.Text), "")
 }
 
@@ -1094,7 +1101,15 @@ func insertTaskRun(tx *sql.Tx, task string, ordinal int, kind, input string, sen
 	// T-085: what the owner wrote while the task worked goes with the next
 	// run of the same conversation, whatever started it.
 	if ordinal > 1 {
-		_, err = tx.Exec(`UPDATE task_owner_notes SET state='delivered',run_id=? WHERE task_id=? AND state='pending'`, run, task)
+		notes, err := tx.Exec(`UPDATE task_owner_notes SET state='delivered',run_id=? WHERE task_id=? AND state='pending'`, run, task)
+		if err != nil {
+			return err
+		}
+		changed, err := notes.RowsAffected()
+		if err != nil || changed == 0 {
+			return err
+		}
+		return enableChatCoordinatorFromNotes(tx, task, run)
 	}
 	return err
 }
@@ -2180,6 +2195,11 @@ func answerTask(machine, tx *sql.Tx, task, question, opID, text, by string, from
 		if err := insertTaskRun(tx, task, ordinal+1, "answer", text, sender); err != nil {
 			return err
 		}
+		if by == AudienceOwner && !fromNetwork && t.SenderAgent == AudienceOwner {
+			if err := enableChatCoordinator(tx, t.Project, task, text); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(`UPDATE task_runs SET op_id=? WHERE task_id=? AND ordinal=? AND EXISTS (SELECT 1 FROM message_attachments WHERE task_id=? AND op_id=?)`, opID, task, ordinal+1, task, opID); err != nil {
 			return err
 		}
@@ -2252,7 +2272,7 @@ func continueTaskTx(machine, tx *sql.Tx, task, opID, text string, gone WorkerGon
 		return err
 	}
 	stuck := t.State == "interrupted" || t.State == "blocked"
-	if t.archiveState == archiveRemoved || (!fromNet && t.archiveState == archiveStored) {
+	if t.archiveState == archiveRemoved || (!fromNet && t.archiveState == archiveStored && sender.Agent != AudienceOwner) {
 		return fmt.Errorf("%w: продолжить можно после восстановления задачи из архива", ErrRejected)
 	}
 	if !canResumeTask(t.State) || (stuck && gone == nil) {
@@ -2304,6 +2324,11 @@ func continueTaskTx(machine, tx *sql.Tx, task, opID, text string, gone WorkerGon
 	if err := insertTaskRun(tx, task, ordinal+1, "continue", text, sender); err != nil {
 		return err
 	}
+	if sender.Agent == AudienceOwner && !fromNet && t.SenderAgent == AudienceOwner {
+		if err := enableChatCoordinator(tx, t.Project, task, text); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(`UPDATE task_runs SET op_id=? WHERE task_id=? AND ordinal=?`, opID, task, ordinal+1); err != nil {
 		return err
 	}
@@ -2312,6 +2337,11 @@ func continueTaskTx(machine, tx *sql.Tx, task, opID, text string, gone WorkerGon
 	}
 	if _, err := tx.Exec(`UPDATE tasks SET finished_at=NULL,cancel_requested=0 WHERE id=?`, task); err != nil {
 		return err
+	}
+	if !fromNet && t.archiveState == archiveStored {
+		if err := setTaskArchiveTx(tx, task, t.Project, "", t.archiveVersion+1, nil); err != nil {
+			return err
+		}
 	}
 	return insertTaskEvent(tx, t.Project, task, AudienceLog, "continued", text, "", sender)
 }

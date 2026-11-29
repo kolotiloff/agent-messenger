@@ -61,3 +61,31 @@ func serveTaskFile(w http.ResponseWriter, r *http.Request, call caller, root str
 	}
 	writeRaw(w, response.Overview)
 }
+
+const taskFileStatusRoute = "/api/task-file-status"
+
+func serveTaskFileStatus(w http.ResponseWriter, r *http.Request, root string) {
+	var input struct {
+		Task  string   `json:"task"`
+		Paths []string `json:"paths"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF || input.Task == "" ||
+		len(input.Task) > 128 || len(input.Paths) == 0 || len(input.Paths) > 32 {
+		http.Error(w, "invalid file status request", http.StatusBadRequest)
+		return
+	}
+	if root == "" {
+		http.Error(w, "project registry unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	executor, local, remote, err := core.TaskFileLocation(ctx, root, input.Task)
+	if err != nil {
+		http.Error(w, "project folder unavailable", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "missing": supervisor.MissingTaskFiles(executor, local, remote, input.Paths)})
+}

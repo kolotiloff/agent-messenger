@@ -106,11 +106,18 @@ func TestCoordinatorWaitReturnsCommittedReportDuringWrite(t *testing.T) {
 
 func startCoordinatorWithWatch(t *testing.T, st *core.Store, project, watch string) *coordClient {
 	t.Helper()
+	return startCoordinatorClient(t, func(in io.Reader, out io.Writer) error {
+		return serveCoordinator(st, project, watch, in, out)
+	})
+}
+
+func startCoordinatorClient(t *testing.T, serve func(io.Reader, io.Writer) error) *coordClient {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	c := &coordClient{t: t, in: inW, frames: make(chan map[string]any, 100), done: make(chan error, 1)}
 	go func() {
-		c.done <- serveCoordinator(st, project, watch, inR, outW)
+		c.done <- serve(inR, outW)
 		outW.Close()
 	}()
 	go func() {
@@ -127,7 +134,10 @@ func startCoordinatorWithWatch(t *testing.T, st *core.Store, project, watch stri
 	t.Cleanup(func() {
 		inW.Close()
 		select {
-		case <-c.done:
+		case err := <-c.done:
+			if err != nil {
+				t.Error(err)
+			}
 		case <-time.After(5 * time.Second):
 			t.Error("server did not stop")
 		}

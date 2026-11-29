@@ -26,8 +26,7 @@ const TaskEnvVariable = "AGENT_MESSENGER_TASK"
 
 // WorkerRunVariable marks every worker run's environment (D-050). A worker
 // opened in the project folder may load the owner's coordinator connection;
-// the coordinator server lists no tools when it sees this variable, so a
-// worker can never start or answer tasks.
+// the standalone coordinator server lists no tools when it sees this variable.
 const WorkerRunVariable = "AGENT_MESSENGER_WORKER_RUN"
 
 // TaskEnv returns worker-specific settings without editing the owner's profile.
@@ -41,7 +40,11 @@ func TaskEnv(s TaskRunSpec) []string {
 	if s.Provider != "cursor" {
 		return nil
 	}
-	raw, _ := json.Marshal(map[string]string{"db": s.DB, "run": s.RunID, "receipt": s.Receipt})
+	values := map[string]string{"db": s.DB, "run": s.RunID, "receipt": s.Receipt}
+	if s.CoordinatorDB != "" {
+		values["coordinator_db"] = s.CoordinatorDB
+	}
+	raw, _ := json.Marshal(values)
 	return append(CursorProgramEnv(s.CLI), TaskEnvVariable+"="+string(raw))
 }
 
@@ -156,7 +159,7 @@ func cursorTaskArgs(s TaskRunSpec) ([]string, error) {
 			return nil, errors.New("invalid Cursor chat id")
 		}
 	}
-	args := append(CursorProgram(s.CLI), "-p", "--output-format", "stream-json", "--trust", "--approve-mcps")
+	args := append(CursorProgram(s.CLI), "-p", "--output-format", "stream-json", "--stream-partial-output", "--trust", "--approve-mcps")
 	if s.Profile == ProfileMessengerOnly {
 		// Tests: tools other than Messenger's are not approved, and the
 		// sandbox stays on.
@@ -178,10 +181,10 @@ func cursorTaskArgs(s TaskRunSpec) ([]string, error) {
 		args = append(args, "--model", s.Model)
 	}
 	if s.Resume {
-		args = append(args, "--resume="+s.Session, taskPrompt(s.Profile))
+		args = append(args, "--resume="+s.Session, taskPrompt(s))
 		return args, ExplicitResume(args, s.Session)
 	}
-	return append(args, taskPrompt(s.Profile)), nil
+	return append(args, taskPrompt(s)), nil
 }
 
 // cursorToolCall returns the "<kind>ToolCall" object of a tool_call event.
@@ -250,18 +253,25 @@ func cursorFeedEntries(e map[string]any) []FeedEntry {
 			return []FeedEntry{{Kind: "thinking_end", Title: "thinking"}}
 		}
 	case "assistant":
-		var out []FeedEntry
+		kind := "text"
+		// Timestamped events without a model call ID contain new text.
+		// The other forms are complete snapshots, replacing the preview.
+		if e["timestamp_ms"] != nil && e["model_call_id"] == nil {
+			kind = "text_delta"
+		}
+		var text strings.Builder
 		message, _ := e["message"].(map[string]any)
 		content, _ := message["content"].([]any)
 		for _, c := range content {
 			block, _ := c.(map[string]any)
 			if block["type"] == "text" {
-				if text, _ := block["text"].(string); strings.TrimSpace(text) != "" {
-					out = append(out, FeedEntry{Kind: "text", Text: text})
-				}
+				part, _ := block["text"].(string)
+				text.WriteString(part)
 			}
 		}
-		return out
+		if text.Len() > 0 && (kind == "text_delta" || strings.TrimSpace(text.String()) != "") {
+			return []FeedEntry{{Kind: kind, Text: text.String()}}
+		}
 	case "tool_call":
 		key, call := cursorToolCall(e)
 		if e["subtype"] == "completed" && key == "writeToolCall" {

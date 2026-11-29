@@ -8,6 +8,82 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-372 extends the archive divider through the caption row beside side-by-side chat panes. The archive toggle stays in place, and the divider disappears when the archive is closed or a pane is expanded.
+
+T-397 collapses a multiline new-task composer to one line while the launch request runs. If launch fails, the full draft and its height return. The Chromium and WebKit fixtures verified both states in a narrow window.
+
+T-133 restores the full opening date gap when returning to a tab with the date still partly in view. Chats scrolled past the date retain their reading position, and the date still scrolls with the transcript. T-398 shortens file-card paths from the left, with the full path available in the tooltip and the copy menu.
+
+T-395: The archived owner chat in Preview 197 showed a disabled Send button after dictation. Both the transcript and task list omitted continuation permission when queried from the installed background client. The branch already allows owners to send from archived chats, and the old background client also rejects the send operation itself. The WebKit fixture now dictates a message, sends it through the ordinary composer, and observes the chat returning to the active list. Focused local and remote continuation tests passed. Installed acceptance requires the updated background client.
+
+The original GitHub repository moved to `kolotiloff/kotel` and retained ID `1446727582`. The empty name reservation moved to `kolotiloff/kotel-reserved`. The old release link redirects to the new address. T-398 keeps long file paths and their availability captions aligned within the file name column. The line counts keep their own right-hand column. The WebKit pane fixture passed.
+
+Local Mac Preview 197 packages source 9488a4f5654a04dd5bc795525019c5688ec9e202. Both the native shell and bundled client were rebuilt. The bundle and unpacked ZIP passed signature verification, the archive checksum matched, and the preview launched with the installed background client. WebKit file and conversation-switch fixtures passed.
+
+T-372 and T-374 use one expand and restore control for conversation tiles, file tiles, and the right-hand file viewer. The workspace keeps its split tree during expansion. The archive returns to its previous visibility and closing the expanded tile restores the remaining panes. File links still open as tabs in the right column, and tabs can be moved by dragging.
+
+T-374 adds a click-to-open HTML preview for project file links and completed HTML code blocks in the transcript. The file viewer supports rendered HTML and source, and the same preview can open in a separate window. Local CSS image and font references are embedded within size limits. Chromium and WebKit verified all three surfaces and retained preview state during feed updates. Focused Go tests, macOS Swift type checking and native WebKit fixtures passed. Windows and Linux amd64 builds of the affected packages passed. Installed acceptance is pending.
+
+T-397 removes the old same-session confirmation from outgoing replies. Task acceptance and follow-up delivery captions use the shared status row beneath the message. Chromium and WebKit fixtures verified the placement, the four follow-up delivery states, and retained hover actions.
+
+T-390 gives agent limits cards equal side insets when the list fits. A scrollbar takes space only when the list needs scrolling. The focused filter and overflow checks passed in Chromium and WebKit.
+
+Local Mac Preview 196 packages source a58a61f201bb30ef4269d911335ac8378b38a273. It includes the opening date inset, tooltip wording and symmetric composer controls. The desktop shell and speech binaries are carried over from Preview 195. The bundle and unpacked archive passed signature verification, the ZIP checksum matched, and the app launched on macOS. This is the owner's baseline before work on a separate HTML preview window.
+
+T-133 keeps the centered opening date one shared spacing interval below the tabs and above the first message. If resizing a conversation that was following the end leaves too little scroll room to show the opening intact, the thread returns to its start. Manual scrolling still moves the date with the messages. Focused resize and conversation-switch fixtures passed in Chromium and WebKit.
+
+T-295 follow-up gives each sleep setting a complete tooltip and clarifies tooltip text for filters, access, task statistics, and agent versions. T-375 gives both composer footers equal side insets and aligns the trailing icon with the microphone. Chromium and WebKit fixtures passed for all three sleep settings and both composer layouts. Queued for the next release.
+
+Local Mac Preview 195 packages source 8c59a4dc07faf86b25dc17a8d972b1c4d26abbda. The limits panel uses the approved surface, card border, and track colors. Provider dividers align to the content, with balanced visible gaps and no divider beneath the computer name. Limits details use the sidebar task metadata type. Button hints use the approved fill and commas as separators. Chromium and WebKit verified the palette, type, geometry, and hint labels.
+
+Local Mac Preview 194 packages source 30084f81f0651dda6a6fc2c1ae7d90851b0d95da. It adds compact button tooltips, one limits card per computer with an empty gray track for unknown or expired usage, and a common right inset for the archive toggle and filter. Chromium and WebKit passed the interaction and alignment checks, including with a Markdown file open. The bundle signature, archive checksum, and local UI Go suite passed. Opened the native preview on macOS. GitHub HTTPS credentials were unavailable for the branch push.
+
+T-395 restores the normal composer in archived chats. A follow-up resumes the saved session and returns the conversation to the current list when Kotel accepts the send. Opening the chat leaves it in the archive. Both the window and the background client need the new code.
+
+T-397 keeps the new task selected while the sidebar catches up and reserves “Waiting for a reply” for a turn that has yet to show activity. The owner's most recent Mac Codex test recorded command and reasoning events followed by a single tool report, with zero public text fragments. Owner chats now ask the agent to write its reply to the public stream before recording the same text in the report. Model compliance has not been verified live.
+
+The owner requested a Mac acceptance build for the latest chat changes. Local Preview 193 packages source d49c15a2146b73566a7771f907b0476fd109bba8. The signed bundle and archive checksum passed verification, and the window started its local interface against the installed client. Live interaction is pending owner acceptance. The public release is Kotel 1.0.17, build 179, on the original GitHub repository. The repository rename is pending.
+
+T-397 keeps the pending reply inside the composer. The transcript, reading position and composer bounds stay stable during submission. The new owner message fades in after it appears in the feed, and delivery captions update in place. One continuous activity indicator accompanies the live phase. Focused Chromium and WebKit verification passed with simulated provider and request events. Native gesture feel and live peer delivery were not measured in this pass. Queued for the next release.
+
+T-397 now has one live phase row beneath the current worker output. The phase label fades in under normal motion settings. Tool groups keep their disclosure and streaming replies update the existing text. The focused Chromium and WebKit fixtures cover phase transitions, reduced motion and node retention. Recorded the synthetic sequence in Chromium. This change is queued for the next release.
+
+T-397 keeps a command group in place while the worker thinks, starts more commands, or writes a reply. Timers follow their own command events, expanded groups stay expanded, and command completion does not split partial text. The six-stage browser fixture passed in Chromium and WebKit. The later scroll hit-test in the project-split suite also fails on the previous revision. Live provider acceptance is pending.
+
+The next release displays pending task submission inside the draft field. The draft and its controls keep their positions during the request, and a rejection keeps the draft editable.
+
+Preview 192 uses the shared chat status typography for delivery captions. The timestamp and actions keep their reserved space while long captions wrap in narrow panes. The delivery footer cannot resize the message bubble, and an opening date stays in place when new output makes a short transcript overflow.
+
+The owner accepted voice downloads, per-message playback and pause, and coordinator auto-play in Preview 190. Preview 191 adds a macOS test notification, surfaces permission or delivery errors, and polls for notification events from the native window while it is in the background. Active conversations open at the date with the same larger gap above and below it, and the thinking phase shows a small activity indicator. Provider and peer streaming were checked with fixtures; the preview still uses the installed background client. The owner enabled notifications for Kotel Preview in macOS and confirmed the test banner. The macOS log also confirms a banner for a real task completion. Other live notification types and incremental output from the owner’s live network remain to be verified.
+
+Preview 190 preserves the voice download action and its focus and hover while progress changes. The sidebar coordinator mark uses the standard green in both themes. Chromium and WebKit cover progress and cancellation dispatch plus the mark color and placement. The local UI Go suite passed.
+
+Preview 189 uses the standard right-aligned switches for all three notification preferences. Speech voice actions are sized to their labels and aligned to the same right edge. Chromium and WebKit fixtures cover the layout at wide and narrow widths in both themes, keyboard toggling and voice action dispatch. The local Mac preview is available for owner acceptance.
+
+Preview 188 restores timestamp and message action hover for owner and worker messages. The Mac window explicitly accepts mouse movement, and the conversation uses pointer position to retain the reveal when its message elements are rebuilt. Delivery status stays visible. The Chromium and WebKit fixtures cover an owner reply, a worker message, a separate chat pane, copying, and a refresh under a stationary pointer. The native Mac app was rebuilt for owner acceptance.
+
+Preview 187 preserves the visible conversation while another archive transcript loads and offers to restore an archived task from the conversation. A task assigned by another computer displays where follow-up messages can be sent. Short conversations keep their scrollable opening date visible with equal spacing around it. Active transcripts refresh independently of the sidebar. Older owner-started coordinator chats with an explicit opening directive display the session mark. Speech adds pause and resume, the downloadable Dmitri voice and installed Russian system voices. Coordinator replies have their own notification option. These changes are queued for the next release. The local preview uses the installed background client, so live peer delivery still needs acceptance with the updated clients.
+
+T-396 also supports owner-started coordinator chats on another compatible computer. The owner's explicit opening directive, including “Ты координатор проекта”, travels in its own network operation. The chat gets the existing wait tools on its execution computer and the originating window shows the session badge. Older peers are refused before dispatch. T-397 reads transcript progress more often without a live window watch and exchanges active network output at shorter intervals. Dropdowns dismiss across split chat panes. The changes are queued for the next release. Preview 184 is a local build. No live provider acceptance has been performed.
+
+The T-397/T-393 follow-up lets a newer conversation feed drive the composer while the sidebar still shows an older task state. Delivery status stays visible underneath outgoing messages. The timestamp and actions share its line and reveal on hover or keyboard focus. T-361 keeps Markdown cells readable in a narrow reader and scrolls wide tables within the document. These changes are queued for the next release.
+
+The T-391 follow-up offers a peer update only against known published release data. When the release or installed version is unknown, the computer menu offers a check. The Projects row has a direct shortcut to the new project dialog. These changes are queued for the next release.
+
+The T-397 follow-up keeps stop, error and live statuses with the worker output of their turn and uses a single chat spacing token below actions. The message footer aligns the timestamp, Copy and Read aloud with evenly spaced visible elements while keeping the same button hit areas.
+
+T-401 adds separate Dictation, Speech and Notification settings in the Mac window. The local preview offers a system voice, two downloadable voices, per-message playback and optional automatic reading. Notifications can distinguish owner questions from completions. The sidebar marks explicitly enabled coordinator sessions next to their model icon. This branch also contains T-395 through T-400. Release distribution of the downloadable speech runtime remains pending.
+
+T-400 applies the same one-minute minimum to elapsed times in the task list and archive for all agents, including tasks already finished. Queued for the next release on `codex/t400-unified-task-durations`.
+
+T-398 and T-399 are queued for the next release on `codex/t398-report-files-and-profiles`, stacked on T-396/T-397. The window checks report and change-card paths against this computer's registered copy of the task project. Confirmed missing paths appear as plain text with a muted caption. Agent settings can prepare and select a separate Kotel profile for future tasks. Existing tasks retain their recorded profile. Cursor stores history separately with the managed profile and keeps its shared sign-in. A signed release and live provider acceptance remain pending.
+
+T-397 uses one conversation status style for delivery, questions, reports, launch and stop states. The worker row stays visible while switching from queued to awaiting the first output. The conversation renders actual partial text while it arrives. The task mailbox exchanges progress more frequently while a network task is running. A standalone coordinator fixture still receives its report, and the assigned worker cannot elevate itself through the assignment text. Queued for the next release.
+
+T-396 lets the owner enable project coordination in a direct chat running on this computer by beginning a message with “Ты координатор”. The next run of that same conversation can send tasks to other computers and wait for reports or questions. Reports are retained when the turn stops and can be read on the next turn. The feature is queued for the next release. Local and remote assignment fixtures cover both storage layouts, with no real model calls.
+
+T-395 shows one archive list in the sidebar's All projects mode, ordered by completion time across projects. Choosing a project limits the archive to that project. The shared history button still loads older pages from the projects in scope.
+
 T-391 displays the full installed build for each computer in Network updates, so builds within the same release version remain distinguishable. The column changes when a successful update reply or newer device presence confirms installation.
 
 T-367 updates the public README with light and dark screenshots of three fictional projects, with two active conversations alongside each other and all three worker agents visible. The overview covers parallel conversations, reply controls and file previews.

@@ -130,6 +130,9 @@ func TestOwnerNoteWaitsForTheRun(t *testing.T) {
 		t.Fatalf("task %+v", task)
 	}
 	session := f.sessionOf(t, id)
+	if err := f.st.SetTaskArchive(id, "archive", 0); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := f.st.AddOwnerNote(id, "n3", "Check the grid again"); err != nil {
 			t.Fatalf("note to a finished task: %v", err)
@@ -139,7 +142,9 @@ func TestOwnerNoteWaitsForTheRun(t *testing.T) {
 		t.Fatalf("op reused for a different follow-up: %v", err)
 	}
 	r3 := f.launch(t, id, session)
-	if r3.Kind != "continue" || r3.Ordinal != 3 || r3.Input != "Check the grid again" || f.sessionOf(t, id) != session {
+	resumed, err := f.st.TaskByID(id)
+	if err != nil || r3.Kind != "continue" || r3.Ordinal != 3 || r3.Input != "Check the grid again" ||
+		resumed.SessionID != session || resumed.archiveState != "" || resumed.archiveVersion != 2 {
 		t.Fatalf("follow-up did not resume the existing conversation: %+v", r3)
 	}
 }

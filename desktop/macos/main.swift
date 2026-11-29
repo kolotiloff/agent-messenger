@@ -109,6 +109,36 @@ private enum DraftDrop: String, Error {
     }
 }
 
+// Project documents run in their own WebView with no app message handlers.
+final class HTMLReportView: WKWebView, WKNavigationDelegate {
+    func showHTML(_ text: String) {
+        navigationDelegate = self
+        let escaped = text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+        loadHTMLString("""
+        <!doctype html>
+        <meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+        <style>
+          html, body, iframe { width: 100%; height: 100%; margin: 0; }
+          iframe { display: block; border: 0; }
+        </style>
+        <iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="HTML" srcdoc="\(escaped)"></iframe>
+        """, baseURL: nil)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let frame = action.targetFrame, let url = action.request.url else {
+            decisionHandler(.cancel)
+            return
+        }
+        let allowed = frame.isMainFrame ? url.absoluteString == "about:blank" : url.absoluteString == "about:srcdoc"
+        decisionHandler(allowed ? .allow : .cancel)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private let localPreview = Bundle.main.object(forInfoDictionaryKey: "AMLocalDesktopPreview") as? Bool == true
     var window: NSWindow!
@@ -125,6 +155,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var lockFD: Int32 = -1
     lazy var updates = DesktopUpdater()
     let dictation = ComposerDictation()
+    let conversationAudio = ConversationAudio()
+    private var notificationPoll: Timer?
     var statusItem: NSStatusItem?
     private var reportWindows: [NSWindow] = []
 
@@ -182,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.userContentController.add(self, name: "app")
         config.userContentController.add(self, name: "titlebar")
         config.userContentController.add(self, name: "composerDictation")
+        config.userContentController.add(self, name: "conversationAudio")
         config.userContentController.add(self, name: "reportFileSave")
         config.userContentController.add(self, name: "reportFileWindow")
         dictation.onEvent = { [weak self] id, event, text in
@@ -194,6 +227,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             guard let data = try? JSONSerialization.data(withJSONObject: models),
                   let json = String(data: data, encoding: .utf8) else { return }
             self?.web?.evaluateJavaScript("window.messengerDictationModels?.(\(json))")
+        }
+        conversationAudio.onState = { [weak self] state in
+            guard let data = try? JSONSerialization.data(withJSONObject: state),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            self?.web?.evaluateJavaScript("window.kotelConversationAudio?.(\(json))")
+        }
+        conversationAudio.inBackground = { [weak self] in
+            !NSApp.isActive || self?.window?.isVisible != true || self?.window?.isMiniaturized == true
+        }
+        conversationAudio.onNotificationResult = { [weak self] result in
+            self?.web?.callAsyncJavaScript("window.kotelNotificationResult?.(result)",
+                                          arguments: ["result": result], in: nil, in: .page,
+                                          completionHandler: nil)
+        }
+        conversationAudio.onOpen = { [weak self] project, task in
+            self?.showWindow()
+            self?.web?.callAsyncJavaScript("window.kotelOpenNotification?.(project, task)",
+                                          arguments: ["project": project, "task": task], in: nil, in: .page,
+                                          completionHandler: nil)
+        }
+        conversationAudio.connectNotifications()
+        // Timers inside a hidden WebKit page may be throttled by macOS.
+        notificationPoll = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
+            guard let self, self.origin != nil, self.conversationAudio.inBackground?() == true else { return }
+            self.web?.evaluateJavaScript("window.kotelCheckBackgroundNotifications?.()")
         }
         refreshPageScripts(config.userContentController)
         updates.onStatus = { [weak self] _ in self?.showUpdateStatus() }
@@ -208,6 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // system's window buttons stay at the top left over it.
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
+        window.acceptsMouseMovedEvents = true
         window.minSize = NSSize(width: 780, height: 600)
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -414,11 +473,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return token.allSatisfy { "0123456789abcdef".contains($0) }
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = navigationAction.request.url, let allowed = origin,
+        guard let url = navigationAction.request.url, let frame = navigationAction.targetFrame else {
+            decisionHandler(.cancel)
+            return
+        }
+        if !frame.isMainFrame && url.absoluteString == "about:srcdoc" {
+            decisionHandler(.allow)
+            return
+        }
+        guard let allowed = origin,
               url.scheme == allowed.scheme, url.host == allowed.host, url.port == allowed.port,
-              url.user == nil, url.password == nil, let frame = navigationAction.targetFrame
+              url.user == nil, url.password == nil
         else { decisionHandler(.cancel); return }
-        let allowedPage = frame.isMainFrame ? (url.path == "/" && url.query == nil) : url.path == "/task-pane"
+        let allowedPage = frame.isMainFrame ? (url.path == "/" && url.query == nil) : ["/task-pane", "/html-preview"].contains(url.path)
         guard allowedPage else { decisionHandler(.cancel); return }
         decisionHandler(.allow)
     }
@@ -451,7 +518,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var preferencesKey: String {
         "windowPreferences." + (UserDefaults.standard.string(forKey: "dataRoot") ?? "default")
     }
-    private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "messenger-notice-dismissal"]
+    private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "messenger-notice-dismissal", "kotel-conversation-audio"]
     func refreshPageScripts(_ controller: WKUserContentController) {
         let defaults = UserDefaults.standard
         let savedTheme = defaults.string(forKey: "appearance") ?? "system"
@@ -492,8 +559,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
     private func openReportWindow(_ body: [String: Any]) {
+        let hasHTML = body["format"] as? String == "html"
         guard let name = body["name"] as? String, !name.isEmpty, name.utf8.count <= 1024,
-              let text = body["text"] as? String, text.utf8.count <= 1_048_576,
+              let text = body["text"] as? String, text.utf8.count <= (hasHTML ? 4_194_304 : 1_048_576),
               window.isKeyWindow else { return }
         let preview = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 680),
                                styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -501,6 +569,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         preview.title = name
         preview.isReleasedWhenClosed = false
         preview.minSize = NSSize(width: 340, height: 240)
+        if hasHTML {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            let content = HTMLReportView(frame: .zero, configuration: configuration)
+            preview.contentView = content
+            content.showHTML(text)
+            showReportWindow(preview)
+            return
+        }
         let scroll = NSTextView.scrollableTextView()
         guard let content = scroll.documentView as? NSTextView else { return }
         content.isEditable = false
@@ -508,10 +585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         content.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         content.string = text
         preview.contentView = scroll
-        reportWindows.removeAll { !$0.isVisible && !$0.isMiniaturized }
-        reportWindows.append(preview)
-        preview.center()
-        preview.makeKeyAndOrderFront(nil)
+        showReportWindow(preview)
         if let line = body["line"] as? Int, line > 0 {
             let source = text as NSString
             var start = 0
@@ -525,6 +599,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 content.scrollRangeToVisible(range)
             }
         }
+    }
+    private func showReportWindow(_ preview: NSWindow) {
+        reportWindows.removeAll { !$0.isVisible && !$0.isMiniaturized }
+        reportWindows.append(preview)
+        preview.center()
+        preview.makeKeyAndOrderFront(nil)
     }
     private func handleDictation(_ body: [String: Any]) {
         switch body["action"] as? String {
@@ -574,6 +654,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if message.name == "composerDictation", let body = message.body as? [String: Any] {
             handleDictation(body)
         }
+        if message.name == "conversationAudio", let body = message.body as? [String: Any] {
+            conversationAudio.handle(body)
+        }
         // Quits only the app; the background client and its reservations stay.
         if message.name == "app", message.body as? String == "quit" { NSApp.terminate(nil) }
         if message.name == "appearance", let theme = message.body as? String, ["system", "light", "dark"].contains(theme) {
@@ -611,7 +694,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    func applicationWillTerminate(_ notification: Notification) { stopUI(); if lockFD >= 0 { Darwin.close(lockFD) } }
+    func applicationWillTerminate(_ notification: Notification) {
+        notificationPoll?.invalidate()
+        stopUI()
+        if lockFD >= 0 { Darwin.close(lockFD) }
+    }
 }
 
 let app = NSApplication.shared

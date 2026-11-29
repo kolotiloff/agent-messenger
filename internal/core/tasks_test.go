@@ -247,6 +247,26 @@ func TestStartTaskIsIdempotentPerOperation(t *testing.T) {
 	}
 }
 
+func TestProfileChangeAppliesOnlyToNewTasks(t *testing.T) {
+	f := newTaskFixture(t)
+	old := f.start(t, "old-profile", "codex", "Started in the shared profile")
+	original, err := f.st.TaskByID(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := realDir(t, t.TempDir())
+	if err := f.st.SetComputerAgent("codex", original.CLI, profile, original.Profile); err != nil {
+		t.Fatal(err)
+	}
+	next := f.start(t, "new-profile", "codex", "Started in the separate profile")
+	for id, want := range map[string]string{old: original.Environment, next: profile} {
+		task, err := f.st.TaskByID(id)
+		if err != nil || task.Environment != want {
+			t.Fatalf("saved profile = %q, want %q (error %v)", task.Environment, want, err)
+		}
+	}
+}
+
 func TestStartTaskRecordsTheChosenModel(t *testing.T) {
 	f := newTaskFixture(t)
 	id, _, err := f.st.StartTask(StartTaskRequest{Project: "Game", OpID: "op-m", Provider: "claude", Text: "Fix", Model: "opus"})

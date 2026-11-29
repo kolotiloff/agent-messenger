@@ -65,6 +65,9 @@ func TestTaskArchiveRetainsHistoryAndProtectsUnfinishedTasks(t *testing.T) {
 	if err := f.st.ContinueTask(id, "removed-follow-up", "Follow up", AudienceCoordinator); !errors.Is(err, ErrRejected) {
 		t.Fatalf("removed task was restarted: %v", err)
 	}
+	if err := f.st.AddOwnerNote(id, "removed-note", "Follow up"); !errors.Is(err, ErrRejected) {
+		t.Fatalf("removed task was restarted from the window: %v", err)
+	}
 	legacy := f.start(t, "legacy-hidden", "codex", "Old hidden card")
 	if _, err := f.st.CancelTask(legacy); err != nil {
 		t.Fatal(err)

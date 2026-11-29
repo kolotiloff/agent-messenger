@@ -48,15 +48,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await mic.isDisabled(),true);
     await page.locator('#settings-open').click();
     await page.locator('#settings-menu-open').click();
-    await page.getByRole('button',{name:'Голос',exact:true}).click();
+    await page.getByRole('button',{name:'Диктовка',exact:true}).click();
     assert.deepEqual(await last(),{action:'models'});
     const voiceSwitch = page.getByRole('switch',{name:'Диктовка'});
     await models({...state,supported:false});
     await page.getByText('Диктовка недоступна в этой версии Kotel').waitFor();
     assert.equal(await voiceSwitch.isDisabled(),true);
     await models(state);
-    assert.equal(await mic.getAttribute('title'),'Включите диктовку в разделе «Голос»');
-    assert.deepEqual(await page.locator('#voice-page :is(h2,h3)').allTextContents(),['Голос']);
+    assert.equal(await mic.getAttribute('title'),'Включите диктовку в разделе «Диктовка»');
+    assert.deepEqual(await page.locator('#voice-page :is(h2,h3)').allTextContents(),['Диктовка']);
     const settingType = selector => page.locator(selector).evaluate(node => {
       const style=getComputedStyle(node);
       return [style.fontSize,style.fontWeight];
@@ -123,7 +123,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const enabled = {...state,enabled:true};
     await models(enabled);
     assert.equal(await voiceSwitch.getAttribute('aria-checked'),'true');
-    assert.equal(await mic.getAttribute('title'),'Скачайте модель распознавания в разделе «Голос»');
+    assert.equal(await mic.getAttribute('title'),'Скачайте модель распознавания в разделе «Диктовка»');
     await page.getByRole('button',{name:'Загрузить Whisper Tiny'}).click();
     assert.deepEqual(await last(),{action:'download',model:tiny.id});
     await models({...enabled,models:[{...tiny,state:'downloading',bytesDownloaded:0},base]});
@@ -154,7 +154,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.getByRole('button',{name:'Загрузить Whisper Tiny'}).waitFor();
     assert.equal(await deleteTiny.count(),0);
     assert.equal(await mic.isDisabled(),true);
-    assert.equal(await mic.getAttribute('title'),'Выберите загруженную модель в разделе «Голос»');
+    assert.equal(await mic.getAttribute('title'),'Выберите загруженную модель в разделе «Диктовка»');
     await page.getByRole('button',{name:'Выбрать Whisper Base'}).click();
     assert.deepEqual(await last(),{action:'select',model:base.id});
     const ready = {...enabled,ready:true,selected:base.id,models:[tiny,installed[1]]};
@@ -208,7 +208,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     for (const [event,message] of [
       ['microphone-denied','Разрешите Kotel доступ к микрофону'],
       ['microphone-unavailable','Микрофон недоступен'],
-      ['model-not-ready','Выберите загруженную модель в разделе «Голос»'],
+      ['model-not-ready','Выберите загруженную модель в разделе «Диктовка»'],
     ]) {
       await mic.click();
       await emit((await last()).id,event);

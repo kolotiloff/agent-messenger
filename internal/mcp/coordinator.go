@@ -7,11 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +22,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
@@ -145,6 +146,8 @@ type coordinator struct {
 	// release reads the newest signed release this computer has
 	// downloaded (T-158); nil reads the update channel in dataRoot.
 	release func() (updatefeed.Manifest, error)
+	// task binds the coordinator tools to an opted-in owner conversation.
+	task *chatCoordinatorTask
 }
 
 // acting tools make this chat the project's coordinator (T-090).
@@ -156,6 +159,9 @@ var actingTools = map[string]bool{"wait": true, "start_task": true, "review_task
 // the agent) is gone and is not another chat (owner, 2026-11-16).
 func (c *coordinator) claim() {
 	old, oldProc, err := c.store.ClaimCoordinator(c.project, c.chat, c.self)
+	if err == nil && c.task != nil {
+		_ = c.store.TouchCoordinatorClient(c.project, c.clientName)
+	}
 	if err == nil && old != "" && chatProcessMayRun(oldProc) {
 		c.mu.Lock()
 		c.tookOver = "Kotel: this chat is now the coordinator of the project; another coordinator chat was active before and is told to stop. If the owner did not mean to replace it, tell them."
@@ -264,8 +270,14 @@ func serveCoordinatorIn(store *core.Store, project, watch, dataRoot string, in i
 		}
 	}
 	c := &coordinator{store: store, project: project, watch: watch, dataRoot: dataRoot, w: out, pending: map[string]context.CancelFunc{}, chat: chat, self: selfProcess()}
+	return c.serve(in)
+}
+
+func (c *coordinator) serve(in io.Reader) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	var attachments taskAttachmentFiles
+	defer attachments.close()
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
@@ -302,22 +314,50 @@ func serveCoordinatorIn(store *core.Store, project, watch, dataRoot string, in i
 				p.ProtocolVersion = "2025-06-18"
 			}
 			c.mu.Lock()
-			c.backgroundWatch = strings.EqualFold(p.ClientInfo.Name, "claude-code")
-			c.clientName = p.ClientInfo.Name
+			c.backgroundWatch = c.task == nil && strings.EqualFold(p.ClientInfo.Name, "claude-code")
+			if c.task == nil {
+				c.clientName = p.ClientInfo.Name
+			}
 			c.mu.Unlock()
-			_ = c.store.TouchCoordinatorClient(c.project, p.ClientInfo.Name)
-			_ = c.store.RefreshCoordinatorProcess(c.project, c.chat, c.self)
+			name := "kotel"
+			instructions := c.waitingInstructions() + coordinatorInstructions + "\nProject: " + c.project
+			if c.task == nil {
+				_ = c.store.TouchCoordinatorClient(c.project, p.ClientInfo.Name)
+				_ = c.store.RefreshCoordinatorProcess(c.project, c.chat, c.self)
+			} else {
+				name = "kotel-task"
+				instructions = adapters.ChatCoordinatorInstructions
+			}
 			c.respond(req.ID, map[string]any{
 				"protocolVersion": p.ProtocolVersion,
 				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
-				"serverInfo":      map[string]any{"name": "kotel", "version": "0.2.0"},
-				"instructions":    c.waitingInstructions() + coordinatorInstructions + "\nProject: " + c.project,
+				"serverInfo":      map[string]any{"name": name, "version": "0.2.0"},
+				"instructions":    instructions,
 			}, nil)
 		case req.Method == "ping":
 			c.respond(req.ID, map[string]any{}, nil)
 		case req.Method == "tools/list":
-			c.respond(req.ID, map[string]any{"tools": coordinatorTools()}, nil)
+			list := coordinatorTools()
+			if c.task != nil {
+				tools := taskTools()
+				for _, tool := range list {
+					if slices.Contains(adapters.ChatCoordinatorToolNames, tool["name"].(string)) {
+						tools = append(tools, tool)
+					}
+				}
+				list = tools
+			}
+			c.respond(req.ID, map[string]any{"tools": list}, nil)
 		case req.Method == "tools/call":
+			if c.task != nil {
+				var params map[string]any
+				_ = json.Unmarshal(req.Params, &params)
+				name, _ := params["name"].(string)
+				if slices.Contains(adapters.TaskToolNames, name) {
+					c.respond(req.ID, callTaskTool(c.task.store, c.task.run, c.task.receipt, params, &attachments), nil)
+					continue
+				}
+			}
 			ctx, cancel := context.WithCancel(context.Background())
 			key := string(req.ID)
 			c.mu.Lock()
@@ -532,12 +572,22 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (any, er
 	if len(p.Arguments) == 0 || string(p.Arguments) == "null" {
 		p.Arguments = json.RawMessage(`{}`)
 	}
+	if c.task != nil {
+		if !slices.Contains(adapters.ChatCoordinatorToolNames, p.Name) {
+			return nil, errors.New("unknown tool")
+		}
+		if err := c.task.active(); err != nil {
+			return nil, err
+		}
+	}
 	strict := func(target any) error {
 		d := json.NewDecoder(strings.NewReader(string(p.Arguments)))
 		d.DisallowUnknownFields()
 		return d.Decode(target)
 	}
-	_ = c.store.TouchCoordinator(c.project)
+	if c.task == nil {
+		_ = c.store.TouchCoordinator(c.project)
+	}
 	if err := c.projectExists(); err != nil {
 		return nil, err
 	}
@@ -635,6 +685,9 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (any, er
 		}
 		if timeout > coordinatorMaxWait {
 			timeout = coordinatorMaxWait
+		}
+		if c.task != nil && timeout > 30 {
+			timeout = 30
 		}
 		return c.wait(ctx, after, time.Duration(timeout)*time.Second, p.Meta.ProgressToken)
 	case "tasks":
@@ -1120,6 +1173,11 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 	tick := time.NewTicker(coordinatorPoll)
 	defer tick.Stop()
 	for {
+		if c.task != nil {
+			if err := c.task.active(); err != nil {
+				return nil, err
+			}
+		}
 		if c.superseded() {
 			return map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": false, "superseded": true, "next": supersededNote}, nil
 		}

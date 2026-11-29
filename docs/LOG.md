@@ -2,6 +2,162 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-372 — Continue the archive divider through the caption
+
+The archive column supplies its caption divider in a side-by-side split. Chromium and WebKit verified its track, color and open, expanded, restored and closed states.
+
+## 2026-11-29 — T-397 — Collapse the composer while a new task is sent
+
+The composer uses its single-line height during submission and restores multiline input after a failed launch. Chromium and WebKit verified the width, height, disabled send button, exact payload and restored draft. Also guard a queued tooltip observation after its anchor clears.
+
+## 2026-11-29 — T-133, T-395 and T-398 — Restore date spacing, preserve file names and check archived dictation
+
+Returning to a tab completes a partially visible opening date and preserves a deeper scroll position. File cards truncate at the start and retain the full path for tooltips and copying. In the live Preview 197 reproduction, the installed background client withheld continuation permission for a completed owner-archived chat. The release branch already supports continuing that chat. The browser fixture covers the full dictation, send and archive transition, with local and remote continuation covered by the core tests.
+
+## 2026-11-29 — T-337 and T-398 — Move the repository and align long file paths
+
+- Moved the GitHub name reservation to `kotel-reserved` and renamed the original repository to `kotel`. Confirmed ID `1446727582` and the old release link redirect.
+- Keep file paths and missing-file captions in the left column and change counts in the right column. The WebKit pane fixture passed with a wrapped Windows path.
+
+## 2026-11-29 — T-372 and T-374 — Build Mac Preview 197
+
+- Rebuilt the native shell and the bundled client from 9488a4f5654a04dd5bc795525019c5688ec9e202. Kept the existing audio executables and framework. Verified the signed app, unpacked ZIP, checksum, and launch against the installed background client.
+- WebKit file, conversation-switch and full pane fixtures passed. The pane fixture checks that the delivery caption matches worker status typography.
+
+## 2026-11-29 — T-372 and T-374 — Expand any workspace tile
+
+- Use the same diagonal-arrow control in conversation tiles, docked files, split file tiles, and the right-hand file viewer. Restore the original grid, draft and archive visibility. Move files between tiles by dragging or use the file menu to return one to the right column.
+- Chromium and WebKit passed the expansion and restoration assertions. The broader pane suite still reaches its existing 12 px delivery-caption assertion, which currently renders at 14 px. Focused Go local UI checks passed.
+
+## 2026-11-29 — T-374 — Add interactive HTML document previews
+
+- Project HTML links and complete HTML code blocks can open in the transcript or in a separate window. File tabs can switch between the rendering and the source. The isolated preview allows inline scripts and styles, plus supported local media embedded by the scoped project file reader.
+- Chromium and WebKit verified the three surfaces, local interaction, navigation isolation and retained preview state. Focused Go checks, Swift type checking, native WebKit fixtures and Windows/Linux amd64 package builds passed.
+- A read-only check on the owner's button example found all seven textures and one font in the generated preview. The complete Go race suite was stopped after the focused race checks passed. The wider browser runs reproduced pre-existing live-phase and idle polling expectations.
+
+## 2026-11-29 — T-397 — Keep outgoing delivery status below messages
+
+- Remove the old confirmation after answering a worker question. Render task acceptance and follow-up delivery outside the message bubble. The conversation switch fixture passed in Chromium and WebKit.
+- T-390 reserves scrollbar space for the agent limits list only when it overflows. The focused checks passed in Chromium and WebKit. The broader suite reaches a stale live-phase assertion after the limits checks.
+
+## 2026-11-29 — T-133, T-295 and T-375 — Build Mac Preview 196
+
+- Rebuilt the bundled client from a58a61f201bb30ef4269d911335ac8378b38a273 and retained the native shell and speech payload. Signature, archive and launch verification passed.
+
+## 2026-11-29 — T-133 — Preserve the opening date gap through resize
+
+- Use one gap for both sides of the opening date. Preserve manual scroll positions and restore the opening when a resized, end-following thread would clip the date.
+- The focused pane resize check and conversation switch suite passed in Chromium and WebKit. The full pane suite reaches the existing status typography assertion after the date checks.
+
+## 2026-11-29 — T-295 and T-375 — Clarify tooltips and align composer controls
+
+- Write sleep hints as complete sentences and use a colon between filter or access labels and selected values. Give action and status hints plain wording.
+- Apply the same leading and trailing inset to the lower composer row. Chromium and WebKit checked all three sleep hints and measured equal insets and the shared microphone centerline in the draft and reply layouts at two widths. GitHub HTTPS credentials were unavailable for the branch push.
+
+## 2026-11-29 — T-276 and T-390 — Match the accepted limits and tooltip details
+
+- Restored comma separators. Applied the approved panel, card, border, bar, and tooltip fills in both themes. Used sidebar metadata typography for limit details and inset dividers with balanced visible spacing between providers.
+- Chromium and WebKit checked visual geometry, colors, metadata font size, and hint text with fixture data. Local Preview 195 uses 8c59a4dc07faf86b25dc17a8d972b1c4d26abbda.
+
+## 2026-11-29 — T-390 and T-375 — Refine limits cards and button hints
+
+- Applied the approved compact tooltip and per-computer cards. Use a gray track for unknown and expired usage. Align the archive toggle and filter.
+- Chromium and WebKit fixtures passed tooltip timing, keyboard dismissal, changed labels, limits rows and archive alignment with a Markdown file open. Built local Preview 194 from 30084f81f0651dda6a6fc2c1ae7d90851b0d95da and verified the bundle signature, archive checksum, local UI Go suite, and native window launch. GitHub HTTPS credentials were unavailable for the branch push.
+
+## 2026-11-29 — T-395 and T-397 — Continue archived chats and stabilize new tasks
+
+- Use the standard composer for archived conversations, and clear the archive state in the same transaction that accepts their continuation. Chromium and WebKit cover the composer, model selector, dictation control and return to the sidebar. Store fixtures cover local and network continuations.
+- Keep a new task selected until the sidebar finds it and change the waiting phase once the worker produces activity. Both browser engines cover a delayed sidebar, incremental reply fragments, and completion. The observed Mac turn submitted only a tool report. Owner-chat prompts now request public text before the report, with real provider acceptance pending.
+- The full non-race Go suite and focused race checks passed. The larger pane fixture still stops at an older assertion that equates the font sizes of the delivery caption and timestamp. The same assertion fails on Preview 193 source.
+
+## 2026-11-29 — T-397 — Build Mac Preview 193
+
+- Built and opened the owner-requested local preview from d49c15a2146b73566a7771f907b0476fd109bba8. Verified the bundle signature, archive checksum and local interface startup. The installed app reports build 178 and GitHub lists build 179 under the same short version. The original repository and reserved Kotel repository still have separate identities.
+
+## 2026-11-29 — T-397 — Keep reply submission in place
+
+- Show pending submission in the reply composer and keep the worker's live status independent. Preserve the reader's scroll position and update an existing delivery caption without replacing the message controls. Use one activity indicator and animate new owner messages with opacity.
+- Focused Chromium and WebKit checks passed for delayed submission, refusal, confirmed delivery, reduced motion and live phase transitions. The full browser runs still reach the previously observed scroll hit-test and idle watcher assertions. Recorded the updated chat using synthetic events.
+
+## 2026-11-29 — T-397 — Keep the live phase in one row
+
+- Separate the current phase from the command counts. Keep the phase row mounted across changes and fade its label under normal motion settings. Preserve open command groups and update the streamed paragraph itself for plain text. Existing tool and message controls remain interactive as output arrives.
+- Focused Chromium and WebKit scenarios passed, including reduced motion and retaining the same status, command group and paragraph elements. The two full browser checks still reach the previously observed scroll hit-test and idle watcher assertions. The local UI Go suite passed. Recorded the behavior with synthetic provider events.
+
+## 2026-11-29 — T-397 — Preserve command groups during live chat updates
+
+- Command timers stay with the corresponding group until the worker records completion. A single tracked command keeps its group when it finishes, so the disclosure remains open when the agent changes phase. Command completion does not split streamed text, and tool lifecycle messages preserve ongoing thinking.
+- The six-stage fixture passed in Chromium and WebKit and generated screenshots of the real window in WebKit using synthetic events. The later scroll hit-test and the idle watcher request-count assertion also fail on the previous revision. Local UI, provider and supervisor checks passed. No live provider run was started.
+- Extended the remote coordinator fixture with a standalone coordinator for the same project on the requesting computer. The remote coordinator receives its worker report, the standalone chat retains its local role, and its waiting tool does not receive the remote chat’s report. Both legacy and split stores passed; the same-computer takeover check still passed.
+
+## 2026-11-29 — T-397 — Keep draft submission inside the composer
+
+Show pending submission in the draft field and disable its controls until the request returns. Keep the draft after a rejection.
+
+## 2026-11-29 — T-397 — Share typography for conversation statuses
+
+Match the delivery caption to the worker status style. Allow it to wrap with space reserved for the compact timestamp and actions, independently of the message width. Preserve the opening scroll position as transcript and composer sizes change. Use a separate message for a generic notification error. The owner confirmed a macOS test banner after enabling notifications, and the macOS log confirms a real task completion banner.
+
+## 2026-11-29 — T-133, T-397 and T-401 — Review Mac notifications and opening date
+
+Surface macOS permission or delivery failures and add a test button. Poll notification events while the window is in the background. Open active chats at the date and mark the observed thinking phase. The owner accepted Preview 190 voice controls; live banners and remote streaming remain to be checked.
+
+## 2026-11-29 — T-401 — Keep voice download actions stable
+
+Update the progress label without replacing the Cancel button. Use the shared green for the coordinator icon. The local UI Go suite and the Chromium and WebKit checks passed.
+
+## 2026-11-29 — T-401 — Align notification and voice controls
+
+Use the standard switches for notification preferences and right-align voice actions at their natural width. Checked both themes and widths in Chromium and WebKit. Built local Mac Preview 189.
+
+## 2026-11-29 — T-397 — Restore hover on conversation actions
+
+Codex restored the timestamp and actions for outgoing and worker messages. Chromium and WebKit checks cover pointer movement, copying and staying visible through a feed refresh. Preview 188 is built locally for Mac acceptance.
+
+## 2026-11-29 — T-133, T-395, T-397 and T-401 — Keep chat navigation and playback responsive
+
+Codex retained the outgoing transcript during archive loading, added in-chat restoration, and kept the scrollable date visible in short chats. Read active output independently of the sidebar. Added stateful playback controls, more Russian voice choices, and notifications for a coordinator's final response. Live provider and updated-peer acceptance remain pending.
+
+## 2026-11-29 — T-396 and T-397 — Coordinate from a chat running on a peer
+
+Admit explicit remote owner coordinator starts and preserve ordinary worker permissions. The three-computer fixture delivers a worker report through the coordinator to the originating chat in both storage layouts. Active transcripts refresh faster on older clients. Split chat clicks dismiss dropdowns in the surrounding window.
+
+## 2026-11-29 — T-361, T-393 and T-397 — Keep the remote composer and delivery status current
+
+Reproduced a disabled follow-up in a browser fixture where the remote report arrives ahead of the sidebar snapshot. Use the newer task state, keep outgoing delivery beside the timestamp, and preserve readable Markdown columns in the narrow file reader. Local preview queued for the next release.
+
+## 2026-11-29 — T-391 — Offer published updates and add a project shortcut
+
+Use published release data to offer updates to other computers. Show a check when either version is unknown. Open the existing new project dialog from a shortcut in the sidebar.
+
+## 2026-11-29 — T-397 and T-401 — Align statuses and message actions
+
+Keep terminal states next to worker actions, reuse the chat status spacing for live activity, and align the timestamp with the visible footer icons.
+
+## 2026-11-29 — T-401 — Local conversation audio and notifications
+
+Added local speech output and voice downloads, per-event notification preferences, and a coordinator mark at the session level. The branch carries the chronological archive and earlier conversation fixes. The downloadable engine is bundled in the local Mac preview pending release packaging.
+
+## 2026-11-29 — T-400 — Use consistent task durations
+
+Show one minute as the minimum in the shared task duration formatter for running and finished tasks. The window fixture covers short completed chats in the sidebar and archive. Queued for the next release.
+
+## 2026-11-29 — T-398 and T-399 — File availability and separate agent history
+
+Mark confirmed missing paths in report cards and keep the existing file viewer for available paths. Add an explicit per-agent profile choice for future tasks and retain the saved profile of existing tasks. Use browser fixtures and offline tests for the file rows, profile selection and saved task binding. Queued for the next release.
+
+## 2026-11-29 — T-397 — Conversation statuses and remote partial output
+
+Apply one style to service captions in the conversation, and retain the worker header while awaiting first output. Use real provider chunks and shorten the mailbox interval while network runs are active. A simulated standalone coordinator verified report delivery and unchanged executor permissions. Browser and loopback fixtures used fictional tasks. Queued for the next release.
+
+## 2026-11-29 — T-396 — Coordinate through a direct chat
+
+Added an explicit owner-message opt-in and exposed the existing project task tools in the saved conversation. Fake two-computer fixtures covered delegation and delivery of a worker's report in the original chat on both storage layouts. Store tests verified receipt checks and preserved session identity across continuation. Queued for the next release.
+
+## 2026-11-29 — T-395 — Show one chronological archive
+
+Codex merged archive rows across the selected projects into a single completion-time order. The window fixture covers interleaved projects, older history, and selecting one project.
+
 ## 2026-11-29 — T-391 — Display the installed build in network updates
 
 Keep the complete installed version in the review column, including the build number. Verify the same-release update case, the version during installation, and the replacement after the device confirms the update.

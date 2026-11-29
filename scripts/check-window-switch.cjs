@@ -29,12 +29,35 @@ const shots = process.env.SCREENSHOT_DIR;
         Server: [],
       };
       let feedDelay = 0, windowDelay = 0;
-      let firstRun = false, folder = '', modelReady = false;
+      let firstRun = false, desktopPreview = false, folder = '', modelReady = false;
+      let draftStart, draftPosts = 0;
+      let draftMessage = 'Первая задача';
+      let archivedFeed, archivedReply;
+      let archivePosts = 0;
+      let liveChunks = [], newTask, newTaskItems = [], draftProjectReady = false;
+      const followupAt = new Date(Date.parse(began) + 1000).toISOString();
+      const chunkAt = new Date(Date.parse(began) + 2000).toISOString();
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
       await context.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (route.request().method() === 'POST') {
+          if (url.pathname === '/api/task-start' && draftStart) {
+            draftPosts++;
+            assert.equal(route.request().postDataJSON().text, draftMessage);
+            await draftStart;
+            return route.fulfill({status: 400, json: {ok: false, detail: 'Агент не авторизован.'}});
+          }
+          if (url.pathname === '/api/task-start') {
+            const payload = route.request().postDataJSON();
+            newTask = task('new-chat', payload.project, payload.text, 'running');
+            return route.fulfill({json: {ok: true, result: newTask.id}});
+          }
           if (firstRun && url.pathname === '/api/project-folder') folder = route.request().postDataJSON().folder;
+          if (url.pathname === '/api/task-archive') archivePosts++;
+          if (url.pathname === '/api/task-note' && route.request().postDataJSON().task === 'archive-1') {
+            archivedReply = route.request().postDataJSON().text;
+            Object.assign(tasks.Frame.find(t => t.id === 'archive-1'), {archived: false, archive_version: 2, can_continue: false, state: 'running'});
+          }
           return route.fulfill({json: {ok: true}});
         }
         if (url.pathname === '/api/window') {
@@ -43,19 +66,27 @@ const shots = process.env.SCREENSHOT_DIR;
             tasks: [], shared: [], computer_name: 'Fixture Mac', tasks_enabled: true}});
           const name = url.searchParams.get('project') || 'Frame';
           if (windowDelay) await wait(windowDelay);
-          return route.fulfill({json: {projects: Object.keys(tasks).map(name => ({name})), project: name,
+          return route.fulfill({json: {projects: Object.keys(tasks).map(name => ({name, ...(draftProjectReady ? {folder: '/fictional/' + name} : {})})), project: name,
             folder: '/fictional/' + name, messenger: '/fictional/messenger', data_root: '/fictional/data',
-            agents: [{agent: 'codex', cli: '/fictional/codex', models: []}], tasks: tasks[name], shared: [],
+            agents: [{agent: 'codex', cli: '/fictional/codex', models: desktopPreview ? ['gpt-6.2-sol[effort=medium]', 'gpt-6.2-astra[effort=high]'] : []}], tasks: tasks[name], shared: [],
             coordinator: {connected: true, client: 'codex', active: true}, cursor_link: {state: 'connected'},
             computer_name: 'Fixture Mac', tasks_enabled: true}});
         }
         if (url.pathname === '/api/task') {
           if (feedDelay) await wait(feedDelay);
           const id = url.searchParams.get('id');
+          if (id === newTask?.id) return route.fulfill({json: {task: newTask, items: [
+            {kind: 'task', author: 'owner', text: newTask.title, at: began}, ...newTaskItems,
+          ]}});
+          if (id === 'archive-1' && archivedFeed) await archivedFeed;
           const row = Object.values(tasks).flat().find(t => t.id === id);
           return route.fulfill({json: {task: row, items: [
-            {kind: 'task', author: 'coordinator', text: 'Задача: ' + row.title, at: began, sender_agent: 'codex'},
-            {kind: 'text', text: 'Работаю над задачей.', at: began},
+            {kind: 'task', author: id === 'live' ? 'owner' : 'coordinator', text: id === 'live' ? 'Ты координатор проекта. Задача: ' + row.title : 'Задача: ' + row.title, at: began, sender_agent: 'codex'},
+            ...(id === 'live' ? [{kind: 'accepted', text: 'ПК-1', at: began}] : []),
+            {kind: 'text', text: 'Работаю над задачей.', at: began, run: 1},
+            ...(id === 'live' || id === 'archive-1' ? [{kind: 'answer', author: 'owner', text: 'Уточнение владельца.', at: followupAt}] : []),
+            ...(id === 'archive-1' && archivedReply ? [{kind: 'answer', author: 'owner', text: archivedReply, at: chunkAt}] : []),
+            ...(id === 'live' ? liveChunks : []),
           ]}});
         }
         const fixtures = {
@@ -68,16 +99,25 @@ const shots = process.env.SCREENSHOT_DIR;
         };
         if (url.pathname.startsWith('/api/')) return route.fulfill({json: fixtures[url.pathname] || {ok: true}});
         if (url.pathname === '/blank') return route.fulfill({body: '', contentType: 'text/html'});
-        const filename = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-        if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) return route.fulfill({status: 404, body: ''});
+        const filename = ['/', '/task-pane'].includes(url.pathname) ? 'index.html'
+          : url.pathname === '/html-preview' ? 'html-preview.html' : url.pathname.slice(1);
+        if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html'].includes(filename)) return route.fulfill({status: 404, body: ''});
         const source = await fs.readFile(path.join(assets, filename), 'utf8');
-        const body = firstRun && filename === 'index.html'
-          ? source.replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"') : source;
+        const body = (firstRun || desktopPreview) && filename === 'index.html'
+          ? source.replace('<body>', '<body class="am-mac-titlebar">')
+              .replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"') : source;
         await route.fulfill({body, contentType:
           filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
       });
       // Record every welcome that is ever attached to the conversation pane.
       await page.addInitScript(() => {
+        window.audioActions = [];
+        Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => { window.copiedText = text; }}});
+        window.webkit ??= {};
+        window.webkit.messageHandlers ??= {};
+        window.webkit.messageHandlers.conversationAudio = {postMessage: action => window.audioActions.push(action)};
+        window.dictationActions = [];
+        window.webkit.messageHandlers.composerDictation = {postMessage: action => window.dictationActions.push(action)};
         window.welcomeSeen = 0;
         new MutationObserver(() => { if (document.querySelector('#thread .am-welcome')) window.welcomeSeen++; })
           .observe(document, {childList: true, subtree: true});
@@ -131,7 +171,7 @@ const shots = process.env.SCREENSHOT_DIR;
 
       // A new desktop window guides setup, then opens the real task composer.
       firstRun = true;
-      await page.reload();
+      await page.goto('https://messenger.test/#fictional');
       const welcome = page.locator('#thread .am-welcome');
       await welcome.getByRole('heading', {name: 'Добро пожаловать в Kotel', exact: true}).waitFor();
       const setup = page.locator('#settings-dialog');
@@ -158,13 +198,373 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.locator('#task-draft').waitFor();
       await page.locator('#task-head h3').getByText('Новая задача', {exact: true}).waitFor();
       assert.equal(await welcome.count(), 0);
-      await page.locator('#task-draft-text').fill('Первая задача');
-      assert.equal(await page.locator('#task-draft-send').isEnabled(), true);
+      const draftText = page.locator('#task-draft-text');
+      const draftSend = page.locator('#task-draft-send');
+      await draftText.fill('Первая задача');
+      assert.equal(await draftSend.isEnabled(), true);
+      let rejectDraft;
+      draftStart = new Promise(resolve => { rejectDraft = resolve; });
+      const draftField = page.locator('#task-draft .am-compose-field');
+      const draftLayout = () => Promise.all([draftField, draftText, draftSend].map(node => node.boundingBox()));
+      const beforeSend = await draftLayout();
+      await draftSend.click();
+      const sending = draftField.getByRole('status').filter({hasText: 'Отправляем задачу…'});
+      await sending.waitFor();
+      assert.deepEqual(await draftLayout(), beforeSend);
+      assert.equal(await draftSend.isDisabled(), true);
+      assert.equal(await draftText.inputValue(), 'Первая задача');
+      await draftText.press('Enter');
+      rejectDraft();
+      await page.locator('#task-draft-status').getByText('Агент не авторизован.').waitFor();
+      assert.equal(draftPosts, 1);
+      assert.equal(await sending.count(), 0);
+      assert.equal(await draftText.inputValue(), 'Первая задача');
+      assert.equal(await draftSend.isEnabled(), true);
+      draftMessage = 'Первая задача с длинным описанием, которое занимает несколько строк в сжатой вкладке.\nЕщё одна строка черновика.';
+      await draftText.fill(draftMessage);
+      draftStart = new Promise(resolve => { rejectDraft = resolve; });
+      const beforeRetry = await draftLayout();
+      assert.ok(beforeRetry[0].height > beforeSend[0].height, 'the narrow composer grows for a multiline draft');
+      await draftSend.click();
+      await sending.waitFor();
+      const duringRetry = await draftLayout();
+      assert.equal(duringRetry[0].height, beforeSend[0].height, 'the pending status uses a one-line composer');
+      assert.equal(duringRetry[0].width, beforeRetry[0].width);
+      assert.equal(await draftSend.isDisabled(), true);
+      rejectDraft();
+      await page.locator('#task-draft-status').getByText('Агент не авторизован.').waitFor();
+      assert.equal(await draftText.inputValue(), draftMessage);
+      assert.equal((await draftField.boundingBox()).height, beforeRetry[0].height);
+      assert.equal(await draftSend.isEnabled(), true);
+      draftStart = null;
 
+      firstRun = false;
+      desktopPreview = true;
+      liveChunks = [];
+      tasks.Frame = [
+        task('live', 'Frame', 'Текущий чат', 'running'),
+        {...task('archive-1', 'Frame', 'Мой архивный чат', 'done'), archived: true, archive_version: 1, can_continue: true},
+        {...task('archive-2', 'Frame', 'Архивный чат с другого компьютера', 'done'), remote: {from: true, id: 'pc1', name: 'ПК-1'}},
+      ];
+      await page.setViewportSize({width: 1100, height: 410});
+      await page.reload();
+      const current = page.locator('#thread').getByText('Ты координатор проекта. Задача: Текущий чат', {exact: true});
+      await current.waitFor();
+      const thread = page.locator('#thread');
+      await thread.locator('.am-chat-date').waitFor();
+      const delivery = thread.locator('.am-message-delivery-footer');
+      const outgoingActions = delivery.locator('.am-message-actions');
+      const deliveryCaption = delivery.getByText('Принято на компьютере ПК-1');
+      const waiting = thread.locator('.am-turn-progress').getByText('Ожидаем ответ', {exact: true});
+      const opacity = element => element.evaluate(node => getComputedStyle(node).opacity);
+      const typography = element => element.evaluate(node => {
+        const {fontSize, color, lineHeight} = getComputedStyle(node);
+        return {fontSize, color, lineHeight};
+      });
+      await page.emulateMedia({reducedMotion: 'reduce'});
+      assert.deepEqual(await typography(deliveryCaption), await typography(waiting));
+      await page.emulateMedia({reducedMotion: 'no-preference'});
+      assert(parseFloat((await typography(outgoingActions.locator('time'))).fontSize) <
+        parseFloat((await typography(deliveryCaption)).fontSize));
+      const chatWidths = () => thread.evaluate(node => {
+        return [node, node.querySelector('.am-outgoing .am-message-content'),
+          node.querySelector('.am-message:not(.am-outgoing) .am-message-content'),
+          document.querySelector('#compose')].map(element => {
+          const {left, width} = element.getBoundingClientRect();
+          return {left, width};
+        });
+      });
+      await page.mouse.move(1, 1);
+      assert.equal(await opacity(outgoingActions), '0');
+      assert.equal(await deliveryCaption.isVisible(), true);
+      assert.equal(await thread.locator('.am-outgoing .am-chat-status').count(), 0);
+      assert.equal(await thread.getByText('Ответ записан. Исполнитель продолжит в той же сессии.', {exact: true}).count(), 0);
+      const idleWidths = await chatWidths();
+      await current.hover();
+      assert.equal(await opacity(outgoingActions), '1');
+      assert.deepEqual(await chatWidths(), idleWidths);
+      await page.mouse.move(1, 1);
+      assert.equal(await opacity(outgoingActions), '0');
+      await page.waitForFunction(() => {
+        const thread = document.querySelector('#thread');
+        const date = thread.firstElementChild;
+        const dateBox = date.getBoundingClientRect();
+        const above = dateBox.top - thread.getBoundingClientRect().top;
+        const below = date.nextElementSibling.getBoundingClientRect().top - dateBox.bottom;
+        const tabBottom = document.querySelector('.am-task-toolbar').getBoundingClientRect().bottom;
+        return thread.scrollHeight > thread.clientHeight && thread.scrollTop === 0 &&
+          above >= 32 && Math.abs(dateBox.top - tabBottom - below) < 1;
+      });
+      await page.setViewportSize({width: 330, height: 700});
+      const footerLayout = () => delivery.evaluate(footer => {
+        const [label, actions] = footer.children;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return {
+          lines: range.getClientRects().length,
+          labelRight: label.getBoundingClientRect().right,
+          actionsLeft: actions.getBoundingClientRect().left,
+          actionsRight: actions.getBoundingClientRect().right,
+          footerRight: footer.getBoundingClientRect().right,
+          height: footer.offsetHeight,
+        };
+      });
+      const narrowLayout = await footerLayout();
+      const narrowWidths = await chatWidths();
+      assert(narrowLayout.lines > 1 && narrowLayout.labelRight < narrowLayout.actionsLeft &&
+        Math.abs(narrowLayout.actionsRight - narrowLayout.footerRight) < 1);
+      await current.hover();
+      assert.equal(await opacity(outgoingActions), '1');
+      assert.deepEqual(await footerLayout(), narrowLayout);
+      assert.deepEqual(await chatWidths(), narrowWidths);
+      await page.setViewportSize({width: 1100, height: 700});
+      assert.equal((await footerLayout()).lines, 1);
+      liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
+      const thinking = thread.getByRole('status').filter({hasText: 'Размышляет'});
+      await thinking.locator('.am-thinking-indicator').waitFor();
+      const coordinatorMark = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).getByRole('img', {name: 'Координатор'});
+      await coordinatorMark.waitFor();
+      assert(await coordinatorMark.evaluate(node => node.nextElementSibling?.matches('.am-provider-icon')));
+      assert.equal(await coordinatorMark.evaluate(node => getComputedStyle(node).color),
+        scheme === 'dark' ? 'rgb(140, 205, 166)' : 'rgb(35, 116, 73)');
+      const chunk = text => ({kind: 'text_delta', at: chunkAt, run: 1, text});
+      const ownerReply=thread.locator('.am-message-group').filter({hasText: 'Уточнение владельца.'});
+      const replyActions=ownerReply.locator('.am-message-actions');
+      const ownerText=ownerReply.getByText('Уточнение владельца.');
+      await ownerText.hover();
+      assert.equal(await opacity(replyActions),'1','the owner reply reveals its actions');
+      await replyActions.getByRole('button',{name:'Скопировать сообщение'}).click();
+      assert.equal(await page.evaluate(()=>window.copiedText),'Уточнение владельца.');
+      // Exercise the pointer event path independently of the engine's :hover state.
+      await page.mouse.move(1,1);
+      const box=await ownerText.boundingBox();
+      await ownerText.dispatchEvent('pointermove',{pointerType:'mouse',clientX:box.x+box.width/2,clientY:box.y+box.height/2,bubbles:true});
+      assert.equal(await opacity(replyActions),'1','a pointer event reveals actions even without CSS hover');
+      liveChunks.push(chunk('Часть первая'));
+      await thread.getByText('Часть первая', {exact: true}).waitFor();
+      await thinking.waitFor({state: 'hidden'});
+      assert.equal(await opacity(replyActions),'1','a refresh keeps the owner reply actions under a stationary pointer');
+      liveChunks.push(chunk(' и вторая.'));
+      await thread.getByText('Часть первая и вторая.', {exact: true}).waitFor();
+      assert.equal(await thread.evaluate(el => el.scrollTop), 0, 'feed refresh keeps the start of the chat visible');
+      await page.setViewportSize({width: 1100, height: 1300});
+      await page.waitForFunction(() => {
+        const thread = document.getElementById('thread');
+        return thread.scrollHeight === thread.clientHeight && thread.scrollTop === 0;
+      });
+      liveChunks.push(chunk(' Новая строка.'.repeat(900)));
+      await thread.getByText(/Часть первая и вторая\. Новая строка/).waitFor();
+      assert(await thread.evaluate(el => el.scrollHeight > el.clientHeight), 'the short chat now overflows');
+      assert.equal(await thread.evaluate(el => el.scrollTop), 0, 'new output preserves the opening date as the chat starts overflowing');
+      liveChunks.pop();
+      await thread.getByText('Часть первая и вторая.', {exact: true}).waitFor();
+      await page.setViewportSize({width: 1100, height: 700});
+      const workerMessage=thread.locator('.am-message-group').filter({hasText:'Работаю над задачей.'});
+      const workerActions=workerMessage.locator('.am-message-actions');
+      await workerMessage.getByText('Работаю над задачей.').hover();
+      assert.equal(await opacity(workerActions),'1','the worker message reveals its actions');
+      const playback = workerMessage.getByRole('button', {name: 'Озвучить', exact: true});
+      await playback.click();
+      const message = await page.evaluate(() => window.audioActions.find(action => action.action === 'speak').id);
+      await page.evaluate(playing => window.kotelConversationAudio({playing}), message);
+      await thread.getByRole('button', {name: 'Приостановить озвучку', exact: true}).click();
+      await page.evaluate(playing => window.kotelConversationAudio({playing, paused: true}), message);
+      await thread.getByRole('button', {name: 'Продолжить озвучку', exact: true}).click();
+      assert.deepEqual(await page.evaluate(() => window.audioActions.slice(-2)), [{action: 'pause', id: message}, {action: 'resume', id: message}]);
+      const noteDelivery = [
+        ['pending', 'Исполнитель прочитает, только когда закончит текущий ход'],
+        ['sent', 'Поставлено в очередь для исполнителя'],
+        ['delivered', 'Передано исполнителю'],
+        ['undelivered', 'Не передано исполнителю'],
+      ];
+      for (const [state] of noteDelivery) {
+        liveChunks.push({kind: 'note', state, author: 'owner', text: 'Сообщение ' + state, at: chunkAt});
+      }
+      for (const [state, caption] of noteDelivery) {
+        const note = thread.locator('.am-message-group').filter({hasText: 'Сообщение ' + state});
+        await note.locator('.am-outgoing + .am-message-delivery-footer').getByText(caption, {exact: true}).waitFor();
+      }
+      await page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).click({button: 'right'});
+      await page.getByRole('menuitem', {name: 'Открыть во вкладке', exact: true}).click();
+      await page.locator('#list-toggle').click();
+      const archive = page.locator('#task-list');
+      let releaseArchive;
+      archivedFeed = new Promise(resolve => { releaseArchive = resolve; });
+      const requested = page.waitForRequest(request => /\/api\/task\?id=archive-1(?:&|$)/.test(request.url()));
+      await archive.getByRole('button', {name: /Мой архивный чат/}).click();
+      await requested;
+      assert.equal(await current.isVisible(), true, 'old transcript remains visible while the next pane loads');
+      assert.equal(await page.locator('[data-task-pane="archive-1"]').isVisible(), false);
+      if (shots) await page.screenshot({path: path.join(shots, `archive-pending-${scheme}.png`)});
+      releaseArchive();
+      const own = page.locator('[data-task-pane="archive-1"]').frameLocator('iframe');
+      await own.getByText('Задача: Мой архивный чат', {exact: true}).waitFor();
+      const inPane=own.locator('.am-message-group').filter({hasText:'Уточнение владельца.'});
+      await inPane.getByText('Уточнение владельца.').hover();
+      assert.equal(await opacity(inPane.locator('.am-message-actions')),'1','hover also works in a separate chat pane');
+      const restore = own.getByRole('button', {name: 'Восстановить из архива', exact: true});
+      assert.equal(await restore.count(), 0);
+      assert.equal(await own.locator('#answer-text').isEnabled(), true);
+      assert.equal(await own.locator('#answer-model').isEnabled(), true);
+      await own.locator('html').evaluate(() => window.messengerDictationModels({enabled: true, ready: true, supported: true, selected: null, models: []}));
+      await own.getByRole('button', {name: 'Диктовать', exact: true}).click();
+      await page.evaluate(() => {
+        const {id} = window.dictationActions.at(-1);
+        window.messengerDictationEvent({id, event: 'recording'});
+        window.messengerDictationEvent({id, event: 'text', text: 'Продолжи, пожалуйста.'});
+      });
+      assert.equal(await own.locator('#answer-text').inputValue(), 'Продолжи, пожалуйста.');
+      assert.equal(await own.locator('#answer-send').isEnabled(), true);
+      await own.locator('#answer-send').click();
+      await own.getByText('Продолжи, пожалуйста.', {exact: true}).waitFor();
+      assert.equal(archivePosts, 0);
+      await page.locator('#machines .am-sidebar-task').filter({hasText: 'Мой архивный чат'}).waitFor();
+      await archive.getByRole('button', {name: /Архивный чат с другого компьютера/}).click();
+      const incoming = page.locator('[data-task-pane="archive-2"]').frameLocator('iframe');
+      await incoming.getByText('Задача: Архивный чат с другого компьютера', {exact: true}).waitFor();
+      const reply = incoming.locator('#answer-text');
+      assert.equal(await reply.isVisible(), true);
+      assert.equal(await reply.isDisabled(), true);
+      assert.match(await reply.getAttribute('placeholder'), /ПК-1/);
+
+      await page.locator('#settings-open').click();
+      await page.locator('#settings-menu-open').click();
+      const settings = page.locator('#settings-dialog');
+      await settings.getByRole('button', {name: 'Озвучка', exact: true}).click();
+      await page.evaluate(() => window.kotelConversationAudio({voices: [
+        {id: 'installed', name: 'Denis', language: 'ru', installed: true},
+        {id: 'downloadable', name: 'Dmitri', language: 'ru', size: 21129441},
+      ]}));
+      const speech = settings.locator('#speech-page');
+      const buttons = speech.locator('#speech-models button');
+      assert.deepEqual(await buttons.allTextContents(), ['Удалить', 'Скачать']);
+      const layout = button => button.evaluate(node => {
+        const bounds = node.getBoundingClientRect(), row = node.parentElement.getBoundingClientRect();
+        const css = getComputedStyle(node);
+        const text = document.createRange();
+        text.selectNodeContents(node);
+        const padded = text.getBoundingClientRect().width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)
+          + parseFloat(css.borderLeftWidth) + parseFloat(css.borderRightWidth);
+        return {right: bounds.right, rowRight: row.right, width: bounds.width, padded};
+      });
+      for (const width of [1100, 600]) {
+        await page.setViewportSize({width, height: 700});
+        for (const button of await buttons.all()) {
+          const {right, rowRight, width, padded} = await layout(button);
+          assert(Math.abs(right - rowRight) < 1 && Math.abs(width - padded) < 1, 'voice action fits its label and aligns right');
+        }
+        if (shots) await speech.screenshot({path: path.join(shots, `speech-${scheme}-${width}.png`)});
+      }
+      await buttons.last().click();
+      assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)), {action: 'download', id: 'downloadable'});
+      const progress = transferred => page.evaluate(transferred => window.kotelConversationAudio({voices: [
+        {id: 'installed', name: 'Denis', language: 'ru', installed: true},
+        {id: 'downloadable', name: 'Dmitri', language: 'ru', size: 21129441, downloading: transferred >= 0, transferred},
+      ]}), transferred);
+      await progress(0);
+      const cancelVoice = speech.getByRole('button', {name: 'Отменить', exact: true});
+      await cancelVoice.hover();
+      await cancelVoice.focus();
+      const cancelBeforeTick = await cancelVoice.elementHandle();
+      await progress(2958122);
+      assert.equal(await speech.getByText('Скачивание 14 %', {exact: true}).isVisible(), true);
+      assert(await cancelBeforeTick.evaluate(node => node.isConnected && node === document.activeElement && node.matches(':hover')),
+        'progress keeps the Cancel button connected, focused and hovered');
+      await cancelVoice.click();
+      assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)), {action: 'cancel', id: 'downloadable'});
+      await progress(-1);
+      assert.equal(await speech.getByRole('button', {name: 'Скачать', exact: true}).isEnabled(), true);
+      await buttons.first().click();
+      assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)), {action: 'remove', id: 'installed'});
+      await speech.locator('#speech-auto').evaluate(field => {
+        field.value = 'coordinator';
+        field.dispatchEvent(new Event('change'));
+      });
+      await settings.getByRole('button', {name: 'Уведомления', exact: true}).click();
+      const notifications = settings.locator('#notifications-page');
+      await notifications.getByRole('button', {name: 'Проверить уведомление'}).click();
+      assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)),
+        {action: 'notification-test', caption: 'Тестовое уведомление от Kotel'});
+      await page.evaluate(() => window.kotelNotificationResult('denied'));
+      assert.equal(await notifications.getByText('Разрешите уведомления Kotel в Системных настройках macOS').isVisible(), true);
+      await page.evaluate(() => window.kotelNotificationResult('error'));
+      assert.equal(await notifications.getByText('Не удалось отправить уведомление').isVisible(), true);
+      await page.evaluate(() => window.kotelNotificationResult('sent'));
+      assert.equal(await notifications.getByText('Уведомление передано macOS').isVisible(), true);
+      const toggles = notifications.getByRole('switch');
+      assert.deepEqual(await toggles.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))), ['true', 'false', 'false']);
+      for (const width of [600, 1100]) {
+        await page.setViewportSize({width, height: 700});
+        for (const toggle of await toggles.all()) {
+          assert(await toggle.evaluate(node => {
+            const {right, width} = node.getBoundingClientRect();
+            return right === node.parentElement.getBoundingClientRect().right && width === parseFloat(getComputedStyle(node).getPropertyValue('--am-switch-width'));
+          }), 'notification switches use the standard size and align right');
+        }
+        if (shots) await notifications.screenshot({path: path.join(shots, `notifications-${scheme}-${width}.png`)});
+      }
+      const coordinatorToggle = notifications.getByRole('switch', {name: 'Координатор прислал сообщение'});
+      await coordinatorToggle.press('Space');
+      assert.equal(await coordinatorToggle.getAttribute('aria-checked'), 'true');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kotel-conversation-audio')).coordinatorMessages), true);
+      await settings.locator('#settings-close').click();
+      const finished = new Date().toISOString();
+      liveChunks.push({kind: 'report', text: 'Координатор закончил проверку.', verified: true, at: finished, run: 1});
+      Object.assign(tasks.Frame[0], {state: 'done', finished_at: finished});
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+        window.kotelCheckBackgroundNotifications();
+      });
+      await page.waitForFunction(() => window.audioActions.some(action => action.action === 'notify' && action.background && action.caption === 'Координатор прислал сообщение') &&
+        window.audioActions.some(action => action.action === 'speak' && action.automatic && action.text === 'Координатор закончил проверку.'));
+
+      await page.evaluate(() => { delete document.hidden; });
+      draftProjectReady = true;
+      await page.evaluate(() => window.messengerRefresh());
+      await page.locator('#task-new').click();
+      await page.locator('#task-draft-text').fill('Новая проверка потока');
+      const earlierChats = await thread.evaluateHandle(node => {
+        const seen = [];
+        const observer = new MutationObserver(() => {
+          if (node.querySelector('.am-outgoing')) seen.push(node.querySelector('.am-outgoing').textContent);
+        });
+        observer.observe(node, {childList: true, subtree: true});
+        return seen;
+      });
+      await page.locator('#task-draft-send').click();
+      await thread.getByText('Новая проверка потока', {exact: true}).waitFor();
+      await waiting.waitFor();
+      newTaskItems.push(chunk('Первая часть'));
+      await thread.getByText('Первая часть', {exact: true}).waitFor();
+      await thread.getByText('Пишет ответ', {exact: true}).waitFor();
+      newTaskItems.push(chunk(' ответа.'));
+      await thread.getByText('Первая часть ответа.', {exact: true}).waitFor();
+      newTaskItems.push({kind: 'report', text: 'Первая часть ответа.', verified: true, at: finished, run: 1});
+      await thread.getByText('Завершает работу', {exact: true}).waitFor();
+      assert.equal(await thread.getByText('Первая часть ответа.', {exact: true}).count(), 1);
+      Object.assign(newTask, {state: 'done', finished_at: finished});
+      tasks.Frame.push(newTask);
+      await thread.locator('.am-turn-progress').waitFor({state: 'hidden'});
+      assert((await earlierChats.jsonValue()).every(text => text === newTask.title), 'the main transcript never shows another chat after submission');
+      newTask.state = 'running';
+      const html = '<button onclick="this.textContent=\'Нажали\'">Проверить HTML</button>';
+      newTaskItems.push({kind:'text', at:chunkAt, run:2, text:'```html\n'+html+'\n```'});
+      await page.evaluate(() => window.messengerRefresh());
+      const htmlPreview = thread.locator('.am-html-preview');
+      const previewButton = htmlPreview.getByRole('button', {name:'Предпросмотр HTML'});
+      await previewButton.waitFor();
+      assert.equal(await thread.locator('pre.am-code-block').textContent(), html);
+      assert.equal(await htmlPreview.locator('iframe').count(), 0);
+      await previewButton.click();
+      const rendered = htmlPreview.frameLocator('iframe').frameLocator('iframe');
+      await rendered.getByRole('button', {name:'Проверить HTML'}).click();
+      newTaskItems.push({kind:'text', at:chunkAt, run:2, text:'Следующее сообщение без HTML.'});
+      await thread.getByText('Следующее сообщение без HTML.', {exact:true}).waitFor();
+      assert.equal(await rendered.getByRole('button', {name:'Нажали'}).isVisible(), true);
       assert.deepEqual(errors, []);
       await context.close();
     }
-    console.log(JSON.stringify({engine, retains_previous_conversation: true, empty_project_message: true, first_run_welcome: true}));
+    console.log(JSON.stringify({engine, retains_previous_conversation: true, archive_continuation_and_remote_ownership: true, date_and_streaming: true, coordinator_notifications_and_playback: true, empty_project_message: true, first_run_welcome: true}));
   } finally {
     await browser.close();
   }

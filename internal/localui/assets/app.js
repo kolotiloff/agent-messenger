@@ -12,7 +12,100 @@
   if(window.amTransparentWindow)document.body.classList.add('am-transparent-window');
   if(window.webkit?.messageHandlers?.updates||window.amDesktop)document.body.classList.add('am-native');
   const $ = id => root.querySelector('#' + id);
+  const buttonTooltip=document.createElement('div');
+  buttonTooltip.className='am-button-tooltip';
+  buttonTooltip.setAttribute('popover','manual');
+  buttonTooltip.setAttribute('aria-hidden','true');
+  root.append(buttonTooltip);
+  let tooltipButton,tooltipTitle,tooltipTimer,lastTooltipAt=-Infinity;
+  const tooltipObserver=new MutationObserver(()=>{
+    if(!tooltipButton?.isConnected||!tooltipButton.getClientRects().length||tooltipButton.matches('[aria-haspopup][aria-expanded="true"]')){
+      hideButtonTooltip();return;
+    }
+    const title=tooltipButton.getAttribute('title');
+    if(title==='')return;
+    tooltipTitle=title;
+    if(!title){hideButtonTooltip();return;}
+    tooltipButton.setAttribute('title','');
+    if(buttonTooltip.matches(':popover-open'))showButtonTooltip();
+  });
+  function hideButtonTooltip(){
+    clearTimeout(tooltipTimer);
+    tooltipObserver.disconnect();
+    if(tooltipButton?.getAttribute('title')===''&&tooltipTitle!=null)tooltipButton.title=tooltipTitle;
+    tooltipButton=null;
+    tooltipTitle=null;
+    if(!buttonTooltip.matches(':popover-open'))return;
+    buttonTooltip.hidePopover();
+    lastTooltipAt=performance.now();
+  }
+  function showButtonTooltip(){
+    if(!tooltipButton?.isConnected||!tooltipButton.getClientRects().length||tooltipButton.matches('[aria-haspopup][aria-expanded="true"]')){
+      hideButtonTooltip();return;
+    }
+    buttonTooltip.textContent=tooltipTitle;
+    if(!buttonTooltip.matches(':popover-open'))buttonTooltip.showPopover();
+    const anchor=tooltipButton.getBoundingClientRect(),tip=buttonTooltip.getBoundingClientRect();
+    const gap=parseFloat(getComputedStyle(buttonTooltip).paddingInlineStart);
+    const left=anchor.left+(anchor.width-tip.width)/2;
+    buttonTooltip.style.left=Math.max(gap,Math.min(left,innerWidth-tip.width-gap))+'px';
+    buttonTooltip.style.top=(anchor.top>=tip.height+2*gap?anchor.top-tip.height-gap:anchor.bottom+gap)+'px';
+  }
+  function queueButtonTooltip(target,immediate){
+    const button=target.closest('button,[role=button],[role=tab]');
+    if(button===tooltipButton){
+      if(immediate&&button){clearTimeout(tooltipTimer);showButtonTooltip();}
+      return;
+    }
+    hideButtonTooltip();
+    if(!button?.title||button.matches('[aria-haspopup][aria-expanded="true"]'))return;
+    tooltipButton=button;
+    tooltipTitle=button.title;
+    if(!button.hasAttribute('aria-label')&&!button.hasAttribute('aria-labelledby')&&!button.textContent.trim()){
+      button.setAttribute('aria-label',tooltipTitle);
+    }
+    // An empty title suppresses the system tooltip, including inherited titles.
+    button.title='';
+    tooltipObserver.observe(button,{attributes:true,attributeFilter:['title','hidden','aria-expanded']});
+    for(let parent=button.parentElement;parent;parent=parent.parentElement){
+      tooltipObserver.observe(parent,{childList:true});
+    }
+    if(immediate||performance.now()-lastTooltipAt<500)showButtonTooltip();
+    else tooltipTimer=setTimeout(showButtonTooltip,250);
+  }
+  root.addEventListener('pointerover',event=>{
+    if(event.pointerType==='mouse')queueButtonTooltip(event.target,false);
+  });
+  root.addEventListener('pointerout',event=>{
+    if(tooltipButton?.contains(event.target)&&!tooltipButton.contains(event.relatedTarget)&&!tooltipButton.matches(':focus-visible')){
+      hideButtonTooltip();
+    }
+  });
+  root.addEventListener('focusin',event=>{
+    if(event.target.matches(':focus-visible'))queueButtonTooltip(event.target,true);
+  });
+  root.addEventListener('focusout',event=>{
+    if(tooltipButton?.contains(event.target))hideButtonTooltip();
+  });
+  root.addEventListener('pointerdown',hideButtonTooltip,true);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape')hideButtonTooltip();},true);
+  root.addEventListener('scroll',hideButtonTooltip,true);
+  window.addEventListener('resize',hideButtonTooltip);
+  window.addEventListener('blur',hideButtonTooltip);
+  $('task-stop').title=tr('Остановить задачу')+' (Esc)';
   const selectViews = new Map();
+  window.messengerDismissSelects=(target=null)=>{
+    const invoker=target?.closest('[popovertarget],[aria-controls]');
+    for(const menu of root.querySelectorAll('.am-select-menu[popover="auto"]:popover-open')){
+      if(menu.contains(target)||invoker?.getAttribute('popovertarget')===menu.id||invoker?.getAttribute('aria-controls')===menu.id)continue;
+      menu.hidePopover();
+    }
+  };
+  document.addEventListener('pointerdown',event=>{
+    window.messengerDismissSelects(event.target);
+    if(paneHost)paneHost.messengerDismissSelects?.();
+    else forEachPaneWindow(child=>child.messengerDismissSelects?.());
+  },true);
   const computerFilterIcon=['M3 5h9m4 0h5M14 2v6M3 12h3m4 0h11M8 9v6M3 19h10m4 0h4M15 16v6'];
   function syncSelects(){selectViews.forEach(view=>view.sync());}
   // Keep the existing select as the source of truth for delivery guards. The
@@ -94,7 +187,7 @@
         }else renderLabel(value,option);
       }
       if(iconPaths){
-        trigger.title=label+', '+value.textContent;
+        trigger.title=label+': '+value.textContent;
         trigger.setAttribute('aria-label',trigger.title);
         trigger.classList.toggle('am-filter-active',select.id!=='sidebar-group'&&select.selectedIndex>0);
         if(select.id==='agent-filter'){
@@ -258,7 +351,7 @@
   let token=location.hash.slice(1)||root.dataset.previewToken||'';
   try{if(token)sessionStorage.setItem('messenger-ui-token',token);else token=sessionStorage.getItem('messenger-ui-token')||'';}catch(_){}
   if(location.hash)history.replaceState(null,'',location.pathname);
-  const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','messenger-notice-dismissal']);
+  const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','messenger-notice-dismissal','kotel-conversation-audio']);
   function remember(key,value){
     try{localStorage.setItem(key,value);}catch(_){}
     if(nativePreferences.has(key)&&window.messengerPreferences&&window.messengerPreferences[key]!==value){
@@ -270,7 +363,7 @@
   let view=null,project=paneLocation?.get('project')||recall('messenger-project'),selectedTask=paneLocation?.get('task')||'',selectedShared=null,feed=null,feedSignature='',viewSignature='';
   // T-133: the task shown last, and whether the feed should go to its end on
   // the next render (a new task opened, or the owner just wrote).
-  let feedShown='',feedStick=false,feedPinned=true,feedCount=0;
+  let feedShown='',feedPinned=true,feedCount=0;
   let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false,answering='';
   const agentChecks=new Map(),checking=new Set(),rowNote=new Map();let autoChecked=false,discoveryLoaded=false;
   let clientInfo=null,clientInfoAt=0,restart={busy:false,ask:null,error:'',wait:false},autoRestarted=false,restartWaitDetails=false;
@@ -343,6 +436,9 @@
     let result={};try{result=await response.json();}catch(_){}
     if(response.ok&&result.ok===true)return result;
     if(result.state==='client_outdated')throw outdatedMessage();
+    if(path==='/api/task-start'&&result.detail?.endsWith('update the selected computer to start a coordinator chat there')){
+      throw Error(tr('Обновите Kotel на выбранном компьютере, чтобы запустить там чат координатора.'));
+    }
     if(result.detail){const error=Error(result.detail);error.command=result.command;error.hint=result.hint;throw error;}
     if(response.status===400)throw Error(tr('Проверьте введённые данные.'));
     throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
@@ -350,8 +446,7 @@
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
-    const m=Math.max(0,Math.round((b-a)/60000));
-    if(m<1)return to?tr('<1 мин'):'1'+tr(' мин');
+    const m=Math.max(1,Math.round((b-a)/60000));
     if(m<60)return m+tr(' мин');
     const h=Math.floor(m/60);return h+tr(' ч')+(m%60?' '+m%60+tr(' мин'):'');
   }
@@ -515,9 +610,59 @@
   const restartOutcome='the client restarted during this run; the outcome is unknown and nothing is retried';
   const restartLabel=()=>tr('Клиент перезапустился во время работы; результат неизвестен');
   let paneBoard=null,paneStrip=null,paneToolbar=null,paneGrid=null,paneActive=null,paneDragging=null;
+  let pendingPaneSwitch=null;
+  const knownCoordinatorChats=new Set();
+  const isCoordinatorChat=t=>t.chat_coordinator||knownCoordinatorChats.has(t.id);
   let taskWorkspaceCleared=false;
   const narrowPaneLayout=matchMedia('(max-width:780px)');
   let paneTree=null,paneLegacy='',paneDropPreview=null;
+  let expandedPane=null,mainPaneExpand=null;
+  function paneExpandButton(target){
+    const button=el('button',undefined,'am-icon-btn am-chrome-icon am-pane-expand');
+    button.type='button';
+    button.hidden=true;
+    button.paneTarget=target;
+    button.onclick=()=>{
+      const pane=target();
+      expandedPane=expandedPane===pane?null:pane;
+      syncPaneExpansion();
+    };
+    return button;
+  }
+  function syncPaneExpansion(){
+    if(!mainPaneExpand)return;
+    const layout=$('task-layout');
+    const reader=layout.querySelector(':scope > .am-file-viewer:not([hidden])');
+    const primary=paneBoard?null:layout.querySelector(':scope > .am-chat');
+    const cells=workspacePanes().filter(pane=>!pane.cell.hidden);
+    const panes=[primary,reader,...cells.map(pane=>pane.cell)].filter(Boolean);
+    const split=panes.length>1||!$('task-panel').hidden;
+    if(expandedPane&&(!panes.includes(expandedPane)||!split))expandedPane=null;
+    const expandedCell=cells.find(pane=>pane.cell===expandedPane);
+    const mode=expandedPane===null?'':expandedPane===reader?'reader':
+      expandedCell&&!expandedCell.header.hidden?'tile':'chat';
+    if(layout.getAttribute('data-pane-expanded')!==(mode||null)){
+      if(mode)layout.setAttribute('data-pane-expanded',mode);
+      else layout.removeAttribute('data-pane-expanded');
+    }
+    for(const {cell} of workspacePanes())cell.toggleAttribute('data-expanded-pane',cell===expandedPane);
+    const mainHasHeader=paneBoard?!!paneActive&&paneActive.header.hidden:!draftOpen;
+    for(const button of layout.querySelectorAll('.am-pane-expand')){
+      const pane=button.paneTarget();
+      const expanded=!!pane&&pane===expandedPane;
+      const covered=!button.closest('.am-file-header')&&
+        (button.parentElement.querySelector(':scope > .am-file-header[data-docked]:not([hidden])')||
+          (button===mainPaneExpand&&pane?.querySelector('[data-covered-by-file]')));
+      const hidden=!split||!panes.includes(pane)||!!covered||(button===mainPaneExpand&&!mainHasHeader);
+      if(button.hidden!==hidden)button.hidden=hidden;
+      const label=expanded?tr('Восстановить раскладку'):tr('Развернуть панель');
+      if(button.title!==label){
+        button.title=label;
+        button.setAttribute('aria-label',label);
+        button.replaceChildren(svgIcon([expanded?'M4 20l6-6m-6 0h6v6M20 4l-6 6m6 0h-6V4':'M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6']));
+      }
+    }
+  }
   const openPanes=()=>[...taskPanes.values()].filter(pane=>pane.placement!=='parked');
   function savePanes(){
     remember('kotel-task-panes',JSON.stringify(openPanes().map(({id,project,title,placement})=>({id,project,title,placement}))));
@@ -533,6 +678,7 @@
     }
   }
   function clearTaskWorkspace(){
+    cancelPaneSwitch();
     taskWorkspaceCleared=true;
     selectedTask='';selectedShared=null;feed=null;topTaskScope='';
     renderThread();renderTaskList();startWindowWatch();
@@ -542,6 +688,7 @@
     else $('thread').focus({preventScroll:true});
   }
   function closePane(pane){
+    cancelPaneSwitch();
     const before=openPanes(),index=before.indexOf(pane);
     const primary=$('task-primary-pane');
     const hadFocus=pane.tab.contains(document.activeElement)||pane.cell.contains(document.activeElement);
@@ -574,11 +721,14 @@
     savePanes();
   }
   function paneVisibility(pane,visible){
-    if(visible&&!pane.chat.hasAttribute('src')){
+    const load=visible||pendingPaneSwitch?.pane===pane;
+    if(load&&!pane.chat.hasAttribute('src')){
       pane.chat.src='/task-pane?'+new URLSearchParams({task:pane.id,project:pane.project});
     }
+    const revealed=visible&&pane.chat.hidden;
     pane.chat.hidden=!visible;
-    pane.chat.contentWindow?.messengerPaneVisible?.(visible&&tab==='tasks'&&!document.hidden);
+    pane.chat.contentWindow?.messengerPaneVisible?.(load&&tab==='tasks'&&!document.hidden);
+    if(revealed)pane.chat.contentWindow?.messengerRevealOpeningDate?.();
   }
   function trimPaneTree(tree,ids){
     if(typeof tree==='string')return ids.delete(tree)?tree:null;
@@ -662,7 +812,7 @@
     }
   }
   function syncTaskPanes(){
-    if(!paneBoard){window.taskFiles.syncDock();return;}
+    if(!paneBoard){window.taskFiles.syncDock();syncPaneExpansion();return;}
     const primary=$('task-primary-pane');
     const current=taskPanes.get(selectedTask);
     const usePrimary=!!current&&current.project===project;
@@ -711,8 +861,10 @@
     preservePaneFocus(()=>placePaneCaption(positions));
     paneBoard.toggleAttribute('data-single',visible<=1);
     window.taskFiles.syncDock();
+    syncPaneExpansion();
   }
   function activatePane(pane){
+    cancelPaneSwitch();
     // A regular tab can already be visible beside a split pane. Keep it
     // in that split when focus moves to another visible tab.
     if(paneActive&&paneActive!==pane&&!paneActive.cell.hidden&&!pane.cell.hidden)paneActive.placement='alongside';
@@ -721,14 +873,48 @@
     taskWorkspaceCleared=false;
     if(draftOpen){closeTaskDraft();renderThread();}
     syncTaskPanes();renderMachines();
+    pane.chat.contentWindow?.messengerRevealOpeningDate?.();
     if(!$('task-panel').hidden)renderTaskList();
     savePanes();
   }
   function switchActivePane(task,name){
-    const previous=paneActive,pane=taskPanes.get(task.id);
+    if(pendingPaneSwitch?.pane.id===task.id)return;
+    cancelPaneSwitch();
+    const previous=paneActive;
+    let pane=taskPanes.get(task.id);
     if(pane&&!pane.cell.hidden){activatePane(pane);return;}
-    replacePaneTask(previous,task,name);
+    if(!previous||feed?.task.id===task.id||pane?.chat.hasAttribute('data-transcript-ready')){
+      replacePaneTask(previous,task,name);return;
+    }
+    // The archive and sidebar reuse the visible slot after the new frame draws.
+    const created=!pane;
+    if(created)pane=openTaskPane(task,name,'parked',true);
+    pendingPaneSwitch={previous,pane,created};
+    paneVisibility(pane,false);
   }
+  function cancelPaneSwitch(){
+    if(!pendingPaneSwitch)return;
+    const {pane,created}=pendingPaneSwitch;
+    pendingPaneSwitch=null;
+    paneVisibility(pane,!pane.node.hidden&&!pane.cell.hidden);
+    if(created){
+      taskPanes.delete(pane.id);
+      pane.tab.remove();pane.cell.remove();
+    }
+  }
+  if(!paneHost)window.messengerPaneTranscript=(frame,ready)=>{
+    if(!frame)return;
+    if(ready)frame.setAttribute('data-transcript-ready','');
+    const pending=pendingPaneSwitch;
+    if(pending?.pane.chat!==frame)return;
+    if(!ready||paneActive!==pending.previous||tab!=='tasks'){
+      cancelPaneSwitch();
+      if(!ready)showError(new Error(tr('Не удалось загрузить чат.')));
+      return;
+    }
+    pendingPaneSwitch=null;
+    replacePaneTask(pending.previous,pending.pane,pending.pane.project);
+  };
   function replacePaneTask(previous,task,name){
     let layout=null;
     if(previous){
@@ -780,7 +966,7 @@
       tab.setAttribute('data-active','');label.setAttribute('aria-selected','true');
       strip.append(tab);
       const dismiss=()=>{clearTaskWorkspace();renderMachines();focusEmptyWorkspace();};
-      label.onclick=()=>{window.taskFiles.showChat(tab);$('thread').focus();};
+      label.onclick=()=>{window.taskFiles.showChat(tab);$('thread').focus({preventScroll:true});};
       close.onclick=dismiss;
       label.onkeydown=event=>{
         if(event.key==='Delete'){event.preventDefault();dismiss();}
@@ -793,6 +979,8 @@
     if(primaryTab.strip.parentNode!==head)head.replaceChildren(primaryTab.strip);
   }
   if(!paneHost){
+    window.messengerPaneExpandButton=paneExpandButton;
+    window.messengerSyncPaneExpansion=syncPaneExpansion;
     window.messengerFileTab=target=>{
       if(!target)return paneActive?.tab||(primaryTab?.tab.isConnected?primaryTab.tab:null);
       const tab=target.closest('.am-pane-tab');
@@ -822,6 +1010,7 @@
     };
   }
   function openTaskPane(task,name,placement='tab',restore=false,layout=null,target=''){
+    if(!restore)cancelPaneSwitch();
     if(!paneBoard){
       primaryTab?.strip.remove();
       paneBoard=el('div',undefined,'am-pane-board');
@@ -872,6 +1061,7 @@
     node.setAttribute('aria-labelledby',label.id);
     tabNode.draggable=true;
     const pane={id:task.id,project:name,title:task.title,placement,cell,header,node,chat,tab:tabNode,label,close};
+    header.append(paneExpandButton(()=>cell));
     cell.dataset.taskPane=task.id;
     chat.addEventListener('load',()=>{
       const child=chat.contentWindow;
@@ -879,7 +1069,7 @@
         child.messengerPaneAppearance(document.documentElement.dataset.theme,root.dataset.chatFont);
         chat.dataset.ready='';
       }
-      paneVisibility(pane,!node.hidden);
+      paneVisibility(pane,!cell.hidden&&!node.hidden);
     });
     label.onclick=()=>{
       if(draftOpen&&pane===paneActive)$('task-draft-text').focus({preventScroll:true});
@@ -920,9 +1110,11 @@
     };
     tabNode.ondragend=finishPaneDrag;
     node.append(chat);
-    header.hidden=true;cell.hidden=true;cell.append(header,node);
-    paneStrip.append(tabNode);paneGrid.append(cell);taskPanes.set(task.id,pane);
+    header.hidden=true;cell.hidden=true;node.hidden=true;cell.append(header,node);
+    if(placement!=='parked')paneStrip.append(tabNode);
+    paneGrid.append(cell);taskPanes.set(task.id,pane);
     if(!restore)activatePane(pane);
+    return pane;
   }
   function startPaneDrag(event,task,name,fromTab=false){
     paneDragging={task,project:name,fromTab};
@@ -945,7 +1137,7 @@
     paneDropPreview.hidden=true;paneDropPreview.setAttribute('aria-hidden','true');
     layout.append(paneDropPreview);
     function dropEdge(event,file){
-      if((!paneDragging&&!file)||draftOpen)return;
+      if((!paneDragging&&!file)||draftOpen||expandedPane)return;
       const onToolbar=event.target.closest('.am-task-toolbar')&&!event.target.closest('#list-toggle');
       const cell=event.target.closest('.am-pane-cell')||(onToolbar&&!paneActive?.cell.hidden?paneActive?.cell:null);
       const chat=cell||event.target.closest('.am-chat')||(onToolbar?layout.querySelector('.am-chat'):null);
@@ -1110,6 +1302,7 @@
       taskHistories.delete(name);
       if(action==='remove'&&selectedTask===task.id){selectedTask='';feed=null;feedSignature='';}
       viewSignature='';await refresh();loadProjectActivity();
+      if(action==='restore'&&selectedTask===task.id)await loadFeed();
     }catch(error){
       if(action==='remove')throw error;
       showError(error);
@@ -1134,14 +1327,14 @@
   if([...groupSelect.options].some(option=>option.value===savedGrouping))groupSelect.value=savedGrouping;
   const collapsedFolders=new Set();
   const sidebarSnapshots=new Map(),collapsedComputers=new Set();
-  let sidebarProject='',sidebarRequest=null,draftOpen=false,draftSending=false,draftAttempt=null;
-  let composerDictation=null;
+  let sidebarProject='',sidebarRequest=null,draftOpen=false,draftSending=false,draftAttempt=null,submittedTask='';
+  let composerDictation=null,conversationAudio=null;
   function sidebarProjects(){
     return sidebarProject?[sidebarProject]:(view?.projects||[]).map(entry=>entry.name);
   }
   async function loadSidebarProjects(){
-    if(sidebarRequest||!online||document.hidden)return;
-    const names=sidebarProjects().filter(name=>name!==project),scope=names.map(taskWindowQuery);
+    if(sidebarRequest||!online||(document.hidden&&!conversationAudio?.watch))return;
+    const names=(conversationAudio?.watch?(view?.projects||[]).map(entry=>entry.name):sidebarProjects()).filter(name=>name!==project),scope=names.map(taskWindowQuery);
     if(!names.length)return;
     sidebarRequest=Promise.allSettled(names.map(async(name,index)=>{
       const query=new URLSearchParams(scope[index]);
@@ -1149,6 +1342,7 @@
       const snapshot=await api('/api/project-activity?'+query,4500);
       if(snapshot.project!==name||taskWindowQuery(name)!==scope[index])return;
       sidebarSnapshots.set(name,{snapshot,scope:scope[index]});
+      conversationAudio?.observe(snapshot);
       syncTaskHistory(snapshot);
     }));
     await sidebarRequest;
@@ -1212,6 +1406,7 @@
       $('split-projects').hidden=true;
       projectOptions($('project-select'),view?[['__all',tr('Все проекты')],...options,['__new',tr('Новый проект')]]:options,view?sidebarProject||'__all':'',!view);
       $('task-new').disabled=!view?.projects.length;
+      $('project-new').disabled=!view||!online;
       syncSelects();
       return;
     }
@@ -1323,24 +1518,29 @@
     const peer=local?null:server?.peers?.find(item=>item.id===device);
     const version=local?($('app-installed-version').textContent||versionName(clientInfo?.window_version||'')):(peer?versionName(peerInstalledVersion(peer)||''):'');
     const menu=footer.parentNode,mark=local||peer?updateMark(peer):null;
+    const installed=local?(macUpdate?.installedVersion||selfUpdate?.installed_version||clientInfo?.window_version):peer&&peerInstalledVersion(peer);
     const original=$('app-update-button');
     let caption='',pick=null;
     const checking=updateCheckScope===device,inProgress=updateInProgress(mark);
+    const upToDate=knownUpdate&&installed&&installed!=='dev'&&(local||peerFresh(peer||{}))&&!versionOlder(installed,knownUpdate);
     if(checking){
       caption=tr('Проверка обновлений…');
     }else if(inProgress){
       const state=updatePresentation(peer,mark);
       caption=state.canCancel?tr('Отменить обновление'):state.caption;
       if(state.canCancel)pick=()=>void cancelUpdate(state);
-    }else if(local&&!original.hidden){
+    }else if(local&&!original.hidden&&(original.disabled||!upToDate)){
       caption=original.title;
       if(!original.disabled)pick=()=>original.click();
     }else if(peer){
-      const newest=peerUpdateOffer(peer,peerInstalledVersion(peer),mark);
+      const newest=peerUpdateOffer(peer,installed,mark);
       if(newest){
         caption=tr('Обновить версию');
         pick=()=>confirmPeerUpdate(peer,newest);
       }
+    }
+    if(!caption&&upToDate){
+      caption=tr('Установлена последняя версия');
     }
     const label=el('span',version||'—','am-version');
     label.title=version?tr('Версия ')+version.replace(/^v/,''):tr('Версия неизвестна');
@@ -2146,6 +2346,13 @@
         details.append(identity+', ',detail);
       }
       meta.append(providerIcon(t.agent),details);
+      if(isCoordinatorChat(t)){
+        const mark=el('span',undefined,'am-provider-icon am-session-coordinator');
+        mark.setAttribute('role','img');mark.setAttribute('aria-label',tr('Координатор'));
+        mark.title=tr('Координатор');
+        mark.append(svgIcon(['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3']));
+        meta.prepend(mark);
+      }
       title.title=title.textContent;
       meta.title=meta.textContent;
       row.append(title,meta);
@@ -2169,8 +2376,7 @@
     return confirmed&&(!peer.version||versionOlder(peer.version,confirmed))?confirmed:peer.version;
   }
   function peerUpdateOffer(peer,installed,mark){
-    const newest=newestVersion();
-    return peerFresh(peer)&&!updateInProgress(mark)&&installed&&versionOlder(installed,newest)?versionName(newest):'';
+    return peerFresh(peer)&&!updateInProgress(mark)&&installed&&installed!=='dev'&&versionOlder(installed,knownUpdate)?versionName(knownUpdate):'';
   }
   function confirmPeerUpdate(peer,newest){
     askConfirm(tr('Обновить ')+(peer.name||tr('компьютер'))+tr(' до ')+newest+'?',tr('Программа на том компьютере обновится и перезапустится. Задачи и история сохранятся.')+(peer.host?' '+tr('На нём работает сервер сети: пока он перезапускается, компьютеры не видят друг друга. Если там попросят подтверждение, сервер не вернётся, пока кто-нибудь не ответит у того компьютера.'):''),tr('Обновить'),()=>requestUpdate(peer),true);
@@ -2225,7 +2431,7 @@
     // The computer that runs the network's server is labelled as such.
     const serverRole=server?.host?.running&&server.host.scope!=='local'?serverTag():null;
     const coordinator=view?.project===project?view?.coordinator:null;
-    const coordinatorProjects=(taskSidebarPreview?sidebarProjects().map(name=>({name,snapshot:taskListView(name)})):projectActivity)
+    const coordinatorProjects=projectActivity
       .filter(({snapshot})=>snapshot?.coordinator?.active).map(({name})=>projectTitle(name));
     let coordinatorRole=null;
     if(coordinatorProjects.length){
@@ -2233,7 +2439,7 @@
     }else if(!projectActivity.length&&coordinator?.active){
       coordinatorRole=machineRole(tr('координатор'),tr('На этом компьютере открыт чат-координатор выбранного проекта'));
     }
-    if(taskSidebarPreview)localName.append(...[coordinatorRole,serverRole].filter(Boolean));
+    if(taskSidebarPreview){if(serverRole)localName.append(serverRole);}
     else if(serverRole&&coordinatorRole)head.append(combinedMachineRoles(serverRole,coordinatorRole));
     else if(serverRole||coordinatorRole)head.append(serverRole||coordinatorRole);
     const version=el('div',undefined,'am-machine-version am-local-version');
@@ -2331,7 +2537,7 @@
       if(can.revoke)card.dataset.key='revoke-'+peer.id;
       const menuTarget=taskSidebarPreview?name:card;
       menuTarget.tabIndex=0;
-      if(!menuTarget.title)menuTarget.title=tr('Правая кнопка мыши — действия');
+      if(!menuTarget.title)menuTarget.title=tr('Щёлкните правой кнопкой мыши, чтобы открыть меню');
       card.addEventListener('contextmenu',event=>{if(!event.defaultPrevented){event.preventDefault();deviceMenu(peer,event.clientX,event.clientY,can);}});
       menuTarget.addEventListener('keydown',event=>{if(event.target===menuTarget&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){event.preventDefault();const r=menuTarget.getBoundingClientRect();deviceMenu(peer,r.left+16,r.top+24,can);}});
       box.append(card);
@@ -2709,7 +2915,7 @@
     return t.model?tr('модель не подтверждена'):tr('по умолчанию');
   }
   function taskModelDetail(t){
-    if(t.ran_model)return tr('Модель, на которой исполнитель запущен')+': '+t.ran_model;
+    if(t.ran_model)return tr('Модель исполнителя')+': '+t.ran_model;
     return t.model?tr('Модель, которую указал координатор')+': '+t.model:tr('Модель по умолчанию');
   }
   function appendArchiveTask(row,t,name,computer,status,peer){
@@ -2748,6 +2954,7 @@
     row.append(title,meta);
   }
   function renderTaskList(){
+    if(view?.project===project)conversationAudio?.observe(view);
     const live=$('task-list'),box=live.cloneNode(false);
     // While another project loads, its rows stay in place but cannot be
     // chosen, so the list does not collapse and grow again.
@@ -2767,8 +2974,7 @@
     const projects=taskSidebarPreview?sidebarProjects():combinedTasks()?splitProjects:[project],combined=projects.length>1,menu=$('device-menu');
     const snapshots=projects.map(taskListView).filter(Boolean);
     const ownTasks=snapshots.flatMap(snapshot=>taskRows(snapshot));
-    let archived=0;
-    const archiveBatches=[],archivePages=[];
+    const archiveItems=[],archiveBatches=[],archivePages=[],archivePending=[];
     if(!taskSidebarPreview)$('task-count').textContent=ownTasks.length+snapshots.reduce((n,snapshot)=>n+(snapshot.shared||[]).reduce((count,p)=>count+p.tasks.length,0),0)||'';
     if(menu?.dataset.stopTask&&menu.matches(':popover-open')){
       const task=ownTasks.find(t=>t.id===menu.dataset.stopTask);
@@ -2864,18 +3070,17 @@
     }
     for(const name of projects){
       const snapshot=taskListView(name);
-      const target=combined?el('section',undefined,'am-task-project'):box;
-      if(combined){
+      const target=combined&&!taskSidebarPreview?el('section',undefined,'am-task-project'):box;
+      if(target!==box){
         target.dataset.project=name;target.setAttribute('aria-label',projectTitle(name));
-        if(!taskSidebarPreview){
-          target.append(el('h3',projectTitle(name),'am-label am-task-section'));
-          box.append(target);
-        }
+        target.append(el('h3',projectTitle(name),'am-label am-task-section'));
+        box.append(target);
       }
       if(!snapshot){
         if(combined){
-          target.append(el('p',auxError===name?tr('Проекты недоступны'):tr('Загружаем…'),'am-small am-muted'));
-          if(taskSidebarPreview)box.append(target);
+          const status=el('p',auxError===name?tr('Проекты недоступны'):tr('Загружаем…'),'am-small am-muted');
+          if(taskSidebarPreview)archivePending.push(status);
+          else target.append(status);
         }
         continue;
       }
@@ -2887,10 +3092,12 @@
       };
       if(taskSidebarPreview){
         const done=groups.done.filter(({t})=>finishedStates.includes(t.state));
-        archived+=done.length;
         const clearable=done.filter(({t})=>!t.archived);
         if(clearable.length)archiveBatches.push({items:clearable,snapshot});
-        section(target,name,'',done);
+        for(const it of done){
+          const {t}=it;
+          archiveItems.push({...it,name,ended:Date.parse(t.finished_at||t.updated_at||t.created_at)||0});
+        }
       }else{
         section(target,name,tr('Активные'),groups.active);
         section(target,name,tr('Запланированные'),groups.planned);
@@ -2904,13 +3111,14 @@
         if(taskSidebarPreview)archivePages.push({name,loading:!!history?.loading});
         else appendHistoryButton(target,[{name,loading:!!history?.loading}]);
       }
-      if(taskSidebarPreview){
-        if(combined&&target.children.length>before)box.append(target);
-      }else if(target.children.length===before)target.append(el('p',name?(combined||computerFilter||$('agent-filter').value?tr('Здесь задач нет'):tr('Задач пока нет. Когда координатор раздаст первые, они появятся здесь.')):'','am-small am-muted'));
+      if(!taskSidebarPreview&&target.children.length===before)target.append(el('p',name?(combined||computerFilter||$('agent-filter').value?tr('Здесь задач нет'):tr('Задач пока нет. Когда координатор раздаст первые, они появятся здесь.')):'','am-small am-muted'));
     }
     if(taskSidebarPreview){
+      archiveItems.sort((a,b)=>b.ended-a.ended);
+      for(const {t,peer,name} of archiveItems)box.append(peer?sharedRow(t,peer,name):ownRow(t,name));
+      box.append(...archivePending);
       if(archivePages.length)appendHistoryButton(box,archivePages);
-      $('task-count').textContent=archived||'';
+      $('task-count').textContent=archiveItems.length||'';
       if(!box.childElementCount)box.append(el('p',tr('В архиве пока нет задач'),'am-small am-muted'));
       const clear=$('archive-clear');
       clear.hidden=false;
@@ -3150,14 +3358,21 @@
       !access.value&&agent&&computer.id?(computer.name||tr('компьютере исполнителя')):'',false,provider,
       access.value==='full'&&!!computer?.id);
     const input=$('task-draft-text');
-    input.readOnly=draftSending;
+    if(input.readOnly!==draftSending){
+      input.readOnly=draftSending;
+      sizeComposer(input,!draftSending);
+    }
     $('task-draft-add').disabled=draftSending;
     const attachmentProblem=composerAttachmentProblem(input);
     draftCanSend=!draftSending&&online&&!!name&&!!computer&&!!model;
     renderDraftAction();
+    const sending=$('task-draft-sending'),sendingText=draftSending?tr('Отправляем задачу…'):'';
+    if(sending.textContent!==sendingText)sending.textContent=sendingText;
     const status=$('task-draft-status');
-    status.textContent=draftSending?tr('Отправляем задачу…'):draftAttempt?.error||attachmentProblem||(!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):!online?tr('Клиент недоступен'):'');
-    status.classList.toggle('am-status-bad',!draftSending&&!!(draftAttempt?.error||attachmentProblem));
+    if(!draftSending){
+      status.textContent=draftAttempt?.error||attachmentProblem||(!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):!online?tr('Клиент недоступен'):'');
+      status.classList.toggle('am-status-bad',!!(draftAttempt?.error||attachmentProblem));
+    }
     composerDictation?.sync();
     syncSelects();
   }
@@ -3190,6 +3405,7 @@
     feedSignature='';
   }
   function openTaskDraft(focus=true,name,computer){
+    cancelPaneSwitch();
     draftOpen=true;
     $('task-new').setAttribute('aria-expanded','true');
     $('task-draft').hidden=false;
@@ -3590,10 +3806,16 @@
       const input=$('task-draft-text');input.value='';updateComposerAttachments(input,[]);sizeComposer(input);
       if(originPane&&taskPanes.get(originPane.id)===originPane&&!originPane.cell.hidden){
         const active=paneActive;
+        if(active===originPane&&draftOpen){
+          submittedTask=id;
+          closeTaskDraft();
+          selectedTask=id;selectedShared=null;feed=null;feedSignature='';
+        }
         replacePaneTask(originPane,{id,title:payload.text.split('\n',1)[0].slice(0,160)},payload.project);
         if(active===originPane)selectProject(payload.project,id,'');
         else activatePane(active);
       }else if(!originPane&&draftOpen){
+        submittedTask=id;
         if(sidebarProject)sidebarProject=payload.project;
         selectProject(payload.project,id,'');
         if(tab!=='tasks')show('tasks');
@@ -3611,6 +3833,7 @@
     const thread=$('thread'),head=$('task-head');
     const panelOpen=!!view?.project&&$('list-toggle').getAttribute('aria-expanded')==='true';
     $('task-panel').hidden=!panelOpen;$('task-layout').classList.toggle('am-queue-collapsed',!panelOpen);
+    syncPaneExpansion();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');
     if(draftOpen){
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
@@ -3632,7 +3855,7 @@
     thread.setAttribute('aria-busy',String(pending));
     $('compose').inert=pending;$('lost-bar').inert=pending;
     // Keep the last complete conversation and its layout until this one is ready.
-    if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!head.firstElementChild)showPane(thread,'loading');return;}
+    if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!feedShown&&!head.firstElementChild)showPane(thread,'loading');return;}
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window});return;}
     $('answer-token-menu').hidePopover();
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
@@ -3672,9 +3895,18 @@
     }
     pane.dataset.pane=kind;thread.replaceChildren(pane);
   }
-  // The window response owns the task row. The feed response supplies
-  // history, which can arrive before or after the row for the same task.
-  function selectedTaskRow(){if(view?.project!==project)return;return view?.tasks?.find(t=>t.id===selectedTask)||currentTaskHistory()?.rows.get(selectedTask)||(feed?.task.id===selectedTask?feed.task:null);}
+  // The feed and the window list can observe different commits. Use the
+  // newer task for composer actions, keeping the list on a timestamp tie.
+  function selectedTaskRow(){
+    if(view?.project!==project)return;
+    const row=view.tasks?.find(t=>t.id===selectedTask)||currentTaskHistory(view)?.rows.get(selectedTask);
+    const current=feed?.task.id===selectedTask?feed.task:null;
+    // Server timestamps are UTC and may carry sub-millisecond precision.
+    const feedAt=current?.updated_at?.replace(/Z$/,'')||'';
+    const rowAt=row?.updated_at?.replace(/Z$/,'')||'';
+    if(current&&row&&feedAt===rowAt&&(current.archive_version||0)>(row.archive_version||0))return current;
+    return !row||feedAt>rowAt?current:row;
+  }
   // The chosen task of another computer, if it is still in the lists.
   function sharedSelection(){
     if(!selectedShared)return null;
@@ -3763,9 +3995,15 @@
   }
   function richText(text,cls,fileSource){
     const box=el('div',undefined,'am-rich'+(cls?' '+cls:''));
-    const pieces=String(text||'').split(/^```[^\n]*\n?/m);
+    const pieces=String(text||'').split(/^```([^\n]*)\n?/m);
     pieces.forEach((piece,i)=>{
-      if(i%2===1){box.append(el('pre',piece.replace(/\n$/,''),'am-code-block'));return;}
+      if(i%2===1)return;
+      if(i%4===2){
+        const code=piece.replace(/\n$/,'');
+        box.append(el('pre',code,'am-code-block'));
+        if(i+1<pieces.length&&pieces[i-1].trim().toLowerCase()==='html'&&window.taskFiles)box.append(window.taskFiles.htmlSnippet(code));
+        return;
+      }
       for(const para of piece.split(/\n{2,}/)){
         if(!para.trim())continue;
         const paragraph=el('p'),body=para.replace(/^\n+|\n+$/g,'');
@@ -4192,7 +4430,7 @@
   function quietLine(t){
     const q=t.quiet;if(!q||t.state!=='running')return null;
     if(q.final_at){
-      const p=el('p',undefined,'am-small');
+      const p=chatStatus();
       const at=Date.parse(q.final_at);
       if(!Number.isFinite(at))return null;
       p.dataset.showAfter=at+60000;
@@ -4204,7 +4442,7 @@
     }
     const at=Date.parse(q.output_at||'');if(!at)return null;
     const minutes=Math.floor((Date.now()-at)/60000);if(minutes<10)return null;
-    return el('p',tr('Исполнитель ничего не пишет уже ')+minutes+tr(' мин.'),'am-small am-muted');
+    return chatStatus(tr('Исполнитель ничего не пишет уже ')+minutes+tr(' мин.'));
   }
   function taskFeedHeader(t,displayModel,quiet){
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
@@ -4226,6 +4464,41 @@
     if(counts){file.added+=Number(counts[1]);file.removed+=Number(counts[2]);}
     else file.counted=false;
     files.set(path,file);
+  }
+  const fileAvailability=new Map();
+  function markMissingFiles(source,links){
+    const now=Date.now();
+    const unchecked=new Set();
+    const fileKey=path=>JSON.stringify([source.scope,path]);
+    for(const link of links){
+      const path=link.title;
+      if(!path||path.length>4096)continue;
+      const cached=fileAvailability.get(fileKey(path));
+      if(cached?.until>now)continue;
+      unchecked.add(path);
+    }
+    const paths=[...unchecked];
+    for(let start=0;start<paths.length;start+=32){
+      const batch=paths.slice(start,start+32);
+      const result=postAPI('/api/task-file-status',{task:source.scope,paths:batch})
+        .then(result=>new Set(result.missing),()=>new Set());
+      for(const path of batch){
+        fileAvailability.set(fileKey(path),{until:now+10000,missing:result.then(missing=>missing.has(path))});
+      }
+    }
+    for(const link of links){
+      fileAvailability.get(fileKey(link.title))?.missing.then(missing=>{
+        if(!missing||!link.isConnected)return;
+        const text=el('span',undefined,'am-file-path');
+        text.title=link.title;
+        text.append(...link.childNodes);
+        text.addEventListener('contextmenu',event=>window.taskFiles.pathMenu(event,text));
+        const note=el('span',tr('(нет на этом компьютере)'),'am-muted am-file-unavailable');
+        const target=link.closest('.am-html-preview')||link;
+        target.replaceWith(text,note);
+      });
+    }
+    while(fileAvailability.size>1024)fileAvailability.delete(fileAvailability.keys().next().value);
   }
   function fileChangeCard(files,key,fileSource,reported=false){
     const card=el('section',undefined,'am-card am-card-compact am-file-changes');
@@ -4249,14 +4522,27 @@
       el('span',tr('Свернуть список'),'am-file-less-label'));
     more.append(disclosure);
     let index=0;
+    const links=[];
     for(const [path,file] of files){
       const row=el('div',undefined,'am-file-change-row am-small');
       const label=file.raw||path;
-      row.append(fileSource&&window.taskFiles?window.taskFiles.link(label,label,fileSource):el('span',label));
+      const fileLink=fileSource&&window.taskFiles?.link(label,label,fileSource);
+      const link=fileLink?.nodeType===Node.ELEMENT_NODE?fileLink:el('span');
+      const pathLabel=link.classList?.contains('am-html-preview')?link.firstElementChild:link;
+      pathLabel.classList.add('am-file-path');
+      const isolated=el('bdi',label);
+      isolated.dir='ltr';
+      pathLabel.replaceChildren(isolated);
+      if(!pathLabel.title)pathLabel.title=label;
+      if(pathLabel.tagName==='BUTTON')links.push(pathLabel);
+      const name=el('div',undefined,'am-file-change-name');
+      name.append(link);
+      row.append(name);
       if(file.counted)row.append(counts(file.added,file.removed));
       (index++<3?rows:more).append(row);
     }
     if(files.size>3)rows.append(more);
+    if(links.length)markMissingFiles(fileSource,links);
     return card;
   }
   // A provider snapshot replaces the preview of the same text. Keep an
@@ -4264,8 +4550,9 @@
   function visibleFeedItems(raw){
     const items=[];
     let preview=null;
-    for(const item of raw){
+    for(const [sourceIndex,item] of raw.entries()){
       if(item.kind==='thinking_start'||item.kind==='thinking_end')continue;
+      if(item.kind==='command_end'){items.push(item);continue;}
       if(item.kind==='text_delta'){
         if(!preview)preview={...item,kind:'text',text:''};
         preview.text+=item.text;
@@ -4279,13 +4566,30 @@
       const text=(item.kind==='report'||item.kind==='outcome')&&item.text
         ? item.text.replace(/(?:^|\r?\n)\[Messenger\] Tokens of this task so far:[^\r\n]*/g,'')
         : item.text;
-      items.push(text===item.text?item:{...item,text});
+      if(item.kind==='command_start'||item.kind==='tool')items.push({...item,sourceIndex});
+      else items.push(text===item.text?item:{...item,text});
     }
     if(preview)items.push(preview);
     return items;
   }
   let filePress=null;
   const taskThread=$('thread');
+  let messagePointer=null,hoveredMessage=null;
+  function setMessageHover(target){
+    const message=taskThread.contains(target)?target.closest('.am-message-group'):null;
+    if(message===hoveredMessage)return;
+    hoveredMessage?.removeAttribute('data-pointer-over');
+    hoveredMessage=message;
+    hoveredMessage?.setAttribute('data-pointer-over','');
+  }
+  function clearMessageHover(){messagePointer=null;setMessageHover(null);}
+  taskThread.addEventListener('pointermove',event=>{
+    if(event.pointerType==='touch')return;
+    messagePointer=[event.clientX,event.clientY];
+    setMessageHover(event.target);
+  });
+  taskThread.addEventListener('pointerleave',clearMessageHover);
+  window.addEventListener('blur',clearMessageHover);
   taskThread.addEventListener('pointerdown',event=>{
     if(event.button===0&&event.target.closest('.am-file-changes-more > summary,.am-file-link'))filePress=event.pointerId;
   });
@@ -4300,12 +4604,112 @@
     },0);
   }
   for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,releaseFilePress);
+  // Keep live chat elements mounted when new output is added around them.
+  function updateFeedChildren(host,next,keep){
+    const old=[...host.children];
+    const keyOf=child=>child.dataset.feedKey||child.dataset.key;
+    const keyed=new Map(old.filter(keyOf).map(child=>[keyOf(child),child]));
+    const ordered=next.map((child,index)=>{
+      const key=keyOf(child);
+      const previous=key?keyed.get(key):old[index];
+      if(previous&&keyOf(previous)===key&&(previous.isEqualNode(child)||keep?.(previous,child)))return previous;
+      return child;
+    });
+    const retained=new Set(ordered);
+    for(const child of old)if(!retained.has(child))child.remove();
+    let cursor=host.firstElementChild;
+    for(const child of ordered){
+      if(child===cursor)cursor=cursor.nextElementSibling;
+      else host.insertBefore(child,cursor);
+    }
+  }
+  function keepFeedContent(previous,next){
+    if(previous.tagName!==next.tagName)return false;
+    if(window.taskFiles?.sameHTMLPreviewContent(previous,next))return true;
+    if(next.classList.contains('am-turn-progress')){
+      const label=previous.lastElementChild;
+      previous.firstElementChild.hidden=next.firstElementChild.hidden;
+      if(label.textContent!==next.lastElementChild.textContent){
+        label.textContent=next.lastElementChild.textContent;
+        label.getAnimations?.().forEach(animation=>animation.cancel());
+        if(!matchMedia('(prefers-reduced-motion:reduce)').matches)
+          label.animate?.([{opacity:.25},{opacity:1}],{duration:150,easing:'ease-out'});
+      }
+      if(next.dataset.hideAfter)previous.dataset.hideAfter=next.dataset.hideAfter;
+      else delete previous.dataset.hideAfter;
+      previous.hidden=next.hidden;
+      return true;
+    }
+    if(next.classList.contains('am-tool-group')){
+      updateFeedChildren(previous,[...next.children],(old,child)=>{
+        // Tool disclosures retain focus and their open state when only the
+        // group heading or another command changes.
+        if(old.matches('summary')&&child.matches('summary')){
+          old.replaceChildren(...child.children);
+          return true;
+        }
+        return old.matches('details.am-tool')&&child.matches('details.am-tool')&&
+          old.className===child.className&&old.childNodes.length===child.childNodes.length&&
+          [...old.childNodes].every((node,index)=>node.isEqualNode(child.childNodes[index]));
+      });
+      return true;
+    }
+    if(next.matches('.am-rich[data-feed-key]')){
+      previous.className=next.className;
+      updateFeedChildren(previous,[...next.children],(old,child)=>{
+        if(window.taskFiles?.sameHTMLPreviewContent(old,child))return true;
+        if(old.tagName!==child.tagName||old.attributes.length||child.attributes.length||
+           old.childNodes.length!==1||child.childNodes.length!==1||
+           old.firstChild.nodeType!==Node.TEXT_NODE||child.firstChild.nodeType!==Node.TEXT_NODE)return false;
+        old.firstChild.data=child.firstChild.data;
+        return true;
+      });
+      return true;
+    }
+    return false;
+  }
+  const feedActionText=new WeakMap();
+  function keepWorkerArticle(previous,next){
+    const oldContent=previous.querySelector('.am-message-content');
+    const content=next.querySelector('.am-message-content');
+    const actions=next.querySelector('.am-message-actions');
+    updateFeedChildren(oldContent,[...content.children],keepFeedContent);
+    const meta=previous.querySelector('.am-meta'),nextMeta=next.querySelector('.am-meta');
+    if(!meta.isEqualNode(nextMeta))meta.replaceWith(nextMeta);
+    const oldActions=previous.querySelector('.am-message-actions');
+    if(!actions||!oldActions||feedActionText.get(actions)!==feedActionText.get(oldActions)||
+       !actions.firstElementChild.isEqualNode(oldActions.firstElementChild)){
+      oldActions?.remove();
+      if(actions)previous.append(actions);
+    }
+    return true;
+  }
+  function keepOutgoingDelivery(previous,next){
+    const delivery=previous.querySelector('.am-message-delivery');
+    const updated=next.querySelector('.am-message-delivery');
+    if(!delivery||!updated||!(previous.firstElementChild.isEqualNode(next.firstElementChild)||
+       window.taskFiles?.sameHTMLPreviewContent(previous.firstElementChild,next.firstElementChild))||
+       previous.querySelector('time')?.dateTime!==next.querySelector('time')?.dateTime)return false;
+    if(delivery.textContent!==updated.textContent)delivery.textContent=updated.textContent;
+    if(delivery.className!==updated.className)delivery.className=updated.className;
+    if(delivery.title!==updated.title)delivery.title=updated.title;
+    return true;
+  }
   function renderFeed(t){
     if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
     const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.items,online]);if(signature===feedSignature)return;
-    const items=visibleFeedItems(feed.items||[]);
-    const count=items.filter(it=>it.kind!=='command_end').length,fresh=feedShown!==t.id,atBottom=fresh||feedStick||feedPinned,grew=!fresh&&!atBottom&&count>feedCount;feedShown=t.id;feedStick=false;feedCount=count;feedSignature=signature;
+    const raw=feed.items||[],items=visibleFeedItems(raw);
+    const opening=raw.find(item=>item.kind==='task');
+    if(!t.chat_coordinator&&!knownCoordinatorChats.has(t.id)&&opening?.author==='owner'&&
+       /^(?:ты (?:— )?координатор(?: проекта)?|теперь ты координатор(?: проекта)?|you are (?:now )?the coordinator(?: of the project)?)(?:[ \t]*[.,:!\r\n]|\s*$)/iu.test((opening.text||'').trim())){
+      knownCoordinatorChats.add(t.id);
+      (paneHost||window).messengerCoordinatorChat?.(t.id);
+    }
+    const count=items.filter(it=>it.kind!=='command_end').length,fresh=feedShown!==t.id;
+    const scrollTop=thread.scrollTop;
+    const atBottom=fresh||(feedPinned&&scrollTop>0),grew=!fresh&&!atBottom&&count>feedCount;
+    feedShown=t.id;feedCount=count;feedSignature=signature;
     const displayModel=taskModelLabel(t),quiet=quietLine(t);
     const header=taskSidebarPreview?conversationTitle(t.title):taskFeedHeader(t,displayModel,quiet);
     const frame=paneHost?window.frameElement:null;
@@ -4320,7 +4724,7 @@
     if(direct)for(const it of items){
       if(it.run>0&&it.kind==='report'&&it.verified&&it.audience!=='held'&&it.text?.trim())replyProgress.set(it.run,[]);
     }
-    const out=[];let group=null,tools=null;
+    const out=[];let group=null,lastWorkerContent=null,tools=null;
     const appliedFiles=new Map();
     const pending=new Map(), unfinished=new Set();
     for(const [index,it] of items.entries()){
@@ -4329,41 +4733,32 @@
       if(['task','answer','report','question','outcome'].includes(it.kind))pending.clear();
     }
     const running=t.state==='running'&&!t.pending_launch&&!t.remote?.unaccepted&&!taskUnreachable(t)&&!stopProgress(t)&&!t.quiet?.final_at&&online;
-    // Only the latest worker action group can show a timer. Keep matching
-    // late command ends so an earlier group can still show its finished count.
-    let liveFrom=items.length;
-    if(running&&pending.size){
-      for(let i=items.length-1;i>=0;i--){
-        const {kind}=items[i];
-        if(kind==='command_end')continue;
-        if(kind==='tool'||kind==='command_start'){liveFrom=i;continue;}
-        if(liveFrom===items.length&&(kind==='note'||kind==='accepted'))continue;
-        break;
-      }
-    }
-    const live=new Set([...pending.values()].filter(index=>index>=liveFrom));
+    const live=new Set(running?pending.values():[]);
     // Lifecycle entries supply the heading only. Tool rows still come from the
     // provider's original feed, in the same order and with the same content.
-    const collectTools=key=>tools??={key,lines:[],commandsOnly:true,unfinished:false,start:0};
+    const collectTools=key=>tools??={key,lines:[],commandsOnly:true,unfinished:false,start:0,tracked:0};
     const flushTools=()=>{
-      if(tools?.lines.length||tools?.start){
-        const {key,lines,commandsOnly,unfinished,start}=tools;
+      if(tools?.lines.length||tools?.tracked){
+        const {key,lines,commandsOnly,unfinished,start,tracked}=tools;
         const host=workerGroup(tools.at);
-        if(!start&&lines.length===1){host.append(lines[0]);}
+        if(!tracked&&lines.length===1){host.append(lines[0]);}
         else{
           const command=tools.command;
-          const liveCommand=start&&command?{title:'Bash',text:command}:null;
-          if(liveCommand)lines.push(toolLine(liveCommand,toolAction(liveCommand)));
+          if(start&&command&&!tools.commandShown){
+            const liveCommand={title:'Bash',text:command};
+            const line=toolLine(liveCommand,toolAction(liveCommand));line.dataset.key='t'+tools.commandIndex;
+            lines.push(line);
+          }
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
           const summary=el(lines.length?'summary':'div');
-          const label=start?tr('Выполняются команды'):commandsOnly&&!unfinished
-            ?tr('Выполнено {commands}').replace('{commands}',actionCount(lines.length,[tr('команда'),tr('команды'),tr('команд')]))
-            :actionCount(lines.length,[tr('действие'),tr('действия'),tr('действий')]);
+          const count=Math.max(lines.length,tracked);
+          const commandCount=actionCount(count,[tr('команда'),tr('команды'),tr('команд')]);
+          const label=commandsOnly
+            ?unfinished?commandCount:count===1?tr('Выполнена 1 команда'):tr('Выполнено {commands}').replace('{commands}',commandCount)
+            :actionCount(count,[tr('действие'),tr('действия'),tr('действий')]);
           const heading=el('span',undefined,'am-tool-group-title');
-          const caption=el('span',label,start?'am-tool-running-label':'');
-          if(start)caption.setAttribute('role','status');
-          heading.append(caption);
+          heading.append(el('span',label));
           if(start){
             const timer=el('span',commandElapsed(start),'am-tool-timer');
             timer.dataset.commandStart=start;
@@ -4399,12 +4794,22 @@
       }
       return author;
     };
-    const appendMessageTime=(group,meta,at,text)=>{
+    const appendDelivery=(group,[caption,style],actions)=>{
+      const footer=el('div',undefined,'am-message-delivery-footer');
+      const label=el('span',caption,'am-chat-status am-message-delivery '+style);
+      label.title=caption;
+      footer.append(label);
+      if(actions)footer.append(actions);
+      group.classList.add('am-message-with-delivery');
+      group.append(footer);
+    };
+    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null)=>{
       const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),taskSidebarPreview?'am-message-time':'');
       if(at)time.dateTime=at;
       if(taskSidebarPreview){
         time.title=connectionTimestamp(at);
         const actions=el('div',undefined,'am-message-actions');
+        feedActionText.set(actions,text);
         const copy=el('button',undefined,'am-quiet-button');copy.type='button';
         const label=tr('Скопировать сообщение');copy.title=label;copy.setAttribute('aria-label',label);
         const copyPaths=['M10.5 8h7a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 8 17.5v-7A2.5 2.5 0 0 1 10.5 8Z','M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8'];
@@ -4426,26 +4831,40 @@
           copy.title=status.textContent;
           reset=setTimeout(()=>{delete copy.dataset.copied;copy.title=label;copy.replaceChildren(svgIcon(copyPaths));status.textContent='';},1500);
         });
-        actions.append(time,copy,status);group.append(actions);
+        actions.append(time,copy);
+        if(readable&&text?.trim()&&conversationAudio){
+          actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
+        }
+        actions.append(status);
+        if(delivery)appendDelivery(group,delivery,actions);
+        else group.append(actions);
       }else{
         meta.append(time);
+        if(delivery)appendDelivery(group,delivery);
       }
     };
     const reportFiles=taskFileSource(t);
-    const outgoing=(author,role,text,at,model,provider)=>{
-      group=null;const g=el('article',undefined,'am-message-group');const row=el('div',undefined,'am-message am-outgoing');
+    const previousOutgoing=new Set(fresh?[]:[...thread.querySelectorAll('[data-feed-key^="outgoing-"]')].map(message=>message.dataset.feedKey));
+    const outgoingOccurrences=new Map(),incomingOwnerMessages=[];
+    const outgoing=(it,author,role,model,provider,delivery)=>{
+      group=lastWorkerContent=null;const g=el('article',undefined,'am-message-group');const row=el('div',undefined,'am-message am-outgoing');
       const body=el('div',undefined,'am-message-body');const meta=el('div',undefined,'am-meta');
       if(provider)meta.append(messageAvatar(provider));
       if(author)meta.append(messageAuthor(author,model?modelName(model):'',role));
       if(role&&!taskSidebarPreview)meta.append(roleTag(role));
       if(author)body.append(meta);
-      const content=el('div',undefined,'am-message-content');content.append(richText(text,undefined,reportFiles));body.append(content);row.append(body);g.append(row);
-      appendMessageTime(g,meta,at,text);out.push(g);
+      const content=el('div',undefined,'am-message-content');content.append(richText(it.text,undefined,reportFiles));body.append(content);row.append(body);g.append(row);
+      const identity=JSON.stringify([it.kind,it.at,it.author]);
+      const occurrence=outgoingOccurrences.get(identity)||0;
+      outgoingOccurrences.set(identity,occurrence+1);
+      g.dataset.feedKey='outgoing-'+identity+'-'+occurrence;
+      if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
+      appendMessageTime(g,meta,it.at,it.text,!!provider,delivery);out.push(g);
     };
-    const outgoingOwner=it=>outgoing(taskSidebarPreview?'':tr('Вы'),'',it.text,it.at);
-    const outgoingCoordinator=it=>{
+    const outgoingOwner=(it,delivery)=>outgoing(it,taskSidebarPreview?'':tr('Вы'),'','','',delivery);
+    const outgoingCoordinator=(it,delivery)=>{
       const sender=shortNames[it.sender_agent];
-      outgoing(sender||(taskSidebarPreview?'':tr('Координатор')),sender?tr('координатор'):'',it.text,it.at,sender?it.sender_model:'',sender?it.sender_agent:'');
+      outgoing(it,sender||(taskSidebarPreview?'':tr('Координатор')),sender?tr('координатор'):'',sender?it.sender_model:'',sender?it.sender_agent:'',delivery);
     };
     const workerGroup=at=>{
       if(group)return group;
@@ -4456,12 +4875,15 @@
       if(!taskSidebarPreview)meta.append(roleTag(role));
       const content=el('div',undefined,'am-message-content');body.append(meta,content);row.append(body);g.append(row);
       if(!taskSidebarPreview)appendMessageTime(g,meta,at);
-      out.push(g);group=content;return content;
+      g.dataset.feedKey='worker-'+out.length;
+      out.push(g);group=lastWorkerContent=content;return content;
     };
+    const workerStatusHost=at=>lastWorkerContent||workerGroup(at);
     const workerMessages=new Map();
-    function appendWorkerText(it,cls,text=it.text){
-      const content=workerGroup(it.at);
-      content.append(richText(text,cls,reportFiles));
+    function appendWorkerText(it,cls,text=it.text,key){
+      const content=workerGroup(it.at),block=richText(text,cls,reportFiles);
+      if(key!=null)block.dataset.feedKey='worker-text-'+key;
+      content.append(block);
       if(taskSidebarPreview&&it.text){
         const article=content.closest('article');
         const message=workerMessages.get(article)||{parts:[]};
@@ -4471,42 +4893,77 @@
       }
       return content;
     }
-    const delivery=(text,cls)=>el('div',text,'am-delivery '+cls);
+    const outgoingMessage=(it,delivery=null)=>{
+      (it.author==='owner'?outgoingOwner:outgoingCoordinator)(it,delivery);
+    };
+    const accepted=items.find(it=>it.kind==='accepted');
+    let initialDelivery;
+    if(!taskSidebarPreview&&accepted){
+      initialDelivery=[tr('Принято на компьютере {computer}').replace('{computer}',()=>accepted.text),'am-status-good'];
+    }else if(taskSidebarPreview&&!t.remote?.from){
+      const remote=t.remote;
+      const computer=accepted?.text||remote?.name||tr('Компьютер');
+      let caption, style='';
+      if(accepted||(remote&&!remote.unaccepted)){
+        caption=tr('Принято на компьютере {computer}');
+      }else if(remote&&items.some(it=>it.kind==='outcome'&&it.state==='failed'&&it.text?.includes(' refused the task: '))){
+        caption=tr('Не принято на компьютере {computer}');
+        style='am-status-bad';
+      }else if(remote&&activeStates.includes(t.state)){
+        caption=tr('Ждём подтверждения от {computer}');
+      }
+      if(caption)initialDelivery=[caption.replace('{computer}',()=>computer),style];
+    }
+    let waitingQuestion=false,textPosition=0;
     for(const [index,it] of items.entries()){
       if(it.kind==='command_end')continue;
       if(it.kind==='command_start'){
-        const batch=collectTools(index);
+        const batch=collectTools(it.sourceIndex);
+        batch.tracked++;
+        batch.at??=it.at;
         if(unfinished.has(index))batch.unfinished=true;
+        if(it.text){
+          batch.command=it.text;
+          batch.commandIndex=it.sourceIndex;
+          batch.commandShown=false;
+        }
         const start=Date.parse(it.at||'');
         if(live.has(index)&&start){
           batch.start=batch.start?Math.min(batch.start,start):start;
-          batch.at??=it.at;
-          batch.command=it.text||batch.command;
         }
         continue;
       }
       if(it.kind!=='tool')flushTools();
-      if(it.kind==='task'){if(it.author==='owner')outgoingOwner(it);else outgoingCoordinator(it);continue;}
-      if(it.kind==='note'){if(it.author==='coordinator')outgoingCoordinator(it);else outgoingOwner(it);const c=out[out.length-1].querySelector('.am-message-content');c.append(delivery(...({pending:[tr('Исполнитель прочитает, только когда закончит текущий ход'),'am-status-wait'],delivered:[tr('Передано исполнителю'),'am-status-good'],sent:[it.author==='owner'?tr('Поставлено в очередь для исполнителя'):tr('Отправлено на компьютер исполнителя'),'am-status-wait'],undelivered:[tr('Не передано исполнителю'),'am-status-bad']}[it.state]||[it.state,'am-muted'])));continue;}
-      if(it.kind==='answer'){if(it.author==='owner'){outgoingOwner(it);
-        // A hint about this answer lives under it while the worker has not
-        // gone on yet, so it never stays in another task (owner, 2026-11-09).
-        if(items.slice(index+1).every(n=>n.kind==='answer'||n.kind==='note')&&activeStates.includes(t.state))out[out.length-1].querySelector('.am-message-content').append(delivery(tr('Ответ записан. Исполнитель продолжит в той же сессии.'),'am-delivery-hint'));}else outgoingCoordinator(it);continue;}
-      if(it.kind==='accepted'){const c=out[out.length-1]?.querySelector('.am-message-content');if(c)c.append(delivery(tr('Принято на компьютере {computer}').replace('{computer}',()=>it.text),'am-status-good'));group=null;continue;}
+      if(it.kind==='task'){outgoingMessage(it,initialDelivery);continue;}
+      if(it.kind==='note'){
+        const delivery={
+          pending:[tr('Исполнитель прочитает, только когда закончит текущий ход'),'am-status-wait'],
+          delivered:[tr('Передано исполнителю'),'am-status-good'],
+          sent:[it.author==='owner'?tr('Поставлено в очередь для исполнителя'):tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
+          undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
+        }[it.state]||[it.state,'am-muted'];
+        outgoingMessage(it,delivery);continue;
+      }
+      if(it.kind==='answer'){outgoingMessage(it);continue;}
+      if(it.kind==='accepted')continue;
       if(it.kind==='text'){
         const progress=replyProgress.get(it.run);
         if(progress)progress.push(it.text);
-        else appendWorkerText(it);
+        else appendWorkerText(it,undefined,it.text,textPosition++);
         continue;
       }
       if(it.kind==='tool'){
-        const batch=collectTools(index);
+        const batch=collectTools(it.sourceIndex);
         if(it.title==='applied_file_change'&&it.run>0&&it.text){
           const files=appliedFiles.get(it.run)||new Map();
           addFileChange(files,it.text,it.description);
           appliedFiles.set(it.run,files);
         }
-        const line=toolLine(it,toolAction(it));line.dataset.key='t'+index;
+        const line=toolLine(it,toolAction(it));line.dataset.key='t'+it.sourceIndex;
+        if(it.text===batch.command&&isCommandTool((it.title||'').toLowerCase())){
+          batch.commandShown=true;
+          line.dataset.key='t'+batch.commandIndex;
+        }
         batch.at??=it.at;
         batch.lines.push(line);
         batch.commandsOnly&&=isCommandTool((it.title||'').toLowerCase());
@@ -4540,14 +4997,17 @@
         if(listed?.files.size)c.append(fileChangeCard(listed.files,'report-'+fileKey,reportFiles,true));
         let note;
         if(!it.verified&&it.kind==='report'&&it.state==='running'){group=null;continue;}
-        if(!it.verified)note=delivery(it.kind==='report'?tr('Отчёт сохранён без подтверждения запуска'):tr('Не опубликовано: запуск не прошёл проверку'),'am-status-bad');
-        else if(it.kind==='report'&&it.audience==='held')note=delivery(tr('Промежуточный отчёт: исполнитель продолжает с вашим сообщением'),'am-status-wait');
+        if(!it.verified)note=chatStatus(it.kind==='report'?tr('Отчёт сохранён без подтверждения запуска'):tr('Не опубликовано: запуск не прошёл проверку'),'am-status-bad');
+        else if(it.kind==='report'&&it.audience==='held')note=chatStatus(tr('Промежуточный отчёт: исполнитель продолжает с вашим сообщением'),'am-status-wait');
         else if(it.kind==='report'){
           if(direct){group=null;continue;}
-          note=delivery(tr('Отчёт отправлен координатору'),'am-delivery-close');
+          note=chatStatus(tr('Отчёт отправлен координатору'));
         }
-        else if(it.audience==='owner')note=delivery(direct?tr('Вопрос вам'):tr('Вопрос вам, координатор его не видит'),'am-status-wait');
-        else note=delivery(tr('Вопрос координатору'),'am-status-wait');
+        else if(it.audience==='owner')note=chatStatus(direct?tr('Вопрос вам'):tr('Вопрос вам, координатор его не видит'),'am-status-wait');
+        else note=chatStatus(tr('Вопрос координатору'),'am-status-wait');
+        if(it.verified&&it.kind==='question'&&index===items.length-1){
+          waitingQuestion=t.state===(it.audience==='owner'?'waiting_owner':'waiting_coordinator');
+        }
         if(it.verified){
           if(taskSidebarPreview)note.title=relativeWhen(it.at,true);
           else appendEventTime(note,it.at,t.remote&&!t.remote.from);
@@ -4556,30 +5016,50 @@
         group=null;continue;
       }
       if(it.kind==='outcome'){
+        const host=workerStatusHost(it.at);
         group=null;
+        const cancelled=it.state==='cancelled';
         const overloaded=it.state==='failed'&&capacityFailure(it.text);
         const failedTitle=overloaded?tr('Завершение запуска не подтверждено'):t.remote&&!t.remote.from?tr('Задача не выполнена'):tr('Запуск завершился с ошибкой');
         const text={failed:failedTitle,blocked:t.remote&&!t.remote.from?tr('Задача заблокирована: результат на другом компьютере неизвестен'):tr('Задача заблокирована: процесс не завершился полностью'),interrupted:restartLabel(),continue_refused:tr('Не удалось продолжить сессию')}[it.state]||it.state;
-        if(it.state==='cancelled'){out.push(stoppedNote(it,t));continue;}
-        const note=el('div',undefined,'am-outcome am-status-bad'),line=el('p',text);
-        appendEventTime(line,it.at,t.remote&&!t.remote.from);note.append(line);
+        const line=cancelled?chatStatus(tr('Работа остановлена')):chatStatus(text,'am-status-bad');
+        if(taskSidebarPreview)line.title=connectionTimestamp(it.at);
+        else appendEventTime(line,it.at,t.remote&&!t.remote.from);
+        if(cancelled){host.append(line);continue;}
+        const note=chatStatus(undefined,'am-status-outcome');
+        note.append(line);
         const why=t.remote&&!t.remote.from?refusalText(it.text,t.remote.name)||failureText(it.text):failureText(it.text);if(why)note.append(el('p',why));
         if(it.text&&it.text!==restartOutcome)note.append(el('p',it.text,'am-small am-muted'));
-        const g=el('article',undefined,'am-message-group');g.append(note);out.push(g);
+        host.append(note);
       }
     }
     flushTools();
     if(taskSidebarPreview){
-      for(const [article,message] of workerMessages)appendMessageTime(article,null,message.at,message.parts.join('\n\n'));
-      if(quiet)out.push(quiet);
+      for(const [article,message] of workerMessages)appendMessageTime(article,null,message.at,message.parts.join('\n\n'),true);
     }
-    const progress=turnProgress(t,feed.items?.at(-1)?.kind,live.size>0,quiet);
-    if(progress)out.push(progress);
+    const turnItems=raw.slice(raw.findLastIndex(it=>it.kind==='task'||it.kind==='answer')+1);
+    const phase=turnItems.findLast(it=>['thinking_start','thinking_end','command_start','tool','text_delta','text','report','question','outcome'].includes(it.kind))?.kind;
+    const progress=turnProgress(t,phase,live.size>0,quiet,waitingQuestion);
+    if(progress||taskSidebarPreview&&quiet){
+      const host=workerStatusHost(t.started_at||t.created_at);
+      if(progress)host.append(progress);
+      if(taskSidebarPreview&&quiet)host.append(quiet);
+    }
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
-    else head.replaceChildren(header);
+    else if(!head.firstElementChild?.isEqualNode(header))head.replaceChildren(header);
     const date=conversationDate(t,feed);
     if(date)out.unshift(date);
-    thread.replaceChildren(...out);
+    if(fresh)thread.replaceChildren(...out);
+    else updateFeedChildren(thread,out,(previous,next)=>{
+      if(next.dataset.feedKey?.startsWith('worker-'))return keepWorkerArticle(previous,next);
+      return next.dataset.feedKey?.startsWith('outgoing-')&&
+        (keepOutgoingDelivery(previous,next)||window.taskFiles?.sameHTMLPreviewContent(previous,next));
+    });
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
+      for(const message of incomingOwnerMessages){
+        message.animate?.([{opacity:.45},{opacity:1}],{duration:160,easing:'ease-out'});
+      }
+    }
     for(const d of thread.querySelectorAll('details[data-key]'))if(opened.has(d.dataset.key))d.open=true;
     // T-131: a task sent to another computer can be closed here also when
     // its outcome there is already unknown.
@@ -4597,17 +5077,14 @@
       else $('lost-text').textContent=(since?tr('Связи с «')+t.remote.name+tr('» нет с ')+since+'. ':tr('Связи с «')+t.remote.name+tr('» нет. '))+tr('Что с задачей там, неизвестно.');
     }
     if(t.can_continue&&(unreachable||stuckHere))$('lost-text').textContent+=' '+tr('Новое сообщение продолжит сессию после проверки процесса.');
-    const active=activeStates.includes(t.state),box=$('answer-text'),compose=$('compose');
+    const box=$('answer-text'),compose=$('compose');
     if(compose.dataset.task!==t.id&&$('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
     const canDraft=canDraftTaskMessage(t);
     const liveTokens=$('answer-live-tokens'),reportedTokens=t.quiet?.live_tokens;
     liveTokens.hidden=taskSidebarPreview||reportedTokens==null||t.state!=='running';
     liveTokens.textContent=liveTokens.hidden?'':tokensText(reportedTokens)+tr(' т.');
-    compose.hidden=!canDraft&&(!active||unreachable);
+    compose.hidden=false;
     if(taskSidebarPreview){
-      const contextOnly=compose.hidden&&!!(t.context_window||t.usage);
-      compose.toggleAttribute('data-context-only',contextOnly);
-      if(contextOnly)compose.hidden=false;
       const name=t.project||project;
       const computer=taskComputer(t);
       showComposerRoute($('answer-project'),folderIconPaths,projectTitle(name),t.folder||projectTitle(name));
@@ -4621,31 +5098,46 @@
     if(compose.dataset.task!==t.id){compose.dataset.task=t.id;box.value='';updateComposerAttachments(box,[]);$('answer-status').textContent='';}
     renderStopControls(t);
     sizeAnswer();
-    if(atBottom){thread.scrollTop=thread.scrollHeight;feedPinned=true;}
-    else if(grew)$('to-bottom').classList.add('am-has-new');
+    if(fresh&&date&&activeStates.includes(t.state))thread.scrollTop=0;
+    else if(atBottom)followFeedEnd(thread);
+    else{
+      if(thread.scrollTop!==scrollTop)thread.scrollTop=scrollTop;
+      if(grew)$('to-bottom').classList.add('am-has-new');
+    }
     toBottomState();
   }
-  function turnProgress(t,lastKind,commandVisible,quiet){
-    const sending=answering===t.id;
-    if(!sending&&(!activeStates.includes(t.state)||taskUnreachable(t)||commandVisible))return null;
+  function chatStatus(text,cls=''){
+    return el('div',text,'am-chat-status '+cls);
+  }
+  function turnProgress(t,lastKind,commandVisible,quiet,waitingQuestion){
+    if(!activeStates.includes(t.state)||taskUnreachable(t)||(waitingQuestion&&!stopProgress(t)))return null;
     let text,working=false;
-    if(sending)text=tr('Отправляем сообщение…');
-    else if(!online)text=tr('Клиент недоступен');
-    else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch)text=taskStatus(t)[0];
-    else if(t.quiet?.final_at){
+    if(!online)text=tr('Клиент недоступен');
+    else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch){
+      const [status,style]=taskStatus(t);
+      text=status;
+      working=t.state==='running'&&!stopProgress(t)&&style!=='am-status-bad';
+    }else if(t.quiet?.final_at){
       if(quiet&&!quiet.hidden)return null;
       text=tr('Завершает работу');
+      working=true;
     }else{
       working=true;
-      if(lastKind==='thinking_start')text=tr('Размышляет');
+      if(commandVisible)text=tr('Выполняются команды');
+      else if(lastKind==='thinking_start')text=tr('Размышляет');
       else if(lastKind==='text_delta')text=tr('Пишет ответ');
-      else if(['task','accepted','answer','note'].includes(lastKind))text=tr('Ожидаем ответ');
-      else return null;
+      else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')text=tr('Завершает работу');
+      else if(lastKind)text=tr('В работе');
+      else text=tr('Ожидаем ответ');
     }
-    const progress=el('div',text,'am-turn-progress am-small am-muted');
-    progress.classList.toggle('am-tool-running-label',working);
+    const progress=chatStatus(undefined,'am-turn-progress');
+    progress.dataset.feedKey='phase';
+    const indicator=el('span',undefined,'am-spinner am-thinking-indicator');
+    indicator.setAttribute('aria-hidden','true');
+    indicator.hidden=!working;
+    progress.append(indicator,el('span',text,'am-turn-phase'));
     progress.setAttribute('role','status');
-    if(t.quiet?.final_at&&quiet?.dataset.showAfter&&!sending)progress.dataset.hideAfter=quiet.dataset.showAfter;
+    if(t.quiet?.final_at&&quiet?.dataset.showAfter)progress.dataset.hideAfter=quiet.dataset.showAfter;
     return progress;
   }
   function nearBottom(thread){
@@ -4654,10 +5146,22 @@
     // smaller than the tolerance used for following the end of the feed.
     return range<=0||(thread.scrollTop>0&&range-thread.scrollTop<40);
   }
+  function followFeedEnd(thread){
+    const range=thread.scrollHeight-thread.clientHeight;
+    const date=thread.firstElementChild;
+    // Keep the full opening gap when scrolling to the end would cut through
+    // the opening date or its spacing before the first message.
+    const start=date?.classList.contains('am-chat-date')&&date.nextElementSibling&&
+      range<date.nextElementSibling.offsetTop;
+    const top=start?0:Math.max(0,range);
+    if(Math.abs(thread.scrollTop-top)>1)thread.scrollTop=top;
+  }
   // The down button shows while the owner reads higher up in a task.
   function toBottomState(){
     const thread=$('thread'),b=$('to-bottom');feedPinned=nearBottom(thread);const show=!!feed&&!!selectedTask&&!feedPinned;
     b.hidden=!show;if(!show)b.classList.remove('am-has-new');
+    // The feed replaces its message elements while the pointer may be stationary.
+    if(messagePointer)setMessageHover(document.elementFromPoint(...messagePointer));
   }
   // Why a run was not accepted (T-091), in the window's language.
   function capacityFailure(text){
@@ -4685,8 +5189,9 @@
   // The reply box is one line and grows only while its text does not fit;
   // the stop and send buttons stay at its bottom.
   function sizeAnswer(){sizeComposer($('answer-text'));}
-  function sizeComposer(input){
+  function sizeComposer(input,expand=true){
     input.style.height='';input.style.overflowY='';
+    if(!expand)return;
     const base=input.offsetHeight;
     const full=input.scrollHeight+(base-input.clientHeight);
     const expanded=!!input.value&&base>0&&full>base;
@@ -4702,20 +5207,14 @@
     if(!t.remote)return t.state==='running'||t.state==='waiting_coordinator';
     return t.state==='running'&&!t.remote.from&&!t.remote.lost&&!t.remote.silent;
   }
-  function stoppedNote(item,task){
-    const note=el('p',tr('Работа остановлена'),'am-delivery am-delivery-close am-system-event');
-    if(taskSidebarPreview)note.title=connectionTimestamp(item.at);
-    else appendEventTime(note,item.at,task.remote&&!task.remote.from);
-    return note;
-  }
   function canDraftTaskMessage(t){
-    return !!t&&!t.archived&&!t.remote?.from;
+    return !!t&&!t.remote?.from;
   }
   function taskMessagePlaceholder(t){
+    if(t?.remote?.from)return tr('Писать исполнителю можно на компьютере «')+t.remote.name+'»';
     if(t?.owner_question)return tr('Ответить исполнителю…');
     if(t?.can_continue)return tr('Продолжить в этой сессии…');
     if(t?.state==='waiting_coordinator'&&canNote(t))return tr('Ответить вместо координатора…');
-    if(t?.remote?.from)return tr('Писать исполнителю можно на компьютере «')+t.remote.name+'»';
     return tr('Написать исполнителю…');
   }
   const continuationSettings=paneHost?.messengerContinuationSettings||new Map();
@@ -4749,7 +5248,7 @@
     const remote=t.remote&&!t.remote.from?(t.remote.name||tr('компьютере исполнителя')):'';
     const inherits=!pending.access||pending.access==='default';
     showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent,pending.access==='full'&&!!remote,pending.access==='default');
-    if(!access.disabled)access.title=tr('Уровень защиты следующего запуска')+' · '+access.getAttribute('aria-label');
+    if(!access.disabled)access.title=tr('Уровень защиты следующего запуска')+': '+access.getAttribute('aria-label');
   }
   function setContinuationSetting(task,key,value){
     const next={...continuationSettings.get(task.id)};
@@ -4783,12 +5282,12 @@
   function settingsNeedStop(t){
     return !!t&&!t.owner_question&&continuationSettings.has(t.id)&&!t.can_continue;
   }
-  function canSendTaskMessage(t){return !!t&&!t.archived&&!t.remote?.from&&!stopProgress(t)&&!settingsNeedStop(t)&&(!taskUnreachable(t)||t.can_continue)&&!!(t.owner_question||canNote(t));}
+  function canSendTaskMessage(t){return canDraftTaskMessage(t)&&!stopProgress(t)&&!settingsNeedStop(t)&&(!taskUnreachable(t)||t.can_continue)&&!!(t.owner_question||canNote(t));}
   function answerControls(){
     const task=selectedTaskRow(),box=$('answer-text');
     const available=canSendTaskMessage(task);
     if(task&&taskSidebarPreview)renderContinuationSettings(task);
-    box.title=settingsNeedStop(task)?tr('Остановите текущий запуск, чтобы продолжить с новыми настройками.'):canDraftTaskMessage(task)&&!available?tr('Отправка пока недоступна. Черновик сохранится, пока открыта задача.'):'';
+    box.title=box.disabled?box.placeholder:settingsNeedStop(task)?tr('Остановите текущий запуск, чтобы продолжить с новыми настройками.'):canDraftTaskMessage(task)&&!available?tr('Отправка пока недоступна. Черновик сохранится, пока открыта задача.'):'';
     const problem=composerAttachmentProblem(box);
     renderAnswerAction();
     if(problem)$('answer-status').textContent=problem;
@@ -4798,6 +5297,10 @@
   function renderAnswerAction(){
     const task=selectedTaskRow(),box=$('answer-text'),send=$('answer-send'),stop=$('task-stop');
     const dictation=composerDictation?.submissionState(box);
+    const sending=!!task&&answering===task.id;
+    const status=$('answer-sending'),caption=sending?tr('Отправляем сообщение…'):'';
+    if(status.textContent!==caption)status.textContent=caption;
+    box.readOnly=sending;
     const hasText=!!replyContent(box).text;
     const showStop=!!task&&canStopTask(task)&&!stopProgress(task)&&
       (!taskSidebarPreview||settingsNeedStop(task)||!hasText&&!dictation&&!answering);
@@ -4836,13 +5339,14 @@
       remember(storageKey,payload.op_id);
     }
     answering=task.id;
-    feedSignature='';feedStick=true;renderThread();
+    renderAnswerAction();
+    composerDictation?.sync();
     try{
       await postAPI(question?'/api/task-answer':'/api/task-note',payload);
       if(settings)continuationSettings.delete(task.id);
       if(attachments.length)attachedReplyAttempt=null;
       else if(!question){try{localStorage.removeItem(storageKey);}catch(_){}}
-      if(selectedTask===task.id){showError(null);$('answer-status').textContent='';box.value='';updateComposerAttachments(box,[]);sizeAnswer();feedSignature='';feedStick=true;}
+      if(selectedTask===task.id){showError(null);$('answer-status').textContent='';box.value='';updateComposerAttachments(box,[]);sizeAnswer();}
       await refresh();
     }
     catch(error){
@@ -4850,7 +5354,7 @@
       const message=attachments.length?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');
       showError({message,command:error.command,hint:error.hint});
     }
-    finally{answering='';feedSignature='';renderThread();}
+    finally{answering='';renderAnswerAction();composerDictation?.sync();}
   }
   // Agent cards (T-061, D-070): the agent's name with a check, settings and
   // an on/off switch; four steps of the same height (program, sign-in, work
@@ -4925,20 +5429,23 @@
       const reported=agents||[];
       if(!reported.length)continue;
       const group=el('section',undefined,'am-agent-limits-group');
-      group.append(el('span',name+(stale?' · '+tr('Устаревшие данные'):''),'am-small am-muted'));
+      const heading=el('h3',name);
+      if(stale)heading.append(el('span',tr('Устаревшие данные'),'am-small am-muted'));
+      group.append(heading);
       for(const {agent,limit={}} of reported){
         const provider=el('section',undefined,'am-agent-limits-provider');
         const head=el('header'),plan=limitPlan(limit);
-        head.append(providerIcon(agent),el('span',names[agent]||agent));
-        if(plan)head.append(el('span','· '+plan,'am-small am-muted'));
+        const agentName=el('span',(names[agent]||agent)+(plan?',':''));
+        head.append(providerIcon(agent),agentName);
+        if(plan)head.append(el('span',plan,'am-small am-muted'));
         provider.append(head);
         for(const window of limit.windows?.length?limit.windows:[limit]){
-          const row=el('div'),meta=el('div',undefined,'am-agent-limits-meta am-small');
+          const row=el('div'),meta=el('div',undefined,'am-agent-limits-meta');
           const name=limitWindow(window.window)||tr('Лимит использования');
           const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
-          const used=window.used_percent;
+          const used=expired?undefined:window.used_percent;
           const known=Number.isFinite(used)||Number.isFinite(reset)||expired||limit.state==='exhausted';
-          meta.append(el('span',known?name:tr('Лимит не определён'),known?'':'am-muted'));
+          meta.append(el('span',known?name:tr('Лимит не определён')));
           const detail=expired||Number.isFinite(reset)?el('span'):meta;
           if(detail!==meta){
             const resetLabel=expired?tr('Срок сброса прошёл'):limitResetLabel(reset,now);
@@ -4946,17 +5453,19 @@
             meta.append(detail);
           }
           row.append(meta);
+          const track=el('div',undefined,'am-agent-limits-track');
+          track.setAttribute('aria-hidden','true');
+          row.append(track);
           if(Number.isFinite(used)){
             const share=Math.min(100,Math.max(0,used));
             const percent=(used/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
             if(detail!==meta)detail.append(el('span',', ','am-muted'));
             detail.append(el('span',percent,'am-agent-limits-percent'));
-            const track=el('div',undefined,'am-agent-limits-track'),fill=el('span',undefined,'am-agent-limits-fill');
-            track.setAttribute('aria-hidden','true');
-            fill.dataset.level=expired||stale?'stale':limitLevel(window);
+            const fill=el('span',undefined,'am-agent-limits-fill');
+            fill.dataset.level=stale?'stale':limitLevel(window);
             fill.style.inlineSize=share+'%';
-            track.append(fill);row.append(track);
-          }else if(limit.state==='exhausted'){
+            track.append(fill);
+          }else if(!expired&&limit.state==='exhausted'){
             meta.append(el('span',tr('Лимит исчерпан'),'am-muted'));
           }
           provider.append(row);
@@ -5263,7 +5772,7 @@
     renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();renderNotice();autoCheck();
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
-  let feedRequest=0;
+  let feedRequest=0,feedInFlight=0;
   async function loadFeed(full=false){
     const request=++feedRequest;
     if(!selectedTask){feed=null;renderThread();return;}
@@ -5272,6 +5781,7 @@
     const q=new URLSearchParams({id});
     if(view?.change_watch)q.set('cursor',previous?.cursor||'');
     startWindowWatch();
+    feedInFlight=request;
     try{
       const f=await api('/api/task?'+q);
       if(request!==feedRequest||(paneHost&&!embeddedChatVisible)||id!==selectedTask||name!==project||f.task.id!==id)return;
@@ -5279,9 +5789,15 @@
         if(!previous||previous.items.length!==f.append_from)return !full&&await loadFeed(true);
         f.items=[...previous.items,...f.items];
       }
-      feed=f;renderThread();return true;
+      feed=f;renderThread();
+      if(paneHost&&feedShown===id)paneHost.messengerPaneTranscript?.(window.frameElement,true);
+      return true;
     }
-    catch(_){}
+    catch(_){
+      if(paneHost&&request===feedRequest&&id===selectedTask&&name===project&&feedShown!==id)
+        paneHost.messengerPaneTranscript?.(window.frameElement,false);
+    }
+    finally{if(feedInFlight===request)feedInFlight=0;}
     return false;
   }
   let refreshQueued=false,lastWindowRefresh=0;
@@ -5292,6 +5808,10 @@
     }
   }
   let windowWatch=null,watchRetryAt=0;
+  function pollActiveFeed(){
+    if(feedInFlight||document.hidden||tab!=='tasks'||(paneHost&&!embeddedChatVisible))return;
+    if(feed?.task.id===selectedTask&&(feed.task.state==='running'||selectedTaskRow()?.state==='running'))loadFeed();
+  }
   function windowWatchScope(){return new URLSearchParams({project,task:tab==='tasks'?selectedTask:''}).toString();}
   function startWindowWatch(){
     if(!view?.change_watch||Date.now()<watchRetryAt||(paneHost&&!embeddedChatVisible))return;
@@ -5314,14 +5834,14 @@
         finally{clearTimeout(requestTimer);}
         if(windowWatch!==watch||windowWatchScope()!==watch.scope)break;
         if(typeof next.window!=='string'||typeof next.feed!=='string')throw Error('invalid window revision');
-        if(!current||next.window!==current.window){
-          if(await refresh(false)===false)throw Error('window unavailable');
-        }
-        if(windowWatch!==watch||windowWatchScope()!==watch.scope)break;
-        if(q.get('task')&&(!current||next.feed!==current.feed)){
+        const changedFeed=q.get('task')&&(!current||next.feed!==current.feed);
+        const changedWindow=!current||next.window!==current.window;
+        if(changedFeed&&view?.project===project){
           const loaded=await loadFeed();
           if(loaded===false&&windowWatch===watch&&windowWatchScope()===watch.scope)throw Error('feed unavailable');
         }
+        if(windowWatch!==watch||windowWatchScope()!==watch.scope)break;
+        if(changedWindow&&await refresh(false)===false)throw Error('window unavailable');
         current=next;
       }
     }catch(_){
@@ -5339,7 +5859,7 @@
       const q=new URLSearchParams(requestScope);
       if(windowHistoryScope===requestScope&&view?.history_version)q.set('history_version',view.history_version);
       try{v=await api('/api/window?'+q);}
-      catch(error){if(requestScope!==taskWindowQuery())return;if(!paneHost&&Date.now()-clientInfoAt>5000)loadClientInfo();online=false;offlineReason=error.name==='TimeoutError'||error.name==='TypeError'?tr('Окно потеряло связь с программой Kotel. Закройте окно и откройте снова.'):error.message;if(paneHost)renderThread();else{renderProjects();renderMachines();renderNotice();}return false;}
+      catch(error){if(requestScope!==taskWindowQuery())return;if(!paneHost&&Date.now()-clientInfoAt>5000)loadClientInfo();online=false;offlineReason=error.name==='TimeoutError'||error.name==='TypeError'?tr('Окно потеряло связь с программой Kotel. Закройте окно и откройте снова.'):error.message;if(paneHost){renderThread();if(!feedShown)paneHost.messengerPaneTranscript?.(window.frameElement,false);}else{renderProjects();renderMachines();renderNotice();}return false;}
       if(requestScope!==taskWindowQuery()||(paneHost&&!embeddedChatVisible))return;
       const cameOnline=!online;
       online=true;lastWindowRefresh=Date.now();offlineReason='';if(!paneHost&&Date.now()-clientInfoAt>10000)loadClientInfo();
@@ -5365,7 +5885,10 @@
           auxTaskScope=previousScope===taskWindowQuery(view.project)?previousScope:'';
         }
         viewSignature=signature;view=v;noteWelcomeDone();
-        if(!paneHost&&!v.history_paged&&selectedTask&&!v.tasks.some(t=>t.id===selectedTask)){selectedTask='';feed=null;feedSignature='';}
+        const selectedInList=v.tasks.some(t=>t.id===selectedTask);
+        // The start response and the sidebar snapshot can arrive in either order.
+        if(submittedTask===selectedTask&&selectedInList)submittedTask='';
+        if(!paneHost&&!v.history_paged&&selectedTask&&selectedTask!==submittedTask&&!selectedInList){selectedTask='';feed=null;feedSignature='';}
         if(selectedShared&&!sharedSelection())selectedShared=null;
         // Choose the top task before drawing, so a project switch goes from
         // loading straight to the conversation without an empty pane between.
@@ -5402,6 +5925,7 @@
     }catch(_){}finally{discovering=false;}
   }
   function show(next){
+    if(next!=='tasks')cancelPaneSwitch();
     if(next!=='tasks'||tab==='voice')composerDictation?.cancel();
     tab=next;root.querySelectorAll('[data-screen]').forEach(n=>n.hidden=n.dataset.screen!==tab&&!(taskSidebarPreview&&n.dataset.screen==='tasks'));renderToasts();
     syncTaskPanes();
@@ -5416,8 +5940,9 @@
       }else if(!dialog.open)dialog.showModal();
     }
     renderNotices();
-    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Голос'),project:tr('Проект'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проект'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='voice')composerDictation?.refreshModels();
+    if(tab==='speech')conversationAudio?.send('state');
     if(tab==='tasks'&&combinedTasks()){renderTaskList();loadProjectActivity();}
     if(tab==='tasks'&&setupPaneShown())renderThread();
   }
@@ -5764,7 +6289,7 @@
       duration.title=tr('Длительность неизвестна');
       if(Number.isFinite(task.duration_ms)){
         duration.textContent=(task.duration_estimated?'≈ ':'')+statsDuration(task.duration_ms);
-        duration.title=task.duration_estimated?tr('Примерно, по первому полученному действию и окончанию задачи'):tr('От первого запуска до завершения');
+        duration.title=task.duration_estimated?tr('Примерное время от первого действия до завершения задачи'):tr('От первого запуска до завершения');
       }
       const tokens=el('td',task.usage_missing?'—':tokensText(task.tokens),'am-stats-value');
       row.append(when,titleCell,duration,tokens);
@@ -6269,7 +6794,7 @@
     if(!programNote&&check?.tested==='newer'){
       const version=el('span',program);
       const newer=el('span',', '+tr('не проверена'),'am-status-wait');
-      newer.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Новая версия обычно работает, но если задачи этого агента начнут падать, причина может быть в ней.');
+      newer.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
       version.append(newer);program=version;
     }
     const programRow=stepRow(cli?'ok':'–',names[provider]+' CLI',program,programNote?null:
@@ -6294,10 +6819,26 @@
     if(previous)previous.replaceWith(steps);
     else $('agent-models-open').closest('.am-agent-settings-rows').append(steps);
   }
+  async function selectManagedAgentProfile(){
+    const provider=setupProvider, button=$('agent-profile-managed');
+    if(button.disabled||!$('agent-cli').value.trim())return;
+    button.disabled=true;
+    try{
+      const result=await postAPI('/api/agent-profile',{provider});
+      if(setupProvider!==provider||!$('agent-setup').open)return;
+      $('agent-profile').value=result.environment;
+      await saveAgentPaths();
+    }catch(error){
+      if(setupProvider===provider)setStatus('agent-save-status',error.message);
+    }finally{button.disabled=false;}
+  }
   function openAgentSetup(provider){
     setupProvider=provider;const a=(view?.agents||[]).find(x=>x.agent===provider),found=discovery.find(d=>d.provider===provider);
     $('agent-setup-title').textContent=tr('Настройки: ')+names[provider];
     $('agent-setup-note').hidden=provider!=='cursor';
+    $('agent-profile-description').textContent=provider==='cursor'
+      ?tr('Новые задачи Kotel получат отдельную историю. Вход в Cursor остаётся общим.')
+      :tr('Новые задачи Kotel получат отдельную историю. Войдите в аккаунт в новом профиле.');
     $('agent-cli').value=a?.cli||found?.cli||'';$('agent-profile').value=a?.environment||found?.environment||'';
     $('agent-models-open').disabled=!view;
     setStatus('agent-save-status','');
@@ -6313,7 +6854,7 @@
       const response=await fetch('/api/check-cli',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(selection),cache:'no-store',signal:AbortSignal.timeout(22000)});
       if(!response.ok)throw Error(response.status===409?tr('Проверка уже выполняется.'):response.status===422?tr('Проверьте путь к программе и профилю.'):tr('Проверка не выполнена.'));
       const result=await response.json();if(result.ok!==true)throw Error(tr('Ответ проверки не подтверждён.'));
-      agentChecks.set(selection.provider,result.check);return result.check;
+      return result.check;
     });
     checkQueue=run.catch(()=>{});return run;
   }
@@ -6328,8 +6869,16 @@
     const selection=agentPaths(provider);if(!selection.cli)return;
     rowNote.delete(provider+':auth');
     checking.add(provider);renderAgents();
-    try{await runCheck(selection);}catch(error){agentChecks.set(provider,{authentication:{state:'unknown'}});if(!quiet)showError(error);}
-    finally{checking.delete(provider);renderAgents();}
+    const current=()=>{
+      const paths=agentPaths(provider);
+      return paths.cli===selection.cli&&paths.environment===selection.environment;
+    };
+    try{const result=await runCheck(selection);if(current())agentChecks.set(provider,result);}
+    catch(error){if(current()){agentChecks.set(provider,{authentication:{state:'unknown'}});if(!quiet)showError(error);}}
+    finally{
+      checking.delete(provider);renderAgents();
+      if(!current())checkCard(provider,true);
+    }
   }
   // The window checks the agents by itself once it knows them, so the cards
   // show the version and login without a click.
@@ -6359,7 +6908,8 @@
     if(a&&a.cli===cli&&(a.environment||'')===environment)return;
     setStatus('agent-save-status','');
     try{await postAPI('/api/agent-set',{provider,cli,environment});
-      viewSignature='';await refresh();if(setupProvider===provider)openAgentSetup(provider);checkCard(provider);}
+      agentChecks.delete(provider);
+      viewSignature='';await refresh();if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);checkCard(provider);}
     catch(error){setStatus('agent-save-status',error.message);}
   }
   const modelPicker=$('agent-model-picker');
@@ -6501,7 +7051,7 @@
       // A modal covers the title row, so its controls must receive clicks.
       if(!root.querySelector('dialog:modal')){
         const tabs=root.querySelector('.am-tabs'),side=root.querySelector('.am-sidebar');
-        const paneHeaders=[...root.querySelectorAll('.am-pane-header[data-caption],.am-file-header')]
+        const paneHeaders=[...root.querySelectorAll('.am-pane-header[data-caption],[data-expanded-pane] > .am-pane-header,.am-file-header')]
           .filter(header=>header.offsetWidth&&getComputedStyle(header).visibility==='visible');
         if(taskSidebarPreview&&tab==='tasks'){
           const main=root.querySelector('.am-main'),r=main.getBoundingClientRect();
@@ -6527,7 +7077,7 @@
     new ResizeObserver(later).observe(document.documentElement);
     if(toolbar)new ResizeObserver(later).observe(toolbar);
     const layout=$('task-layout');
-    new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-covered-by-file']});
+    new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-covered-by-file','data-pane-expanded']});
     new MutationObserver(later).observe($('task-draft'),{attributeFilter:['hidden']});
     $('task-draft-computer').addEventListener('change',later);
     if(navToggle)new MutationObserver(later).observe(navToggle,{attributeFilter:['aria-expanded']});
@@ -6587,14 +7137,9 @@
     for(let i=0;i<Math.max(x.length,y.length);i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0);}
     return false;
   }
-  // The newest build this window knows of: its own, the background
-  // program's, an update that came out, or another computer's.
+  // A local or peer build may come from an unpublished preview. Only the
+  // release check or updater can establish a version to offer to peers.
   let knownUpdate='';
-  function newestVersion(){
-    let best='';
-    for(const v of [clientInfo?.window_version,clientInfo?.client_version,knownUpdate,...(server?.peers||[]).map(p=>p.version)])if(v&&(!best||versionOlder(best,v)))best=v;
-    return best;
-  }
   let updateCheckScope='',checkedLocalUpdate='',networkUpdatesSending=false;
   let networkUpdateReview=null;
   function localUpdateRunning(){return !!(updateRun&&!updateRun.error);}
@@ -6664,7 +7209,7 @@
           updateNotice('info',checked.available?tr('Доступна версия ')+versionName(published):checked.status,peer.name,action);
         }
       }
-      if(!knownUpdate||versionOlder(knownUpdate,published))knownUpdate=published;
+      knownUpdate=published;
       renderMachines();
     }catch(error){
       const title=tr('Не удалось проверить обновления');
@@ -6824,13 +7369,15 @@
     const button=$('app-update-button');
     $('app-installed-version').hidden=!installed;
     $('app-installed-version').title=installed?tr('Версия ')+versionName(installed).slice(1):'';
-    if(version)knownUpdate=version;
+    const releaseChanged=version&&(!knownUpdate||versionOlder(knownUpdate,version));
+    if(releaseChanged)knownUpdate=version;
     $('app-update-version').hidden=true;button.hidden=!version&&!busy;
     $('app-installed-version').textContent=versionText(installed);
     updateTip(version,busy);
     button.classList.toggle('am-update-active',!!busy);
     button.disabled=!!busy;
     renderManualUpdateControls(installed);
+    if(releaseChanged)renderMachines();
   }
   // Windows and Linux: the program updates itself from the window (D-048).
   let selfUpdate=null,selfUpdateBusy=false,selfUpdateTimer=0;
@@ -6840,10 +7387,10 @@
     $('app-installed-version').hidden=!installed;
     $('app-installed-version').title=installed?tr('Версия ')+versionName(installed).slice(1):'';
     const version=typeof s.version==='string'?s.version:'';
-    if(version&&s.state==='available')knownUpdate=version;
     // The dialog shows the progress after the owner presses the button.
     const offered=(s.state==='available'||s.state==='found')&&!!version;
-    if(offered)knownUpdate=version;
+    const releaseChanged=offered&&(!knownUpdate||versionOlder(knownUpdate,version));
+    if(releaseChanged)knownUpdate=version;
     const installing=selfUpdateBusy||s.state==='installing'||s.state==='downloading';
     const done=s.state==='installed',shown=offered||installing||done||!!s.message;
     // The arrow while an update waits (owner, T-056, T-066). A line appears
@@ -6854,6 +7401,7 @@
     updateTip(version,s.state==='downloading'?'downloading':installing?'installing':'');
     $('app-update-button').disabled=installing;
     renderManualUpdateControls(installed);
+    if(releaseChanged)renderMachines();
     renderUpdateDialog();
   }
   async function loadSelfUpdate(){
@@ -6980,11 +7528,13 @@
     $('list-toggle').setAttribute('aria-expanded',String(expanded));
     const label=taskSidebarPreview?(expanded?tr('Скрыть архив'):tr('Показать архив')):(expanded?tr('Скрыть список задач'):tr('Показать список задач'));$('list-toggle').setAttribute('aria-label',label);$('list-toggle').title=label;
     $('task-panel').hidden=!expanded;$('task-layout').classList.toggle('am-queue-collapsed',!expanded);
+    syncPaneExpansion();
   });
   if(taskSidebarPreview){
     const toggle=$('list-toggle'),label=tr('Показать архив');
     const toolbar=el('header',undefined,'am-task-toolbar');
-    toolbar.append($('task-head'),toggle);
+    mainPaneExpand=paneExpandButton(()=>paneBoard?paneActive?.cell:$('task-layout').querySelector(':scope > .am-chat'));
+    toolbar.append($('task-head'),mainPaneExpand,toggle);
     $('task-layout').prepend(toolbar);
     installPaneDropTargets();
     toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label',label);toggle.title=label;
@@ -6998,6 +7548,7 @@
     });
   }
   function selectProject(name,task='',computer,shared=null){
+    cancelPaneSwitch();
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
     if(!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();
@@ -7134,6 +7685,9 @@
   $('settings-dialog').addEventListener('close',renderNotices);
   $('settings-dialog').addEventListener('close',()=>{if(tab==='voice')composerDictation?.cancel();});
   const microphonePaths=['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z','M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M9 21h6'];
+  const speechPaths=['M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14'];
+  const pauseSpeechPaths=['M9 5H6v14h3zM18 5h-3v14h3z'];
+  const resumeSpeechPaths=['M8 5v14l11-7z'];
   if(taskSidebarPreview){
     const dialog=$('settings-dialog');
     const previousBody=dialog.querySelector('.am-dialog-body');
@@ -7161,12 +7715,28 @@
       views.append(root.querySelector(`[data-screen=${section}]`));
     }
     if(nativeHandlers?.composerDictation){
-      const voiceTab=el('button',tr('Голос'),'am-tab');
+      const voiceTab=el('button',tr('Диктовка'),'am-tab');
       voiceTab.type='button';voiceTab.dataset.tab='voice';voiceTab.setAttribute('aria-pressed','false');
       voiceTab.prepend(svgIcon(microphonePaths));
       voiceTab.addEventListener('click',()=>show('voice'));
       sections.querySelector('[data-tab=agents]').after(voiceTab);
       views.append($('voice-page'));
+    }
+    if(nativeHandlers?.conversationAudio){
+      let previous=sections.querySelector('[data-tab=voice]')||sections.querySelector('[data-tab=agents]');
+      for(const [section,label,paths] of [
+        ['speech',tr('Озвучка'),speechPaths],
+        ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
+      ]){
+        const button=el('button',label,'am-tab');
+        button.type='button';button.dataset.tab=section;
+        button.setAttribute('aria-pressed','false');
+        button.prepend(svgIcon(paths));
+        button.addEventListener('click',()=>show(section));
+        previous.after(button);
+        previous=button;
+        views.append($(section+'-page'));
+      }
     }
     layout.append(sections,views);
     previousBody.replaceWith(layout);
@@ -7239,6 +7809,7 @@
   macTitlebar();
   $('agent-cli-find').addEventListener('click',()=>installAgent(setupProvider,'find'));
   $('agent-cli-pick').addEventListener('click',()=>pick('agent-cli','file','agent-save-status'));
+  $('agent-profile-managed').addEventListener('click',selectManagedAgentProfile);
   $('agent-profile-pick').addEventListener('click',()=>pick('agent-profile','folder','agent-save-status'));
   $('restart-dialog').addEventListener('cancel',event=>{
     event.preventDefault();if(restart.wait){restartWaitDetails=false;renderRestart();}
@@ -7309,6 +7880,9 @@
   const sidebarFilterIcon=taskSidebarPreview?computerFilterIcon:null;
   if(taskSidebarPreview){
     $('sidebar-group-control').hidden=false;
+    const newProject=$('project-new');
+    newProject.hidden=false;
+    newProject.addEventListener('click',()=>openProjectDialog());
     enhanceSelect(groupSelect,false,['M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5']);
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
@@ -7455,14 +8029,14 @@
       processing:tr('Распознаём речь…'),
       'microphone-denied':tr('Разрешите Kotel доступ к микрофону в настройках macOS.'),
       'microphone-unavailable':tr('Микрофон недоступен.'),
-      'model-not-ready':tr('Выберите загруженную модель в разделе «Голос»'),
+      'model-not-ready':tr('Выберите загруженную модель в разделе «Диктовка»'),
       empty:tr('Не удалось расслышать речь.'),
       failed:tr('Не удалось распознать речь. Попробуйте снова.')
     };
     const square=['M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'];
     const targets=[];
     let ready=false;
-    let unavailable=tr('Настройте диктовку в разделе «Голос»');
+    let unavailable=tr('Настройте диктовку в разделе «Диктовка»');
     let active=null;
     let microphoneTest=null;
     let heldShortcut=null;
@@ -7529,10 +8103,12 @@
     function sync(){
       for(const target of targets){
         const key=context(target);
+        const sending=draftSending&&draftOpen&&tab==='tasks'&&target.input.id==='task-draft-text';
         if(active?.target===target&&active.key!==key)cancel();
         if(target.key!==key&&active?.target!==target)paint(target);
         target.key=key;
-        target.button.hidden=!key;
+        target.button.hidden=!key&&!sending;
+        if(sending)target.button.disabled=true;
       }
     }
     function submissionState(input){
@@ -7611,7 +8187,12 @@
     for(const input of [$('task-draft-text'),$('answer-text')]){
       const button=el('button',undefined,'am-send-icon am-quiet-button am-dictation-button');
       const status=el('p',undefined,'am-small am-muted am-status-bad am-dictation-status');
-      const entry=el('div',undefined,'am-dictation-entry');
+      let entry=input.parentElement;
+      if(!entry.classList.contains('am-compose-entry')){
+        entry=el('div',undefined,'am-compose-entry');
+        input.before(entry);
+        entry.append(input);
+      }
       const display=el('div',undefined,'am-dictation-display');
       const caption=el('span',undefined,'am-small am-muted');
       caption.setAttribute('role','status');
@@ -7631,8 +8212,7 @@
       button.type='button';
       button.hidden=true;
       status.setAttribute('role','status');
-      input.before(entry);
-      entry.append(input,display);
+      entry.append(display);
       if(taskSidebarPreview)entry.parentElement.append(button);
       else entry.after(button);
       const statusAnchor=input.form||entry.parentElement;
@@ -7655,9 +8235,9 @@
     window.messengerDictationModels=state=>{
       showVoiceSettings(state);
       const hint=!state.supported?tr('Диктовка недоступна в этой версии Kotel'):
-        !state.enabled?tr('Включите диктовку в разделе «Голос»'):
+        !state.enabled?tr('Включите диктовку в разделе «Диктовка»'):
         state.models.some(model=>model.state==='installed')?messages['model-not-ready']:
-        tr('Скачайте модель распознавания в разделе «Голос»');
+        tr('Скачайте модель распознавания в разделе «Диктовка»');
       if(ready===state.ready&&unavailable===hint)return;
       ready=state.ready;
       unavailable=hint;
@@ -7762,8 +8342,182 @@
     return {cancel,sync,finishFor,submissionState,refreshModels};
   }
   composerDictation=setupComposerDictation();
+  function setupConversationAudio(){
+    const bridge=nativeHandlers?.conversationAudio;
+    if(!bridge)return null;
+    const send=(action,fields={})=>bridge.postMessage({action,...fields});
+    const key='kotel-conversation-audio';
+    const preferences={questions:true,finished:false,coordinatorMessages:false,sender:'all',when:'background',auto:'off'};
+    try{Object.assign(preferences,JSON.parse(recall(key)||'{}'));}catch(_){}
+    const started=Date.now();
+    const observed=new Map();
+    let playing='',paused=false;
+    let voiceRows=[];
+    const clean=text=>text.replace(/^\s*\[(?:Messenger|Kotel)\] Tokens of this task so far:.*$/gmi,'').trim();
+    const play=(id,text,automatic=false)=>send('speak',{id,text:clean(text),automatic});
+    const playbackLabels={play:tr('Озвучить'),pause:tr('Приостановить озвучку'),resume:tr('Продолжить озвучку')};
+    const readLabel=button=>{
+      const active=button.dataset.readMessage===playing;
+      const mode=active?(paused?'resume':'pause'):'play';
+      const label=playbackLabels[mode];
+      if(button.dataset.playback!==mode){
+        button.dataset.playback=mode;
+        button.replaceChildren(svgIcon({play:speechPaths,pause:pauseSpeechPaths,resume:resumeSpeechPaths}[mode]));
+      }
+      button.title=label;
+      button.setAttribute('aria-label',label);
+      button.setAttribute('aria-pressed',String(active&&!paused));
+    };
+    const state=payload=>{
+      playing=payload.playing||'';
+      paused=!!payload.paused;
+      root.querySelectorAll('[data-read-message]').forEach(readLabel);
+      if(paneHost)return;
+      const voices=payload.voices||[];
+      const systemVoices=payload.system_voices||[];
+      const select=$('speech-voice');
+      const qualityLabels={2:tr('улучшенный'),3:tr('премиум')};
+      const choices=[['system',tr('Системный голос')],
+        ...systemVoices.map(voice=>[voice.id,voice.name+' ('+(qualityLabels[voice.quality]||tr('системный'))+')']),
+        ...voices.filter(voice=>voice.installed).map(voice=>[voice.id,voice.name])];
+      projectOptions(select,choices,choices.some(([id])=>id===payload.selected)?payload.selected:'system');
+      syncSelects();
+      $('speech-sample').textContent=playing?tr('Остановить озвучку'):tr('Прослушать пример');
+      $('speech-playback-status').textContent=payload.playback_error?tr('Не удалось озвучить сообщение'):'';
+      $('speech-packs').hidden=!voices.length;
+      $('speech-download-status').hidden=!payload.download_error;
+      $('speech-download-status').textContent=payload.download_error?tr('Не удалось изменить установленный голос'):'';
+      const list=$('speech-models');
+      const busy=voices.some(voice=>voice.downloading);
+      if(voiceRows.length!==voices.length||voices.some((voice,index)=>voice.id!==voiceRows[index].id)){
+        voiceRows=voices.map(({id})=>{
+          const row=el('div',undefined,'am-setting-row');
+          const details=el('div',undefined,'am-access-text am-voice-model-details');
+          const title=el('p',undefined,'am-access-title');
+          const note=el('p',undefined,'am-access-note');
+          const button=el('button');
+          button.type='button';
+          button.addEventListener('click',()=>send(button.dataset.action,{id}));
+          details.append(title,note);
+          row.append(details,button);
+          return {id,row,title,note,button};
+        });
+        list.replaceChildren(...voiceRows.map(({row})=>row));
+      }
+      voices.forEach((voice,index)=>{
+        const {title,note,button}=voiceRows[index];
+        const language=voice.language==='ru'?tr('Русский'):tr('Английский');
+        const caption=voice.name+', '+language;
+        if(title.textContent!==caption)title.textContent=caption;
+        const percent=Math.min(100,Math.round(100*voice.transferred/voice.size)||0);
+        const status=voice.downloading?tr('Скачивание')+' '+percent+' %':voice.installed?tr('Установлен'):`${Math.round(voice.size/1024/1024)} ${tr('МБ')}`;
+        if(note.textContent!==status)note.textContent=status;
+        const action=voice.downloading?'cancel':voice.installed?'remove':'download';
+        const label={cancel:tr('Отменить'),remove:tr('Удалить'),download:tr('Скачать')}[action];
+        if(button.textContent!==label)button.textContent=label;
+        if(button.dataset.action!==action)button.dataset.action=action;
+        const disabled=busy&&!voice.downloading&&!voice.installed;
+        if(button.disabled!==disabled)button.disabled=disabled;
+      });
+    };
+    window.kotelConversationAudio=state;
+    if(!paneHost){
+      const savePreferences=()=>remember(key,JSON.stringify(preferences));
+      const testRow=$('notification-test-row'),testStatus=$('notification-test-status');
+      testRow.hidden=false;
+      $('notification-test').addEventListener('click',()=>{
+        testStatus.textContent='';
+        send('notification-test',{caption:tr('Тестовое уведомление от Kotel')});
+      });
+      window.kotelNotificationResult=result=>{
+        testStatus.textContent={
+          sent:tr('Уведомление передано macOS'),
+          denied:tr('Разрешите уведомления Kotel в Системных настройках macOS'),
+          'alerts-off':tr('Включите баннеры Kotel в Системных настройках macOS'),
+          error:tr('Не удалось отправить уведомление'),
+        }[result]||'';
+      };
+      window.kotelCheckBackgroundNotifications=()=>{
+        if(!preferences.questions&&!preferences.finished&&!preferences.coordinatorMessages)return;
+        if(!refreshing)void refresh(false);
+        void loadSidebarProjects();
+      };
+      for(const [name,id] of Object.entries({questions:'notify-questions',finished:'notify-finished',coordinatorMessages:'notify-coordinator-messages'})){
+        const toggle=$(id);
+        toggle.setAttribute('aria-checked',String(preferences[name]));
+        toggle.addEventListener('click',()=>{
+          preferences[name]=!preferences[name];
+          toggle.setAttribute('aria-checked',String(preferences[name]));
+          savePreferences();
+        });
+      }
+      for(const [name,id] of Object.entries({sender:'notify-sender',when:'notify-when',auto:'speech-auto'})){
+        const field=$(id);
+        field.value=preferences[name];
+        enhanceSelect(field);
+        field.addEventListener('change',()=>{
+          preferences[name]=field.value;
+          savePreferences();
+        });
+      }
+      const voice=$('speech-voice');
+      enhanceSelect(voice);
+      voice.addEventListener('change',()=>send('select',{id:voice.value}));
+      $('speech-sample').addEventListener('click',()=>{
+        const selected=$('speech-voice').value;
+        if(playing)send('stop');
+        else play('sample',selected.includes('en_US')?'This is a sample of the selected voice.':tr('Так звучит выбранный голос.'));
+      });
+      window.kotelOpenNotification=(name,id)=>{
+        show('tasks');
+        if(draftOpen)closeTaskDraft();
+        if(paneBoard)switchActivePane({id,title:tr('Задача')},name);
+        else selectProject(name,id);
+      };
+      send('state');
+    }
+    function observe(snapshot){
+      if(paneHost)return;
+      const first=!observed.has(snapshot.project);
+      if(first)observed.set(snapshot.project,new Set());
+      const seen=observed.get(snapshot.project);
+      const deliver=(t,kind,id,caption,text)=>{
+        const fingerprint=JSON.stringify([kind,t.id,id]);
+        if(seen.has(fingerprint))return;
+        seen.add(fingerprint);
+        if(first&&kind==='questions')return;
+        const match=scope=>scope==='all'||scope==='coordinator'&&isCoordinatorChat(t);
+        const coordinatorMessage=kind==='finished'&&isCoordinatorChat(t)&&preferences.coordinatorMessages;
+        if(coordinatorMessage||preferences[kind]&&match(preferences.sender)){
+          send('notify',{id:fingerprint,project:snapshot.project,task:t.id,title:t.title,
+            caption:coordinatorMessage?tr('Координатор прислал сообщение'):caption,background:preferences.when!=='always'});
+        }
+        if(!match(preferences.auto))return;
+        if(text)play(fingerprint,text,true);
+        else if(kind==='finished')api('/api/task?'+new URLSearchParams({id:t.id,project:snapshot.project}))
+          .then(feed=>{
+            const reply=feed.items?.findLast(item=>item.kind==='report'&&item.verified&&item.audience!=='held');
+            if(reply?.text&&match(preferences.auto))play(fingerprint,reply.text,true);
+          }).catch(()=>{});
+      };
+      for(const t of snapshot.tasks||[]){
+        if(t.owner_question?.id)deliver(t,'questions',t.owner_question.id,tr('Ждёт моего ответа'),t.owner_question.text);
+        if(t.state==='done'&&Date.parse(t.finished_at)>=started)deliver(t,'finished',t.finished_at,tr('Задача завершена'));
+      }
+    }
+    return {send,observe,get watch(){return preferences.questions||preferences.finished||preferences.coordinatorMessages||preferences.auto!=='off';},readButton(id,text){
+      const button=el('button',undefined,'am-quiet-button');
+      button.type='button';
+      button.dataset.readMessage=id;
+      readLabel(button);
+      button.addEventListener('click',()=>playing===id?send(paused?'resume':'pause',{id}):play(id,text));
+      return button;
+    }};
+  }
+  conversationAudio=setupConversationAudio();
   if(!paneHost){
-    for(const callback of ['messengerDictationEvent','messengerDictationModels','messengerCancelDictation']){
+    window.messengerCoordinatorChat=id=>{knownCoordinatorChats.add(id);renderMachines();};
+    for(const callback of ['messengerDictationEvent','messengerDictationModels','messengerCancelDictation','kotelConversationAudio']){
       const own=window[callback];
       if(own)window[callback]=(...args)=>{own(...args);forEachPaneWindow(child=>child[callback]?.(...args));};
     }
@@ -7802,12 +8556,18 @@
   const chatBody=root.querySelector('.am-chat-body'),chatFooter=root.querySelector('.am-chat-footer');
   $('thread').addEventListener('scroll',toBottomState,{passive:true});
   $('to-bottom').addEventListener('click',()=>{const t=$('thread');t.scrollTo({top:t.scrollHeight,behavior:'smooth'});});
-  // A taller reply box must not pull the owner off the end of the feed.
-  new ResizeObserver(()=>requestAnimationFrame(()=>{
+  // Keep end-following through footer and viewport resizes. Short chats
+  // return to the opening when following the end would clip the date.
+  const chatSizeObserver=new ResizeObserver(()=>requestAnimationFrame(()=>{
     updateNoticeTooltips();
+    const t=$('thread');
+    const follow=feedPinned&&t.scrollTop>0;
     chatBody.style.setProperty('--am-footer-height',chatFooter.getBoundingClientRect().height+'px');
-    const t=$('thread');if(feedPinned)t.scrollTop=t.scrollHeight;
-  })).observe(chatFooter);
+    if(follow)followFeedEnd(t);
+    toBottomState();
+  }));
+  chatSizeObserver.observe(chatFooter);
+  chatSizeObserver.observe($('thread'));
   new ResizeObserver(updateNoticeTooltips).observe($('notices'));
   if(taskSidebarPreview&&!paneHost){
     try{
@@ -7820,6 +8580,11 @@
   // Sleep preference is owned by the local client, so closing the window
   // doesn't release the hold while an agent is still running.
   const sleepOptions=[['off',tr('Разрешить сон')],['working',tr('Пока работают агенты')],['always',tr('Пока запущен Kotel')]];
+  const sleepHints={
+    off:tr('Kotel не блокирует режим сна'),
+    working:tr('Не переходить в режим сна, пока работают агенты'),
+    always:tr('Не переходить в режим сна, пока запущен Kotel')
+  };
   const sleepButton=iconButton(tr('Режим сна'),['M21 13.2A9 9 0 1 1 10.8 3 7 7 0 0 0 21 13.2Z'],false,()=>openSleepMenu());
   sleepButton.id='sleep-open';
   sleepButton.className='am-fb-open am-icon-btn am-chrome-icon';
@@ -7844,8 +8609,7 @@
     if(!sleepState)return;
     sleepSetting.hidden=sleepButton.hidden=false;
     sleepButton.dataset.active=String(sleepState.active);
-    const current=sleepOptions.find(([value])=>value===sleepState.mode)[1];
-    sleepButton.title=tr('Режим сна')+' · '+current;
+    sleepButton.title=sleepHints[sleepState.mode];
     sleepSelect.value=sleepState.mode;syncSelects();
     if(!sleepMenu.matches(':popover-open'))return;
     const status=el('span',sleepState.failed?tr('Системная блокировка сна недоступна.'):
@@ -8049,6 +8813,12 @@
     }).catch(()=>{});
   }
   if(paneHost){
+    window.messengerRevealOpeningDate=()=>{
+      const thread=$('thread'),date=thread.firstElementChild;
+      if(!date?.classList.contains('am-chat-date')||!thread.scrollTop)return;
+      // Complete the opening when returning to a tab with its date still in view.
+      if(date.getBoundingClientRect().bottom>thread.getBoundingClientRect().top)thread.scrollTop=0;
+    };
     window.messengerPaneServerChanged=()=>{if(embeddedChatVisible&&selectedTaskRow())answerControls();};
     window.messengerPaneAppearance=(theme,font)=>{
       applyTheme(theme);chatFont.value=font;applyChatFont();
@@ -8065,6 +8835,7 @@
     };
     // Keep explicit selection even when the task is outside the current history page.
     setInterval(()=>{if(embeddedChatVisible){updateTimers();if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();}},2000);
+    setInterval(pollActiveFeed,500);
     window.addEventListener('storage',event=>{
       if(['voice-mode','voice-language','voice-silence'].includes(event.key)&&event.newValue!=null){
         $(event.key).value=event.newValue;syncSelects();
@@ -8078,6 +8849,7 @@
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
   setInterval(()=>{if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();},2000);
+  setInterval(pollActiveFeed,500);
   setInterval(loadDiscovery,60000);setInterval(()=>{if(tab==='stats'&&!document.hidden)loadStats();},15000);
   document.addEventListener('visibilitychange',()=>{syncTaskPanes();if(document.hidden)return;updateTimers();loadServer();loadProjectActivity();if(tab==='stats')loadStats();});
 })();

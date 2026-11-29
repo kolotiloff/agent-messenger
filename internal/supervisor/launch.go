@@ -194,16 +194,20 @@ func profileEnv(parent []string, provider, environment string) []string {
 // and diagnostic subcommands. It does not read or export stored credentials.
 func ProfileEnvironment(parent []string, provider, environment string) []string {
 	key := profileVariable(provider)
-	out := make([]string, 0, len(parent)+1)
+	separateCursorHistory := provider == "cursor" && hasSeparateCursorHistory(environment)
+	out := make([]string, 0, len(parent)+2)
 	for _, item := range parent {
 		name, _, _ := strings.Cut(item, "=")
-		if key != "" && name == key {
+		if key != "" && name == key || separateCursorHistory && name == "CURSOR_DATA_DIR" {
 			continue
 		}
 		out = append(out, item)
 	}
 	if key != "" && environment != "" && !isDefaultProfile(provider, environment) {
 		out = append(out, key+"="+environment)
+	}
+	if separateCursorHistory {
+		out = append(out, "CURSOR_DATA_DIR="+environment)
 	}
 	return out
 }

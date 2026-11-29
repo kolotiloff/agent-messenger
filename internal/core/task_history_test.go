@@ -77,7 +77,7 @@ func TestPersonalConversationStaysInSidebarUntilArchived(t *testing.T) {
 			t.Fatalf("archive: %+v, %v", archive, err)
 		}
 		feed, err := f.st.TaskFeed(id)
-		if err != nil || feed.Task.KeepOpen != open || feed.Task.CanContinue != open || len(feed.Items) != 2 {
+		if err != nil || feed.Task.KeepOpen != open || !feed.Task.CanContinue || len(feed.Items) != 2 {
 			t.Fatalf("conversation: %+v, %v", feed, err)
 		}
 	}

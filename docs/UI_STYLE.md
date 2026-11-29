@@ -35,9 +35,9 @@ Report file blocks use the shared compact card and card header. Use the command 
 
 In the limits popover, use the section gap above and below each computer group and below the computer name. Indent agents by the same amount as tasks under computers. Use a section gap between agents and a rule between computers.
 
-The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses the same ring geometry in a single neutral color.
+The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The draft and reply footers use equal side insets. The trailing compact icon shares the microphone's horizontal center. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses the same ring geometry in a single neutral color.
 
-Start the scrolling conversation below its tab. Center the date as the first item in the thread, with the standard message gap both above the date and before the opening message.
+Start the scrolling conversation below its tab. Center the date as the first item in the thread, with one region gap plus one control gap both above the date and before the opening message. If a resize would leave the opening date clipped while the thread follows the end, show the opening in full.
 
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 
@@ -52,15 +52,15 @@ Buttons that belong together go in one container: `.am-actions` (a row) or `.am-
 
 In the wide task window, Projects and Archive use the section inset (`--am-gap-section`, 16 px). The Mac caption divider runs across both panels. The archive header starts 8 px below the toolbar, with a 4 px gap before its first row. Align the heading and the empty state with archive row text. Place the clear icon beside the archive count and the horizontal sliders for filtering at the trailing edge. Computer and folder headings share a row height and icon size. Computer, folder and task rows use a 4 px gap at every nesting level. Both filters use the shared select styles. Active and archived task rows use the same 4 px vertical and 12 px horizontal padding. The active tree adds a 24 px leading indent to align the title with its computer. Task rows use the soft surface on hover and the quieter task selection fill for the current conversation. Author labels sit one control gap (8 px) above their messages.
 
-The composer keeps its surface radius (16 px) at every height. Use one control gap (8 px) for padding on all four sides and for spacing between controls. The inset icon controls use the next smaller radius (12 px). Ordinary buttons, one-line inputs and selector triggers share the compact control height (28 px) in the current window layout.
+The composer keeps its surface radius (16 px) at every height. Show pending task submission inside the single-line draft field with muted input typography. Restore the draft and its height after a failed submission. Use one control gap (8 px) for padding on all four sides and for spacing between controls. The inset icon controls use the next smaller radius (12 px). Ordinary buttons, one-line inputs and selector triggers share the compact control height (28 px) in the current window layout.
 
 The conversation and composer share a centered column up to `--am-chat-max` (760 px), with a minimum chat gutter of 24 px on each side. The scrollbar runs beside the fixed composer to the bottom edge of each chat pane. Fade the full message column into the reply footer with a region-gap transition above it. Reserve the measured footer height in the scrollable content. With the reply composer open, leave one region gap plus one control gap (32 px total) between the last message actions and the composer at the end of the history. In an existing conversation the access shield and model sit below the reply field.
 
 Tab close and sidebar group add buttons use a transparent background. On hover, keyboard focus or press, highlight the icon using the primary text color.
 
-Pane tabs in the top row align with the window controls. Lower panes keep a tab at the top of their own content. A tab spans its header height and has a trailing divider. Use the sidebar task fills for selection and hover. Keep the archive toggle at the same trailing inset when the workspace splits. The primary labels in the left sidebar use `--am-sidebar-text`, with a modest increase in dark-mode brightness.
+Pane tabs in the top row align with the window controls. Lower panes keep a tab at the top of their own content. A tab spans its header height and has a trailing divider. Use the sidebar task fills for selection and hover. Keep the archive toggle at the same trailing inset when the workspace splits. When the archive sits beside side-by-side chat panes, extend its left divider through the caption row. The primary labels in the left sidebar use `--am-sidebar-text`, with a modest increase in dark-mode brightness.
 
-Message actions and the timestamp share a visible row one control gap (8 px) below the message. The executor's timestamp starts at the text edge, followed by the actions. An outgoing row ends at the bubble edge, with the timestamp before the actions. The next message group starts one region gap (24 px) below the row.
+Message actions and the timestamp share a visible row one control gap (8 px) below the message. The executor's timestamp starts at the text edge, followed by the actions. An outgoing row ends at the bubble edge, with the timestamp before the actions. The next message group starts one region gap (24 px) below the row. Delivery captions use the shared chat status typography and can wrap beside the compact timestamp and actions. Keep space for the actions while hidden.
 
 ## Sizes
 
@@ -91,7 +91,9 @@ Standard dialogs share the 44 px header with 4 px vertical and 16 px horizontal 
 
 In a dialog or popover with an overflowing list, keep the title, search and filters in a fixed header. Scroll only the content below the header. Keep the scrollbar inside the content area, clear of the top edge and the rounded corners. The model picker and agent limits follow this pattern.
 
-The limits popover uses one section inset below its list and dismisses on an outside click, including in an embedded chat pane.
+The limits popover uses one card per computer. Draw inset rules between providers and balance the visible space between the previous progress track and the next provider mark. Use the sidebar metadata type for usage details. Keep a gray track for each usage row and fill it only when there is a usable measurement. The popover dismisses on an outside click, including in an embedded chat pane.
+
+Button hints use the compact radius, borderless light or dark surface, small shadow and 4 by 8 px padding. Separate label fragments with commas. Show the first hint after 250 ms of mouse hover and show nearby hints immediately for 500 ms after dismissal. Keyboard focus shows the hint immediately. Keep the archive toggle and filter at the same trailing inset.
 
 Informational popovers such as agent limits and the context window use `--am-space-3` (12 px) vertically and `--am-space-4` (16 px) horizontally. Compact menu item spacing belongs to action rows.
 

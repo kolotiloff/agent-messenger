@@ -61,24 +61,26 @@ func (s *Store) SetTaskArchive(id, action string, expected int64) error {
 		if hidden || archive != from || version != expected {
 			return fmt.Errorf("%w: состояние архива уже изменилось", ErrRejected)
 		}
-		version++
-		// Keep the removed card hidden even if the user launches an older app.
-		if _, err := tx.Exec(`UPDATE tasks SET archive_state=?,archive_version=?,version=version+1,
- hidden_at=CASE WHEN ?='removed' THEN COALESCE(hidden_at,?) ELSE hidden_at END WHERE id=?`,
-			to, version, to, now(), id); err != nil {
-			return err
-		}
-		if err := advanceTaskHistoryEdit(tx, project); err != nil {
-			return err
-		}
 		links, err := taskLink(tx, id)
-		if err != nil || links.remote == nil {
+		if err != nil {
 			return err
 		}
-		remote := links.remote
-		return enqueueNet(tx, remote.broker, remote.peer, fmt.Sprintf("archive.%s.%d", id, version), id,
-			netBody{Kind: "archive_task", Task: id, State: to, ArchiveVersion: version})
+		return setTaskArchiveTx(tx, id, project, to, version+1, links.remote)
 	})
+}
+
+func setTaskArchiveTx(tx *sql.Tx, id, project, to string, version int64, remote *netLink) error {
+	// Keep the removed card hidden even if the user launches an older app.
+	if _, err := tx.Exec(`UPDATE tasks SET archive_state=?,archive_version=?,version=version+1,
+ hidden_at=CASE WHEN ?='removed' THEN COALESCE(hidden_at,?) ELSE hidden_at END WHERE id=?`,
+		to, version, to, now(), id); err != nil {
+		return err
+	}
+	if err := advanceTaskHistoryEdit(tx, project); err != nil || remote == nil {
+		return err
+	}
+	return enqueueNet(tx, remote.broker, remote.peer, fmt.Sprintf("archive.%s.%d", id, version), id,
+		netBody{Kind: "archive_task", Task: id, State: to, ArchiveVersion: version})
 }
 
 func taskMetadataUpdate(kind string) bool {

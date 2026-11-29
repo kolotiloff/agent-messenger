@@ -7,6 +7,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -97,6 +98,27 @@ func TestReadTaskFileScopesAndBounds(t *testing.T) {
 	}
 }
 
+func TestMissingTaskFilesUsesRegisteredLocalCopy(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("local"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	missing := `d:\projects\game\Docs\Notes.md`
+	paths := []string{missing, "README.md", `D:\Projects\Other\README.md`, "../not-in-project.md"}
+	if err := os.Symlink(t.TempDir(), filepath.Join(root, "elsewhere")); err == nil {
+		paths = append(paths, "elsewhere/outside.md")
+	}
+	if got := MissingTaskFiles(`D:\Projects\Game`, root, true, paths); !slices.Equal(got, []string{missing}) {
+		t.Fatalf("missing files = %q", got)
+	}
+	if got := MissingTaskFiles(root, root, false, []string{"README.md", "missing.md"}); !slices.Equal(got, []string{"missing.md"}) {
+		t.Fatalf("missing local files = %q", got)
+	}
+	if got := MissingTaskFiles(`D:\Projects\Game`, filepath.Join(root, "unknown"), true, paths); len(got) != 0 {
+		t.Fatalf("unknown folder reported as missing files = %q", got)
+	}
+}
+
 func TestTaskFileImagePreview(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
@@ -133,6 +155,47 @@ func TestTaskFileImagePreview(t *testing.T) {
 	view, err := ReadTaskFileForProject(ctx, root, root, false, name, "preview")
 	if err != nil || view.Format != "" || len(view.Data) != 0 {
 		t.Fatal("image extension was accepted without image content")
+	}
+}
+
+func TestTaskFileHTMLPreviewEmbedsOnlyProjectMedia(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "project")
+	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	media := []byte("wOF2fixture")
+	const source = `<!doctype html><style>
+		a { background: url("../texture.png") }
+		@font-face { src: url('../font.woff2') }
+		b { background: url("../../outside.png") }
+		c { background: url("https://example.invalid/remote.png") }
+		d { background: url('../wrong.png') }
+		e { filter: url(#filter) }
+	</style><button>Preview</button>`
+	png := []byte("\x89PNG\r\n\x1a\nfixture")
+	for path, data := range map[string][]byte{
+		filepath.Join(root, "docs", "Demo.HTM"): []byte(source),
+		filepath.Join(root, "texture.png"):      png,
+		filepath.Join(root, "font.woff2"):       media,
+		filepath.Join(root, "wrong.png"):        []byte("not a PNG"),
+		filepath.Join(parent, "outside.png"):    png,
+	} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view, err := ReadTaskFileForProject(context.Background(), root, root, false, "docs/Demo.HTM", "preview")
+	if err != nil || view.Format != "html" || view.Text != source {
+		t.Fatalf("invalid HTML preview: %#v %v", view, err)
+	}
+	for _, expected := range []string{"data:image/png;base64,", "data:font/woff2;base64,", "../../outside.png", "https://example.invalid/remote.png", "../wrong.png", "url(#filter)"} {
+		if !strings.Contains(view.HTML, expected) {
+			t.Errorf("preview lost %s: %s", expected, view.HTML)
+		}
+	}
+	if strings.Count(view.HTML, "data:image/png;base64,") != 1 {
+		t.Errorf("embedded a path outside the project: %s", view.HTML)
 	}
 }
 

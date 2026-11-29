@@ -11,6 +11,8 @@ window.taskFiles = (() => {
   const legacyHeading = /^\s*(?:\*\*)?(?:файлы|files|changed files|modified files)(?:\*\*)?\s*:(?:\*\*)?/i;
   const filename = /(?:\.[\p{L}\p{N}][\p{L}\p{N}_-]{0,19}|^(?:Dockerfile|Makefile|LICENSE|NOTICE|README|CHANGELOG|AGENTS))$/iu;
   const pictureName = /\.(?:jpe?g|png|gif|webp)$/i;
+  const htmlName = /\.html?$/i;
+  const htmlPreviewKeys = new WeakMap();
 
   function reference(value) {
     const wrapped = value.trim();
@@ -33,11 +35,13 @@ window.taskFiles = (() => {
     const link = make('button', label, 'am-file-link');
     link.type = 'button';
     link.title = ref.path;
-    link.addEventListener('click', () => open(ref, source));
     link.addEventListener('contextmenu', event => {
       event.preventDefault();
       showLinkMenu(ref, source, link, event.clientX, event.clientY);
     });
+    if (htmlName.test(ref.name)) return htmlPreviewControls(link, ref, () => source.request(ref, 'preview'), ref.path,
+      () => open(ref, source, false, undefined, true));
+    link.addEventListener('click', () => open(ref, source));
     return link;
   }
 
@@ -154,7 +158,8 @@ window.taskFiles = (() => {
       } else if (heading) {
         node = inline(make('h' + heading[1].length), heading[2], source, true);
       } else if (table) {
-        node = make('table', undefined, 'am-file-table');
+        node = make('div', undefined, 'am-file-table-scroll');
+        const table = make('table', undefined, 'am-file-table');
         const addRow = (section, value, tag) => {
           const tr = make('tr');
           for (const cell of value.trim().replace(/^\||\|$/g, '').split('|')) {
@@ -170,7 +175,8 @@ window.taskFiles = (() => {
           const tr = addRow(rows, lines[index++], 'td');
           if (index === line) target = tr;
         }
-        node.append(head, rows);
+        table.append(head, rows);
+        node.append(table);
       } else if (list) {
         const ordered = !!list[2];
         const marker = ordered ? /^\s*\d+[.)]\s+(.+)$/ : /^\s*[-+*]\s+(.+)$/;
@@ -316,29 +322,14 @@ window.taskFiles = (() => {
       menuButton = actionButton;
       renderActions(group.active);
     };
-    const expandButton = make('button', undefined, 'am-icon-btn am-chrome-icon');
-    expandButton.type = 'button';
-    const label = tr(anchor || cell ? 'Вернуть файл в правую колонку' : 'Открыть файл вкладкой чата');
-    expandButton.title = label;
-    expandButton.setAttribute('aria-label', label);
-    expandButton.innerHTML = anchor || cell
-      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>'
-      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zm0 5h16M9 5v5"/></svg>';
-    expandButton.onclick = () => {
-      if (group === reader) {
-        const target = window.messengerFileTab?.();
-        if (target) dropOnTab(group.active, target);
-      } else move(group.active, reader);
-    };
-    panel.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && group !== reader && group.active) {
-        event.preventDefault();
-        move(group.active, reader);
-      }
+    const expandButton = window.messengerPaneExpandButton?.(() => {
+      if (!group.active || header.hidden) return null;
+      return cell || (anchor ? anchor.closest('.am-pane-cell') || layout.querySelector(':scope > .am-chat') : panel);
     });
     group.actionButton = actionButton;
-    group.expandButton = expandButton;
-    header.append(tabs, expandButton, actionButton);
+    header.append(tabs);
+    if (expandButton) header.append(expandButton);
+    header.append(actionButton);
     groups.add(group);
     return group;
   }
@@ -363,7 +354,6 @@ window.taskFiles = (() => {
     header.hidden = !files.length;
     panel.hidden = !active;
     group.actionButton.hidden = !active;
-    group.expandButton.hidden = !active;
     if (group === reader) layout.toggleAttribute('data-file-active', !!active);
     if (!files.length && group !== reader) {
       header.remove();
@@ -386,6 +376,7 @@ window.taskFiles = (() => {
     }
     if (actions.matches(':popover-open')) actions.hidePopover();
     syncGroup(group);
+    window.messengerSyncPaneExpansion?.();
   }
 
   function restoreReader() {
@@ -520,8 +511,10 @@ window.taskFiles = (() => {
       return button;
     };
     linkMenu.replaceChildren(
-      item('Открыть файл', () => open(ref, source)),
-      item('Открыть в отдельном окне', () => open(ref, source, true)),
+      ...(source ? [
+        item('Открыть файл', () => open(ref, source, false, undefined, htmlName.test(ref.name))),
+        item('Открыть в отдельном окне', () => open(ref, source, true)),
+      ] : []),
       item('Копировать путь', () => { void navigator.clipboard.writeText(ref.path).catch(() => {}); }),
     );
     linkMenu.showPopover();
@@ -599,9 +592,9 @@ window.taskFiles = (() => {
     window.messengerOpenPicture([{name:file.name || ref.name, blob}], 0);
   }
 
-  async function open(ref, source, separate = false, opener) {
+  async function open(ref, source, separate = false, opener, showHTML = false) {
     if (location.pathname === '/task-pane' && window.parent !== window) {
-      return window.parent.taskFiles.open(ref, source, separate, window.frameElement);
+      return window.parent.taskFiles.open(ref, source, separate, window.frameElement, showHTML);
     }
     if (pictureName.test(ref.name)) {
       let file;
@@ -617,11 +610,15 @@ window.taskFiles = (() => {
       const popup = nativeWindow.webkit?.messageHandlers?.reportFileWindow ? undefined : createPreviewWindow();
       let shown = false;
       try {
-        if (popup !== null) {
+        if (popup !== null || htmlName.test(ref.name)) {
           const file = await source.request(ref, 'preview');
           if (file.format === 'image') { showPicture(file, ref); return; }
-          if (file.format && !popup?.closed) { openSeparate({ref, file}, popup); shown = true; return; }
-          return openTab(ref, source, opener, file);
+          if (file.format && popup !== null && !popup?.closed) {
+            openSeparate({ref, file}, popup);
+            shown = true;
+            return;
+          }
+          return openTab(ref, source, opener, file, undefined, file.format === 'html');
         }
       } catch (error) {
         return openTab(ref, source, opener, undefined, error);
@@ -630,14 +627,15 @@ window.taskFiles = (() => {
         if (popup && !shown) popup.close();
       }
     }
-    return openTab(ref, source, opener);
+    return openTab(ref, source, opener, undefined, undefined, showHTML);
   }
 
-  async function openTab(ref, source, opener, loaded, failure) {
+  async function openTab(ref, source, opener, loaded, failure, htmlPreview = false) {
     if (!reader) setup();
     const key = JSON.stringify([source.scope, source.remote, ref.path]);
     const existing = documents.find(doc => doc.key === key);
     const doc = existing || addTab(ref, source, key);
+    if (htmlPreview) doc.htmlPreview = true;
     if (opener) doc.opener = opener;
     if (ref.line && ref.line !== doc.ref.line) {
       doc.ref = ref;
@@ -671,17 +669,115 @@ window.taskFiles = (() => {
     return popup;
   }
 
+  function htmlPreviewFrame(preview, name, text) {
+    // The trusted shell has its own resource policy. Only its opaque, sandboxed
+    // child receives project HTML, and the child cannot access the shell.
+    const frame = preview.createElement('iframe');
+    frame.title = name;
+    frame.src = '/html-preview';
+    frame.addEventListener('load', () => {
+      const content = frame.contentDocument?.querySelector('iframe');
+      if (content) {
+        content.title = name;
+        content.srcdoc = text;
+      }
+    });
+    return frame;
+  }
+
+  function htmlPreviewControls(trigger, ref, load, key, openInReader) {
+    const wrapper = make('span', undefined, 'am-html-preview');
+    const panel = make('span', undefined, 'am-html-preview-panel');
+    const actions = make('span', undefined, 'am-html-preview-actions');
+    const expand = make('button', tr('Открыть в отдельном окне'));
+    const status = make('span');
+    status.setAttribute('role', 'status');
+    expand.type = 'button';
+    expand.disabled = true;
+    if (openInReader) {
+      const readerButton = make('button', tr('Открыть в панели файлов'));
+      readerButton.type = 'button';
+      readerButton.addEventListener('click', openInReader);
+      actions.append(readerButton);
+    }
+    actions.append(expand);
+    panel.append(actions, status);
+    panel.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    wrapper.append(trigger, panel);
+    htmlPreviewKeys.set(wrapper, key);
+    let file;
+    expand.addEventListener('click', () => openSeparate({ref, file, status}));
+    trigger.addEventListener('click', async () => {
+      panel.hidden = !panel.hidden;
+      trigger.setAttribute('aria-expanded', String(!panel.hidden));
+      if (panel.hidden || file || status.textContent === tr('Открываем файл…')) return;
+      status.textContent = tr('Открываем файл…');
+      try {
+        const loaded = await load();
+        if (loaded.format !== 'html') {
+          status.textContent = tr('Этот формат нельзя прочитать в окне.');
+          return;
+        }
+        file = loaded;
+        panel.append(htmlPreviewFrame(document, file.name || ref.name, file.html || file.text || ''));
+        status.textContent = '';
+        expand.disabled = false;
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+    return wrapper;
+  }
+
+  function htmlSnippet(text) {
+    const trigger = make('button', tr('Предпросмотр HTML'));
+    trigger.type = 'button';
+    const ref = {name:'HTML', line:0};
+    return htmlPreviewControls(trigger, ref, async () => ({format:'html', text}), text);
+  }
+
+  function sameHTMLPreviewContent(previous, next) {
+    const previews = node => node.matches('.am-html-preview') ? [node] : [...node.querySelectorAll('.am-html-preview')];
+    const current = previews(previous), upcoming = previews(next);
+    if (!current.length || current.length !== upcoming.length ||
+        current.some((node, index) => htmlPreviewKeys.get(node) !== htmlPreviewKeys.get(upcoming[index]))) return false;
+    const normalized = node => {
+      const copy = node.cloneNode(true);
+      for (const preview of previews(copy)) {
+        preview.firstElementChild.removeAttribute('aria-expanded');
+        preview.lastElementChild.remove();
+      }
+      return copy;
+    };
+    return normalized(previous).isEqualNode(normalized(next));
+  }
+
   function openSeparate(doc, previewWindow) {
+    if (location.pathname === '/task-pane' && window.parent !== window) {
+      return window.parent.taskFiles.openSeparate(doc, previewWindow);
+    }
     const {file, ref} = doc;
     const handler = nativeWindow.webkit?.messageHandlers?.reportFileWindow;
     if (handler) {
-      handler.postMessage({name:file.name || ref.name, text:file.text || '', line:ref.line});
+      const payload = {name:file.name || ref.name, text:file.text || '', line:ref.line};
+      if (file.format === 'html') {
+        payload.format = 'html';
+        payload.text = file.html || payload.text;
+      }
+      handler.postMessage(payload);
       return;
     }
     const popup = previewWindow === undefined ? createPreviewWindow() : previewWindow;
     if (!popup) { setStatus(doc, tr('Не удалось открыть отдельное окно')); return; }
     const preview = popup.document;
     preview.title = file.name || ref.name;
+    if (file.format === 'html') {
+      const frame = htmlPreviewFrame(preview, preview.title, file.html || file.text || '');
+      frame.style.cssText = 'position:fixed; inset:0; width:100%; height:100%; border:0';
+      preview.body.replaceChildren(frame);
+      return;
+    }
     const theme = getComputedStyle(document.getElementById('am-concept'));
     preview.documentElement.style.colorScheme = theme.colorScheme;
     const pre = preview.createElement('pre');
@@ -710,6 +806,7 @@ window.taskFiles = (() => {
     const {ref, source, file} = doc;
     const path = file?.path || ref.path;
     actions.replaceChildren();
+    if (doc.group !== reader) action('Переместить в правую колонку', 'window', () => move(doc, reader));
     action('Копировать путь', 'copyPath', copy(doc, path));
     if (!file) return;
     if (file.format === 'markdown') {
@@ -717,6 +814,13 @@ window.taskFiles = (() => {
         doc.raw = !doc.raw;
         doc.body.scrollTop = 0;
         render(doc, true);
+      });
+    }
+    if (file.format === 'html') {
+      action(doc.htmlPreview ? 'Показать исходный текст' : 'Показать HTML', 'source', () => {
+        doc.htmlPreview = !doc.htmlPreview;
+        render(doc, true);
+        renderActions(doc);
       });
     }
     if (file.format) {
@@ -743,6 +847,14 @@ window.taskFiles = (() => {
     const scroll = body.scrollTop;
     doc.button.title = file?.path || ref.path;
     status.textContent = doc.message || (file?.local_copy ? tr('Локальная копия проекта') : '');
+    if (file?.format === 'html' && doc.htmlPreview) {
+      if (!doc.htmlFrame) {
+        doc.htmlFrame = htmlPreviewFrame(document, file.name || ref.name, file.html || file.text || '');
+        doc.htmlFrame.className = 'am-file-html-preview';
+      }
+      if (doc.htmlFrame.parentElement !== body) body.replaceChildren(status, doc.htmlFrame);
+      return;
+    }
     body.replaceChildren(status);
     if (!file) return;
     const directory = ref.path.slice(0, Math.max(ref.path.lastIndexOf('/'), ref.path.lastIndexOf('\\')) + 1);
@@ -756,5 +868,9 @@ window.taskFiles = (() => {
     const name = path.split(slash).pop();
     return name ? fileButton(label, reference(path) || {path, name, line:0}, source) : document.createTextNode(label);
   }
-  return {paragraph, link, open, showChat, syncDock, saved, reportFileList, dropInPane, dropOnTab, finishDrag, restoreReader, dragged:() => dragged};
+  function pathMenu(event, target) {
+    event.preventDefault();
+    showLinkMenu({path:target.title}, null, target, event.clientX, event.clientY);
+  }
+  return {paragraph, link, pathMenu, open, openSeparate, htmlSnippet, sameHTMLPreviewContent, showChat, syncDock, saved, reportFileList, dropInPane, dropOnTab, finishDrag, restoreReader, dragged:() => dragged};
 })();

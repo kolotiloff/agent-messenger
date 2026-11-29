@@ -2,7 +2,7 @@
 # Kotel server for a Linux computer without a screen, such as a VPS
 # (T-036, D-138). One command installs or updates it:
 #
-#   curl -fsSL https://github.com/kolotiloff/agent-messenger/releases/latest/download/install-server.sh | sh
+#   curl -fsSL https://github.com/kolotiloff/kotel/releases/latest/download/install-server.sh | sh
 #
 # It downloads the program of the same release, checks its SHA-256, runs it
 # as the systemd service agent-messenger, turns the server on for the
@@ -13,7 +13,7 @@
 # no public one), AM_PORT (default 47100), AM_VERSION (e.g. 0.0.0-preview.77).
 set -eu
 
-REPO="kolotiloff/agent-messenger"
+REPO="kolotiloff/kotel"
 DIR="/opt/agent-messenger"
 DATA="/var/lib/agent-messenger"
 BIN="$DIR/messenger"

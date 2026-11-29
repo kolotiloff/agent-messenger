@@ -70,7 +70,7 @@ func continueRemoteTask(machine, tx *sql.Tx, task string, remote netLink, opID, 
 	if err != nil {
 		return err
 	}
-	if t.archiveState != "" {
+	if t.archiveState == archiveRemoved || (t.archiveState == archiveStored && sender.Agent != AudienceOwner) {
 		return fmt.Errorf("%w: продолжить можно после восстановления задачи из архива", ErrRejected)
 	}
 	if !canResumeTask(t.State) {
@@ -127,7 +127,13 @@ func continueRemoteTask(machine, tx *sql.Tx, task string, remote netLink, opID, 
 	if err := insertTaskEvent(tx, t.Project, task, AudienceLog, "continued", text, "", sender); err != nil {
 		return err
 	}
-	return enqueueTaskMessage(machine, tx, remote, "continue."+opID, task, opID, netBody{Kind: kind, Task: task, OpID: opID, Text: text, SenderAgent: sender.Agent, SenderModel: sender.Model, Model: options.Model, Access: options.Access})
+	if err := enqueueTaskMessage(machine, tx, remote, "continue."+opID, task, opID, netBody{Kind: kind, Task: task, OpID: opID, Text: text, SenderAgent: sender.Agent, SenderModel: sender.Model, Model: options.Model, Access: options.Access}); err != nil {
+		return err
+	}
+	if t.archiveState == archiveStored {
+		return setTaskArchiveTx(tx, task, t.Project, "", t.archiveVersion+1, &remote)
+	}
+	return nil
 }
 
 // applyContinue resumes the mirror of another computer's task.

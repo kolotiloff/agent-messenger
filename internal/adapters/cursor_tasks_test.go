@@ -15,7 +15,7 @@ func TestCursorTaskArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := joined(args)
-	for _, want := range []string{"\x00-p\x00", "\x00--output-format\x00stream-json\x00", "\x00--trust\x00", "\x00--approve-mcps\x00", "\x00--force\x00"} {
+	for _, want := range []string{"\x00-p\x00", "\x00--output-format\x00stream-json\x00", "\x00--stream-partial-output\x00", "\x00--trust\x00", "\x00--approve-mcps\x00", "\x00--force\x00"} {
 		if !strings.Contains(j, want) {
 			t.Errorf("missing %q in %v", want, args)
 		}
@@ -182,6 +182,9 @@ func TestParseCursorTaskEvents(t *testing.T) {
 
 func TestCursorFeedEntries(t *testing.T) {
 	lines := []string{
+		`{"type":"assistant","timestamp_ms":1,"message":{"content":[{"type":"text","text":"Looking"}]}}`,
+		`{"type":"assistant","timestamp_ms":2,"message":{"content":[{"type":"text","text":" "}]}}`,
+		`{"type":"assistant","timestamp_ms":3,"model_call_id":"fixture","message":{"content":[{"type":"text","text":"Looking at the code"}]}}`,
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Looking at the tests"}]}}`,
 		`{"type":"tool_call","subtype":"started","call_id":"1","tool_call":{"shellToolCall":{"args":{"command":"go test ./..."}}}}`,
 		`{"type":"tool_call","subtype":"completed","call_id":"1","tool_call":{"shellToolCall":{"args":{"command":"go test ./..."},"result":{"success":{}}}}}`,
@@ -194,6 +197,9 @@ func TestCursorFeedEntries(t *testing.T) {
 		got = append(got, TaskFeedEntries("cursor", []byte(line))...)
 	}
 	want := []FeedEntry{
+		{Kind: "text_delta", Text: "Looking"},
+		{Kind: "text_delta", Text: " "},
+		{Kind: "text", Text: "Looking at the code"},
 		{Kind: "text", Text: "Looking at the tests"},
 		{Kind: "command_start", Title: "1"},
 		{Kind: "tool", Title: "Команда", Text: "go test ./..."},
