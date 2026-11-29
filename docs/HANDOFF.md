@@ -14,7 +14,7 @@ T-268 opens worker pictures in the main window from any conversation pane and ba
 
 T-248 keeps author labels off outgoing owner and legacy unattributed messages in the main chat. T-385 keeps live activity in the conversation and shows reasoning only while the worker reports a reasoning phase. The action group shows the running command or a completed count, with no generic status between observed phases. T-391 uses a single circular arrow for the manual update check, the shared dialog header for the network review and shows pending checks on individual devices.
 
-T-390 gives the sidebar limits button a static ring and lists resets in local calendar time. Unreported usage is marked unavailable. T-393 colors the composer shield by access mode and describes the current session setting when it is known.
+T-390 gives the sidebar limits button the same ring geometry and stroke as the chat context indicator, with a fixed arc and lists resets in local calendar time. Unreported usage is marked unavailable. T-393 colors the composer shield by access mode and describes the current session setting when it is known.
 
 T-393 recognizes a saved late executor report when an older version left a remote conversation marked as closed locally with an unknown outcome. Only a report received after the latest close counts. The conversation can then be continued explicitly with another model or protection level. Disabled selectors keep a neutral appearance.
 

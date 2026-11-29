@@ -168,7 +168,7 @@ if (require.main === module) (async()=>{
     await limits.getByText('Срок сброса прошёл',{exact:true}).waitFor();
     await limits.locator('.am-agent-limits-provider').filter({hasText:'Claude Code'}).getByText('Лимит не определён',{exact:true}).waitFor();
     assert.equal(await limits.locator('.am-agent-limits-provider').filter({hasText:'Cursor'}).getByText('Лимит не определён',{exact:true}).count(),6);
-    assert.equal(await limitsButton.locator('svg > circle.am-limits-icon-track').count(),1);
+    assert.equal(await limitsButton.locator('svg > circle.am-usage-ring-track').count(),1);
     assert.ok((await limits.boundingBox()).y<(await limitsButton.boundingBox()).y);
     const limitsHeader=limits.locator('.am-agent-limits-header');
     const limitsContent=limits.locator('#agent-limits-body');
@@ -407,8 +407,8 @@ if (require.main === module) (async()=>{
     assert.equal(closingGap,await standalone.evaluate(n=>parseFloat(getComputedStyle(n).marginBlockStart)));
     await standalone.locator('summary').click();
     assert.equal(await standalone.locator('pre').textContent(),'git diff --stat');
-    assert.equal(await standalone.locator('pre .am-shell-name').textContent(),'git');
-    assert.equal(await standalone.locator('pre .am-shell-literal').textContent(),'--stat');
+    assert.equal(await standalone.locator('pre .am-syntax-name').textContent(),'git');
+    assert.equal(await standalone.locator('pre .am-syntax-literal').textContent(),'--stat');
     await standalone.locator('summary').click();
     const tokenCount=preview.locator('#answer-tokens');
     const answerField=preview.locator('#compose .am-compose-field');
@@ -420,6 +420,14 @@ if (require.main === module) (async()=>{
     const [drawn,track]=(await contextProgress.getAttribute('stroke-dasharray')).split(' ').map(Number);
     assert.equal(track,100);
     assert(Math.abs(drawn-212/238*100)<0.01);
+    const measureRing=icon=>icon.evaluate(svg=>{
+      const {width,height}=svg.getBoundingClientRect();
+      const track=svg.querySelector('.am-usage-ring-track');
+      const arc=svg.querySelector('.am-usage-ring-arc');
+      const style=getComputedStyle(track);
+      return [width,height,track.getAttribute('r'),style.opacity,style.strokeWidth,style.strokeLinecap,getComputedStyle(arc).stroke];
+    });
+    assert.deepEqual(await measureRing(preview.locator('#limits-open svg')),await measureRing(tokenCount.locator('svg')));
     await tokenCount.click();
     const tokenMenu=preview.locator('#answer-token-menu');
     await tokenMenu.waitFor();

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-390 — Share the limits ring style
+
+The sidebar limits icon uses the same ring dimensions, stroke and accent as the chat context indicator. Its arc is static. The window fixture compares both rendered rings and their measurements.
+
 ## 2026-11-29 — T-133 — Keep the conversation date reachable
 
 A live feed refresh respects an explicit scroll to the beginning even in a short conversation. The pane fixture checks the date after a refresh with a 24-pixel scroll range, then checks the start of the feed under the split headers with and without the file reader.
