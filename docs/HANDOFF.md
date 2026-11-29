@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-390 gives the sidebar limits button a static ring and lists resets in local calendar time. Unreported usage is marked unavailable. T-393 colors the composer shield by access mode and describes the current session setting when it is known.
+
 T-393 recognizes a saved late executor report when an older version left a remote conversation marked as closed locally with an unknown outcome. Only a report received after the latest close counts. The conversation can then be continued explicitly with another model or protection level. Disabled selectors keep a neutral appearance.
 
 T-380 enables dictation by default when no preference has been saved. Unavailable microphones point to the missing setup step. T-088 keeps the coordinator's usage line in the report data and hides it from the chat.

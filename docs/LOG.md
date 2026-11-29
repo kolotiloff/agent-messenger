@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-28 — T-390 and T-393 — Limits and access cues
+
+Codex used a static ring for the sidebar limits button and switched the reset label to local calendar time. The limits popover identifies missing measurements. The composer shield distinguishes full, restricted, and executor-defined access, and the continuation menu identifies the known current setting.
+
 ## 2026-11-28 — T-088, T-380, T-393 — Chat controls after an upgrade
 
 Codex enabled dictation by default, clarified unavailable microphone hints, and hid the coordinator's token footer in the chat. Remote chats closed by an older build can be continued when a saved terminal report confirms the latest close. The executor still validates the requested continuation.

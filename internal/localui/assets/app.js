@@ -2978,13 +2978,14 @@
       default:return tr('Применяются ограничения агента.');
     }
   }
-  function showComposerAccess(node,enabled,remote='',compact=false,provider='',requestedFull=false){
-    node.hidden=enabled==null&&!remote;
+  function showComposerAccess(node,enabled,remote='',compact=false,provider='',requestedFull=false,executorDefault=false){
+    node.hidden=enabled==null&&!remote&&!executorDefault;
     const remoteDetail=tr('Доступ задаётся на {computer}').replace('{computer}',()=>remote);
-    const label=requestedFull?tr('Запрошен полный доступ'):remote?(compact?tr('Доступ на {computer}').replace('{computer}',()=>remote):remoteDetail):enabled?tr('Полный доступ'):tr('С ограничениями');
+    const label=requestedFull?tr('Запрошен полный доступ'):executorDefault?tr('Как на компьютере исполнителя'):remote?(compact?tr('Доступ на {computer}').replace('{computer}',()=>remote):remoteDetail):enabled?tr('Полный доступ'):tr('С ограничениями');
     const detail=requestedFull?tr('Полный доступ действует, только если его разрешил компьютер исполнителя.'):
-      remote?remoteDetail:enabled?tr('Доступ к сети и файлам за пределами проекта без подтверждения.'):restrictedAccessDetail(provider);
-    node.classList.toggle('am-full-access',!requestedFull&&!remote&&enabled===true);
+      executorDefault?tr('Использовать доступ, заданный для этого агента.'):remote?remoteDetail:enabled?tr('Доступ к сети и файлам за пределами проекта без подтверждения.'):restrictedAccessDetail(provider);
+    node.classList.toggle('am-full-access',requestedFull||!executorDefault&&!remote&&enabled===true);
+    node.classList.toggle('am-restricted-access',!executorDefault&&!remote&&enabled===false);
     node.title=node.hidden?'':detail;
     node.setAttribute('aria-label',label);
     node.replaceChildren();
@@ -4582,7 +4583,7 @@
     access.disabled=!editable;
     const remote=t.remote&&!t.remote.from?(t.remote.name||tr('компьютере исполнителя')):'';
     const inherits=!pending.access||pending.access==='default';
-    showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent,pending.access==='full'&&!!remote);
+    showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent,pending.access==='full'&&!!remote,pending.access==='default');
     if(!access.disabled)access.title=tr('Уровень защиты следующего запуска')+' · '+access.getAttribute('aria-label');
   }
   function setContinuationSetting(task,key,value){
@@ -4604,7 +4605,9 @@
     if(!canSelectContinuationSettings(task))return;
     const pending=continuationSettings.get(task.id);
     const choices=composerAccessChoices(task.agent,!!task.remote).map(([value,...labels])=>[value||'default',...labels]);
-    const entries=[['',tr('Оставить текущую настройку'),''],...choices].map(([value,text,detail])=>({
+    const currentAccess=task.remote&&!task.remote.from?tr('Доступ задаётся на {computer}').replace('{computer}',()=>task.remote.name||tr('компьютере исполнителя')):
+      task.full_access?tr('Полный доступ'):tr('С ограничениями');
+    const entries=[['',tr('Оставить текущую настройку'),currentAccess],...choices].map(([value,text,detail])=>({
       text,detail,selected:(pending?.access||'')===value,pick:()=>{
         setContinuationSetting(task,'access',value);
         button.focus();
@@ -4728,14 +4731,17 @@
         ?plan.replace(/[_-]+/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase()):'';
     }catch(_){return '';}
   }
-  function limitTime(minutes){
-    const units=[['day',1440],['hour',60],['minute',1]],parts=[];
-    for(const [unit,size] of units){
-      const count=Math.floor(minutes/size);
-      if(count)parts.push(new Intl.NumberFormat(amLocale,{style:'unit',unit,unitDisplay:'short'}).format(count));
-      minutes%=size;
-    }
-    return parts.slice(0,2).join(' ');
+  function limitResetLabel(reset,now){
+    const date=new Date(reset),today=new Date(now);
+    const time=date.toLocaleTimeString(amLocale,{hour:'2-digit',minute:'2-digit'});
+    if(sameDay(date,today))return tr('Сброс в {time}').replace('{time}',time);
+    const nextWeek=new Date(today);
+    nextWeek.setDate(today.getDate()+7);
+    nextWeek.setHours(0,0,0,0);
+    const day=date<nextWeek
+      ?date.toLocaleDateString(amLocale,{weekday:'short'})
+      :date.toLocaleDateString(amLocale,{day:'numeric',month:'short'});
+    return tr('Сброс {day} в {time}').replace('{day}',day).replace('{time}',time);
   }
   const limitsTrigger=$('limits-open'),limitsMenu=$('agent-limits'),limitsComputer=$('limits-computer'),limitsBody=$('agent-limits-body');
   const limitsFilter=enhanceSelect(limitsComputer,false,computerFilterIcon);
@@ -4751,11 +4757,11 @@
     const groups=[];
     for(const {id,name,agents,stale} of computers){
       if(selected&&id!==selected)continue;
-      const measured=(agents||[]).filter(agent=>agent.limit);
-      if(!measured.length)continue;
+      const reported=agents||[];
+      if(!reported.length)continue;
       const group=el('section',undefined,'am-agent-limits-group');
       group.append(el('span',name+(stale?' · '+tr('Устаревшие данные'):''),'am-small am-muted'));
-      for(const {agent,limit} of measured){
+      for(const {agent,limit={}} of reported){
         const provider=el('section',undefined,'am-agent-limits-provider');
         const head=el('header'),plan=limitPlan(limit);
         head.append(providerIcon(agent),el('span',names[agent]||agent));
@@ -4765,14 +4771,14 @@
           const row=el('div'),meta=el('div',undefined,'am-agent-limits-meta am-small');
           const name=limitWindow(window.window)||tr('Лимит использования');
           const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
-          const minutes=Math.max(1,Math.ceil((reset-now)/60000));
-          meta.append(el('span',name));
+          const used=window.used_percent;
+          const known=Number.isFinite(used)||Number.isFinite(reset)||expired||limit.state==='exhausted';
+          meta.append(el('span',known?name:tr('Лимит не определён'),known?'':'am-muted'));
           if(expired||Number.isFinite(reset)){
-            meta.append(el('span',expired?tr('Срок сброса прошёл'):tr('До сброса {time}').replace('{time}',limitTime(minutes)),'am-muted'));
+            meta.append(el('span',expired?tr('Срок сброса прошёл'):limitResetLabel(reset,now),'am-muted'));
           }
           row.append(meta);
-          const used=window.used_percent;
-          if(typeof used==='number'){
+          if(Number.isFinite(used)){
             const share=Math.min(100,Math.max(0,used));
             const percent=(used/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
             meta.append(el('span',percent,'am-agent-limits-percent'));

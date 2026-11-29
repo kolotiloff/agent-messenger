@@ -281,6 +281,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-agent-limits-provider { display:grid; gap:var(--am-space-2); }
 #am-concept .am-agent-limits-provider > header { display:flex; align-items:center; gap:var(--am-space-2); }
 #am-concept .am-agent-limits-provider .am-provider-icon { width:var(--am-action-icon-size); height:var(--am-action-icon-size); }
+#am-concept .am-limits-icon-track { opacity:.35; }
 #am-concept .am-agent-limits-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--am-gap-line) var(--am-gap-control); }
 #am-concept .am-agent-limits-meta > :first-child { flex:1 0 auto; }
 #am-concept .am-agent-limits-percent { min-width:3ch; text-align:end; font-variant-numeric:tabular-nums; }
@@ -843,7 +844,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-composer-details > .am-compose-access { width:var(--am-control-compact); height:var(--am-control-compact); }
 #am-concept #answer-context .am-compose-access:disabled { background:transparent; }
 #am-concept #answer-context .am-select-trigger:disabled .am-select-chevron { display:none; }
-#am-concept .am-compose-access.am-full-access { color:var(--am-full-access); }
+#am-concept .am-composer-details > .am-compose-access.am-full-access { color:var(--am-full-access); }
+#am-concept .am-composer-details > .am-compose-access.am-restricted-access { color:var(--am-update-arrow); }
 #am-concept .am-compose-access > svg { width:var(--am-space-4); height:var(--am-space-4); flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 #am-concept button.am-token-indicator { display:grid; place-items:center; flex:none; width:var(--am-control-compact); height:var(--am-control-compact); min-height:var(--am-control-compact); padding:0; border-radius:var(--am-radius-s); color:var(--am-muted); }
 #am-concept .am-token-indicator svg { display:block; width:var(--am-space-4); height:var(--am-space-4); fill:none; stroke:currentColor; stroke-width:2.5; }
