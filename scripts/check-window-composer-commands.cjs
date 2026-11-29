@@ -12,7 +12,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const page = await browser.newPage({viewport:{width:1200,height:800},locale:'ru-RU'});
     page.setDefaultTimeout(5000);
     const medium = 'gpt-6.2-sol[effort=medium]', high = 'gpt-6.2-sol[effort=high]';
-    let incompatible = false, delayNext, usage = 0;
+    let incompatible = false, delayNext, delayUsage, usage = 0;
     const probes = [], taskStarts = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
@@ -30,6 +30,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       }
       if (endpoint === '/api/codex-account-limits') {
         usage++;
+        if (delayUsage) await delayUsage;
         return route.fulfill({json:{ok:true}});
       }
       if (endpoint === '/api/task-start') {
@@ -117,10 +118,31 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const limits = page.waitForResponse(response=>response.url().endsWith('/api/codex-account-limits'));
     await input.press('Enter');
     await limits;
+    const limitsPanel = page.locator('#agent-limits:popover-open');
+    await limitsPanel.waitFor();
+    await page.keyboard.press('Escape');
+    await limitsPanel.waitFor({state:'hidden'});
     assert.equal(usage,1);
     assert.deepEqual(taskStarts,[]);
+
+    let completeUsage;
+    delayUsage = new Promise(resolve => { completeUsage=resolve; });
+    await input.fill('/usage');
+    await visible('/usage').waitFor();
+    const usageRequest = page.waitForRequest(request=>request.url().endsWith('/api/codex-account-limits'));
+    await input.press('Enter');
+    await usageRequest;
     await input.fill('/reasoning');
     await visible('/reasoning').waitFor();
+    const refreshed = page.waitForResponse(response=>new URL(response.url()).pathname==='/api/window');
+    completeUsage();
+    await refreshed;
+    await input.evaluate(async () => {
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+    assert.equal(usage,2);
+    assert.equal(await limitsPanel.isVisible(),false,'an older usage result cannot take over a new command');
+    assert(await visible('/reasoning').isVisible());
     await input.press('Enter');
     await modelOption('Sol 6.2 High').click();
     await input.fill('Fixture prompt');

@@ -3866,7 +3866,7 @@
         const supported=[...modelSelect.options].filter(option=>!option.disabled&&reasoning.has(option.value));
         const selected=choices[index]?.[0];
         choices=[
-          ...(probe?.result?.usage===true?[['/usage',tr('Обновить лимиты учётной записи Codex'),refreshComposerCodexLimits]]:[]),
+          ...(probe?.result?.usage===true?[['/usage',tr('Обновить лимиты учётной записи Codex'),()=>refreshComposerCodexLimits(input)]]:[]),
           ...(draft&&supported.some(option=>option.value!==modelSelect.value)?[
             ['/reasoning',tr('Выбрать уровень рассуждений Codex'),()=>selectViews.get(modelSelect.id)?.open(false,reasoning)]
           ]:[]),
@@ -3923,11 +3923,13 @@
       window.addEventListener('resize',close);
     }
   }
-  async function refreshComposerCodexLimits(){
+  async function refreshComposerCodexLimits(input){
     try{
       await postAPI('/api/codex-account-limits',{},35000);
       await refresh();
-      if(!limitsMenu.matches(':popover-open'))limitsTrigger.click();
+      if(document.activeElement===input&&!input.value&&!limitsMenu.matches(':popover-open')){
+        limitsTrigger.click();
+      }
     }catch(error){showError(error);}
   }
   function renderComposerTokens(task,model,available){
