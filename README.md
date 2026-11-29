@@ -21,19 +21,19 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/window-dark.png">
-  <img src="docs/assets/window-light.png" alt="Kotel with active tasks on the left, a worker conversation in the middle and the Archive on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/window-dark.webp">
+  <img src="docs/assets/window-light.webp" alt="Kotel showing three active projects in the sidebar, with Codex and Claude Code conversations side by side and a Cursor task in the project list">
 </picture>
 
-<sub>The Kotel window with English controls and sample projects, computers and conversations. The Archive is open on the right. Change the theme or language in Settings at the bottom left.</sub>
+<sub>Three sample projects running in parallel. Codex and Claude Code are open side by side, with a Cursor task under Field Guide.</sub>
 
 ## What it does
 
 - **Coordinator and workers.** Use a local Claude Code, Codex or Cursor chat as the coordinator. It assigns work to separate worker sessions in the project folder. Claude Code can receive background-task notifications. Codex and Cursor use `wait` during an active turn to receive worker events.
 - **Several computers.** Host the server on one of your computers or a Linux VPS. Join on the same local network with six digits, or use a long invitation with the server's reachable address. The coordinator can assign tasks to a computer that accepts them and has a folder for the project. Drag computer cards to set the order in your window.
-- **Projects and tasks.** Switch between projects with separate task histories and statistics. See planned, active, finished and interrupted work, including the worker's reported model when available. Group active tasks by computer or project, or display them as a flat list.
-- **Conversations and run controls.** Write to a worker or answer a question from the task view. Stop eligible tasks from the conversation or the task list and see the request status while Kotel waits for the result. Workers can attach images to reports and questions. Kotel preserves uncertain outcomes for review. **Any commands** is off by default.
-- **Files and dictation.** Open a local report link to read Markdown or text in the window. Expand a completed task’s file list to see confirmed edits and any available line counts. On supported Macs, the microphone can dictate into a draft before you send it.
+- **Projects and tasks.** Run tasks across several projects and see their activity in one sidebar. Group tasks by project or computer. Open a conversation alongside another to follow both at once, or drag its tab into a split. Each project has its own history and statistics.
+- **Conversations and run controls.** Write to a worker, answer a question or stop an eligible task from its conversation. Follow command and reply activity when the worker reports it. Choose a model and access level for the next turn when the conversation supports it. Move direct chats to the Archive when you are done with them. Kotel preserves uncertain outcomes for review. **Any commands** is off by default.
+- **Files and dictation.** Attach files and images to messages. Open Markdown and code in the side reader, or view images over the window. Expand report file lists to see edits and line counts when available. On supported Macs, the microphone can dictate into a draft before you send it.
 - **Statistics and feedback.** Filter by period, project, agent, model or computer. Sort the task table by finish time, duration or tokens by clicking the column headings. The feedback button saves a note and an optional screenshot on this computer.
 - **Updates from the window.** Use the update arrow next to the local version in the sidebar footer. Right-click a computer in the sidebar to see its installed version and request an update on Windows or Linux. A queued request can be cancelled before installation starts.
 
