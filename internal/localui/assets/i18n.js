@@ -89,6 +89,7 @@
   'Файл недоступен в локальной папке этой задачи.':'The file is unavailable in this task’s local folder.',
   'Этот формат нельзя прочитать в окне.':'This format cannot be read in the window.',
   'Файл слишком большой для просмотра.':'The file is too large to preview.',
+  'Изменение задачи подтверждено.':'The task change is confirmed.',
   'Ожидаем подтверждения изменения от компьютера-источника.':'Waiting for the originating computer to confirm the change.',
   'Переименовать задачу':'Rename task',
   'Название задачи':'Task title',

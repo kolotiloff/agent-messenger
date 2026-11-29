@@ -21,17 +21,30 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const peer = {peer: 'fixture-origin', name: 'Источник', age: 0, tasks: [task, legacy]};
     const writes = [];
     let accepted = false;
-    let result = 'pending';
-    await page.route('https://messenger-preview.test/**', async route => {
+    let result = '';
+    let noticesAvailable = true;
+    let oldClient = true;
+    let dropSubmitReply = true;
+    let seen = '';
+    const first = 'http://127.0.0.1:18731';
+    const second = 'http://127.0.0.1:18732';
+    await page.route(/^http:\/\/127\.0\.0\.1:1873[12]\//, async route => {
       const pathname = new URL(route.request().url()).pathname;
-      if (pathname === '/api/task-metadata') {
+      if (pathname === '/api/task-metadata-submit') {
+        if (oldClient) return route.fulfill({status: 502, json: {ok: false, state: 'client_outdated'}});
         writes.push(route.request().postDataJSON());
         result = 'pending';
         accepted = false;
+        seen = '';
+        if (dropSubmitReply) {
+          dropSubmitReply = false;
+          return route.abort('failed');
+        }
         return route.fulfill({json: {ok: true, result: {state: result}}});
       }
-      if (pathname === '/api/task-metadata-status') {
-        assert(writes.some(r => r.id === route.request().postDataJSON().id));
+      if (pathname === '/api/task-metadata-notices') {
+        if (oldClient) return route.fulfill({status: 502, json: {ok: false, state: 'client_outdated'}});
+        if (!noticesAvailable) return route.fulfill({status: 503, json: {ok: false, state: 'unconfirmed'}});
         const r = writes.at(-1);
         if (result === 'committed' && !accepted) {
           accepted = true;
@@ -44,7 +57,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             task.edit.archive++;
           }
         }
-        return route.fulfill({json: {ok: true, result: {state: result}}});
+        const notices = r && seen !== result ? [{id: r.id, peer: r.peer, task: r.task, title: task.title, state: result}] : [];
+        return route.fulfill({json: {ok: true, result: notices}});
+      }
+      if (pathname === '/api/task-metadata-ack') {
+        const {id, state} = route.request().postDataJSON();
+        assert.equal(id, writes.at(-1).id);
+        if (result === state) seen = state;
+        return route.fulfill({json: {ok: true}});
       }
       const api = {
         '/api/window': {project: 'Game', projects: [{name: 'Game'}], folder: '/fictional/Game',
@@ -66,7 +86,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (filename === 'index.html') body = body.replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"');
       return route.fulfill({body, contentType: filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
     });
-    await page.goto('https://messenger-preview.test/#fixture');
+    await page.goto(first + '/#fixture');
     const row = title => page.locator('.am-sidebar-task, #task-list .am-task').filter({hasText: title});
     const menu = page.locator('#device-menu:popover-open');
     const menuItem = text => menu.getByText(text, {exact: true});
@@ -75,17 +95,51 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await menuItem(item).click();
     };
 
+    const pending = page.getByText('Ожидаем подтверждения изменения от компьютера-источника.', {exact: true});
+    const confirmed = page.getByRole('status').filter({hasText: 'Изменение задачи подтверждено.'});
+    const acknowledge = async () => {
+      await confirmed.getByRole('button', {name: 'Закрыть', exact: true}).click();
+      await confirmed.waitFor({state: 'hidden'});
+    };
+    const rename = async () => {
+      await openMenu(task.title, 'Переименовать задачу');
+      await page.getByRole('textbox', {name: 'Название задачи', exact: true}).fill('Новое название');
+      await page.locator('#confirm-go').click();
+    };
     await row(task.title).click();
-    await openMenu(task.title, 'Переименовать задачу');
-    await page.getByRole('textbox', {name: 'Название задачи', exact: true}).fill('Новое название');
-    await page.locator('#confirm-go').click();
-    await page.getByText('Ожидаем подтверждения изменения от компьютера-источника.').waitFor();
+    await rename();
+    await page.locator('#confirm-error').getByText('В фоне старая версия клиента, перезапустите его', {exact: true}).waitFor();
+    assert.equal(writes.length, 0);
+    assert.equal(await confirmed.count(), 0);
+    oldClient = false;
+    // Reload the upgraded client first. The edit reply is then lost after the
+    // local client records the request, while its list is also unavailable.
+    await page.reload();
+    noticesAvailable = false;
+    await rename();
+    await page.getByText('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.').waitFor();
     assert.equal(writes.length, 1);
     assert.deepEqual({...writes[0], id: undefined}, {id: undefined, peer: peer.peer, task: task.id,
       action: 'rename', previous: 'Первая задача', title: 'Новое название', version: 0});
-    assert(await row('Первая задача').isVisible());
+    assert.equal(await confirmed.count(), 0);
+
+    await page.goto(second + '/#fixture');
+    await row('Первая задача').waitFor({state: 'visible'});
+    assert.equal(await confirmed.count(), 0);
+    noticesAvailable = true;
+    await pending.waitFor();
+    assert.equal(await confirmed.count(), 0);
+    await rename();
+    await page.locator('#confirm-error').getByText('Ожидаем подтверждения изменения от компьютера-источника.').waitFor();
+    assert.equal(writes.length, 1);
+    await page.keyboard.press('Escape');
     result = 'committed';
-    await row('Новое название').waitFor();
+    await confirmed.waitFor();
+    assert.equal(writes.length, 1);
+    await page.reload();
+    await confirmed.waitFor();
+    await acknowledge();
+    await row('Новое название').click();
     await page.locator('#task-head, .am-pane-tab').getByText('Новое название', {exact: true}).first().waitFor();
 
     await openMenu('Новое название', 'Отправить в архив');
@@ -93,6 +147,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(writes[1].version, 0);
     assert.equal(writes[1].finished_at, at);
     result = 'committed';
+    await confirmed.waitFor();
+    await acknowledge();
     await page.locator('#list-toggle').click();
     const archived = page.locator('#task-list .am-archive-task').filter({hasText: 'Новое название'});
     await archived.waitFor();
@@ -102,6 +158,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.getByText('Ожидаем подтверждения изменения от компьютера-источника.').waitFor();
     assert.equal(writes[2].version, 1);
     result = 'committed';
+    await confirmed.waitFor();
+    await acknowledge();
     await page.locator('.am-sidebar-task').filter({hasText: 'Новое название'}).waitFor();
 
     await row(legacy.title).click({button: 'right'});

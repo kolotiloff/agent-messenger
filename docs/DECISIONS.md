@@ -989,6 +989,8 @@ The computer that created a task writes its display title to the task record. Th
 
 T-371 uses the broker-authenticated ID of a currently paired computer and the source's latest published task list to authorize remote metadata requests. The shared row advertises the title and archive revisions. Archive requests also name the recorded completion time. The source records the outcome and its reply in the same transaction as the task change. In project storage, the project receipt is committed before the machine acknowledges delivery. Both sides use the same request ID during redelivery. Pending delivery is distinct from a confirmed change. If an older client or broker omits the capability, the task summary remains available.
 
+The requesting client records an unread notice with the outgoing edit and its outbox entry in one transaction. The window reads these notices from the local client across fresh loopback origins, including after a lost HTTP reply. Only the recorded result from the originating computer confirms the change. The window keeps reading after a connection failure and sends an edit only on an explicit user action. Dismissal applies to the displayed state so a later reply can replace an unknown outcome. The tracked submit command requires an updated background client. The original submit and status commands are available to older windows.
+
 
 ## D-265 — Open concurrent task views inside the main window
 

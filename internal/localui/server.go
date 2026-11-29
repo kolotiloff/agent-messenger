@@ -741,7 +741,7 @@ var serverActions = map[string]bool{"enable": true, "disable": true, "invite": t
 
 func taskMutation(path string) bool {
 	switch path {
-	case "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status":
+	case "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
 		return true
 	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true
@@ -957,20 +957,33 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			return control.Request{}, false
 		}
 		return control.Request{Cmd: "task-hide-history", Alias: in.Project, Provider: in.Agent, Text: in.Computer}, true
-	case "/api/task-metadata":
+	case "/api/task-metadata", "/api/task-metadata-submit":
 		var in core.TaskEdit
 		if decoder.Decode(&in) != nil || (in.Action != "rename" && in.Action != "archive" && in.Action != "restore") ||
 			len(in.ID) > 80 || len(in.Peer) > 80 || len(in.Task) > 80 || in.Version < 0 || len(in.FinishedAt) > 40 ||
 			len(in.Previous) > 4*core.MaxTaskTitle || len(in.Title) > 4*core.MaxTaskTitle {
 			return control.Request{}, false
 		}
-		return control.Request{Cmd: "task-metadata", TaskEdit: &in}, true
+		return control.Request{Cmd: strings.TrimPrefix(path, "/api/"), TaskEdit: &in}, true
 	case "/api/task-metadata-status":
 		var in struct{ ID string }
 		if decoder.Decode(&in) != nil || len(in.ID) == 0 || len(in.ID) > 80 {
 			return control.Request{}, false
 		}
 		return control.Request{Cmd: "task-metadata-status", MessageID: in.ID}, true
+	case "/api/task-metadata-notices":
+		var in *struct{}
+		if decoder.Decode(&in) != nil || in == nil {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "task-metadata-notices"}, true
+	case "/api/task-metadata-ack":
+		var in struct{ ID, State string }
+		if decoder.Decode(&in) != nil || len(in.ID) == 0 || len(in.ID) > 80 ||
+			(in.State != "committed" && in.State != "refused" && in.State != "unknown") {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "task-metadata-ack", MessageID: in.ID, Action: in.State}, true
 	case "/api/task-rename":
 		var in struct{ Task, Previous, Title string }
 		if decoder.Decode(&in) != nil || in.Task == "" || len(in.Task) > 128 || len(in.Previous) > 4*core.MaxTaskTitle || len(in.Title) > 4*core.MaxTaskTitle {

@@ -411,15 +411,34 @@
     else if(tab==='tasks'||(taskSidebarPreview&&tab==='stats'))root.querySelector('.am-chat-footer').prepend(box);
     else if(taskSidebarPreview)$('settings-dialog').querySelector('.am-settings-views').prepend(box);
     else root.querySelector('.am-main').insertBefore(box,root.querySelector('[data-screen]'));
-    box.replaceChildren();box.hidden=!actionError;if(!actionError)return;
+    box.replaceChildren();
+    const taskNotice=taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0];
+    box.hidden=!actionError&&!taskNotice;
+    if(taskNotice){
+      const text=taskNotice.state==='committed'?tr('Изменение задачи подтверждено.')
+        :taskNotice.state==='pending'?taskEditPendingMessage()
+        :taskNotice.reason||tr('Действие не подтверждено. Проверьте состояние и повторите.');
+      const chip=el('div',undefined,'am-toast');
+      chip.setAttribute('role','status');
+      chip.title=taskNotice.title;
+      chip.append(el('span',text,'am-toast-text'));
+      if(taskNotice.state!=='pending')chip.append(toastClose(()=>dismissTaskEditNotice(taskNotice),taskEditAcknowledging));
+      box.append(chip);
+    }
+    if(!actionError)return;
     const chip=el('div',undefined,'am-toast');chip.append(el('span',actionError.text,'am-toast-text'));if(actionError.hint)chip.title=actionError.hint;
     if(actionError.command){
       const command=actionError.command,copy=el('button',tr('Скопировать команду'));copy.type='button';copy.title=command;
       copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(command);copy.textContent=tr('Скопировано');}catch(_){copy.textContent=tr('Не удалось скопировать');}setTimeout(()=>copy.textContent=tr('Скопировать команду'),2000);});
       chip.append(copy);
     }
-    const close=el('button','×','am-toast-close');close.type='button';close.setAttribute('aria-label',tr('Закрыть'));close.addEventListener('click',()=>showError(null));chip.append(close);
+    chip.append(toastClose(()=>showError(null)));
     box.append(chip);
+  }
+  function toastClose(dismiss,disabled=false){
+    const close=el('button','×','am-toast-close');close.type='button';close.disabled=disabled;
+    close.setAttribute('aria-label',tr('Закрыть'));close.addEventListener('click',dismiss);
+    return close;
   }
   async function api(path,timeout=4500,signal){
     if(!token)throw Error(tr('Откройте приватную ссылку, которую выдала команда ui.'));
@@ -438,10 +457,10 @@
     // No answer means the result is unknown, not that nothing happened.
     try{response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeout),keepalive});}
     catch(_){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
-    let result={};try{result=await response.json();}catch(_){}
+    let result={};try{result=await response.json()||{};}catch(_){}
     if(response.ok&&result.ok===true)return result;
-    if(result.state==='client_outdated')throw outdatedMessage();
-    if(path==='/api/task-metadata'&&result.state==='unconfirmed'){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
+    if(result.state==='client_outdated'){const error=outdatedMessage();error.state='client_outdated';throw error;}
+    if(path==='/api/task-metadata-submit'&&result.state!=='rejected'&&response.status!==400){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
     if(path==='/api/task-start'&&result.detail?.endsWith('update the selected computer to start a coordinator chat there')){
       throw Error(tr('Обновите Kotel на выбранном компьютере, чтобы запустить там чат координатора.'));
     }
@@ -1283,10 +1302,8 @@
     }
     popMenu(event.clientX,event.clientY,entries);
   }
-  const taskEditsKey='kotel-pending-task-edits';
-  let pendingTaskEdits=[];
-  try{const saved=JSON.parse(recall(taskEditsKey)||'[]');if(Array.isArray(saved))pendingTaskEdits=saved;}catch(_){}
-  let readingTaskEdits=false;
+  let taskEditNotices=[],taskEditRead=null,taskEditAcknowledging=false,taskEditRetryAt=0;
+  const taskEditsSubmitting=new Map();
   const taskEditPendingMessage=()=>tr('Ожидаем подтверждения изменения от компьютера-источника.');
 
   function taskEditTarget(task,peer,name){
@@ -1295,69 +1312,78 @@
     return mirror?{peer:mirror.peer,task:mirror.task,edit:mirror.edit,finishedAt:mirror.finished_at}:null;
   }
 
-  function savePendingTaskEdits(){
-    remember(taskEditsKey,JSON.stringify(pendingTaskEdits));
-  }
-
   async function submitRemoteTaskEdit(target,change){
-    if(pendingTaskEdits.some(p=>p.peer===target.peer&&p.task===target.task)){
+    if(paneHost)return paneHost.messengerSubmitRemoteTaskEdit(target,change);
+    const {peer,task}=target;
+    if([...taskEditsSubmitting.values(),...taskEditNotices].some(edit=>edit.peer===peer&&edit.task===task&&edit.state==='pending')){
       throw Error(taskEditPendingMessage());
     }
-    const {peer,task}=target,id=crypto.randomUUID();
-    const pending={id,peer,task,at:Date.now()};
-    pendingTaskEdits.push(pending);savePendingTaskEdits();
+    const id=crypto.randomUUID(), submission={peer,task,state:'pending'};
+    taskEditsSubmitting.set(id,submission);
     try{
-      const {result}=await postAPI('/api/task-metadata',{id,peer,task,...change});
-      if(pendingTaskEdits.includes(pending))handleTaskEditStatus(pending,result);
+      await postAPI('/api/task-metadata-submit',{id,peer,task,...change});
+      submission.recheckAt=Date.now();
     }catch(error){
-      if(error.state==='unconfirmed')return showError(error);
-      forgetTaskEdit(pending);
-      throw error;
+      if(error.state!=='unconfirmed'){
+        taskEditsSubmitting.delete(id);
+        throw error;
+      }
+      showError(error);
+      submission.error=actionError;
+      // A timed-out POST may still reach the client. Keep checking its receipt
+      // without issuing another POST, even if an early snapshot has no row.
+      submission.recheckAt=Date.now()+15000;
+    }finally{
+      if(taskEditRead)await taskEditRead;
+      void readTaskEditNotices();
     }
   }
+  if(!paneHost)window.messengerSubmitRemoteTaskEdit=submitRemoteTaskEdit;
 
-  function forgetTaskEdit(pending){
-    pendingTaskEdits=pendingTaskEdits.filter(p=>p!==pending);
-    savePendingTaskEdits();
+  function readTaskEditNotices(){
+    if(taskEditRead||taskEditAcknowledging||document.hidden||Date.now()<taskEditRetryAt)return;
+    taskEditRead=syncTaskEditNotices().finally(()=>{taskEditRead=null;});
   }
 
-  function handleTaskEditStatus(pending,result){
-    switch(result?.state){
-      case 'pending':
-        if(!pending.announced){
-          pending.announced=true;
-          showError(Error(taskEditPendingMessage()));
-        }
-        break;
-      case 'committed':
-        forgetTaskEdit(pending);
-        if(actionError?.text===taskEditPendingMessage())showError(null);
-        viewSignature='';void refresh();void loadProjectActivity();
-        break;
-      case 'missing':
-        if(Date.now()-pending.at<15000)break;
-        forgetTaskEdit(pending);
-        showError(Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.')));
-        break;
-      case 'refused':
-      case 'unknown':
-        forgetTaskEdit(pending);
-        showError(Error(result.reason||tr('Действие не подтверждено. Проверьте состояние и повторите.')));
-        break;
-    }
-  }
-
-  async function readTaskEditStatuses(){
-    if(readingTaskEdits||!pendingTaskEdits.length||document.hidden)return;
-    readingTaskEdits=true;
+  async function syncTaskEditNotices(){
     try{
-      await Promise.allSettled(pendingTaskEdits.map(async pending=>{
-        const {result}=await postAPI('/api/task-metadata-status',{id:pending.id});
-        if(pendingTaskEdits.includes(pending))handleTaskEditStatus(pending,result);
-      }));
-    }finally{readingTaskEdits=false;}
+      const {result}=await postAPI('/api/task-metadata-notices',{});
+      if(!Array.isArray(result))return;
+      const ids=new Set(result.map(edit=>edit.id));
+      const committed=new Set(taskEditNotices.filter(edit=>edit.state==='committed').map(edit=>edit.id));
+      let changed=JSON.stringify(taskEditNotices)!==JSON.stringify(result);
+      taskEditNotices=result;
+      for(const [id,submission] of taskEditsSubmitting){
+        if(ids.has(id)){
+          if(submission.error&&submission.error===actionError){actionError=null;changed=true;}
+          // Keep the in-flight guard until the submit call settles.
+          if(submission.recheckAt)taskEditsSubmitting.delete(id);
+        }else if(submission.recheckAt<=Date.now())taskEditsSubmitting.delete(id);
+      }
+      if(changed)renderToasts();
+      if(result.some(edit=>edit.state==='committed'&&!committed.has(edit.id))){
+        viewSignature='';void refresh();void loadProjectActivity();
+      }
+    }catch(error){
+      // Keep the last snapshot and give an older background client time to restart.
+      if(error.state==='client_outdated')taskEditRetryAt=Date.now()+30000;
+    }
   }
-  if(!paneHost)setInterval(readTaskEditStatuses,3000);
+
+  async function dismissTaskEditNotice(edit){
+    if(taskEditAcknowledging)return;
+    taskEditAcknowledging=true;renderToasts();
+    try{
+      if(taskEditRead)await taskEditRead;
+      await postAPI('/api/task-metadata-ack',{id:edit.id,state:edit.state});
+    }catch(error){showError(error);}
+    finally{taskEditAcknowledging=false;renderToasts();void readTaskEditNotices();}
+  }
+
+  if(!paneHost){
+    setInterval(readTaskEditNotices,3000);
+    document.addEventListener('visibilitychange',readTaskEditNotices);
+  }
 
   function renameTask(task,target){
     const field=el('input');
@@ -6229,7 +6255,7 @@
         else{render();if(taskSidebarPreview)loadSidebarProjects();}
       }
       else if(cameOnline){if(paneHost)renderThread();else{renderMachines();renderNotice();}}
-      if(!paneHost){updateOpenAgentLimits();applyTopTaskScope();}
+      if(!paneHost){updateOpenAgentLimits();applyTopTaskScope();if(cameOnline){taskEditRetryAt=0;readTaskEditNotices();}}
       // Nothing chosen yet (the first start, or the chosen task went away):
       // show the top task instead of an empty conversation.
       if(!selectedTask&&!selectedShared&&tab==='tasks'&&view?.project)openTopTask(true);

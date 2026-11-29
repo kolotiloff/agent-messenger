@@ -645,6 +645,36 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		}
 		raw, _ := json.Marshal(status)
 		return Response{OK: true, Overview: raw}
+	case "task-metadata-submit", "task-metadata-notices", "task-metadata-ack":
+		h, ok := handler.(interface {
+			RequestTaskEdit(core.TaskEdit) (core.TaskEditStatus, error)
+			TaskEditNotices() ([]core.TaskEditNotice, error)
+			AcknowledgeTaskEdit(string, string) error
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		var value any
+		var err error
+		switch request.Cmd {
+		case "task-metadata-submit":
+			if request.TaskEdit == nil {
+				return Response{Error: "нужны параметры изменения задачи"}
+			}
+			value, err = h.RequestTaskEdit(*request.TaskEdit)
+		case "task-metadata-notices":
+			value, err = h.TaskEditNotices()
+		case "task-metadata-ack":
+			if err := h.AcknowledgeTaskEdit(request.MessageID, request.Action); err != nil {
+				return Response{Error: err.Error()}
+			}
+			return Response{OK: true}
+		}
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, _ := json.Marshal(value)
+		return Response{OK: true, Overview: raw}
 	case "task-rename":
 		h, ok := handler.(interface {
 			RenameTask(string, string, string) error

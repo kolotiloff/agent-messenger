@@ -354,6 +354,14 @@ func (s *Supervisor) TaskEditStatus(id string) (core.TaskEditStatus, error) {
 	return s.store.TaskEditStatus(id)
 }
 
+func (s *Supervisor) TaskEditNotices() ([]core.TaskEditNotice, error) {
+	return s.store.TaskEditNotices()
+}
+
+func (s *Supervisor) AcknowledgeTaskEdit(id, state string) error {
+	return s.store.AcknowledgeTaskEdit(id, state)
+}
+
 func (s *Supervisor) RenameTask(id, previous, title string) error {
 	return s.store.RenameTask(id, previous, title)
 }

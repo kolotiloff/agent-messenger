@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS net_task_edits (
  body TEXT NOT NULL,
  state TEXT NOT NULL DEFAULT 'pending',
  reason TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS net_task_edit_notices (
+ id TEXT PRIMARY KEY,
+ title TEXT NOT NULL,
+ seen_state TEXT NOT NULL DEFAULT ''
 );`
 
 const taskEditReceiptsSchema = `
@@ -157,6 +162,14 @@ func (s *Store) RequestTaskEdit(r TaskEdit) (TaskEditStatus, error) {
 		} else if broker == "" || !found {
 			return fmt.Errorf("%w: компьютер-источник вне текущей сети", ErrRejected)
 		}
+		var pending bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM net_task_edits
+ WHERE broker=? AND peer=? AND task=? AND state='pending')`, broker, r.Peer, r.Task).Scan(&pending); err != nil {
+			return err
+		}
+		if pending {
+			return fmt.Errorf("%w: Ожидаем подтверждения изменения от компьютера-источника.", ErrRejected)
+		}
 		t, err := sharedEditTask(tx, r.Peer, r.Task)
 		if err != nil {
 			return err
@@ -170,6 +183,10 @@ func (s *Store) RequestTaskEdit(r TaskEdit) (TaskEditStatus, error) {
 		}
 		if _, err := tx.Exec(`INSERT INTO net_task_edits(id,broker,peer,task,body) VALUES (?,?,?,?,?)`,
 			r.ID, broker, r.Peer, r.Task, string(raw)); err != nil {
+			return err
+		}
+		// Track the request even if the window closes before receiving the response.
+		if _, err := tx.Exec(`INSERT INTO net_task_edit_notices(id,title) VALUES (?,?)`, r.ID, t.Title); err != nil {
 			return err
 		}
 		status.State = "pending"
@@ -201,6 +218,10 @@ func taskEditStatus(tx *sql.Tx, id string) (TaskEditStatus, error) {
 	if err != nil || result.State != "pending" {
 		return result, err
 	}
+	return pendingTaskEditStatus(tx, broker, peer, task, result)
+}
+
+func pendingTaskEditStatus(tx *sql.Tx, broker, peer, task string, result TaskEditStatus) (TaskEditStatus, error) {
 	current, err := currentBroker(tx)
 	if err != nil {
 		return result, err
@@ -217,6 +238,66 @@ func taskEditStatus(tx *sql.Tx, id string) (TaskEditStatus, error) {
 		return TaskEditStatus{State: "unknown", Reason: "Компьютер-источник больше не сообщает о поддержке изменений. Результат неизвестен."}, nil
 	}
 	return result, err
+}
+
+// TaskEditNotice is an outgoing edit awaiting a result or the user's dismissal.
+type TaskEditNotice struct {
+	ID    string `json:"id"`
+	Peer  string `json:"peer"`
+	Task  string `json:"task"`
+	Title string `json:"title"`
+	TaskEditStatus
+}
+
+func (s *Store) TaskEditNotices() ([]TaskEditNotice, error) {
+	notices := []TaskEditNotice{}
+	err := s.tx(func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT r.id,r.broker,r.peer,r.task,r.state,r.reason,n.seen_state,n.title
+ FROM net_task_edit_notices n JOIN net_task_edits r ON r.id=n.id
+ WHERE r.state<>n.seen_state ORDER BY r.rowid`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var notice TaskEditNotice
+			var broker, seen string
+			if err := rows.Scan(&notice.ID, &broker, &notice.Peer, &notice.Task, &notice.State, &notice.Reason, &seen, &notice.Title); err != nil {
+				return err
+			}
+			if notice.State == "pending" {
+				notice.TaskEditStatus, err = pendingTaskEditStatus(tx, broker, notice.Peer, notice.Task, notice.TaskEditStatus)
+				if err != nil {
+					return err
+				}
+			}
+			if notice.State != seen {
+				notices = append(notices, notice)
+			}
+		}
+		return rows.Err()
+	})
+	return notices, err
+}
+
+// AcknowledgeTaskEdit records the state the user actually saw. An unknown
+// result may still be replaced by a reply from the originating computer.
+func (s *Store) AcknowledgeTaskEdit(id, state string) error {
+	if !netRef.MatchString(id) || (state != "committed" && state != "refused" && state != "unknown") {
+		return fmt.Errorf("%w: некорректное подтверждение изменения задачи", ErrRejected)
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		result, err := taskEditStatus(tx, id)
+		if err != nil || result.State != state {
+			return err
+		}
+		if state == "unknown" {
+			_, err = tx.Exec(`UPDATE net_task_edit_notices SET seen_state=? WHERE id=?`, state, id)
+		} else {
+			_, err = tx.Exec(`DELETE FROM net_task_edit_notices WHERE id=?`, id)
+		}
+		return err
+	})
 }
 
 func applyTaskEditDelivery(machine *sql.Tx, s *Store, broker string, m NetIncoming, b netBody) error {
