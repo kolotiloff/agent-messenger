@@ -1078,3 +1078,7 @@ T-385 places the current phase in the scrollable conversation. The active comman
 ## D-283 — Use the workspace for report previews
 
 Open pictures in the main window and update wheel zoom once per frame around the pointer. Open local Markdown files in the task toolbar with the file name and a single action menu. Retain the chat layout and draft behind the file view. A script opens as read-only text in a separate window. Keep the registered executor workspace check for file reads. Indent agents in usage limits and use divider lines between computers.
+
+## D-284 — Keep the conversation date below its tab
+
+Each conversation puts its date in a fixed row below its own tab. The message list starts below that row and scrolls separately. The date is hidden when the pane has no dated conversation. The sidebar limits ring uses one neutral color. An accent arc represents measured context usage in the reply footer.

@@ -254,8 +254,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await photo.locator('#picture-zoom-reset').getByText(/^(?:1[1-9]\d|[2-8]\d\d)%$/).waitFor();
     await page.keyboard.press('Escape');
     await photo.waitFor({state:'hidden'});
-    // A short scroll range can still hide the date when a refreshed feed
-    // mistakes an explicit scroll to the start for being pinned to the end.
+    // Keep the date fixed through scrolling and a live refresh in a short chat.
     const firstThread=content(first).locator('#thread');
     const date=content(first).locator('#conversation-date');
     const viewport=page.viewportSize();
@@ -263,10 +262,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.setViewportSize(compact);
     const overflow=await firstThread.evaluate(node=>node.scrollHeight-node.clientHeight);
     await page.setViewportSize({...compact,height:compact.height+overflow-24});
+    await firstThread.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+    const dateAtEnd=await date.boundingBox();
     const scrollRange=await firstThread.evaluate(async node=>{
       const pause=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      node.scrollTop=node.scrollHeight;
-      await pause();
       const range=node.scrollHeight-node.clientHeight;
       node.scrollTop=0;
       await pause();
@@ -274,6 +273,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     assert(scrollRange>12&&scrollRange<40,'fixture scroll range: '+scrollRange);
     const dateAtStart=await date.boundingBox();
+    assert.deepEqual(dateAtStart,dateAtEnd);
     const bar=await page.locator('.am-task-toolbar').boundingBox();
     assert(dateAtStart.y>=bar.y+bar.height,'the date starts below the tab bar');
     reportRevision=2;
@@ -409,9 +409,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await feed.evaluate(node=>{node.scrollTop=0;});
       const header=await cell(title).locator(':scope > .am-pane-header').boundingBox();
       const scrollBox=await feed.boundingBox(), dateBox=await startDate.boundingBox();
-      const padding=await feed.evaluate(node=>parseFloat(getComputedStyle(node).paddingBlockStart));
-      assert(Math.abs(scrollBox.y-header.y-header.height)<1,'the chat starts below its own tab');
-      assert(Math.abs(dateBox.y-scrollBox.y-padding)<1,'the date is fully visible at the start');
+      const inset=await startDate.evaluate(node=>parseFloat(getComputedStyle(node).marginBlockStart));
+      assert(Math.abs(dateBox.y-header.y-header.height-inset)<1,'the date starts below its own tab');
+      assert(Math.abs(scrollBox.y-dateBox.y-dateBox.height)<1,'messages scroll below the date');
+      assert(await startDate.evaluate(node=>{
+        const {x,y,width,height}=node.getBoundingClientRect();
+        return document.elementFromPoint(x+width/2,y+height/2)===node;
+      }),'the date is fully visible');
     }
     await checkDateBelowTab(second);
     await checkDateBelowTab(first);

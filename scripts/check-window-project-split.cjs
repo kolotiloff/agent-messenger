@@ -423,11 +423,16 @@ if (require.main === module) (async()=>{
     const measureRing=icon=>icon.evaluate(svg=>{
       const {width,height}=svg.getBoundingClientRect();
       const track=svg.querySelector('.am-usage-ring-track');
-      const arc=svg.querySelector('.am-usage-ring-arc');
       const style=getComputedStyle(track);
-      return [width,height,track.getAttribute('r'),style.opacity,style.strokeWidth,style.strokeLinecap,getComputedStyle(arc).stroke];
+      return [width,height,track.getAttribute('r'),style.strokeWidth,style.strokeLinecap];
     });
-    assert.deepEqual(await measureRing(preview.locator('#limits-open svg')),await measureRing(tokenCount.locator('svg')));
+    const sidebarRing=preview.locator('#limits-open svg');
+    assert.deepEqual(await measureRing(sidebarRing),await measureRing(tokenCount.locator('svg')));
+    assert.equal(await sidebarRing.locator('circle').count(),1);
+    assert.equal(await sidebarRing.locator('circle').evaluate(circle=>{
+      const style=getComputedStyle(circle);
+      return style.stroke===style.color&&style.opacity==='1';
+    }),true);
     await tokenCount.click();
     const tokenMenu=preview.locator('#answer-token-menu');
     await tokenMenu.waitFor();
@@ -1723,13 +1728,16 @@ if (require.main === module) (async()=>{
       await mac.locator('#task-head').getByRole('tab',{name:'Экран настроек',exact:true}).waitFor();
       await mac.locator('#thread').getByText('Принято на компьютере ПК-1 $&',{exact:true}).waitFor();
       assert.equal(await date.getAttribute('datetime'),tasks.game[0].created_at);
-      assert(await date.evaluate(n=>n===n.parentNode.firstElementChild&&n.parentNode.id==='thread'));
+      assert(await date.evaluate(n=>n.parentNode.classList.contains('am-chat-body')&&n.nextElementSibling.id==='thread'));
+      await mac.locator('#thread').evaluate(n=>n.scrollTop=0);
+      const message=await mac.locator('#thread .am-message').first().boundingBox();
+      assert(message.y>=start.y+start.height);
       const scrolled=await mac.locator('#thread').evaluate(n=>{
         n.scrollTop=40;
         return n.scrollTop;
       });
       assert.equal(scrolled,40);
-      assert.equal((await date.boundingBox()).y,start.y-scrolled);
+      assert.equal((await date.boundingBox()).y,start.y);
       assert.equal((await toolbar.boundingBox()).y,box.y);
       await nav.press('Enter');
       assert.equal(await projectsRow.isVisible(),false);

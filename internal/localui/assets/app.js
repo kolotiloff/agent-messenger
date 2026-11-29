@@ -3615,6 +3615,7 @@
     if(draftOpen){
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
       $('answer-token-menu').hidePopover();
+      renderConversationDate();
       $('compose').hidden=true;$('lost-bar').hidden=true;$('to-bottom').hidden=true;
       if(thread.dataset.draft!=='true'){
         thread.dataset.draft='true';thread.replaceChildren();thread.setAttribute('aria-busy','false');
@@ -3638,6 +3639,7 @@
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';
     if(shared){renderSharedTask(shared.t,shared.p);return;}
+    renderConversationDate();
     head.replaceChildren();
     if(!view.project){
       showPane(thread,'welcome');return;
@@ -3686,18 +3688,19 @@
     heading.title=title;
     return heading;
   }
-  function conversationDate(t){
-    let at=Date.parse(t.created_at);
-    if(!Number.isFinite(at))at=Date.parse(t.started_at);
-    if(!Number.isFinite(at))return null;
-    const date=el('time',undefined,'am-chat-date am-small am-muted');
-    date.id='conversation-date';
+  function renderConversationDate(task){
+    const date=$('conversation-date');
+    let at=Date.parse(task?.created_at);
+    if(!Number.isFinite(at))at=Date.parse(task?.started_at);
+    date.hidden=!taskSidebarPreview||!Number.isFinite(at);
+    if(date.hidden)return;
     const day=new Date(at);
+    const datetime=day.toISOString();
+    if(date.dateTime===datetime)return;
     const options={weekday:'short',day:'numeric',month:'short'};
     if(day.getFullYear()!==new Date().getFullYear())options.year='numeric';
-    date.dateTime=day.toISOString();
+    date.dateTime=datetime;
     date.textContent=day.toLocaleDateString(amLocale,options)+tr(' в ')+day.toLocaleTimeString(amLocale,{hour:'2-digit',minute:'2-digit'});
-    return date;
   }
   function sharedTaskHeader(t,p){
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
@@ -3723,7 +3726,7 @@
     else box.append(el('p',tr('Отчёта пока нет.'),'am-muted'));
     box.append(el('p',tr('Полная история задачи — в окне компьютера «')+p.name+tr('». Здесь её можно только посмотреть.'),'am-small am-muted'));
     thread.replaceChildren(box);
-    if(taskSidebarPreview){const date=conversationDate(t);if(date)thread.prepend(date); }
+    renderConversationDate(t);
     $('compose').hidden=true;$('lost-bar').hidden=true;
   }
   function roleTag(text){return el('span',text,'am-role');}
@@ -4558,14 +4561,13 @@
     flushTools();
     if(taskSidebarPreview){
       for(const [article,message] of workerMessages)appendMessageTime(article,null,message.at,message.parts.join('\n\n'));
-      const date=conversationDate(t);
-      if(date)out.unshift(date);
       if(quiet)out.push(quiet);
     }
     const progress=turnProgress(t,feed.items?.at(-1)?.kind,live.size>0,quiet);
     if(progress)out.push(progress);
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
     else head.replaceChildren(header);
+    renderConversationDate(t);
     thread.replaceChildren(...out);
     for(const d of thread.querySelectorAll('details[data-key]'))if(opened.has(d.dataset.key))d.open=true;
     // T-131: a task sent to another computer can be closed here also when

@@ -35,7 +35,9 @@ Report file blocks use the shared compact card and card header. Use the command 
 
 In the limits popover, use the section gap above and below each computer group and below the computer name. Indent agents by the same amount as tasks under computers. Use a section gap between agents and a rule between computers.
 
-The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses a static ring.
+The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses the same ring geometry in a single neutral color.
+
+Center the conversation date below its tab with the standard 12 px inset. Keep the date outside the scrollable message list so it stays visible at every scroll position.
 
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 

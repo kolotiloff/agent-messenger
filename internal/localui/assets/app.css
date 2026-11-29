@@ -643,15 +643,15 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept.am-task-sidebar-preview .am-chat { grid-column:1; grid-row:2; }
 #am-concept.am-task-sidebar-preview .am-queue-panel { grid-column:2; grid-row:2; }
 #am-concept.am-task-sidebar-preview .am-conversation-title { padding-block:calc((var(--am-preview-header-control) - var(--am-computer-heading-line)) / 2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#am-concept.am-task-sidebar-preview .am-chat-date { align-self:center; flex:none; }
+#am-concept.am-task-sidebar-preview .am-chat-date { align-self:center; flex:none; margin-block-start:var(--am-space-3); }
 #am-concept .am-chat-head .am-select-trigger { flex:1; }
 #am-concept .am-task-head-row { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--am-gap-content); min-width:0; }
 #am-concept .am-task-head { display:flex; flex:1; flex-direction:column; gap:var(--am-gap-line); min-width:0; }
 #am-concept .am-task-head h3 { overflow-wrap:anywhere; }
 /* Keep the scrollbar beside the footer and reserve room for the last message above it. */
-#am-concept .am-chat-body { position:relative; flex:1; min-height:0; --am-footer-height:120px; --am-thread-end-gap:var(--am-gap-section); }
+#am-concept .am-chat-body { position:relative; display:flex; flex-direction:column; flex:1; min-height:0; --am-footer-height:120px; --am-thread-end-gap:var(--am-gap-section); }
 #am-concept .am-chat-body:has(> .am-chat-footer > #compose:not([hidden])) { --am-thread-end-gap:calc(var(--am-gap-region) + var(--am-gap-control)); }
-#am-concept .am-thread { --am-thread-bottom-inset:calc(var(--am-footer-height) + var(--am-thread-end-gap)); position:absolute; inset:0; display:flex; flex-direction:column; gap:var(--am-gap-region); padding:var(--am-space-3) calc(var(--am-pane-inset) - var(--am-gutter, 0px)) var(--am-thread-bottom-inset) var(--am-pane-inset); scroll-padding-block-end:var(--am-thread-bottom-inset); scrollbar-gutter:stable; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+#am-concept .am-thread { --am-thread-bottom-inset:calc(var(--am-footer-height) + var(--am-thread-end-gap)); position:relative; flex:1; min-height:0; display:flex; flex-direction:column; gap:var(--am-gap-region); padding:var(--am-space-3) calc(var(--am-pane-inset) - var(--am-gutter, 0px)) var(--am-thread-bottom-inset) var(--am-pane-inset); scroll-padding-block-end:var(--am-thread-bottom-inset); scrollbar-gutter:stable; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
 #am-concept .am-thread:focus { outline:none; }
 /* T-133: the feed keeps its place while the owner reads higher up; this
    button brings them back down and says when something new came. */
@@ -1196,7 +1196,7 @@ body.am-native #am-concept .am-panel-toggle { margin-left:auto; }
 }
 #am-concept button:is(.am-chrome-icon,.am-card-icon) > svg { flex:none; width:var(--am-action-icon-size); height:var(--am-action-icon-size); fill:none; stroke:currentColor; stroke-width:var(--am-action-icon-stroke); stroke-linecap:round; stroke-linejoin:round; }
 #am-concept button > svg.am-usage-ring { display:block; width:var(--am-action-icon-size); height:var(--am-action-icon-size); fill:none; stroke:currentColor; stroke-width:2.5; stroke-linecap:butt; }
-#am-concept :is(#limits-open,[data-context-known]) .am-usage-ring-track { opacity:.35; }
+#am-concept [data-context-known] .am-usage-ring-track { opacity:.35; }
 #am-concept .am-usage-ring-arc { stroke:var(--am-check); }
 #am-concept button:is(.am-chrome-icon,.am-card-icon):enabled:is(:hover,:focus-visible,[aria-expanded=true].am-sidebar-picker,.am-filter-active) { background:var(--am-quiet-hover); color:var(--am-text); }
 #am-concept button.am-chrome-icon.am-group-new {
