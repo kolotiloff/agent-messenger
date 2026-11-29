@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-391 — Check the notification stack independently of restart status
+
+Count the remote update cards in their own stack and verify that the local restart status is hidden in this fixture. The restart control shares the window overlay but is separate from the three-card queue. PR #267.
+
 ## 2026-11-29 — T-133 — Match spacing above and below the opening date
 
 Dated chats use the same message spacing above the date and before the opening message. The date remains part of the scrollable thread. Scrolling text fades into the reply footer across the same width as the message column.
