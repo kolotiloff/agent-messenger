@@ -2767,8 +2767,7 @@
     const projects=taskSidebarPreview?sidebarProjects():combinedTasks()?splitProjects:[project],combined=projects.length>1,menu=$('device-menu');
     const snapshots=projects.map(taskListView).filter(Boolean);
     const ownTasks=snapshots.flatMap(snapshot=>taskRows(snapshot));
-    let archived=0;
-    const archiveBatches=[],archivePages=[];
+    const archiveItems=[],archiveBatches=[],archivePages=[],archivePending=[];
     if(!taskSidebarPreview)$('task-count').textContent=ownTasks.length+snapshots.reduce((n,snapshot)=>n+(snapshot.shared||[]).reduce((count,p)=>count+p.tasks.length,0),0)||'';
     if(menu?.dataset.stopTask&&menu.matches(':popover-open')){
       const task=ownTasks.find(t=>t.id===menu.dataset.stopTask);
@@ -2864,18 +2863,17 @@
     }
     for(const name of projects){
       const snapshot=taskListView(name);
-      const target=combined?el('section',undefined,'am-task-project'):box;
-      if(combined){
+      const target=combined&&!taskSidebarPreview?el('section',undefined,'am-task-project'):box;
+      if(target!==box){
         target.dataset.project=name;target.setAttribute('aria-label',projectTitle(name));
-        if(!taskSidebarPreview){
-          target.append(el('h3',projectTitle(name),'am-label am-task-section'));
-          box.append(target);
-        }
+        target.append(el('h3',projectTitle(name),'am-label am-task-section'));
+        box.append(target);
       }
       if(!snapshot){
         if(combined){
-          target.append(el('p',auxError===name?tr('Проекты недоступны'):tr('Загружаем…'),'am-small am-muted'));
-          if(taskSidebarPreview)box.append(target);
+          const status=el('p',auxError===name?tr('Проекты недоступны'):tr('Загружаем…'),'am-small am-muted');
+          if(taskSidebarPreview)archivePending.push(status);
+          else target.append(status);
         }
         continue;
       }
@@ -2887,10 +2885,12 @@
       };
       if(taskSidebarPreview){
         const done=groups.done.filter(({t})=>finishedStates.includes(t.state));
-        archived+=done.length;
         const clearable=done.filter(({t})=>!t.archived);
         if(clearable.length)archiveBatches.push({items:clearable,snapshot});
-        section(target,name,'',done);
+        for(const it of done){
+          const {t}=it;
+          archiveItems.push({...it,name,ended:Date.parse(t.finished_at||t.updated_at||t.created_at)||0});
+        }
       }else{
         section(target,name,tr('Активные'),groups.active);
         section(target,name,tr('Запланированные'),groups.planned);
@@ -2904,13 +2904,14 @@
         if(taskSidebarPreview)archivePages.push({name,loading:!!history?.loading});
         else appendHistoryButton(target,[{name,loading:!!history?.loading}]);
       }
-      if(taskSidebarPreview){
-        if(combined&&target.children.length>before)box.append(target);
-      }else if(target.children.length===before)target.append(el('p',name?(combined||computerFilter||$('agent-filter').value?tr('Здесь задач нет'):tr('Задач пока нет. Когда координатор раздаст первые, они появятся здесь.')):'','am-small am-muted'));
+      if(!taskSidebarPreview&&target.children.length===before)target.append(el('p',name?(combined||computerFilter||$('agent-filter').value?tr('Здесь задач нет'):tr('Задач пока нет. Когда координатор раздаст первые, они появятся здесь.')):'','am-small am-muted'));
     }
     if(taskSidebarPreview){
+      archiveItems.sort((a,b)=>b.ended-a.ended);
+      for(const {t,peer,name} of archiveItems)box.append(peer?sharedRow(t,peer,name):ownRow(t,name));
+      box.append(...archivePending);
       if(archivePages.length)appendHistoryButton(box,archivePages);
-      $('task-count').textContent=archived||'';
+      $('task-count').textContent=archiveItems.length||'';
       if(!box.childElementCount)box.append(el('p',tr('В архиве пока нет задач'),'am-small am-muted'));
       const clear=$('archive-clear');
       clear.hidden=false;

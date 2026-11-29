@@ -1084,3 +1084,7 @@ Open pictures in the main window and update wheel zoom once per frame around the
 ## D-284 — Keep the conversation date below its tab
 
 Each conversation starts below its own tab. Its centered date is the first item in the thread and scrolls with the messages. Panes without a dated conversation omit the date. The sidebar limits ring uses one neutral color. An accent arc represents measured context usage in the reply footer.
+
+## D-285 — Follow the sidebar project filter in the archive
+
+Show one list ordered by completion time, newest first. With All projects selected, include the project name on each row and merge the visible history from all projects. Selecting a project limits the list to its tasks. Page requests and archive actions continue to use each task's project.

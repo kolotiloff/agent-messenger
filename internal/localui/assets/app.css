@@ -924,7 +924,6 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-task-list { display:flex; flex-direction:column; gap:var(--am-space-1); min-width:0; overflow-x:hidden; }
 #am-concept .am-task-project { display:flex; flex-direction:column; gap:var(--am-task-row-gap); min-width:0; }
 #am-concept .am-task-project + .am-task-project { margin-top:var(--am-space-3); padding-top:var(--am-space-3); border-top:1px solid var(--am-line); }
-#am-concept.am-task-sidebar-preview .am-task-project + .am-task-project { margin:0; padding:0; border:0; }
 #am-concept.am-task-sidebar-preview :is(.am-sidebar,.am-queue-header) { container-type:inline-size; }
 #am-concept.am-task-sidebar-preview .am-task-list-head { display:flex; padding-inline-start:var(--am-row-pad-inline); justify-content:flex-end; font-size:var(--am-text-m); }
 #am-concept.am-task-sidebar-preview .am-task-list-head :is(#archive-clear,h3:has(~ #archive-clear[hidden])) { margin-inline-end:auto; }

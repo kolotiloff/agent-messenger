@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-395 shows one archive list in the sidebar's All projects mode, ordered by completion time across projects. Choosing a project limits the archive to that project. The shared history button still loads older pages from the projects in scope.
+
 T-391 displays the full installed build for each computer in Network updates, so builds within the same release version remain distinguishable. The column changes when a successful update reply or newer device presence confirms installation.
 
 T-367 updates the public README with light and dark screenshots of three fictional projects, with two active conversations alongside each other and all three worker agents visible. The overview covers parallel conversations, reply controls and file previews.

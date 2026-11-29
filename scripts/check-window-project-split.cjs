@@ -24,7 +24,7 @@ const tasks = {
   site:[makeTask('site-1','site','codex','Подготовка сайта',7)],
   tools:[makeTask('tools-1','tools','claude','Экспорт отчёта',21,{state:'waiting_owner'}),makeTask('tools-2','tools','codex','Проверка файлов',3,{remote:linux})]
 };
-const toolDone=makeTask('tools-done','tools','codex','Готовый отчёт',90,{state:'done',finished_at:iso(60)});
+const toolDone=makeTask('tools-done','tools','codex','Готовый отчёт',90,{state:'done',finished_at:iso(15)});
 const toolOlder=makeTask('tools-old','tools','codex','Старый отчёт',180,{state:'done',created_at:archiveDate(2,-30),started_at:archiveDate(2,-30),finished_at:archiveDate(2)});
 const toolShared={peer:'pc1',name:pc1.name,age:0,tasks:[{...toolDone,id:'tools-shared',title:'Отчёт другого компьютера',created_at:archiveDate(1,-30),started_at:archiveDate(1,-30),finished_at:archiveDate(1),model:'gpt-6.2-sol[effort=medium]',tokens:342000,report:'Общий результат'}]};
 
@@ -1526,7 +1526,9 @@ if (require.main === module) (async()=>{
       assert.deepEqual(archiveHeading.slice(0,3),taskHeading.slice(0,3));
       assert(archiveHeading[3]>taskHeading[3]);
       await archive.getByText('Инструменты, Готовый отчёт',{exact:true}).waitFor();
-      assert.deepEqual((await archive.locator('.am-task-title').allTextContents()).sort(),['Игра, Звуки меню','Инструменты, Готовый отчёт','Инструменты, Отчёт другого компьютера']);
+      const archiveTitles=archive.locator('#task-list > .am-archive-task .am-task-title');
+      const initialArchive=['Инструменты, Готовый отчёт','Игра, Звуки меню','Инструменты, Отчёт другого компьютера'];
+      assert.deepEqual(await archiveTitles.allTextContents(),initialArchive);
       assert.equal(await archive.locator('#task-count').textContent(),'3');
       assert.equal(await draftPage.locator('#project-count').textContent(),String(projects.length));
       for(const [title,count] of [['#project-heading','#project-count'],['#task-list-heading','#task-count']]){
@@ -1546,6 +1548,7 @@ if (require.main === module) (async()=>{
       assert(await moreArchive.evaluate(button=>button.parentElement===document.getElementById('task-list').lastElementChild));
       await moreArchive.click();
       await archive.getByText('Инструменты, Старый отчёт',{exact:true}).waitFor();
+      assert.deepEqual(await archiveTitles.allTextContents(),[...initialArchive,'Инструменты, Старый отчёт']);
       const older=archive.locator('.am-task').filter({hasText:'Старый отчёт'});
       assert.match(await older.locator('time').textContent(),/^\d{1,2} .+ в 03:00$/);
       const report=archive.locator('.am-archive-task').filter({hasText:'Готовый отчёт'});
@@ -1654,6 +1657,7 @@ if (require.main === module) (async()=>{
       assert(await row.locator('.am-archive-task-meta').evaluate(node=>node.scrollWidth>node.clientWidth));
       await select(draftPage,'project-select','Игра');
       await row.getByText('Звуки меню',{exact:true}).waitFor();
+      assert.deepEqual(await archiveTitles.allTextContents(),['Звуки меню']);
       assert.equal(await draftPage.locator('#project-count').textContent(),String(projects.length));
       assert.equal(await shared.count(),0);
       await select(draftPage,'project-select','Все проекты');

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-395 — Show one chronological archive
+
+Codex merged archive rows across the selected projects into a single completion-time order. The window fixture covers interleaved projects, older history, and selecting one project.
+
 ## 2026-11-29 — T-391 — Display the installed build in network updates
 
 Keep the complete installed version in the review column, including the build number. Verify the same-release update case, the version during installation, and the replacement after the device confirms the update.
