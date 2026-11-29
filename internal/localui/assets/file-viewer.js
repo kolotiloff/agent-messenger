@@ -547,10 +547,12 @@ window.taskFiles = (() => {
     return svg;
   }
   function action(label, icon, listener) {
-    const button = make('button', tr(label), 'am-select-option');
+    const button = make('button', undefined, 'am-select-option');
     button.type = 'button';
     button.setAttribute('role', 'menuitem');
-    button.prepend(actionGlyph(icon));
+    const caption = make('span', tr(label), 'am-select-value');
+    caption.title = caption.textContent;
+    button.append(actionGlyph(icon), caption);
     button.addEventListener('click', () => {
       actions.hidePopover();
       menuButton?.focus({preventScroll:true});

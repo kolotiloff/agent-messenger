@@ -1697,6 +1697,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     // messages when the watched transcript changes.
     {
       const context=await browser.newContext();
+      // Restore the fixture project before boot so the idle sample does not
+      // include a queued refresh for the first project selection.
+      await context.addInitScript(() => localStorage.setItem('messenger-project','Game'));
       const page=await context.newPage();
       page.setDefaultTimeout(6000);
       const at='2026-11-23T09:00:00Z';

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-374 T-384 — Capture the release candidate UI
+
+Captured the five first-run steps and the changed screens with fictional tasks and agents. The narrow file panel exposed multiline HTML action captions. The file panel now uses the single-line HTML menu styles, and the 650 px regression check confirms that the four captions fit and align in Chromium and WebKit. The idle revision-watch fixture starts with a saved project so its request counts measure idle traffic after project selection. Its unchanged-request and incremental-feed assertions passed on both engines.
+
 ## 2026-11-29 — T-371 T-384 — Prepare preview 204 for device acceptance
 
 The owner requested publication of the integrated changes for morning device checks. The onboarding and dictation fixtures now answer the read-only task receipt poll separately from mutations. The existing assertions still reject unexpected writes. T-344 remains blocked and the current note queue stays active.

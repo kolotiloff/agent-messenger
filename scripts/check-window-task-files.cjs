@@ -175,6 +175,19 @@ const html = `<!doctype html><style>button { color: rgb(10, 20, 30) }</style>
     await menu.getByRole('menuitem',{name:'Открыть в отдельном окне',exact:true}).click();
     const inlineHtml = viewer.frameLocator('iframe').frameLocator('iframe');
     await inlineHtml.getByRole('button',{name:'Try preview'}).waitFor();
+    await page.setViewportSize({width:650,height:640});
+    await fileActions.click();
+    const htmlActions = page.locator('#am-file-actions');
+    await htmlActions.waitFor();
+    const captions = await htmlActions.locator('.am-select-value').evaluateAll(labels => labels.map(label => ({
+      fits:label.scrollWidth <= label.clientWidth,
+      singleLine:getComputedStyle(label).whiteSpace === 'nowrap',
+      x:label.getBoundingClientRect().x,
+    })));
+    assert.equal(captions.length, 4);
+    assert(captions.every(caption => caption.fits && caption.singleLine && caption.x === captions[0].x));
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width:1140,height:760});
     await inlineHtml.getByRole('button',{name:'Local navigation'}).click();
     assert.deepEqual(blockedRequests, []);
     await action('Показать исходный текст');
