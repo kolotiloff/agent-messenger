@@ -357,20 +357,22 @@ window.taskFiles = (() => {
     group.files.splice(index, 1);
     doc.tab.remove();
     doc.body.remove();
-    const next = group.active === doc ? group.files[index] || group.files[index - 1] || null : group.active;
-    setActive(group, next);
-    return next;
+    return group.active === doc ? group.files[index] || group.files[index - 1] || null : group.active;
   }
 
   function move(doc, group) {
     if (doc.group !== group) {
       const scroll = doc.body.scrollTop;
-      if (doc.group) detach(doc);
+      const previous = doc.group;
+      const next = previous && detach(doc);
       group.files.push(doc);
       doc.group = group;
       group.tabs.append(doc.tab);
       group.panel.append(doc.body);
       setActive(group, doc);
+      // Closing the empty source can synchronously lay out all file groups.
+      // The destination must already contain the file when that happens.
+      if (previous) setActive(previous, next);
       doc.body.scrollTop = scroll;
     } else setActive(group, doc);
     doc.button.focus({preventScroll:true});
@@ -390,8 +392,10 @@ window.taskFiles = (() => {
 
   function closeTab(doc) {
     documents.splice(documents.indexOf(doc), 1);
-    const wasActive = doc.group.active === doc;
+    const group = doc.group;
+    const wasActive = group.active === doc;
     const next = detach(doc);
+    setActive(group, next);
     if (!wasActive) return;
     const opener = doc.opener?.isConnected ? doc.opener : layout.querySelector('[role=tab][aria-selected=true], #thread');
     (next?.button || opener)?.focus({preventScroll:true});

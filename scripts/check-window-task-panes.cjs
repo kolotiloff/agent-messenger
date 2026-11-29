@@ -709,6 +709,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await tabs.count(),2);
     const draftFoot=page.locator('#task-draft .am-composer-context');
     const replyFoot=panel('Звуки меню').frameLocator('iframe').locator('#answer-context');
+    await replyFoot.waitFor();
     assert.equal((await draftFoot.boundingBox()).y,(await replyFoot.boundingBox()).y);
     assert.equal((await draftFoot.boundingBox()).height,(await replyFoot.boundingBox()).height);
     const newTitle='Задача из активной панели';
@@ -740,6 +741,40 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await preview.waitFor({state:'hidden'});
     assert((await fileTab.locator('xpath=ancestor::*[@data-task-pane]').boundingBox()).x>(await cell(second).boundingBox()).x);
     await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
+    // Move a file out of its own split, then follow the same report link again.
+    // This runs with a single chat and with another file left in the reader.
+    const singleChatThread=page.locator('#thread');
+    await singleChatThread.getByRole('button',{name:'Script',exact:true}).click();
+    await singleChatThread.getByRole('button',{name:'Guide',exact:true}).click();
+    for(const [file,link,text] of [
+      [fileTab,'Guide','Guide'],
+      [scriptTab,'Script','console.log("script");'],
+    ]){
+      const chat=await cell(second).boundingBox();
+      await startDrag(file);
+      await dragTo(chat.x+chat.width/2,chat.y+chat.height*.9);
+      await preview.waitFor();
+      await page.mouse.up();
+      const split=file.locator('xpath=ancestor::*[@data-task-pane]');
+      await split.getByText(text,{exact:true}).waitFor();
+      const top=await cell(second).boundingBox();
+      assert((await split.boundingBox()).y>top.y,'file opens below the chat');
+      await startDrag(file);
+      await dragTo(top.x+top.width*.9,top.y+top.height/2);
+      await preview.waitFor();
+      await page.mouse.up();
+      await split.getByText(text,{exact:true}).waitFor();
+      const moved=await split.boundingBox(),left=await cell(second).boundingBox();
+      assert(moved.x>left.x&&moved.y===left.y,'the same file moves beside the chat');
+      assert.equal(await page.locator('.am-pane-cell:not([hidden])').count(),2);
+      await singleChatThread.getByRole('button',{name:link,exact:true}).click();
+      await split.getByText(text,{exact:true}).waitFor();
+      assert.equal(await file.count(),1);
+      await file.locator('..').getByRole('button',{name:'Закрыть',exact:true}).click();
+      await singleChatThread.getByRole('button',{name:link,exact:true}).click();
+      await sideReader.getByText(text,{exact:true}).waitFor();
+      await file.locator('..').getByRole('button',{name:'Закрыть',exact:true}).click();
+    }
     await tabChip(second).locator('.am-close-x').click();
     await newTask.waitFor();
     assert.deepEqual(errors,[]);

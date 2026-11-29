@@ -1016,14 +1016,13 @@
         if(!paneBoard)openTaskPane(selectedTaskRow(),project);
         const {id,edge}=drop;
         const fileId='file-'+crypto.randomUUID();
-        const position=splitWorkspace(id,edge,fileId);
+        paneTree=splitWorkspace(id,edge,fileId);
         const cell=el('div',undefined,'am-pane-cell'),header=el('div',undefined,'am-pane-header');
         cell.dataset.taskPane=fileId;
         cell.append(header);
         filePanes.set(fileId,{id:fileId,cell,header});
         paneGrid.append(cell);
         window.taskFiles.dropInPane(file,cell,header);
-        paneTree=position;
         syncTaskPanes();
         return;
       }

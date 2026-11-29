@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-361 — Move files between split panes
+
+Attach the tab and its content to the destination before closing an empty source pane. The window fixture moves Markdown and a script below a single chat, then beside it, follows the same report link, and closes and reopens each file.
+
 ## 2026-11-28 — T-268, T-361, T-363 and T-390 — Pictures, file tabs and limits
 
 The main window opens images from any pane and coalesces wheel zoom updates. Markdown and text open in a one-third reader column with tabs, Markdown source view, and a file actions menu, keeping the existing conversations visible. Report disclosures retain their open state through feed refreshes. They use the shared compact card, show three files initially and place Collapse list below all remaining entries when expanded. The pane fixture measures the spacing around the card, its file rows and its disclosure in both states. The limits list indents agents and keeps dividers between computers. The reader header participates in native title bar hit testing. An individual file can dock beside the current task or be moved into a split by dragging over a pane body. The chat tab loses selection when a docked file is active. Chromium and WebKit exercised single-chat and multi-chat drops, independent file placement, and selection. Remote reports open existing copies from the registered local folder of the same project. The local preview supports this with an older running background client by reading committed project data without opening writable storage.
