@@ -3615,7 +3615,6 @@
     if(draftOpen){
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
       $('answer-token-menu').hidePopover();
-      renderConversationDate();
       $('compose').hidden=true;$('lost-bar').hidden=true;$('to-bottom').hidden=true;
       if(thread.dataset.draft!=='true'){
         thread.dataset.draft='true';thread.replaceChildren();thread.setAttribute('aria-busy','false');
@@ -3639,7 +3638,6 @@
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';
     if(shared){renderSharedTask(shared.t,shared.p);return;}
-    renderConversationDate();
     head.replaceChildren();
     if(!view.project){
       showPane(thread,'welcome');return;
@@ -3688,22 +3686,22 @@
     heading.title=title;
     return heading;
   }
-  function renderConversationDate(task, snapshot){
-    const date=$('conversation-date');
+  function conversationDate(task,snapshot){
+    if(!taskSidebarPreview)return null;
     const at=[
       task?.created_at,snapshot?.task?.created_at,
       snapshot?.items?.find(item=>item.kind==='task')?.at,
       task?.started_at,snapshot?.task?.started_at
     ].map(value=>Date.parse(value)).find(Number.isFinite);
-    date.hidden=!taskSidebarPreview||at===undefined;
-    if(date.hidden)return;
+    if(at===undefined)return null;
+    const date=el('time',undefined,'am-chat-date am-small am-muted');
+    date.id='conversation-date';
     const day=new Date(at);
-    const datetime=day.toISOString();
-    if(date.dateTime===datetime)return;
     const options={weekday:'short',day:'numeric',month:'short'};
     if(day.getFullYear()!==new Date().getFullYear())options.year='numeric';
-    date.dateTime=datetime;
+    date.dateTime=day.toISOString();
     date.textContent=day.toLocaleDateString(amLocale,options)+tr(' в ')+day.toLocaleTimeString(amLocale,{hour:'2-digit',minute:'2-digit'});
+    return date;
   }
   function sharedTaskHeader(t,p){
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
@@ -3728,8 +3726,8 @@
     if(t.report){box.append(el('h3',tr('Начало отчёта')),el('p',t.report,'am-shared-report'));}
     else box.append(el('p',tr('Отчёта пока нет.'),'am-muted'));
     box.append(el('p',tr('Полная история задачи — в окне компьютера «')+p.name+tr('». Здесь её можно только посмотреть.'),'am-small am-muted'));
-    thread.replaceChildren(box);
-    renderConversationDate(t);
+    const date=conversationDate(t);
+    thread.replaceChildren(...(date?[date,box]:[box]));
     $('compose').hidden=true;$('lost-bar').hidden=true;
   }
   function roleTag(text){return el('span',text,'am-role');}
@@ -4305,8 +4303,7 @@
   function renderFeed(t){
     if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
-    renderConversationDate(t,feed);
-    const signature=JSON.stringify([t,feed.items,online]);if(signature===feedSignature)return;
+    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.items,online]);if(signature===feedSignature)return;
     const items=visibleFeedItems(feed.items||[]);
     const count=items.filter(it=>it.kind!=='command_end').length,fresh=feedShown!==t.id,atBottom=fresh||feedStick||feedPinned,grew=!fresh&&!atBottom&&count>feedCount;feedShown=t.id;feedStick=false;feedCount=count;feedSignature=signature;
     const displayModel=taskModelLabel(t),quiet=quietLine(t);
@@ -4580,6 +4577,8 @@
     if(progress)out.push(progress);
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
     else head.replaceChildren(header);
+    const date=conversationDate(t,feed);
+    if(date)out.unshift(date);
     thread.replaceChildren(...out);
     for(const d of thread.querySelectorAll('details[data-key]'))if(opened.has(d.dataset.key))d.open=true;
     // T-131: a task sent to another computer can be closed here also when

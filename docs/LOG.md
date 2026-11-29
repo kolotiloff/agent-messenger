@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-133 — Scroll the opening date with the conversation
+
+Restored the centered date as the first item of the thread, with the standard gap before the opening message. Kept the scroll viewport below its own tab in single and split layouts.
+
 ## 2026-11-29 — T-268 and T-361 — Open report image links in the picture viewer
 
 Read bounded raster previews from the registered project. Open them in the main window viewer without replacing the file tab. The window fixture opens a linked JPEG from a split chat while Markdown is visible. PR #267.

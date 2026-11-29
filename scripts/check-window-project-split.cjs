@@ -1728,7 +1728,7 @@ if (require.main === module) (async()=>{
       await mac.locator('#task-head').getByRole('tab',{name:'Экран настроек',exact:true}).waitFor();
       await mac.locator('#thread').getByText('Принято на компьютере ПК-1 $&',{exact:true}).waitFor();
       assert.equal(await date.getAttribute('datetime'),tasks.game[0].created_at);
-      assert(await date.evaluate(n=>n.parentNode.classList.contains('am-chat-body')&&n.nextElementSibling.id==='thread'));
+      assert(await date.evaluate(n=>n.parentElement.id==='thread'&&n===n.parentElement.firstElementChild));
       await mac.locator('#thread').evaluate(n=>n.scrollTop=0);
       const message=await mac.locator('#thread .am-message').first().boundingBox();
       assert(message.y>=start.y+start.height);
@@ -1737,7 +1737,11 @@ if (require.main === module) (async()=>{
         return n.scrollTop;
       });
       assert.equal(scrolled,40);
-      assert.equal((await date.boundingBox()).y,start.y);
+      assert.equal((await date.boundingBox()).y,start.y-scrolled);
+      assert.equal(await date.evaluate(n=>{
+        const {x,y,width,height}=n.getBoundingClientRect();
+        return document.elementFromPoint(x+width/2,y+height/2)===n;
+      }),false);
       assert.equal((await toolbar.boundingBox()).y,box.y);
       await nav.press('Enter');
       assert.equal(await projectsRow.isVisible(),false);

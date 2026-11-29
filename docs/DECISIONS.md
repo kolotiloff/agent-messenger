@@ -1081,4 +1081,4 @@ Open pictures in the main window and update wheel zoom once per frame around the
 
 ## D-284 — Keep the conversation date below its tab
 
-Each conversation puts its date in a fixed row below its own tab. The message list starts below that row and scrolls separately. The date is hidden when the pane has no dated conversation. The sidebar limits ring uses one neutral color. An accent arc represents measured context usage in the reply footer.
+Each conversation starts below its own tab. Its centered date is the first item in the thread and scrolls with the messages. Panes without a dated conversation omit the date. The sidebar limits ring uses one neutral color. An accent arc represents measured context usage in the reply footer.
