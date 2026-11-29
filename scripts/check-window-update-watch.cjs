@@ -315,6 +315,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('#notices').getByText('Доступна версия v1.0.7',{exact:true}).waitFor();
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'manual-peer-available.png')});
     assert.equal(updateRequests.length,priorRequests,'checking a release must not request an update');
+    peer.version='1.0.7-preview.109';
     server.peers.push({id:'offline',name:'ПК без связи',age:99,version:'1.0.0-preview.103'},
       {id:'current',name:'ПК с последней версией',age:0,version:published},
       {id:'second',name:'ПК-2',age:0,version:'1.0.0-preview.103'});
@@ -334,6 +335,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     finishVersionCheck();holdVersionCheck=null;
     const currentStatus=review.getByText('Установлена последняя версия',{exact:true});
     await currentStatus.waitFor();
+    const currentPeer=review.locator('li').filter({hasText:'ПК с последней версией'});
+    assert.equal(await currentPeer.locator(':scope > span').nth(1).textContent(),'v1.0.7-preview.110');
     assert.equal(await currentStatus.evaluate(node=>{
       const text=document.createRange();text.selectNodeContents(node);return text.getClientRects().length;
     }),1,'the current-version status fits on one line');
@@ -342,8 +345,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(updateRequests.length,priorRequests,'review must precede any update requests');
     const firstPeer=review.locator('li').filter({hasText:'ПК-1'});
     await firstPeer.getByText('Доступно обновление',{exact:true}).waitFor();
+    const firstInstalled=firstPeer.locator(':scope > span').nth(1);
+    assert.equal(await firstInstalled.textContent(),'v1.0.7-preview.109',
+      'the version column shows the installed build, even when only the build number differs');
     await firstPeer.getByRole('button',{name:'Обновить',exact:true}).click();
     await firstPeer.getByText('Обновление уже идёт',{exact:true}).waitFor();
+    assert.equal(await firstInstalled.textContent(),'v1.0.7-preview.109');
     assert.deepEqual(updateRequests.slice(priorRequests),[peer.id]);
     await review.getByRole('button',{name:'Обновить компьютеры'}).click();
     await review.locator('li').filter({hasText:'ПК-2'}).getByText('Запрос отправлен',{exact:true}).waitFor();
@@ -352,12 +359,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     reply('done',published,mark.id);
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await firstPeer.getByText('Установлена последняя версия',{exact:true}).waitFor();
-    assert.equal(await firstPeer.getByText('v1.0.7',{exact:true}).count(),1,
+    assert.equal(await firstInstalled.textContent(),'v1.0.7-preview.110',
       'the open review must show the version confirmed by the reply before presence catches up');
     const secondPeer=review.locator('li').filter({hasText:'ПК-2'});
     server.peers.find(device=>device.id==='second').version=published;
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await secondPeer.getByText('Установлена последняя версия',{exact:true}).waitFor();
+    assert.equal(await secondPeer.locator(':scope > span').nth(1).textContent(),'v1.0.7-preview.110');
     await review.getByRole('button',{name:'Закрыть',exact:true}).click();
     await page.locator('#settings-close').click();
     // Use the actual window with simulated macOS updater callbacks.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-391 — Display the installed build in network updates
+
+Keep the complete installed version in the review column, including the build number. Verify the same-release update case, the version during installation, and the replacement after the device confirms the update.
+
 ## 2026-11-29 — T-367 — Show parallel work in the public overview
 
 Capture both themes from the current window in Chromium with fictional projects and agents. Show two active conversations side by side and a third project in the sidebar. Update the README to describe split conversations, reply controls and file previews.

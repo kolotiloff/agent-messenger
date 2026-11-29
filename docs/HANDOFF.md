@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-391 displays the full installed build for each computer in Network updates, so builds within the same release version remain distinguishable. The column changes when a successful update reply or newer device presence confirms installation.
+
 T-367 updates the public README with light and dark screenshots of three fictional projects, with two active conversations alongside each other and all three worker agents visible. The overview covers parallel conversations, reply controls and file previews.
 
 T-133 starts the conversation below its own tab in single and split layouts. The centered date is the first entry in the scrollable thread, with the same standard gap above it and before the opening message. Scrolling text fades across the message column as it reaches the reply footer. The date can come from the feed's task record or opening message when the task list has no creation time. A feed refresh also keeps an explicitly scrolled conversation at its start, even with less than 40 pixels of overflow.
