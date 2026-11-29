@@ -13,6 +13,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
   try {
     const page = await browser.newPage({viewport:{width:1450,height:900},colorScheme:'dark'});
     page.setDefaultTimeout(6500);
+    const jpeg=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=2;
+      return canvas.toDataURL('image/jpeg').split(',')[1];
+    });
     const output=process.env.SCREENSHOT_DIR;
     if(output)await fs.mkdir(output,{recursive:true});
     const reads = [], writes = [], errors=[];
@@ -48,6 +53,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             return route.fulfill({status:409,json:{ok:false,state:'confirm',running:1,known:true,tasks:[]}});
           if(url.pathname==='/api/task-file'){
             const file=request.postDataJSON().path;
+            if(file.endsWith('.jpg'))return route.fulfill({json:{name:path.basename(file),format:'image',media_type:'image/jpeg',data:jpeg}});
             const markdown=file.endsWith('.md');
             return route.fulfill({json:{name:path.basename(file),path:'/fixture/'+file,format:markdown?'markdown':'text',text:markdown?'# Guide':'console.log("script");'}});
           }
@@ -70,7 +76,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         });
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
           if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
-          if(task.id==='game-2')return {...task,remote:undefined,created_at:undefined,started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
+          if(task.id==='game-2')return {...task,remote:undefined,created_at:'',started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:'cancelled',can_continue:true};
           return task;
         });
@@ -95,7 +101,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             delete json.task.started_at;
             originalSecondDate=json.items[0].at;
             json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
-            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md) and [Script](Docs/script.js).',
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md), [Script](Docs/script.js) and [Photo](Art/Fit.jpg).',
               file_changes:['One','Two','Three','Four','Five'].map(name=>({path:'D:\\Project\\Source\\'+name+'.cs',counts:'+2 −1'}))});
           }
         }
@@ -457,6 +463,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await archivePanel.waitFor({state:'hidden'});
     }
     await checkArchiveWithReader();
+    const photoLink=content(second).getByRole('button',{name:'Photo',exact:true});
+    await photoLink.click();
+    const filePicture=page.getByRole('dialog',{name:'Fit.jpg'});
+    await filePicture.waitFor();
+    await page.waitForFunction(()=>document.querySelector('#picture-image').naturalWidth===2);
+    assert.equal(await page.getByRole('tab',{name:'Fit.jpg',exact:true}).count(),0);
+    await page.keyboard.press('Escape');
+    await filePicture.waitFor({state:'hidden'});
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
     const dockControl=page.getByRole('button',{name:'Открыть файл вкладкой чата',exact:true});
     if(macTitlebar){
       const dockBox=await dockControl.boundingBox();

@@ -4069,7 +4069,9 @@
     $('picture-name').textContent=p.name||tr('Картинка');
     $('picture-count').textContent=n>1?tr('{n} из {total}').replace('{n}',viewer.at+1).replace('{total}',n):'';
     $('picture-prev').hidden=$('picture-next').hidden=n<2;
-    const known=pictureURLs.get(p.id);
+    if(viewer.fileURL)URL.revokeObjectURL(viewer.fileURL);
+    viewer.fileURL=p.blob?URL.createObjectURL(p.blob):'';
+    const known=viewer.fileURL||pictureURLs.get(p.id);
     if(known)img.src=known;else loadPicture(p.id).then(url=>{if(url&&viewer.list[viewer.at]===p)img.src=url;});
     viewerApply();
   }
@@ -4113,12 +4115,19 @@
     $('picture-close').addEventListener('click',()=>d.close());
     $('picture-copy').addEventListener('click',copyPicture);
     img.addEventListener('load',()=>{$('picture-copy').disabled=pictureCopyPending;});
+    img.addEventListener('error',()=>{
+      if(d.open&&img.hasAttribute('src'))$('picture-copy-status').textContent=tr('Не удалось открыть картинку.');
+    });
     $('picture-prev').addEventListener('click',()=>viewerShow(viewer.at-1));
     $('picture-next').addEventListener('click',()=>viewerShow(viewer.at+1));
     $('picture-zoom-in').addEventListener('click',()=>viewerZoom(viewer.scale*1.5));
     $('picture-zoom-out').addEventListener('click',()=>viewerZoom(viewer.scale/1.5));
     $('picture-zoom-reset').addEventListener('click',()=>viewerZoom(1));
-    d.addEventListener('close',()=>{viewer.list=[];img.removeAttribute('src');});
+    d.addEventListener('close',()=>{
+      viewer.list=[];img.removeAttribute('src');
+      if(viewer.fileURL)URL.revokeObjectURL(viewer.fileURL);
+      viewer.fileURL='';
+    });
     d.addEventListener('keydown',e=>{
       if(e.key==='ArrowLeft'){e.preventDefault();viewerShow(viewer.at-1);}
       else if(e.key==='ArrowRight'){e.preventDefault();viewerShow(viewer.at+1);}

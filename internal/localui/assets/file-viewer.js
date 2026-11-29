@@ -10,6 +10,7 @@ window.taskFiles = (() => {
   const markdownLink = /\[([^\]\n]+)\][ \t]*(?:\r?\n[ \t]*)?\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)/g;
   const legacyHeading = /^\s*(?:\*\*)?(?:файлы|files|changed files|modified files)(?:\*\*)?\s*:(?:\*\*)?/i;
   const filename = /(?:\.[\p{L}\p{N}][\p{L}\p{N}_-]{0,19}|^(?:Dockerfile|Makefile|LICENSE|NOTICE|README|CHANGELOG|AGENTS))$/iu;
+  const pictureName = /\.(?:jpe?g|png|gif|webp)$/i;
 
   function reference(value) {
     const wrapped = value.trim();
@@ -592,9 +593,25 @@ window.taskFiles = (() => {
     setStatus(doc, tr(result === 'saved' ? 'Файл сохранён' : 'Не удалось сохранить файл'));
   }
 
+  function showPicture(file, ref) {
+    const bytes = Uint8Array.from(atob(file.data), ch => ch.charCodeAt(0));
+    const blob = new Blob([bytes], {type:file.media_type});
+    window.messengerOpenPicture([{name:file.name || ref.name, blob}], 0);
+  }
+
   async function open(ref, source, separate = false, opener) {
     if (location.pathname === '/task-pane' && window.parent !== window) {
       return window.parent.taskFiles.open(ref, source, separate, window.frameElement);
+    }
+    if (pictureName.test(ref.name)) {
+      let file;
+      try {
+        file = await source.request(ref, 'preview');
+        if (file.format === 'image') { showPicture(file, ref); return; }
+      } catch (error) {
+        return openTab(ref, source, opener, undefined, error);
+      }
+      return openTab(ref, source, opener, file);
     }
     if (separate) {
       const popup = nativeWindow.webkit?.messageHandlers?.reportFileWindow ? undefined : createPreviewWindow();
@@ -602,6 +619,7 @@ window.taskFiles = (() => {
       try {
         if (popup !== null) {
           const file = await source.request(ref, 'preview');
+          if (file.format === 'image') { showPicture(file, ref); return; }
           if (file.format && !popup?.closed) { openSeparate({ref, file}, popup); shown = true; return; }
           return openTab(ref, source, opener, file);
         }
@@ -632,6 +650,12 @@ window.taskFiles = (() => {
     try {
       if (failure) throw failure;
       doc.file = loaded || await source.request(ref, 'preview');
+      if (!documents.includes(doc)) return;
+      if (doc.file.format === 'image') {
+        showPicture(doc.file, ref);
+        closeTab(doc);
+        return;
+      }
       doc.message = !doc.file.format ? tr(doc.file.can_save ? 'Этот формат нельзя прочитать в окне.' : 'Файл слишком большой для просмотра.') : '';
     } catch (error) {
       doc.message = source.remote && error.fileMissing

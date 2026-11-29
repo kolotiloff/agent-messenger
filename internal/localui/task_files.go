@@ -35,9 +35,9 @@ func serveTaskFile(w http.ResponseWriter, r *http.Request, call caller, root str
 	// Preview windows can use the registered local copy while an older client
 	// owns the running tasks. This path never starts or changes that client.
 	if buildinfo.LocalDesktopPreview == "1" && root != "" {
-		executor, local, err := core.RemoteTaskFileLocation(ctx, root, input.Task)
-		if err == nil {
-			view, err := supervisor.ReadLocalTaskFileCopy(ctx, executor, local, input.Path, input.Action)
+		executor, local, remote, err := core.TaskFileLocation(ctx, root, input.Task)
+		if err == nil && (remote || input.Action == "preview") {
+			view, err := supervisor.ReadTaskFileForProject(ctx, executor, local, remote, input.Path, input.Action)
 			if err != nil {
 				http.Error(w, "file unavailable", http.StatusNotFound)
 				return

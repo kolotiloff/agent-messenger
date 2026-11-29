@@ -440,6 +440,7 @@
   'Картинка':'Picture',
   'Копировать':'Copy',
   'Копировать картинку':'Copy picture',
+  'Не удалось открыть картинку.':'Could not open the picture.',
   '{n} из {total}':'{n} of {total}',
   'Уменьшить':'Zoom out',
   'Вписать в окно':'Fit to window',

@@ -1,10 +1,12 @@
 package supervisor
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path"
@@ -23,6 +25,7 @@ type taskFileView struct {
 	LocalCopy bool   `json:"local_copy,omitempty"`
 	Path      string `json:"path"`
 	Format    string `json:"format,omitempty"`
+	MediaType string `json:"media_type,omitempty"`
 	Text      string `json:"text,omitempty"`
 	Data      []byte `json:"data,omitempty"`
 	CanSave   bool   `json:"can_save,omitempty"`
@@ -55,35 +58,31 @@ func (s *Supervisor) TaskFile(ctx context.Context, id, path, action string) (any
 		if project.Name != t.Project || project.Folder == "" {
 			continue
 		}
-		if t.Computer != computer {
-			return ReadLocalTaskFileCopy(ctx, t.Folder, project.Folder, path, action)
-		}
-		root, err := filepath.EvalSymlinks(project.Folder)
-		if err != nil {
-			return nil, core.ErrRejected
-		}
-		taskRoot, err := filepath.EvalSymlinks(t.Folder)
-		if err != nil || taskRoot != root {
-			return nil, core.ErrRejected
-		}
-		return readTaskFile(ctx, root, path, action)
+		return ReadTaskFileForProject(ctx, t.Folder, project.Folder, t.Computer != computer, path, action)
 	}
 	return nil, core.ErrRejected
 }
 
-// ReadLocalTaskFileCopy uses project roots already resolved from trusted task state.
-func ReadLocalTaskFileCopy(ctx context.Context, executorFolder, localFolder, path, action string) (taskFileView, error) {
+// ReadTaskFileForProject uses project roots already resolved from trusted task state.
+func ReadTaskFileForProject(ctx context.Context, executorFolder, localFolder string, remote bool, path, action string) (taskFileView, error) {
 	root, err := filepath.EvalSymlinks(localFolder)
 	if err != nil {
 		return taskFileView{}, core.ErrRejected
 	}
-	relative, ok := localCopyPath(executorFolder, path)
-	if !ok {
+	if remote {
+		relative, ok := localCopyPath(executorFolder, path)
+		if !ok {
+			return taskFileView{}, core.ErrRejected
+		}
+		view, err := readTaskFile(ctx, root, relative, action)
+		view.LocalCopy = true
+		return view, err
+	}
+	taskRoot, err := filepath.EvalSymlinks(executorFolder)
+	if err != nil || taskRoot != root {
 		return taskFileView{}, core.ErrRejected
 	}
-	view, err := readTaskFile(ctx, root, relative, action)
-	view.LocalCopy = true
-	return view, err
+	return readTaskFile(ctx, root, path, action)
 }
 
 // An absolute reference must belong to the executor's recorded folder.
@@ -152,15 +151,27 @@ func readTaskFile(ctx context.Context, root, path, action string) (taskFileView,
 	if action == "reveal" || (!view.CanSave && action != "preview") {
 		return taskFileView{}, core.ErrRejected
 	}
-	if !view.CanSave {
+	limit := int64(maxTaskFileBytes)
+	var content io.Reader = file
+	imageType := ""
+	if action == "preview" && opened.Size() <= core.MaxTaskImage {
+		reader := bufio.NewReader(file)
+		prefix, _ := reader.Peek(512)
+		content = reader
+		if kind := http.DetectContentType(prefix); core.TaskImageTypes[kind] {
+			imageType = kind
+			limit = core.MaxTaskImage
+		}
+	}
+	if opened.Size() > limit {
 		return view, nil
 	}
-	src, err := io.ReadAll(io.LimitReader(file, maxTaskFileBytes+1))
+	src, err := io.ReadAll(io.LimitReader(content, limit+1))
 	if err != nil {
 		return taskFileView{}, core.ErrRejected
 	}
-	if len(src) > maxTaskFileBytes {
-		view.CanSave = false
+	view.CanSave = len(src) <= maxTaskFileBytes
+	if int64(len(src)) > limit {
 		if action == "preview" {
 			return view, nil
 		}
@@ -168,6 +179,13 @@ func readTaskFile(ctx context.Context, root, path, action string) (taskFileView,
 	}
 	if action == "download" {
 		view.Data = src
+		return view, nil
+	}
+	if imageType != "" && http.DetectContentType(src) == imageType {
+		view.Format, view.MediaType, view.Data = "image", imageType, src
+		return view, nil
+	}
+	if !view.CanSave {
 		return view, nil
 	}
 	if utf8.Valid(src) && !bytes.ContainsRune(src, 0) {

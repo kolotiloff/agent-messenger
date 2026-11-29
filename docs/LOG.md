@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-268 and T-361 — Open report image links in the picture viewer
+
+Read bounded raster previews from the registered project. Open them in the main window viewer without replacing the file tab. The window fixture opens a linked JPEG from a split chat while Markdown is visible. PR #267.
+
 ## 2026-11-29 — T-361 — Keep the archive caption consistent
 
 Extend the caption divider above the archive when files are open beside the chat. Center the shared compact archive button in the caption. The pane fixture checks the divider and button with a Markdown file open in both single and split chat layouts. PR #267.
