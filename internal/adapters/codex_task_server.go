@@ -64,7 +64,13 @@ func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version st
 	if model != "" {
 		params["model"] = model
 	}
-	raw, err := rpc.call(ctx, method, params, nil)
+	stream := codexTaskStream{thread: s.Session, resumed: s.Resume, write: emit}
+	raw, err := rpc.call(ctx, method, params, func(frame codexFrame) error {
+		if s.Resume && frame.Method == "thread/tokenUsage/updated" {
+			stream.accept(frame)
+		}
+		return nil
+	})
 	if err != nil {
 		return err
 	}
@@ -78,7 +84,7 @@ func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version st
 	if err := bind(threadID); err != nil {
 		return err
 	}
-	stream := codexTaskStream{thread: threadID, write: emit}
+	stream.thread = threadID
 	params = map[string]any{"threadId": threadID, "input": []map[string]any{
 		{"type": "text", "text": taskPrompt(s), "text_elements": []any{}},
 	}}
@@ -138,7 +144,64 @@ func codexTaskNotification(method string) bool {
 type codexTaskStream struct {
 	thread, turn string
 	write        func([]byte)
-	usage        map[string]int64
+	resumed      bool
+	liveUsage    bool
+	baseline     *codexTokenCounts
+	usage        *codexTokenCounts
+}
+
+type codexTokenCounts struct {
+	InputTokens, CachedInputTokens, OutputTokens int64
+}
+
+func (u codexTokenCounts) minus(base codexTokenCounts) (codexTokenCounts, bool) {
+	delta := codexTokenCounts{
+		u.InputTokens - base.InputTokens,
+		u.CachedInputTokens - base.CachedInputTokens,
+		u.OutputTokens - base.OutputTokens,
+	}
+	return delta, delta.InputTokens >= 0 && delta.CachedInputTokens >= 0 &&
+		delta.CachedInputTokens <= delta.InputTokens && delta.OutputTokens >= 0
+}
+
+func (s *codexTaskStream) noteUsage(total, last *codexTokenCounts, turn string) {
+	if total == nil {
+		return
+	}
+	zero := codexTokenCounts{}
+	if _, valid := total.minus(zero); !valid {
+		return
+	}
+	if turn != s.turn || s.turn == "" {
+		if s.resumed && !s.liveUsage && turn != "" {
+			s.baseline = total
+		}
+		return
+	}
+	if !s.resumed {
+		s.usage = total
+		return
+	}
+	first := !s.liveUsage
+	s.liveUsage = true
+	if s.baseline == nil {
+		// A resumed server may omit the historical replay. Its first live
+		// update still describes both the absolute total and the increment.
+		if !first || last == nil {
+			return
+		}
+		if _, valid := last.minus(zero); !valid {
+			return
+		}
+		base, valid := total.minus(*last)
+		if !valid {
+			return
+		}
+		s.baseline = &base
+	}
+	if delta, valid := total.minus(*s.baseline); valid {
+		s.usage = &delta
+	}
 }
 
 func (s *codexTaskStream) emit(event map[string]any) {
@@ -157,12 +220,14 @@ func (s *codexTaskStream) accept(frame codexFrame) bool {
 		Error                           struct{ Message string }
 		WillRetry                       bool
 		TokenUsage                      struct {
-			Total struct {
-				InputTokens, CachedInputTokens, OutputTokens int64
-			}
+			Total, Last *codexTokenCounts
 		}
 	}
 	if json.Unmarshal(frame.Params, &event) != nil || event.ThreadID != s.thread {
+		return false
+	}
+	if frame.Method == "thread/tokenUsage/updated" {
+		s.noteUsage(event.TokenUsage.Total, event.TokenUsage.Last, event.TurnID)
 		return false
 	}
 	turn := event.TurnID
@@ -179,9 +244,6 @@ func (s *codexTaskStream) accept(frame codexFrame) bool {
 		}
 	case "item/started", "item/completed":
 		s.item(frame.Method, event.Item)
-	case "thread/tokenUsage/updated":
-		total := event.TokenUsage.Total
-		s.usage = map[string]int64{"input_tokens": total.InputTokens, "cached_input_tokens": total.CachedInputTokens, "output_tokens": total.OutputTokens}
 	case "error":
 		// A retry notification alone is no terminal failure. If the
 		// turn does fail, the terminal event supplies the final error.
@@ -190,7 +252,11 @@ func (s *codexTaskStream) accept(frame codexFrame) bool {
 		}
 	case "turn/completed":
 		if event.Turn.Status == "completed" {
-			s.emit(map[string]any{"type": "turn.completed", "usage": s.usage})
+			result := map[string]any{"type": "turn.completed"}
+			if u := s.usage; u != nil {
+				result["usage"] = map[string]int64{"input_tokens": u.InputTokens, "cached_input_tokens": u.CachedInputTokens, "output_tokens": u.OutputTokens}
+			}
+			s.emit(result)
 		} else {
 			message := event.Turn.Error.Message
 			if message == "" {
@@ -205,8 +271,9 @@ func (s *codexTaskStream) accept(frame codexFrame) bool {
 
 func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 	var item struct {
-		Type, ID, Text, Command, Status, Server, Tool, Query string
-		Changes                                              []struct {
+		Type, ID, Text, Command, Status, Server, Tool, Query, Phase string
+		Summary                                                     []string
+		Changes                                                     []struct {
 			Path string `json:"path"`
 			Diff string `json:"diff,omitempty"`
 		}
@@ -223,11 +290,11 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 	}
 	switch item.Type {
 	case "agentMessage":
-		event["item"] = map[string]any{"type": "agent_message", "text": item.Text}
+		event["item"] = map[string]any{"type": "agent_message", "text": item.Text, "phase": item.Phase}
 	case "commandExecution":
 		event["item"] = map[string]any{"type": "command_execution", "id": item.ID, "command": item.Command}
 	case "reasoning":
-		event["item"] = map[string]any{"type": "reasoning", "id": item.ID}
+		event["item"] = map[string]any{"type": "reasoning", "id": item.ID, "summary": item.Summary}
 	case "fileChange":
 		event["item"] = map[string]any{"type": "file_change", "status": item.Status, "changes": item.Changes}
 	case "mcpToolCall":

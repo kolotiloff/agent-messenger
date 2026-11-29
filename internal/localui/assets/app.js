@@ -3535,6 +3535,12 @@
     renderMachines();renderTaskList();
   }
   const composerAttachments=new Map();
+  const composerAttachmentCards=new WeakMap();
+  const composerAttachmentBytes=112*1024;
+  const composerImageTypes=new Map([
+    ['png','image/png'],['jpg','image/jpeg'],['jpeg','image/jpeg'],
+    ['webp','image/webp'],['gif','image/gif'],['avif','image/avif'],['bmp','image/bmp'],
+  ]);
   const composerAttachmentLimit=tr('Вложения превышают лимит: 112 КБ или 64 файла и папки.');
   let draftAttachmentContext=0;
   function composerMessage(input){
@@ -3544,31 +3550,72 @@
     const attachments=composerAttachments.get(input)||[];
     const files=attachments.flatMap(item=>item.files||[]);
     const bytes=files.reduce((sum,file)=>sum+(file.data?atob(file.data).length:0),0);
-    if(files.length>64||bytes>112*1024)return composerAttachmentLimit;
+    if(files.length>64||bytes>composerAttachmentBytes)return composerAttachmentLimit;
     if(input.id==='task-draft-text'&&attachments.some(item=>item.computer!==undefined&&item.computer!==$('task-draft-computer').value))return tr('Вложения находятся на другом компьютере.');
     return (input.id==='answer-text'?replyContent(input).text:composerMessage(input)).length>input.maxLength?tr('Сообщение с вложениями слишком длинное.'):'';
   }
   function updateComposerAttachments(input,items){
     composerAttachments.set(input,items);
-    const form=input.closest('.am-compose');
-    let bar=form.querySelector('.am-composer-attachments');
+    const field=input.closest('.am-compose-field');
+    let bar=field.querySelector('.am-composer-attachments');
     if(!bar){
       bar=el('div',undefined,'am-composer-attachments');
+      bar.setAttribute('role','group');
       bar.setAttribute('aria-label',tr('Вложения'));
-      input.parentElement.before(bar);
+      field.prepend(bar);
     }
     bar.hidden=!items.length;
-    bar.replaceChildren(...items.map(item=>{
-      const chip=el('span',undefined,'am-attachment');
-      chip.title=item.text||item.name;
-      const remove=iconButton(tr('Убрать вложение {name}').replace('{name}',()=>item.name),['M6 6l12 12M18 6 6 18'],false,()=>{
-        if(draftSending||answering)return;
-        updateComposerAttachments(input,items.filter(other=>other!==item));
-        input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
-      });
-      chip.append(el('span',item.name),remove);
-      return chip;
+    const cards=new Set(items.map(item=>{
+      if(!composerAttachmentCards.has(item))composerAttachmentCards.set(item,composerAttachmentCard(input,item));
+      return composerAttachmentCards.get(item);
     }));
+    for(const card of [...bar.children])if(!cards.has(card))card.remove();
+    for(const card of cards)if(card.parentNode!==bar)bar.append(card);
+  }
+  function composerAttachmentCard(input,item){
+    const card=el('div',undefined,'am-attachment');
+    card.title=item.text||item.name;
+    const file=item.files?.[0];
+    const suffix=item.name.match(/\.([a-z0-9]{1,8})$/i)?.[1].toLowerCase();
+    const kind=file?.dir?tr('Папка'):file?suffix?.toUpperCase()||tr('Файл'):tr('Путь');
+    const title=el('span',item.text||item.name,'am-attachment-name');
+    const meta=el('span',kind,'am-attachment-kind');
+    const info=el('div',undefined,'am-attachment-info');
+    info.append(title,meta);
+    const remove=iconButton(tr('Убрать вложение {name}').replace('{name}',()=>item.name),closeIconPaths,false,()=>{
+      if(draftSending||answering)return;
+      updateComposerAttachments(input,composerAttachments.get(input).filter(other=>other!==item));
+      input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    remove.classList.add('am-attachment-remove');
+    card.append(info,remove);
+    if(file?.dir||item.files?.length!==1||!file.data||file.data.length>4*Math.ceil(composerAttachmentBytes/3))return card;
+    let bytes;
+    try{bytes=Uint8Array.from(atob(file.data),character=>character.charCodeAt(0));}catch(_){return card;}
+    const type=composerImageTypes.get(suffix);
+    if(!type){
+      const sample=bytes.subarray(0,1024);
+      let text;
+      try{text=new TextDecoder('utf-8',{fatal:true}).decode(sample,{stream:sample.length<bytes.length});}catch(_){return card;}
+      if(!text.trim()||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(text))return card;
+      const preview=el('pre',text.split(/\r\n?|\n/).slice(0,5).join('\n'),'am-attachment-text');
+      card.classList.add('am-attachment-with-text');
+      card.prepend(preview);
+      return card;
+    }
+    const url=URL.createObjectURL(new Blob([bytes],{type}));
+    const preview=el('img',undefined,'am-attachment-preview');
+    preview.hidden=true;preview.alt=item.name;
+    card.classList.add('am-attachment-with-preview');
+    preview.addEventListener('load',()=>{
+      URL.revokeObjectURL(url);info.hidden=true;preview.hidden=false;
+    },{once:true});
+    preview.addEventListener('error',()=>{
+      URL.revokeObjectURL(url);preview.remove();card.classList.remove('am-attachment-with-preview');
+    },{once:true});
+    card.prepend(preview);
+    preview.src=url;
+    return card;
   }
   function addComposerReferences(input,items){
     const current=composerAttachments.get(input)||[];
@@ -3615,7 +3662,6 @@
         if(isOpen()){menu.hidePopover();return;}
         if(busy)return;
         target={trigger,input,isDraft,computer:draftComputer.value,task:selectedTask};
-        $('task-draft-local-pick').hidden=false;
         manual.hidden=true;showPath.setAttribute('aria-expanded','false');
         status.textContent='';pathInput.value='';insertButton.disabled=true;
         menu.showPopover();trigger.setAttribute('aria-expanded','true');place(trigger);
@@ -3736,7 +3782,7 @@
       return file||entry?[{file,entry}]:[];
     });
     if(!sources.length)sources.push(...[...data.files].map(file=>({file})));
-    let remaining=112*1024,count=0;
+    let remaining=composerAttachmentBytes,count=0;
     const limit=()=>Error(tr('Вложения превышают лимит: 112 КБ или 64 файла и папки.'));
     const encode=async(file,path)=>{
       if(file.size>remaining)throw limit();
@@ -3897,8 +3943,7 @@
         }));
         if(!menu.matches(':popover-open'))menu.showPopover();
         const field=input.closest('.am-compose-field');
-        const attachments=field.previousElementSibling;
-        positionPopover(menu,attachments?.matches('.am-composer-attachments:not([hidden])')?attachments:field,260,false,true);
+        positionPopover(menu,field,260,false,true);
         highlight();
       }
       syncComposerCommands.set(input,()=>{
@@ -4772,15 +4817,30 @@
     const items=[];
     const thinking=new Map();
     const {results,paired}=commandResults(raw);
-    let preview=null;
+    let preview=null,lastTextIndex=-1,textPosition=0;
+    const appendText=item=>{
+      lastTextIndex=items.length;
+      const block={...item,textPosition:textPosition++};
+      items.push(block);
+      return block;
+    };
+    // A completed text can be a progress update. Only its own stream or an
+    // explicit final message identifies a replacement candidate without an
+    // exact match. Intervening tool activity keeps earlier progress in history.
+    let terminalStream=false;
     for(const [sourceIndex,item] of raw.entries()){
       if(item.kind==='thinking_start'){
-        thinking.set(item.title,Date.parse(item.at));
+        if(!thinking.has(item.title)){
+          thinking.set(item.title,{start:Date.parse(item.at),index:items.length,sourceIndex});
+          items.push(null);
+        }
         continue;
       }
       if(item.kind==='thinking_end'){
-        const start=thinking.get(item.title),end=Date.parse(item.at);
-        if(end>start)items.push({...item,kind:'thought',start,end,sourceIndex});
+        const interval=thinking.get(item.title),end=Date.parse(item.at);
+        if(interval&&(end-interval.start>=1000||item.text?.trim())){
+          items[interval.index]={...item,kind:'thought',start:interval.start,end,sourceIndex:interval.sourceIndex};
+        }
         thinking.delete(item.title);
         continue;
       }
@@ -4788,24 +4848,41 @@
       if(item.kind==='command_end'){items.push(item);continue;}
       if(paired.has(item))continue;
       if(item.kind==='text_delta'){
-        if(!preview)preview={...item,kind:'text',text:''};
+        if(!preview||preview.run!==item.run)preview=appendText({...item,kind:'text',text:'',streaming:true});
         preview.text+=item.text;
         preview.at=item.at;
+        terminalStream=true;
         continue;
-      }
-      if(preview){
-        if(!['text','report','question'].includes(item.kind))items.push(preview);
-        preview=null;
       }
       const text=(item.kind==='report'||item.kind==='outcome')&&item.text
         ? item.text.replace(/(?:^|\r?\n)\[Messenger\] Tokens of this task so far:[^\r\n]*/g,'')
         : item.text;
-      if(item.kind==='command_start')items.push({...item,sourceIndex,commandResult:results.get(item)});
+      if(item.kind==='text'&&preview&&preview.run===item.run){
+        items[lastTextIndex]={...item,textPosition:preview.textPosition};
+        preview=null;
+        continue;
+      }
+      if(preview&&item.kind==='question')items[lastTextIndex]=null;
+      preview=null;
+      const previous=items[lastTextIndex];
+      if(item.kind==='report'&&previous&&previous.run===item.run&&text?.trim()&&
+         (terminalStream||previous.title==='final_answer'||previous.text.trim()===text.trim())){
+        // The report is authoritative while the worker is still exiting.
+        // The public reply preceding the report tool can itself be commentary.
+        // Retain a distinct progress message inside the work disclosure.
+        const keepProgress=previous.title==='commentary'&&!text.trim().startsWith(previous.text.trim());
+        items[lastTextIndex]=keepProgress?{...previous,textPosition:'progress-'+previous.textPosition}:null;
+        items.push({...item,text,textPosition:previous.textPosition});
+      }else if(item.kind==='text'){
+        appendText(item);
+        terminalStream=false;
+      }else if(item.kind==='command_start')items.push({...item,sourceIndex,commandResult:results.get(item)});
       else if(item.kind==='tool')items.push({...item,sourceIndex});
       else items.push(text===item.text?item:{...item,text});
+      if(item.kind!=='text')terminalStream=false;
+      if(isTurnBoundary(item)||item.kind==='note')lastTextIndex=-1;
     }
-    if(preview)items.push(preview);
-    return items;
+    return items.filter(Boolean);
   }
   function completedChatWork(items,t){
     const history=new Map();
@@ -4818,8 +4895,8 @@
         start=Date.parse(it.at);
       }else if(it.kind==='report'||it.kind==='question'||it.kind==='outcome'||it.kind==='note'){
         // An outgoing note stays where it appeared in the transcript.
-        if(it.kind==='report'&&it.verified&&it.audience!=='held'&&it.text?.trim()){
-          const work={report:it,start,end:Date.parse(it.at)};
+        if(it.kind==='report'&&(it.verified||it.state==='running')&&it.audience!=='held'&&it.text?.trim()){
+          const work={start,end:it.verified?Date.parse(it.at):NaN};
           history.set(it,work);
           for(const step of steps)history.set(step,work);
         }
@@ -4931,6 +5008,7 @@
     }
     if(next.matches('.am-rich[data-feed-key]')){
       previous.className=next.className;
+      previous.toggleAttribute('data-streaming',next.hasAttribute('data-streaming'));
       updateFeedChildren(previous,[...next.children],(old,child)=>{
         if(window.taskFiles?.sameHTMLPreviewContent(old,child))return true;
         if(old.matches('p')&&child.matches('p')&&!old.attributes.length&&!child.attributes.length&&
@@ -4938,15 +5016,7 @@
            child.childNodes.length===1&&child.firstChild.nodeType===Node.TEXT_NODE){
           const prior=old.textContent,text=child.textContent;
           if(prior===text)return true;
-          if(prior&&text.startsWith(prior)&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&old.animate){
-            const suffix=el('span',text.slice(prior.length),'am-live-text');
-            old.append(suffix);
-            suffix.animate([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'}).finished.then(()=>{
-              if(suffix.parentNode!==old)return;
-              suffix.replaceWith(document.createTextNode(suffix.textContent));
-              old.normalize();
-            },()=>{});
-          }else old.textContent=text;
+          old.textContent=text;
           return true;
         }
         if(old.tagName!==child.tagName||old.attributes.length||child.attributes.length||
@@ -4958,6 +5028,45 @@
       return true;
     }
     return false;
+  }
+  function streamMotion(){
+    return matchMedia('(prefers-reduced-motion:no-preference) and (forced-colors:none)').matches;
+  }
+  let streamReveals=[];
+  function revealStreamSuffix(block,previous){
+    const pending=[];
+    for(const [i,row] of [...block.children].entries()){
+      if(!row.matches('p,pre'))continue;
+      const prior=previous[i]||'',text=row.textContent;
+      if(text===prior||!text.startsWith(prior))continue;
+      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
+      let offset=prior.length;
+      for(let node=walker.nextNode();node;node=walker.nextNode()){
+        if(offset<node.length&&!node.parentElement.closest('button'))
+          pending.push({node,offset});
+        offset=Math.max(0,offset-node.length);
+      }
+    }
+    if(!pending.length)return;
+    for(const animation of streamReveals)animation.finish();
+    streamReveals=[];
+    for(const {node,offset} of pending){
+      const tail=offset?node.splitText(offset):node;
+      if(!tail.data.trim())continue;
+      const fragment=el('span',tail.data,'am-live-text');
+      tail.replaceWith(fragment);
+      const animation=fragment.animate([
+        {backgroundSize:'0% 100%, 100% 100%'},
+        {backgroundSize:'150% 100%, 100% 100%'},
+      ],{duration:180,easing:'ease-out',fill:'forwards'});
+      streamReveals.push(animation);
+      const finish=()=>{
+        const parent=fragment.parentNode;
+        if(parent){fragment.replaceWith(tail);parent.normalize();}
+        streamReveals=streamReveals.filter(active=>active!==animation);
+      };
+      animation.finished.then(finish,finish);
+    }
   }
   const feedActionText=new WeakMap();
   function keepWorkerArticle(previous,next){
@@ -5035,7 +5144,7 @@
     }
     const running=t.state==='running'&&!t.pending_launch&&!t.remote?.unaccepted&&!taskUnreachable(t)&&!stopProgress(t)&&!t.quiet?.final_at&&online;
     const live=new Set(running?pending.values():[]);
-    const collectTools=key=>tools??={key,lines:[],thoughts:[],commandsOnly:true,reads:0,searches:0,unfinished:0,active:0,start:0,tracked:0};
+    const collectTools=key=>tools??={key,lines:[],commandsOnly:true,reads:0,searches:0,unfinished:0,active:0,start:0,tracked:0};
     const appendTool=(batch,it,key)=>{
       const action=toolAction(it);
       batch.at??=it.at;
@@ -5043,10 +5152,11 @@
       if(action.kind==='read')batch.reads++;
       if(action.kind==='search')batch.searches++;
       batch.commandsOnly&&=isCommandTool((it.title||'').toLowerCase());
+      if(batch.commandsOnly&&batch.lines.length===1)batch.command=commandText((it.text||'').trim());
     };
     const flushTools=()=>{
       if(tools?.lines.length||tools?.tracked){
-        const {key,lines,thoughts,commandsOnly,reads,searches,unfinished,active,start,tracked}=tools;
+        const {key,lines,commandsOnly,reads,searches,unfinished,active,start,tracked}=tools;
         const host=workerGroup(tools.at);
         if(!tracked&&lines.length===1){host.append(lines[0]);}
         else{
@@ -5055,22 +5165,20 @@
           const summary=el(lines.length?'summary':'div');
           const count=Math.max(lines.length,tracked);
           const commandCount=n=>actionCount(n,[tr('команда'),tr('команды'),tr('команд')]);
-          const completed=n=>(new Intl.PluralRules(amLocale).select(n)==='one'?tr('{commands} завершилась'):tr('{commands} завершились'))
-            .replace('{commands}',commandCount(n));
-          const finished=Math.max(0,count-unfinished);
-          let label=commandsOnly
-            ?unfinished?commandCount(count):completed(count)
-            :actionCount(count,[tr('действие'),tr('действия'),tr('действий')]);
+          let label=commandsOnly?commandCount(count):actionCount(count,[tr('действие'),tr('действия'),tr('действий')]);
           if(active){
-            const executing=(active===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(active));
-            label=commandsOnly&&finished
-              ?completed(finished)+', '+(active===1?tr('{count} выполняется'):tr('{count} выполняются')).replace('{count}',active)
-              :executing;
+            label=(active===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(active));
+          }else if(!unfinished&&count===1&&tools.command){
+            const line=tools.command.split(/\r?\n/,1)[0];
+            const short=line===tools.command&&line.length<=72?line:line.slice(0,71)+'…';
+            label=tr('Выполнено · {command}').replace('{command}',()=>short);
           }else if(!unfinished&&reads+searches===count){
             label=[
               reads&&actionCount(reads,[tr('файл'),tr('файла'),tr('файлов')]),
               searches&&actionCount(searches,[tr('поиск'),tr('поиска'),tr('поисков')])
             ].filter(Boolean).join(', ');
+          }else if(commandsOnly&&!unfinished){
+            label=count===1?tr('Выполнена 1 команда'):tr('Выполнено {commands}').replace('{commands}',commandCount(count));
           }
           const heading=el('span',undefined,'am-tool-group-title');
           const caption=el('span',label,active?'am-activity-sweep':'');
@@ -5083,7 +5191,6 @@
           }
           summary.append(heading);box.append(summary,...lines);host.append(box);
         }
-        host.append(...thoughts);
       }
       tools=null;
     };
@@ -5198,10 +5305,17 @@
     };
     const workerStatusHost=at=>lastWorkerContent||workerGroup(at);
     const workerMessages=new Map(),arrivingText=[];
+    const streamRows=new Map();
+    if(!fresh&&streamMotion()){
+      for(const block of thread.querySelectorAll('.am-rich[data-streaming]'))
+        streamRows.set(block.dataset.feedKey,[...block.children].map(row=>row.textContent));
+    }
     function appendWorkerText(it,cls,text=it.text,key){
       const content=workerGroup(it.at),block=richText(text,cls,reportFiles);
       if(key!=null)block.dataset.feedKey='worker-text-'+key;
-      if(!fresh&&activeStates.includes(t.state)&&(it.kind==='report'||it.kind==='text'&&!workHistory.has(it)))arrivingText.push(block);
+      if(it.streaming&&it.kind==='text'&&!workHistory.has(it)){
+        block.setAttribute('data-streaming','');
+      }else if(!fresh&&activeStates.includes(t.state)&&(it.kind==='report'&&key==null||it.kind==='text'&&!workHistory.has(it)))arrivingText.push(block);
       content.append(block);
       if(taskSidebarPreview&&it.text&&(cls||!workHistory.has(it))){
         const article=content.closest('article');
@@ -5233,12 +5347,10 @@
       }
       if(caption)initialDelivery=[caption.replace('{computer}',()=>computer),style];
     }
-    let waitingQuestion=false,textPosition=0;
-    const runningCommands=new Set();
+    let waitingQuestion=false;
     for(const [index,it] of items.entries()){
-      if(it.kind==='command_end'){runningCommands.delete(commandIdentity(it));continue;}
+      if(it.kind==='command_end')continue;
       if(it.kind==='command_start'){
-        runningCommands.add(commandIdentity(it));
         const batch=collectTools(it.sourceIndex);
         batch.tracked++;
         batch.at??=it.at;
@@ -5254,17 +5366,16 @@
       }
       if(it.kind==='thought'){
         if(!workHistory.has(it))continue;
-        const thought=chatStatus(tr('Думал {duration}').replace('{duration}',commandElapsed(it.start,it.end)));
+        flushTools();
+        const thought=chatStatus(it.end-it.start>=1000
+          ?tr('Думал {duration}').replace('{duration}',commandElapsed(it.start,it.end))
+          :tr('Резюме рассуждения'));
+        if(it.text?.trim())thought.append(el('p',it.text));
         thought.dataset.feedKey='thought-'+it.sourceIndex;
-        if(tools&&runningCommands.size)tools.thoughts.push(thought);
-        else{
-          flushTools();
-          workerGroup(it.at).append(thought);
-        }
+        workerGroup(it.at).append(thought);
         continue;
       }
       if(it.kind!=='tool')flushTools();
-      if(isTurnBoundary(it))runningCommands.clear();
       if(it.kind==='task'){outgoingMessage(it,initialDelivery);continue;}
       if(it.kind==='note'){
         const delivery={
@@ -5278,8 +5389,7 @@
       if(it.kind==='answer'){outgoingMessage(it);continue;}
       if(it.kind==='accepted')continue;
       if(it.kind==='text'){
-        const position=textPosition++;
-        if(it.text.trim()!==workHistory.get(it)?.report.text.trim())appendWorkerText(it,undefined,it.text,position);
+        appendWorkerText(it,undefined,it.text,it.textPosition);
         continue;
       }
       if(it.kind==='tool'){
@@ -5304,7 +5414,7 @@
         if(group?.childElementCount&&workHistory.has(it)){
           const {start,end}=workHistory.get(it);
           const label=end>=start
-            ?tr('Работа заняла {duration}').replace('{duration}',commandElapsed(start,end))
+            ?tr('Ход работы')+' · '+commandElapsed(start,end)
             :tr('Ход работы');
           const details=el('details',undefined,'am-tool am-work-history');
           details.dataset.key='progress-'+(it.run||it.at);
@@ -5313,7 +5423,7 @@
           details.append(el('summary',label),steps);
           group.append(details);
         }
-        const c=appendWorkerText(it,'am-disposition',listed?.text??it.text);
+        const c=appendWorkerText(it,'am-disposition',listed?.text??it.text,it.textPosition);
         if(it.images?.length)c.append(pictures(it.images));
         const fileKey=it.run||it.at||index;
         if(changes){
@@ -5364,8 +5474,15 @@
       for(const [article,message] of workerMessages)appendMessageTime(article,null,message.at,message.parts.join('\n\n'),true);
     }
     const turnItems=raw.slice(raw.findLastIndex(it=>it.kind==='task'||it.kind==='answer')+1);
-    const phase=turnItems.findLast(it=>['thinking_start','thinking_end','command_start','tool','text_delta','text','report','question','outcome'].includes(it.kind))?.kind;
-    const progress=turnProgress(t,phase,live.size>0,quiet,waitingQuestion);
+    let phase;
+    for(const {kind} of turnItems){
+      if(['thinking_start','thinking_end','text_delta','text','report','question','outcome'].includes(kind))phase=kind;
+      // Tool events can arrive inside an open reasoning interval. The command
+      // row owns the status until it finishes, then the interval is visible.
+      else if(['command_start','tool'].includes(kind)&&phase!=='thinking_start')phase=kind;
+    }
+    const hasOutput=turnItems.some(it=>['command_start','tool','text_delta','text'].includes(it.kind));
+    const progress=turnProgress(t,phase,live.size>0,hasOutput,quiet,waitingQuestion);
     if(progress||taskSidebarPreview&&quiet){
       const host=workerStatusHost(t.started_at||t.created_at);
       if(progress)host.append(progress);
@@ -5381,6 +5498,10 @@
       return next.dataset.feedKey?.startsWith('outgoing-')&&
         (keepOutgoingDelivery(previous,next)||window.taskFiles?.sameHTMLPreviewContent(previous,next));
     });
+    if(!fresh&&streamMotion()){
+      for(const block of thread.querySelectorAll('.am-rich[data-streaming]'))
+        revealStreamSuffix(block,streamRows.get(block.dataset.feedKey)||[]);
+    }
     if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
       for(const block of arrivingText){
         if(block.isConnected)block.animate?.([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'});
@@ -5441,7 +5562,7 @@
   function chatStatus(text,cls=''){
     return el('div',text,'am-chat-status '+cls);
   }
-  function turnProgress(t,lastKind,commandVisible,quiet,waitingQuestion){
+  function turnProgress(t,lastKind,commandVisible,hasOutput,quiet,waitingQuestion){
     if(!activeStates.includes(t.state)||taskUnreachable(t)||(waitingQuestion&&!stopProgress(t)))return null;
     let text,working=false;
     if(!online)text=tr('Клиент недоступен');
@@ -5455,10 +5576,10 @@
       working=true;
     }else{
       working=true;
-      if(commandVisible||lastKind==='text_delta')return null;
+      if(commandVisible||lastKind==='text_delta'||quiet&&!quiet.hidden)return null;
       if(lastKind==='thinking_start')text=tr('Думаю');
       else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')text=tr('Завершает работу');
-      else if(lastKind)text=tr('Работает');
+      else if(hasOutput)return null;
       else text=tr('Ожидаем ответ');
     }
     const progress=chatStatus(undefined,'am-turn-progress');
@@ -8003,9 +8124,12 @@
   $('answer-text').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();sendAnswer();}});
   $('project-dialog-close').addEventListener('click',()=>$('project-dialog').close());
   const settingsTrigger=$('settings-open'),settingsMenu=$('settings-menu');
+  const settingsDialog=$('settings-dialog');
+  let settingsPointerDismissal=false,settingsMenuPointerDismissal=false;
   const settingsMenuItems=()=>[...settingsMenu.querySelectorAll('button:not(:disabled)')];
   const positionSettingsMenu=()=>positionPopover(settingsMenu,settingsTrigger,null,false,true);
   function toggleSettingsMenu(keyboard){
+    settingsMenuPointerDismissal=false;
     if(settingsMenu.matches(':popover-open')){settingsMenu.hidePopover();return;}
     settingsMenu.showPopover();
     positionSettingsMenu();
@@ -8018,10 +8142,20 @@
     event.preventDefault();
     if(!settingsMenu.matches(':popover-open'))toggleSettingsMenu(true);
   });
-  settingsMenu.addEventListener('toggle',()=>settingsTrigger.setAttribute('aria-expanded',String(settingsMenu.matches(':popover-open'))));
+  document.addEventListener('pointerdown',event=>{
+    if(settingsMenu.matches(':popover-open')&&!settingsMenu.contains(event.target)&&!settingsTrigger.contains(event.target)){
+      settingsMenuPointerDismissal=true;
+    }
+  },true);
+  settingsMenu.addEventListener('toggle',()=>{
+    const open=settingsMenu.matches(':popover-open');
+    settingsTrigger.setAttribute('aria-expanded',String(open));
+    if(!open&&settingsMenuPointerDismissal)settingsTrigger.blur();
+  });
   settingsMenu.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!event.isComposing){
       event.preventDefault();event.stopPropagation();
+      settingsMenuPointerDismissal=false;
       settingsMenu.hidePopover();settingsTrigger.focus();return;
     }
     const direction=event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:0;
@@ -8034,6 +8168,7 @@
   const openSettingsAction=$('settings-menu-open');
   openSettingsAction.prepend(settingsTrigger.querySelector('svg').cloneNode(true));
   function chooseSettingsAction(action){
+    settingsMenuPointerDismissal=false;
     settingsMenu.hidePopover();
     settingsTrigger.focus();
     action();
@@ -8044,8 +8179,9 @@
     if(taskSidebarPreview)show('settings');
     else{$('settings-dialog').showModal();renderNotices();loadServer();}
   }));
-  $('settings-dialog').addEventListener('close',renderNotices);
-  $('settings-dialog').addEventListener('close',()=>{if(tab==='voice')composerDictation?.cancel();});
+  settingsDialog.addEventListener('close',renderNotices);
+  settingsDialog.addEventListener('close',()=>{if(tab==='voice')composerDictation?.cancel();});
+  settingsDialog.addEventListener('close',()=>{if(settingsPointerDismissal)settingsTrigger.blur();});
   const microphonePaths=['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z','M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M9 21h6'];
   const speechPaths=['M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14'];
   const pauseSpeechPaths=['M9 5H6v14h3zM18 5h-3v14h3z'];
@@ -8108,7 +8244,7 @@
       if(dialog.open)return;
       if(tab!=='stats'){
         if(tab!=='tasks')show('tasks');
-        $('settings-open').focus();
+        if(!settingsPointerDismissal)settingsTrigger.focus({preventScroll:true});
       }
     });
     const statistics=$('stats-dialog');
@@ -8124,7 +8260,14 @@
     });
   }
   $('auto-update-toggle').addEventListener('click',toggleAutoUpdate);
-  $('settings-close').addEventListener('click',()=>$('settings-dialog').close());
+  function closeSettings(pointer){
+    settingsPointerDismissal=pointer;
+    settingsDialog.close();
+  }
+  settingsDialog.addEventListener('beforetoggle',event=>{
+    if(event.newState==='open')settingsPointerDismissal=false;
+  });
+  $('settings-close').addEventListener('click',event=>closeSettings(event.detail!==0));
   setupPictureViewer();
   $('fb-open').addEventListener('click',()=>chooseSettingsAction(openFeedback));
   $('fb-close').addEventListener('click',()=>$('fb-dialog').close());
@@ -8150,7 +8293,10 @@
     const outside=event=>{const r=dialog.getBoundingClientRect();return event.target===dialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom);};
     dialog.addEventListener('mousedown',event=>{downOutside=outside(event);});
     dialog.addEventListener('click',event=>{
-      if(downOutside&&outside(event)&&(dialog.id!=='update-dialog'||updateRun?.error))dialog.close();
+      if(downOutside&&outside(event)&&(dialog.id!=='update-dialog'||updateRun?.error)){
+        if(dialog===settingsDialog)closeSettings(true);
+        else dialog.close();
+      }
       downOutside=false;
     });
   }
@@ -9061,6 +9207,7 @@
   window.addEventListener('resize',()=>{if(sleepMenu.matches(':popover-open'))positionPopover(sleepMenu,sleepButton,234,false,true);});
   sleepSelect.addEventListener('change',()=>saveSleep(sleepSelect.value));
 
+  const windowSetupEnabled=root.dataset.windowSetup==='on';
   const setupDialog=el('dialog',undefined,'am-session-dialog am-window-setup');
   setupDialog.id='window-setup-dialog';
   const setupTitle=el('h3');setupTitle.id='window-setup-title';setupTitle.tabIndex=-1;
@@ -9086,7 +9233,7 @@
   openSetup.id='window-setup-open';
   openSetup.classList.add('am-settings-action');
   setupSetting.append(el('span',tr('Первоначальная настройка')),openSetup);
-  if(!paneHost){root.append(setupDialog);preferencesPanel.append(setupSetting);}
+  if(!paneHost&&windowSetupEnabled){root.append(setupDialog);preferencesPanel.append(setupSetting);}
 
   let setupPage=0,setupBusy=false,setupFromSettings=false,setupProviderChoice='',defaultTaskModel='';
   let setupOpenedProject='',setupLoaded=false,setupOpened=false;
@@ -9204,7 +9351,7 @@
   const setupPages=[tr('Язык и оформление'),tr('Агент и модель'),tr('Рабочая папка'),tr('Сеть и координатор'),tr('Уведомления')];
   setupBody.append(setupCount,...setupSections,setupStatus);
   setupDialog.append(setupHeader,setupBody,setupNav);
-  if(!paneHost)for(const field of [setupLang,setupTheme,setupAgent,setupModel,setupNotice])field.enhance();
+  if(!paneHost&&windowSetupEnabled)for(const field of [setupLang,setupTheme,setupAgent,setupModel,setupNotice])field.enhance();
   function pauseWindowSetup(screen){
     if(setupBusy)return;
     setupDialog.close();
@@ -9248,7 +9395,7 @@
     setupTitle.focus();
   }
   function showWindowSetup(page,fromSettings=false){
-    if(setupDialog.open)return;
+    if(!windowSetupEnabled||setupDialog.open)return;
     setupOpened=true;setupFromSettings=fromSettings;
     setupTheme.select.value=$('theme-select').value;
     syncSelects();
@@ -9279,10 +9426,10 @@
   function loadWindowSetup(){
     setupLoaded=true;
     let resume=null;
-    try{resume=sessionStorage.getItem('kotel-window-setup-resume');sessionStorage.removeItem('kotel-window-setup-resume');}catch(_){}
+    if(windowSetupEnabled)try{resume=sessionStorage.getItem('kotel-window-setup-resume');sessionStorage.removeItem('kotel-window-setup-resume');}catch(_){}
     api('/api/onboarding').then(state=>{
       if(!defaultTaskModel&&typeof state?.model==='string'){defaultTaskModel=state.model;if(draftOpen)renderTaskDraft();}
-      if(setupOpened)return;
+      if(!windowSetupEnabled||setupOpened)return;
       if(resume==='settings'){
         if(taskSidebarPreview)show('settings');
         else if(!$('settings-dialog').open)$('settings-dialog').showModal();

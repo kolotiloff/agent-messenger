@@ -585,7 +585,18 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 			case "item.started":
 				return appendCommandEvent(nil, "thinking_start", item["id"])
 			case "item.completed":
-				return appendCommandEvent(nil, "thinking_end", item["id"])
+				entries := appendCommandEvent(nil, "thinking_end", item["id"])
+				if len(entries) > 0 {
+					summary, _ := item["summary"].([]any)
+					var parts []string
+					for _, part := range summary {
+						if text, ok := part.(string); ok && strings.TrimSpace(text) != "" {
+							parts = append(parts, text)
+						}
+					}
+					entries[0].Text = strings.Join(parts, "\n\n")
+				}
+				return entries
 			}
 			return nil
 		}
@@ -602,7 +613,11 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 		switch item["type"] {
 		case "agent_message":
 			if text, _ := item["text"].(string); strings.TrimSpace(text) != "" {
-				out = append(out, FeedEntry{Kind: "text", Text: text})
+				entry := FeedEntry{Kind: "text", Text: text}
+				if phase, _ := item["phase"].(string); phase == "commentary" || phase == "final_answer" {
+					entry.Title = phase
+				}
+				out = append(out, entry)
 			}
 		case "command_execution":
 			command, _ := item["command"].(string)

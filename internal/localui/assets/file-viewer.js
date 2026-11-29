@@ -45,8 +45,8 @@ window.taskFiles = (() => {
     return link;
   }
 
-  function inline(parent, text, source, styled = false) {
-    const pattern = new RegExp('(`[^`\\n]+`)|' + markdownLink.source + (styled ? '|(\\*\\*[^*\\n]+\\*\\*|\\*[^*\\n]+\\*)' : ''), 'g');
+  function inline(parent, text, source) {
+    const pattern = new RegExp('(`[^`\\n]+`)|' + markdownLink.source + '|(\\*\\*[^*\\n]+\\*\\*|\\*[^*\\n]+\\*)', 'g');
     let offset = 0;
     for (const match of text.matchAll(pattern)) {
       const [raw, code, label, uri, emphasis] = match;
@@ -156,14 +156,14 @@ window.taskFiles = (() => {
         if (index < lines.length) index++;
         node = make('pre', contents.join('\n'), 'am-code-block');
       } else if (heading) {
-        node = inline(make('h' + heading[1].length), heading[2], source, true);
+        node = inline(make('h' + heading[1].length), heading[2], source);
       } else if (table) {
         node = make('div', undefined, 'am-file-table-scroll');
         const table = make('table', undefined, 'am-file-table');
         const addRow = (section, value, tag) => {
           const tr = make('tr');
           for (const cell of value.trim().replace(/^\||\|$/g, '').split('|')) {
-            tr.append(inline(make(tag), cell.trim(), source, true));
+            tr.append(inline(make(tag), cell.trim(), source));
           }
           section.append(tr);
           return tr;
@@ -182,20 +182,20 @@ window.taskFiles = (() => {
         const marker = ordered ? /^\s*\d+[.)]\s+(.+)$/ : /^\s*[-+*]\s+(.+)$/;
         node = make(ordered ? 'ol' : 'ul');
         if (ordered) node.start = Number(list[2]);
-        node.append(inline(make('li'), list[3], source, true));
+        node.append(inline(make('li'), list[3], source));
         while (index < lines.length && marker.test(lines[index])) {
           const value = lines[index++].match(marker)[1];
-          const li = inline(make('li'), value, source, true);
+          const li = inline(make('li'), value, source);
           if (index === line) target = li;
           node.append(li);
         }
       } else if (row.startsWith('> ')) {
-        node = inline(make('blockquote'), row.slice(2), source, true);
+        node = inline(make('blockquote'), row.slice(2), source);
       } else {
-        node = inline(make('p'), row, source, true);
+        node = inline(make('p'), row, source);
         while (index < lines.length && lines[index].trim() && !/^\s*(?:#{1,6}\s|`{3,}|~{3,}|>\s|[-+*]\s|\d+[.)]\s)/.test(lines[index])) {
           node.append(' ');
-          inline(node, lines[index++], source, true);
+          inline(node, lines[index++], source);
         }
       }
       parent.append(node);

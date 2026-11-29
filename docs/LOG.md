@@ -2,6 +2,36 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Verify chat activity through report completion
+
+Codex recovered the local review changes and reproduced loss of streamed commentary immediately before a report. The window now preserves that progress in the disclosure and reconciles the live answer with the authoritative report. A command owns its active status and clock. The idle text after command completion is gone, and a completed single command has an identifying caption. Chromium and WebKit verified the phase transitions, revised text with emphasis and an image, and stable history on reopen.
+
+Built local Mac Preview 204 from `c9a4ddb4fd489754c918c5ac6b0d39f480fff917`. Verified the archive checksum, extracted app signature and embedded revision. A fresh task on the installed background client supplied 13 text deltas and two commands. The window reused the answer element at report receipt and verification across 1,247 sampled frames. The local native preview showed both command captions and the intervening progress in the finished chat. This run provided no reasoning markers. Fixtures exercised that phase and the optional public summary. Publication and the signed upgrade from build 203 remain pending in PR #279.
+
+## 2026-11-29 — T-058 T-374 T-397 — Correct local review feedback
+
+Resumed app-server turns subtract the prior cumulative model usage before recording the run. Settings pointer dismissal clears gear focus, and Escape retains keyboard focus recovery. Fast reply fragments immediately settle the previous animated fragment.
+
+## 2026-11-29 — T-397 — Reveal incoming reply fragments
+
+New plain text appears at receipt and gains contrast from left to right over 180 ms, including the first fragment and new paragraphs. Existing text and layout stay in place. Reduced motion and forced colors use ordinary text.
+
+## 2026-11-29 — T-397 — Keep one streamed answer through report verification
+
+Completed reasoning intervals under one second stay out of the work disclosure. A matching report adopts the streamed answer block at receipt, preserving it while verification finishes. An earlier progress message and tool disclosures remain in the work history.
+
+## 2026-11-29 — T-389 — Align the attachment picker menu
+
+The attachment popover shares the standard action-row styles and separates the file, folder and path commands by the small spacing token. File and folder actions clear their backgrounds immediately while disabled by the pending system dialog. Chromium and WebKit held both picker requests open and verified the spacing, neutral fills, cancellation and successful attachment.
+
+## 2026-11-29 — T-389 — Add composer attachment previews
+
+Image thumbnails and plain-text snippets appear above the existing input row. Text keeps its indentation, the file extension labels the card, and folders retain their own label. Chromium and WebKit checked preview rendering and the outgoing attachment payload. Recorded the window receiving five simulated Codex text deltas before the final report. Publication remains paused for local review.
+
+## 2026-11-29 — T-384 — Disable the first-run wizard for local review
+
+The owner paused publication and asked to hide the wizard while preserving its implementation. The window defaults the setup flag to off. Checks verify that a pending installation and a saved wizard step cannot surface it, that General omits the entry, and that the opt-in flow stays covered.
+
 ## 2026-11-29 — T-374 T-384 — Capture the release candidate UI
 
 Captured the five first-run steps and the changed screens with fictional tasks and agents. The narrow file panel exposed multiline HTML action captions. The file panel now uses the single-line HTML menu styles, and the 650 px regression check confirms that the four captions fit and align in Chromium and WebKit. The idle revision-watch fixture starts with a saved project so its request counts measure idle traffic after project selection. Its unchanged-request and incremental-feed assertions passed on both engines.

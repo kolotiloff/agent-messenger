@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/app.js" defer></script></head>
-<body><div id="am-concept" data-chat-font="inter"><div class="am-window"><div id="boot-cover" class="am-boot" role="status" aria-live="polite"><span class="am-spinner" aria-hidden="true"></span><p class="am-boot-title">Kotel</p><p id="boot-text" class="am-boot-text">Запуск…</p></div>
+<body><div id="am-concept" data-chat-font="inter" data-window-setup="off"><div class="am-window"><div id="boot-cover" class="am-boot" role="status" aria-live="polite"><span class="am-spinner" aria-hidden="true"></span><p class="am-boot-title">Kotel</p><p id="boot-text" class="am-boot-text">Запуск…</p></div>
 <header class="am-titlebar"><div class="am-brand">Kotel</div><span class="am-demo">Локальный клиент, альфа</span></header>
 <div id="notices" class="am-notices"><div id="restart-wait-status" role="status" hidden><button id="restart-wait-show" class="am-notice am-small" type="button" aria-haspopup="dialog" aria-controls="restart-dialog">Обновление ждёт окончания задач</button></div><div id="notice-cards" class="am-notice-cards" role="status" aria-live="polite" hidden></div></div><div class="am-shell"><aside class="am-sidebar" aria-label="Проект и компьютеры">
 <button id="task-new" class="am-quiet-button am-card-icon" type="button" aria-label="Новая задача" title="Новая задача" aria-controls="task-draft" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Новая задача</span></button>
@@ -127,11 +127,9 @@
   <p id="task-draft-status" class="am-small" role="status"></p>
 </form>
 <div id="task-draft-add-menu" class="am-select-menu am-draft-add-menu" popover="auto" role="dialog" aria-label="Вложения">
-  <div id="task-draft-local-pick">
-    <button id="task-draft-file" class="am-quiet-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8.5 8.5a4.2 4.2 0 0 1-6-6l9-9a2.8 2.8 0 0 1 4 4l-8.8 8.8a1.4 1.4 0 0 1-2-2L15 8"/></svg>Добавить файл…</button>
-    <button id="task-draft-folder" class="am-quiet-button" type="button">Добавить папку…</button>
-  </div>
-  <button id="task-draft-show-path" class="am-quiet-button" type="button" aria-controls="task-draft-manual-path" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 16-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 6a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m-6 7 6-6"/></svg>Указать путь…</button>
+  <button id="task-draft-file" class="am-select-option" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8.5 8.5a4.2 4.2 0 0 1-6-6l9-9a2.8 2.8 0 0 1 4 4l-8.8 8.8a1.4 1.4 0 0 1-2-2L15 8"/></svg>Добавить файл…</button>
+  <button id="task-draft-folder" class="am-select-option" type="button">Добавить папку…</button>
+  <button id="task-draft-show-path" class="am-select-option" type="button" aria-controls="task-draft-manual-path" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 16-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 6a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m-6 7 6-6"/></svg>Указать путь…</button>
   <div id="task-draft-manual-path" class="am-folder-pick" hidden><input type="text" id="task-draft-path" aria-label="Путь на компьютере исполнителя" placeholder="Путь к файлу или папке" maxlength="4096" autocomplete="off" spellcheck="false"><button id="task-draft-insert-path" type="button" disabled>Вставить</button></div>
   <p id="task-draft-path-status" class="am-small am-muted" role="status"></p>
 </div>

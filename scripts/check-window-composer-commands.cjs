@@ -12,7 +12,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const page = await browser.newPage({viewport:{width:1200,height:800},locale:'ru-RU'});
     page.setDefaultTimeout(5000);
     const medium = 'gpt-6.2-sol[effort=medium]', high = 'gpt-6.2-sol[effort=high]';
-    let incompatible = false, delayNext, delayUsage, usage = 0;
+    const textAttachment = '# Plan\n\n  Keep the indentation.';
+    const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
+    let incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
     const probes = [], taskStarts = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
@@ -36,6 +38,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (endpoint === '/api/task-start') {
         taskStarts.push(route.request().postDataJSON());
         return route.fulfill({json:{ok:true,result:'fixture-new-task'}});
+      }
+      if (endpoint === '/api/pick') {
+        const {kind}=route.request().postDataJSON();
+        await new Promise(resolve=>pickerStarted(resolve));
+        return route.fulfill({json:{ok:true,attachments:kind==='attach-file'?[attachment]:[]}});
       }
       if (endpoint.startsWith('/api/')) {
         const fixture = reply(url,url.searchParams.get('project') || 'game',projects);
@@ -145,6 +152,36 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert(await visible('/reasoning').isVisible());
     await input.press('Enter');
     await modelOption('Sol 6.2 High').click();
+    await input.fill('/attach');
+    await visible('/attach').waitFor();
+    await input.press('Enter');
+    const attachMenu=page.locator('#task-draft-add-menu:popover-open');
+    const filePicker=attachMenu.getByRole('button',{name:'Добавить файл…',exact:true});
+    const folderPicker=attachMenu.getByRole('button',{name:'Добавить папку…',exact:true});
+    const pathPicker=attachMenu.getByRole('button',{name:'Указать путь…',exact:true});
+    const rows=await Promise.all([filePicker,folderPicker,pathPicker].map(button=>button.boundingBox()));
+    assert.deepEqual(rows.slice(1).map((row,index)=>row.y-rows[index].y-rows[index].height),[4,4]);
+    for(const [button,kind] of [[folderPicker,'attach-folder'],[filePicker,'attach-file']]){
+      const pickerReady=new Promise(resolve=>{pickerStarted=resolve;});
+      const request=page.waitForRequest(candidate=>candidate.url().endsWith('/api/pick'));
+      await button.click();
+      assert.equal((await request).postDataJSON().kind,kind);
+      const releasePicker=await pickerReady;
+      await attachMenu.locator('#task-draft-file:disabled').waitFor();
+      const fills=await attachMenu.locator('button.am-select-option:disabled').evaluateAll(options=>
+        options.map(option=>getComputedStyle(option).backgroundColor));
+      assert.deepEqual(fills,['rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)']);
+      releasePicker();
+      if(kind==='attach-folder')await attachMenu.locator('#task-draft-folder:enabled').waitFor();
+    }
+    const attachments = page.locator('#task-draft .am-compose-field > .am-composer-attachments');
+    const filePreview = attachments.locator('pre');
+    await filePreview.waitFor();
+    assert.equal(await filePreview.textContent(),textAttachment);
+    await input.fill('/');
+    await visible('/model').waitFor();
+    const menuBox=await picker.boundingBox(), attachmentsBox=await attachments.boundingBox();
+    assert(menuBox.y+menuBox.height<=attachmentsBox.y,'slash commands open above attached files');
     await input.fill('Fixture prompt');
     const sent = page.waitForRequest(request=>request.url().endsWith('/api/task-start'));
     await input.press('Enter');
@@ -153,6 +190,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(payload.agent,'codex');
     assert.equal(payload.computer,'');
     assert.equal(payload.text,'Fixture prompt');
+    assert.deepEqual(payload.attachments,[attachment]);
     assert.deepEqual(errors,[]);
     console.log('Composer commands passed');
   } finally {

@@ -1088,7 +1088,7 @@ The chat composer can select the model and access for the next launch of an exis
 
 ## D-282 — Put live activity in the conversation
 
-T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed. When the provider has ended an activity and has provided no new phase, leave the last completed action or message visible without a second progress label.
+T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed (superseded in part by D-300). When the provider has ended an activity and has provided no new phase, leave the last completed action or message visible without a second progress label.
 
 ## D-283 — Use the workspace for report previews
 
@@ -1175,3 +1175,9 @@ Use one diagonal-arrow control to expand a conversation or file pane across the 
 Keep worker progress visible during a turn. When its verified report is published, fold the preceding worker steps into a disclosure above it. Use the recorded interval for the label when both timestamps are known. Keep the report, its attachments, and delivery and failure information visible outside the disclosure. An outgoing message stays at its position in the transcript. A live thinking or working label uses a text shimmer. A running command group carries its own activity label and timer. New long command lines appear with a short reveal, and each line keeps its position during refreshes. Follow the operating system motion preference. A group containing only completed reads and searches reports separate counts. Count the visible actions so each count corresponds to rows in the disclosure. Mixed groups keep their generic count and active command groups retain their live heading.
 
 A Codex command's completion updates the disclosure at its launch position. Use the command ID in its run to attach the completion details. Preserve the command's open state and keep intervening progress text in transcript order.
+
+## D-300 — Show observed activity and keep a single report in the chat
+
+A running command owns its group's live caption and elapsed time. When it ends, show any still-open reasoning interval. Wait for the first output when no specific phase is known. Between later events the last message or completed action remains visible. A completed reasoning item may supply a public summary for the work history. Private reasoning content stays out of the feed. This refines D-282 and D-299.
+
+A saved report takes over the terminal reply block while the worker exits. The work disclosure becomes available at that point. Its elapsed duration requires a verified finish time. Preserve distinct progress messages in that disclosure, including a streamed commentary message immediately before the report. Report verification and delivery still follow the existing run rules.

@@ -209,7 +209,22 @@ func TestTaskFeedEntries(t *testing.T) {
 	}
 }
 
-func TestTaskFeedThinkingKeepsOnlyLifecycle(t *testing.T) {
+func TestCodexTaskFeedMessagePhases(t *testing.T) {
+	for _, phase := range []string{"commentary", "final_answer", ""} {
+		var got []FeedEntry
+		stream := codexTaskStream{write: func(raw []byte) { got = append(got, TaskFeedEntries("codex", raw)...) }}
+		item, err := json.Marshal(map[string]string{"type": "agentMessage", "text": "Hello", "phase": phase})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream.item("item/completed", item)
+		if len(got) != 1 || got[0] != (FeedEntry{Kind: "text", Title: phase, Text: "Hello"}) {
+			t.Fatalf("phase %q: %+v", phase, got)
+		}
+	}
+}
+
+func TestTaskFeedThinkingKeepsLifecycleAndPublicSummary(t *testing.T) {
 	for _, tc := range []struct{ provider, event, kind, id string }{
 		{"claude", `{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":"private"}}}`, "thinking_start", "1"},
 		{"claude", `{"type":"stream_event","event":{"type":"content_block_stop","index":1}}`, "thinking_end", "1"},
@@ -223,12 +238,60 @@ func TestTaskFeedThinkingKeepsOnlyLifecycle(t *testing.T) {
 	}
 	var got []FeedEntry
 	stream := codexTaskStream{write: func(raw []byte) { got = append(got, TaskFeedEntries("codex", raw)...) }}
-	item := json.RawMessage(`{"type":"reasoning","id":"item-1","text":"private"}`)
+	item := json.RawMessage(`{"type":"reasoning","id":"item-1","content":["private"],"summary":["public"]}`)
 	stream.item("item/started", item)
 	stream.item("item/completed", item)
 	if len(got) != 2 || got[0] != (FeedEntry{Kind: "thinking_start", Title: "item-1"}) ||
-		got[1] != (FeedEntry{Kind: "thinking_end", Title: "item-1"}) {
+		got[1] != (FeedEntry{Kind: "thinking_end", Title: "item-1", Text: "public"}) {
 		t.Fatalf("reasoning markers: %+v", got)
+	}
+}
+
+func TestCodexTaskServerReportsOnlyCurrentTurnUsage(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		resumed       bool
+		replay        string
+		first, second string
+		want          Usage
+	}{
+		{"new", false, "", `"total":{"inputTokens":20,"cachedInputTokens":12,"outputTokens":2}`,
+			`"total":{"inputTokens":53,"cachedInputTokens":34,"outputTokens":6}`, Usage{Input: 53, Cached: 34, Output: 6}},
+		{"historical replay", true, `"total":{"inputTokens":100,"cachedInputTokens":60,"outputTokens":10}`,
+			`"total":{"inputTokens":120,"cachedInputTokens":72,"outputTokens":12}`,
+			`"total":{"inputTokens":153,"cachedInputTokens":94,"outputTokens":16}`, Usage{Input: 53, Cached: 34, Output: 6}},
+		{"first update carries baseline", true, "",
+			`"total":{"inputTokens":120,"cachedInputTokens":72,"outputTokens":12},"last":{"inputTokens":20,"cachedInputTokens":12,"outputTokens":2}`,
+			`"total":{"inputTokens":153,"cachedInputTokens":94,"outputTokens":16}`, Usage{Input: 53, Cached: 34, Output: 6}},
+		{"no trustworthy baseline", true, "", `"total":{"inputTokens":120,"cachedInputTokens":72,"outputTokens":12}`,
+			`"total":{"inputTokens":153,"cachedInputTokens":94,"outputTokens":16}`, Usage{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var result TaskEventResult
+			stream := codexTaskStream{thread: "thread", resumed: tc.resumed, write: func(raw []byte) {
+				ParseTaskEvent("codex", raw, &result)
+			}}
+			usage := func(thread, turn, data string) {
+				stream.accept(codexFrame{Method: "thread/tokenUsage/updated", Params: json.RawMessage(
+					`{"threadId":"` + thread + `","turnId":"` + turn + `","tokenUsage":{` + data + `}}`)})
+			}
+			if tc.replay != "" {
+				usage("thread", "previous", tc.replay)
+			}
+			stream.turn = "current"
+			usage("thread", "current", tc.first)
+			usage("thread", "current", tc.second)
+			usage("other", "current", `"total":{"inputTokens":400}`)
+			stream.accept(codexFrame{Method: "turn/completed", Params: json.RawMessage(
+				`{"threadId":"thread","turn":{"id":"current","status":"completed"}}`)})
+			if tc.want == (Usage{}) {
+				if result.Usage != nil {
+					t.Fatalf("unknown baseline reported usage: %+v", result.Usage)
+				}
+			} else if result.Usage == nil || *result.Usage != tc.want {
+				t.Fatalf("usage = %+v, want %+v", result.Usage, tc.want)
+			}
+		})
 	}
 }
 
