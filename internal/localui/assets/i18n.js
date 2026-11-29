@@ -459,7 +459,6 @@
   'Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.':'No answer, the result is unknown. Check the state before trying again.',
   'Проверьте введённые данные.':'Check what you entered.',
   'Действие не подтверждено. Проверьте состояние и повторите.':'The action was not confirmed. Check the state and try again.',
-  '<1 мин':'<1 min',
   ' мин':' min',
   ' ч':' h',
   ' млн':'M',

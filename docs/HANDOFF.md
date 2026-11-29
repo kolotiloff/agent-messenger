@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-400 applies the same one-minute minimum to elapsed times in the task list and archive for all agents, including tasks already finished. Queued for the next release on `codex/t400-unified-task-durations`.
+
 T-398 and T-399 are queued for the next release on `codex/t398-report-files-and-profiles`, stacked on T-396/T-397. The window checks report and change-card paths against this computer's registered copy of the task project. Confirmed missing paths appear as plain text with a muted caption. Agent settings can prepare and select a separate Kotel profile for future tasks. Existing tasks retain their recorded profile. Cursor stores history separately with the managed profile and keeps its shared sign-in. A signed release and live provider acceptance remain pending.
 
 T-397 uses one conversation status style for delivery, questions, reports, launch and stop states. The worker row stays visible while switching from queued to awaiting the first output. The conversation renders actual partial text while it arrives. The task mailbox exchanges progress more frequently while a network task is running. A standalone coordinator fixture still receives its report, and the assigned worker cannot elevate itself through the assignment text. Queued for the next release.

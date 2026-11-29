@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-400 | Use the same minimum elapsed time in task statuses for every agent. | window | Queued for the next release. The browser fixture covers short completed sessions from all three agents and the archive. |
 | T-399 | Offer a separate Kotel history for new agent tasks. | window / worker | Queued for the next release. An explicit setting selects the profile for future tasks. Existing tasks keep their recorded profile. Cursor sign-in is shared. Live provider acceptance remains pending. |
 | T-398 | Show whether files in conversation cards exist in the local project copy. | window / worker | Queued for the next release. A bounded local lookup marks confirmed missing paths. Browser fixtures cover the compact and expanded rows. |
 | T-397 | Align chat statuses, retain the launch caption, and deliver partial responses promptly. | window / network | Same draft as T-396. Browser fixtures cover progress and message transitions. Loopback coverage verifies two separate chunks before the end of the remote run. Standalone coordinator regression verified with a simulated client. Queue for the next release. |

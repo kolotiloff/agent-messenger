@@ -350,8 +350,7 @@
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
-    const m=Math.max(0,Math.round((b-a)/60000));
-    if(m<1)return to?tr('<1 мин'):'1'+tr(' мин');
+    const m=Math.max(1,Math.round((b-a)/60000));
     if(m<60)return m+tr(' мин');
     const h=Math.floor(m/60);return h+tr(' ч')+(m%60?' '+m%60+tr(' мин'):'');
   }

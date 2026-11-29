@@ -1102,3 +1102,7 @@ Check report and change-card paths inside the registered local copy of the task 
 ## D-289 — Separate the history of future tasks by profile
 
 Agent settings can prepare and select a profile under the computer's Kotel data directory. Tasks retain their saved profile for all subsequent runs. The action leaves existing histories and credentials in place. Cursor needs separate overrides for configuration and history, and still uses shared sign-in. A marker limits the extra history override to managed profiles so earlier custom profiles keep their original history location.
+
+## D-290 — Display a one-minute minimum for task durations
+
+Use the same elapsed-time formatter for every agent and task state. At minute precision, show a minimum of one minute. Keep the existing rounding for longer durations and the second-by-second timer for active commands.

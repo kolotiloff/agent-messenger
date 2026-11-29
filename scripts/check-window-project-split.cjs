@@ -257,10 +257,10 @@ if (require.main === module) (async()=>{
       await page.context().close();
     }
     let personal=makeTask('personal','game','claude','Личный чат',0,{keep_open:true,pending_launch:true});
-    let replyItems=[{kind:'text',at:iso(0),text:'Сообщение из game'}];
+    let replyItems=[{kind:'text',at:iso(0),text:'Сообщение из game'}], shortTasks=[];
     const personalPage=await open([projects[0]],{width:1200,height:800},'dark',url=>{
       if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
-        return {json:{...reply(url,'game',[projects[0]]),tasks:[personal]}};
+        return {json:{...reply(url,'game',[projects[0]]),tasks:[personal,...shortTasks]}};
       }
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===personal.id){
         const items=[
@@ -335,7 +335,11 @@ if (require.main === module) (async()=>{
     assert.equal(await personalThread.getByText('Отчёт сохранён без подтверждения запуска').count(),0);
     personal={...personal,quiet:{final_at:iso(2)}};
     await linger.waitFor();
-    personal={...personal,state:'done',quiet:null,can_continue:true,finished_at:iso(0)};
+    const shortEnd=new Date(Date.parse(personal.started_at)+12_000).toISOString();
+    personal={...personal,state:'done',quiet:null,can_continue:true,finished_at:shortEnd};
+    shortTasks=['codex','cursor'].map(agent=>makeTask('short-'+agent,'game',agent,'Короткая задача '+agent,0,{
+      state:'done',keep_open:true,started_at:personal.started_at,finished_at:shortEnd
+    }));
     replyItems.at(-1).verified=true;
     replyItems.at(-1).state='finished';
     await linger.waitFor({state:'hidden'});
@@ -345,12 +349,16 @@ if (require.main === module) (async()=>{
     await personalPage.locator('#list-toggle').click();
     const personalRow=personalPage.locator('#machines .am-sidebar-task').filter({hasText:'Личный чат'});
     const personalArchive=personalPage.locator('#task-list .am-archive-task').filter({hasText:'Личный чат'});
-    await personalRow.waitFor();
+    await personalRow.getByText('Работал 1 мин',{exact:true}).waitFor();
+    for(const agent of ['codex','cursor']){
+      const row=personalPage.locator('#machines .am-sidebar-task').filter({hasText:'Короткая задача '+agent});
+      await row.getByText('Работал 1 мин',{exact:true}).waitFor();
+    }
     assert.equal(await personalArchive.count(),0);
     await personalRow.click({button:'right'});
     const personalMenu=personalPage.locator('#device-menu');
     await personalMenu.getByRole('menuitem',{name:'Отправить в архив',exact:true}).click();
-    await personalArchive.waitFor();
+    await personalArchive.locator('.am-task-usage').getByText('1 мин',{exact:true}).waitFor();
     assert.equal(await personalRow.count(),0);
     assert.equal(seen.filter(request=>request.path==='/api/task-archive').at(-1).body,
       JSON.stringify({task:personal.id,action:'archive',version:0}));

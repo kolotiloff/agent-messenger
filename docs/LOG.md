@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-400 — Use consistent task durations
+
+Show one minute as the minimum in the shared task duration formatter for running and finished tasks. The window fixture covers short completed chats in the sidebar and archive. Queued for the next release.
+
 ## 2026-11-29 — T-398 and T-399 — File availability and separate agent history
 
 Mark confirmed missing paths in report cards and keep the existing file viewer for available paths. Add an explicit per-agent profile choice for future tasks and retain the saved profile of existing tasks. Use browser fixtures and offline tests for the file rows, profile selection and saved task binding. Queued for the next release.
