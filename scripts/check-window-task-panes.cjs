@@ -415,20 +415,26 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await sidebarTask.getAttribute('aria-pressed'),'true');
     async function checkDateBelowTab(title){
       const feed=content(title).locator('#thread');
-      const startDate=content(title).locator('#conversation-date');
-      await feed.evaluate(node=>{node.scrollTop=0;});
       const header=await cell(title).locator(':scope > .am-pane-header').boundingBox();
-      const scrollBox=await feed.boundingBox(), dateBox=await startDate.boundingBox();
-      const inset=await feed.evaluate(node=>parseFloat(getComputedStyle(node).paddingBlockStart));
+      const scrollBox=await feed.boundingBox();
       assert(Math.abs(scrollBox.y-header.y-header.height)<1,'the thread starts below its own tab');
-      assert(Math.abs(dateBox.y-scrollBox.y-inset)<1,'the date follows the thread inset');
-      assert(await startDate.evaluate(node=>node.parentElement.id==='thread'&&node===node.parentElement.firstElementChild));
-      const firstMessage=await feed.locator('.am-message').first().boundingBox();
-      assert(firstMessage.y>dateBox.y+dateBox.height,'the first message follows the date with a gap');
-      assert(await startDate.evaluate(node=>{
-        const {x,y,width,height}=node.getBoundingClientRect();
-        return document.elementFromPoint(x+width/2,y+height/2)===node;
-      }),'the date is fully visible');
+      const dateLayout=await feed.evaluate(async node=>{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        node.scrollTop=0;
+        const date=node.firstElementChild;
+        const {x,y,width,height}=date.getBoundingClientRect();
+        return {
+          first:date.id,
+          top:y-node.getBoundingClientRect().top,
+          inset:parseFloat(getComputedStyle(node).paddingBlockStart),
+          messageGap:node.querySelector('.am-message').getBoundingClientRect().top-y-height,
+          visible:document.elementFromPoint(x+width/2,y+height/2)===date,
+        };
+      });
+      assert.equal(dateLayout.first,'conversation-date');
+      assert(Math.abs(dateLayout.top-dateLayout.inset)<1,'the date follows the thread inset');
+      assert(dateLayout.messageGap>0,'the first message follows the date with a gap');
+      assert(dateLayout.visible,'the date is fully visible');
     }
     await checkDateBelowTab(second);
     await checkDateBelowTab(first);
