@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 updates the footer inset during the reply input event and keeps the end of the chat visible while the field grows or shrinks. An earlier reading position stays in place. Local Chromium and WebKit fixtures verified the change at three viewport sizes.
+
 T-397 folds the final response's preceding work into one disclosure above the verified report. The live transcript renders work as it arrives, with a text shimmer for thinking and active commands. The command count and timer share a row, and short reveals mark the arrival of new long command lines. Completed reasoning intervals, progress text, and tool disclosures can be reopened in order. The final response and its file and image attachments stay visible. Groups of completed reads and searches show separate counts and retain their rows and disclosure state when the feed refreshes.
 
 The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
