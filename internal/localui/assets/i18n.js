@@ -1051,7 +1051,6 @@
   'Проверка обновлений недоступна в этой сборке.':'Update checks are unavailable in this build.',
   'Опубликованная версия не найдена.':'No published version was found.',
   'Доступно обновление':'Update available',
-  'В работе':'Working',
   'Ожидаем ответ':'Waiting for a reply',
   'Размышляет':'Thinking',
   'Пишет ответ':'Writing a reply',

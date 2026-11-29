@@ -10,7 +10,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 T-268 opens worker pictures in the main window from any conversation pane and batches wheel zoom by frame. T-361 opens local Markdown in a workspace tab with a single file actions menu and opens local scripts in a read-only preview window. The existing project scope applies. Remote file paths still identify the executor. T-363 keeps compact report lists and preserves a disclosure click through feed refreshes. T-390 indents agents below the computer name and separates computer groups. T-393 uses distinct red and yellow access colors.
 
-T-248 keeps author labels off outgoing owner and legacy unattributed messages in the main chat. T-385 keeps live activity in the conversation and shows reasoning only while the worker reports a reasoning phase. Local Mac review build 158 includes these changes. T-391 uses the shared dialog header for the network review and shows pending checks on individual devices.
+T-248 keeps author labels off outgoing owner and legacy unattributed messages in the main chat. T-385 keeps live activity in the conversation and shows reasoning only while the worker reports a reasoning phase. The action group shows the running command or a completed count, with no generic status between observed phases. T-391 uses the shared dialog header for the network review and shows pending checks on individual devices.
 
 T-390 gives the sidebar limits button a static ring and lists resets in local calendar time. Unreported usage is marked unavailable. T-393 colors the composer shield by access mode and describes the current session setting when it is known.
 

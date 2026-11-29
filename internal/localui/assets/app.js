@@ -4273,7 +4273,7 @@
         if(!start&&lines.length===1){host.append(lines[0]);}
         else{
           const command=tools.command;
-          const liveCommand=start&&!lines.length&&command?{title:'Команда',text:command}:null;
+          const liveCommand=start&&command?{title:'Команда',text:command}:null;
           if(liveCommand)lines.push(toolLine(liveCommand,toolAction(liveCommand)));
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
@@ -4561,7 +4561,7 @@
       if(lastKind==='thinking_start')text=tr('Размышляет');
       else if(lastKind==='text_delta')text=tr('Пишет ответ');
       else if(['task','accepted','answer','note'].includes(lastKind))text=tr('Ожидаем ответ');
-      else text=tr('В работе');
+      else return null;
     }
     const progress=el('div',text,'am-turn-progress am-small am-muted');
     progress.classList.toggle('am-tool-running-label',working);

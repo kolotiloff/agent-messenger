@@ -1073,7 +1073,7 @@ The chat composer can select the model and access for the next launch of an exis
 
 ## D-282 — Put live activity in the conversation
 
-T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed.
+T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed. When the provider has ended an activity and has provided no new phase, leave the last completed action or message visible without a second progress label.
 
 ## D-283 — Use the workspace for report previews
 

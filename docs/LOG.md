@@ -8,7 +8,7 @@ The main window opens images from any pane and coalesces wheel zoom updates. Loc
 
 ## 2026-11-28 — T-385 — Activity in the conversation
 
-Live phase labels scroll with the messages. Running commands use the action group. Reasoning is shown from provider lifecycle events with no reasoning content in the feed.
+Live phase labels scroll with the messages. Running commands use the action group and show the current command alongside completed commands. The completed count stays visible between activity phases. Reasoning is shown from provider lifecycle events with no reasoning content in the feed.
 
 ## 2026-11-28 — T-363, T-390 and T-393 — Report files, limits and access
 
