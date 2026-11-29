@@ -189,6 +189,19 @@ async function stalledPlayer(browser) {
 async function native(browser) {
   const page = await setup(browser, true, route => route.fulfill({status:404}));
   try {
+    const mutations = await page.evaluate(({voices, denis}) => {
+      const snapshot = {voices, selected:denis, playback_error:true, download_error:true};
+      window.kotelConversationAudio(snapshot);
+      const observer = new MutationObserver(() => {});
+      for (const id of ['speech-sample', 'speech-playback-status', 'speech-download-status']) {
+        observer.observe(document.getElementById(id), {childList:true, subtree:true});
+      }
+      window.kotelConversationAudio(snapshot);
+      const count = observer.takeRecords().length;
+      observer.disconnect();
+      return count;
+    }, {voices, denis});
+    assert.equal(mutations, 0, 'an unchanged speech snapshot preserves caption text nodes');
     const actions = await page.evaluate(({voices, denis, lj}) => {
       const voice = document.getElementById('speech-voice');
       const choose = id => {

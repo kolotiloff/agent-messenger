@@ -759,14 +759,26 @@ window.taskFiles = (() => {
   }
 
   const htmlMenuTriggers = new WeakMap();
+  let openHTMLMenu;
   function positionHTMLMenu(menu) {
     window.messengerPositionPopover(menu, htmlMenuTriggers.get(menu), null, true);
   }
 
   window.addEventListener('resize', () => {
-    const menu = document.querySelector('.am-html-snippet-menu:popover-open');
-    if (menu) positionHTMLMenu(menu);
+    if (openHTMLMenu?.matches(':popover-open')) positionHTMLMenu(openHTMLMenu);
   });
+  function followHTMLMenuScroll(event) {
+    const menu = openHTMLMenu;
+    if (!menu) return;
+    if (!menu.isConnected) {
+      openHTMLMenu = null;
+    } else if (!menu.contains(event.target) && menu.matches(':popover-open')) {
+      if (event.type === 'wheel') menu.hidePopover();
+      else positionHTMLMenu(menu);
+    }
+  }
+  document.addEventListener('scroll', followHTMLMenuScroll, true);
+  document.addEventListener('wheel', followHTMLMenuScroll, {capture:true, passive:true});
 
   function htmlSnippet(text) {
     const title = document.createElement('textarea');
@@ -793,6 +805,7 @@ window.taskFiles = (() => {
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', more.title);
     htmlMenuTriggers.set(menu, more);
+    more.popoverTargetElement = menu;
     const status = make('div', undefined, 'am-muted am-html-snippet-status');
     status.setAttribute('role', 'status');
     const doc = {ref, file:{format:'html', text}, status};
@@ -812,14 +825,34 @@ window.taskFiles = (() => {
     };
     menuAction('Скопировать HTML', 'copy', copy(doc, text));
     menuAction('Открыть в отдельном окне', 'window', () => openSeparate(doc));
-    more.addEventListener('click', () => {
-      if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
-      menu.showPopover({source:more});
-      positionHTMLMenu(menu);
-      menu.firstElementChild.focus({preventScroll:true});
+    let menuVersion = 0;
+    menu.addEventListener('beforetoggle', event => {
+      const version = ++menuVersion;
+      const open = event.newState === 'open';
+      more.setAttribute('aria-expanded', String(open));
+      if (open) {
+        openHTMLMenu = menu;
+        requestAnimationFrame(() => {
+          if (version !== menuVersion || !menu.matches(':popover-open')) return;
+          positionHTMLMenu(menu);
+          menu.firstElementChild.focus({preventScroll:true});
+        });
+      } else if (openHTMLMenu === menu) {
+        openHTMLMenu = null;
+      }
     });
-    menu.addEventListener('beforetoggle', event => more.setAttribute('aria-expanded', String(event.newState === 'open')));
+    // WebKit moves focus out on mouse-down even when the click targets a menu
+    // button. Let the native popover dismiss outside clicks and track Tab here.
     menu.addEventListener('keydown', event => {
+      if (event.key === 'Tab') {
+        const version = menuVersion;
+        requestAnimationFrame(() => {
+          if (version === menuVersion && (!document.hasFocus() || !menu.contains(document.activeElement))) {
+            menu.hidePopover();
+          }
+        });
+        return;
+      }
       if (event.key === 'Escape' && !event.isComposing) {
         event.preventDefault();
         menu.hidePopover();

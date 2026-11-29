@@ -1768,11 +1768,12 @@ if (require.main === module) (async()=>{
         thread.scrollTop=oldEnd;
         input.value=text;
         input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
-        await new Promise(resolve=>requestAnimationFrame(()=>{
-          // Reproduce delivery of the old scroll limit after the input layout.
-          thread.scrollTop=oldEnd;
-          requestAnimationFrame(resolve);
-        }));
+        const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+        // Reproduce an old scroll limit delivered after the first two paint frames.
+        for(let index=0;index<3;index++)await frame();
+        thread.scrollTop=oldEnd;
+        await frame();
+        await frame();
         return end()-thread.scrollTop;
       },longAnswer);
       assert(distanceAfterRollback<=1,distanceAfterRollback+'px from the end after the old scroll limit was delivered');

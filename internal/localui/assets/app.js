@@ -5486,8 +5486,18 @@
     if(/is not set up on this computer/.test(text||''))return tr('На компьютере «')+name+tr('» этот агент не настроен. Настройте его там на вкладке агентов.');
     return '';
   }
-  let replyEndFrame=0;
-  function cancelReplyEndCheck(){cancelAnimationFrame(replyEndFrame);replyEndFrame=0;}
+  let replyEndResize,replyEndTimer;
+  function cancelReplyEndCheck(){
+    clearTimeout(replyEndTimer);
+    replyEndResize=null;
+  }
+  function restoreReplyEnd(){
+    const resize=replyEndResize;
+    if(resize&&feedShown===resize.task&&taskThread.scrollHeight-taskThread.clientHeight===resize.end&&
+       Math.abs(taskThread.scrollTop-resize.oldEnd)<=1){
+      followFeedEnd(taskThread);
+    }
+  }
   // The reply box is one line and grows only while its text does not fit;
   // the stop and send buttons stay at its bottom.
   function sizeAnswer(){
@@ -5502,20 +5512,10 @@
     if(!follow)return;
     const end=taskThread.scrollHeight-taskThread.clientHeight;
     if(end<=oldEnd||Math.abs(taskThread.scrollTop-end)>1)return;
-    const task=feedShown;
-    // WebKit can deliver the old scroll limit after the synchronous write.
-    // Reconcile that position while this footer resize is still settling.
-    const checkEnd=()=>{
-      if(feedShown===task&&taskThread.scrollHeight-taskThread.clientHeight===end&&
-         Math.abs(taskThread.scrollTop-oldEnd)<=1){
-        followFeedEnd(taskThread);
-        toBottomState();
-      }
-    };
-    replyEndFrame=requestAnimationFrame(()=>{
-      checkEnd();
-      replyEndFrame=requestAnimationFrame(()=>{replyEndFrame=0;checkEnd();});
-    });
+    // Browsers can deliver the old scroll limit after the synchronous write.
+    // Reconcile that position on its scroll event while the resize settles.
+    replyEndResize={task:feedShown,oldEnd,end};
+    replyEndTimer=setTimeout(cancelReplyEndCheck,250);
   }
   function sizeComposer(input,expand=true){
     input.style.height='';input.style.overflowY='';
@@ -8702,15 +8702,19 @@
       if(button.dataset.playback!==mode){
         button.dataset.playback=mode;
         button.replaceChildren(svgIcon({play:speechPaths,pause:pauseSpeechPaths,resume:resumeSpeechPaths}[mode]));
+        button.title=label;
+        button.setAttribute('aria-label',label);
+        button.setAttribute('aria-pressed',String(active&&!paused));
       }
-      button.title=label;
-      button.setAttribute('aria-label',label);
-      button.setAttribute('aria-pressed',String(active&&!paused));
+    };
+    const speechCaption=(id,text)=>{
+      const node=$(id);
+      if(node.textContent!==text)node.textContent=text;
     };
     const paintPlayback=()=>{
       root.querySelectorAll('[data-read-message]').forEach(readLabel);
       if(!paneHost){
-        $('speech-sample').textContent=playing?tr('Остановить озвучку'):tr('Прослушать пример');
+        speechCaption('speech-sample',playing?tr('Остановить озвучку'):tr('Прослушать пример'));
         $('speech-sample').disabled=!playing&&!$('speech-voice').value;
       }
     };
@@ -8733,10 +8737,10 @@
       projectOptions(select,choices,choices.some(([id])=>id===selected)?selected:choices[0][0]);
       syncSelects();
       paintPlayback();
-      $('speech-playback-status').textContent=payload.playback_error?tr('Не удалось озвучить сообщение'):'';
+      speechCaption('speech-playback-status',payload.playback_error?tr('Не удалось озвучить сообщение'):'');
       $('speech-packs').hidden=!voices.length;
       $('speech-download-status').hidden=!payload.download_error;
-      $('speech-download-status').textContent=payload.download_error?tr('Не удалось изменить установленный голос'):'';
+      speechCaption('speech-download-status',payload.download_error?tr('Не удалось изменить установленный голос'):'');
       const list=$('speech-models');
       const busy=voices.some(voice=>voice.downloading);
       if(voiceRows.length!==voices.length||voices.some((voice,index)=>voice.id!==voiceRows[index].id)){
@@ -8915,7 +8919,10 @@
     }
   });});
   root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-thread,.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports').forEach(element=>gutterObserver.observe(element));
-  taskThread.addEventListener('scroll',toBottomState,{passive:true});
+  taskThread.addEventListener('scroll',()=>{
+    restoreReplyEnd();
+    toBottomState();
+  },{passive:true});
   for(const type of ['wheel','pointerdown','keydown'])
     taskThread.addEventListener(type,cancelReplyEndCheck,{capture:true,passive:true});
   $('to-bottom').addEventListener('click',()=>{const t=$('thread');t.scrollTo({top:t.scrollHeight,behavior:'smooth'});});

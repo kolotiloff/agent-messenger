@@ -806,7 +806,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const menuFixture = '[data-menu-fixture]';
     const menuTrigger = 'button[aria-haspopup]';
     const openMenu = '.am-html-snippet-menu:popover-open';
-    const measureHTMLMenu = menu => menu.evaluate(node => {
+    const measureHTMLMenu = menu => menu.evaluate(async node => {
+      await new Promise(resolve => requestAnimationFrame(resolve));
       const bounds = node.getBoundingClientRect();
       const viewport = document.documentElement;
       const options = [...node.querySelectorAll('button')].map(button => {
@@ -915,6 +916,26 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.keyboard.press('Escape');
       await menu.waitFor({state:'hidden'});
       assert.equal(await trigger.evaluate(button => button === document.activeElement), true);
+
+      await trigger.click();
+      await measureHTMLMenu(menu);
+      await trigger.click();
+      await menu.waitFor({state:'hidden'});
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+
+      await trigger.press('Enter');
+      await measureHTMLMenu(menu);
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Tab');
+      await menu.waitFor({state:'hidden'});
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+
+      await trigger.press('Enter');
+      await measureHTMLMenu(menu);
+      await card.evaluate(node => {
+        node.parentElement.dispatchEvent(new WheelEvent('wheel',{deltaY:190}));
+      });
+      await menu.waitFor({state:'hidden'});
       await card.evaluate(node => node.remove());
     }
     await page.emulateMedia({colorScheme:'dark', reducedMotion:'no-preference'});
