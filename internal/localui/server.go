@@ -256,6 +256,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		if r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-trust" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" {
 			deadline = 5 * time.Second
 		}
+		if r.URL.Path == "/api/codex-composer-commands" {
+			deadline = 12 * time.Second
+		}
 		if r.URL.Path == "/api/check-cli" {
 			deadline = 20 * time.Second
 		}
@@ -733,7 +736,7 @@ func taskMutation(path string) bool {
 	switch path {
 	case "/api/usage-export":
 		return true
-	case "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
+	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true
 	}
 	return false
@@ -747,6 +750,19 @@ func validTaskHistoryFilter(agent, computer string) bool {
 
 func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bool) {
 	switch path {
+	case "/api/codex-composer-commands":
+		var input *struct {
+			Project string `json:"project"`
+			Model   string `json:"model"`
+		}
+		if decoder.Decode(&input) != nil || input == nil ||
+			(input.Project == "") != (input.Model == "") || (input.Project != "" && !core.ValidProjectName(input.Project)) {
+			return control.Request{}, false
+		}
+		if _, _, err := modelcatalog.Resolve("codex", input.Model); err != nil {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "codex-composer-commands", Project: input.Project, Model: input.Model}, true
 	case "/api/codex-account-limits":
 		var input struct{}
 		if err := decoder.Decode(&input); err != nil {

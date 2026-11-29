@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -176,7 +177,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "window-changes" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" {
+			if request.Cmd == "window-changes" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" || request.Cmd == "codex-composer-commands" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -197,6 +198,22 @@ func dispatch(handler Handler, request Request) Response {
 
 func dispatchContext(ctx context.Context, handler Handler, request Request) Response {
 	switch request.Cmd {
+	case "codex-composer-commands":
+		h, ok := handler.(interface {
+			CodexComposerCommands(context.Context, string, string) (adapters.CodexComposerCommands, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		result, err := h.CodexComposerCommands(ctx, request.Project, request.Model)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	case "codex-account-limits":
 		h, ok := handler.(interface{ RefreshCodexLimits(context.Context) error })
 		if !ok {

@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"sync"
@@ -127,26 +128,39 @@ func checkedLimit(l adapters.LimitState, at time.Time) core.AgentLimit {
 // asks it for the account limits and stops it with its whole process group.
 // It sends no request that creates a thread or calls a model.
 func readCodexLimits(ctx context.Context, cli, environment, dir string) (adapters.LimitState, error) {
+	l, err := withCodexReadServer(cli, environment, dir, func(w io.Writer, r io.Reader, version string) (adapters.LimitState, error) {
+		return adapters.ReadCodexLimits(ctx, w, r, version)
+	})
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return l, errors.New("Codex did not answer in time")
+	}
+	return l, err
+}
+
+// withCodexReadServer owns the short-lived process shared by the read-only
+// account and catalog RPCs. Task workers have their own launch path.
+func withCodexReadServer[T any](cli, environment, dir string, read func(io.Writer, io.Reader, string) (T, error)) (T, error) {
+	var zero T
 	args, err := adapters.CodexLimitArgs(cli)
 	if err != nil {
-		return adapters.LimitState{}, err
+		return zero, err
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = ProfileEnvironment(os.Environ(), "codex", environment)
 	cmd.Dir = dir
 	if err := platform.SetNewGroup(cmd); err != nil {
-		return adapters.LimitState{}, err
+		return zero, err
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return adapters.LimitState{}, err
+		return zero, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return adapters.LimitState{}, err
+		return zero, err
 	}
 	if err := platform.StartGroup(cmd); err != nil {
-		return adapters.LimitState{}, err
+		return zero, err
 	}
 	pgid := cmd.Process.Pid
 	if obs, err := platform.ReadObservation(cmd.Process.Pid); err == nil {
@@ -168,9 +182,5 @@ func readCodexLimits(ctx context.Context, cli, environment, dir string) (adapter
 		})
 	}
 	defer stop()
-	l, err := adapters.ReadCodexLimits(ctx, stdin, stdout, buildinfo.Version)
-	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return l, errors.New("Codex did not answer in time")
-	}
-	return l, err
+	return read(stdin, stdout, buildinfo.Version)
 }

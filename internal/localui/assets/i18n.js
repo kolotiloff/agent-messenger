@@ -138,6 +138,7 @@
   'Команды':'Commands',
   'Добавить файл или папку':'Add a file or folder',
   'Выбрать модель':'Choose a model',
+  'Выбрать уровень рассуждений Codex':'Choose the Codex reasoning effort',
   'Открыть новую задачу':'Open a new task',
   'Показать контекст и токены задачи':'Show context and task tokens',
   'Описание новой задачи':'New task description',

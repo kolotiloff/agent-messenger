@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-388 adds `/reasoning` to the new-task picker for local Codex workers when app-server confirms another configured effort for the selected model. Opening it filters the existing model picker. The selected effort follows the normal task launch. The local `/usage` action requires a successful account RPC, and a changed route discards any earlier capability response. Chromium and WebKit fixtures cover agent, model, computer, old-client and delayed-response cases. Installed-provider acceptance remains pending.
+
 The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
 
 T-397 displays each arriving text fragment immediately and fades in new plain-text suffixes in the existing paragraph. The history does not animate on open. The same update carries the revised browser assertions for live phases, tooltips, archive alignment, and opening date clipping.

@@ -44,6 +44,20 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/task?id=task-1", ""); code != 200 || got[1].Cmd != "task-feed" || got[1].MessageID != "task-1" {
 		t.Fatalf("task %d %+v", code, got)
 	}
+	if code, _ := do("POST", "/api/codex-composer-commands", `{"project":"Game","model":"model[effort=medium]"}`); code != 200 ||
+		got[len(got)-1].Cmd != "codex-composer-commands" || got[len(got)-1].Project != "Game" || got[len(got)-1].Model != "model[effort=medium]" {
+		t.Fatalf("composer capability %d %+v", code, got[len(got)-1])
+	}
+	for _, payload := range []string{`{"computer":"other"}`, `{"model":"model"}`, `{"command":"/shell"}`, `null`} {
+		if code, _ := do("POST", "/api/codex-composer-commands", payload); code != 400 {
+			t.Fatalf("invalid composer capability %s: %d", payload, code)
+		}
+	}
+	outdated = true
+	if code, body := do("POST", "/api/codex-composer-commands", `{}`); code != 502 || !strings.Contains(body, "client_outdated") {
+		t.Fatalf("older background client: %d %s", code, body)
+	}
+	outdated = false
 	if code, _ := do("GET", "/api/task", ""); code != 400 {
 		t.Fatalf("task without id %d", code)
 	}
