@@ -205,7 +205,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const loadingFrame=panel(first).locator('iframe');
     assert.equal(await loadingFrame.evaluate(node=>getComputedStyle(node).visibility),'hidden');
     showFirstFrame();
-    await content(first).getByText('Ответ по задаче game-1').waitFor();
+    await content(first).locator('.am-disposition').getByText(/Тесты прошли/).waitFor();
     const modelTrigger=content(first).locator('#answer-context').getByRole('button',{name:'Модель',exact:true});
     await modelTrigger.click();
     const remoteModels=content(first).locator('#answer-model-menu:popover-open');
@@ -404,7 +404,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await page.locator('dialog[open]').count(),0);
     assert.equal(writes.some(write=>write.path==='/api/task-cancel'),false);
     await open(second);
-    await content(second).getByText('Ответ по задаче game-2').waitFor();
+    await content(second).locator('.am-disposition').getByText('Guide',{exact:true}).waitFor();
     assert.equal(await panel(first).count(),0);
     const hiddenReads=count('game-1'), visibleReads=count('game-2');
     await page.waitForTimeout(350);
@@ -487,7 +487,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     if(output)await page.screenshot({path:path.join(output,'task-split-preview.png')});
     await page.mouse.up();
     await preview.waitFor({state:'hidden'});
-    await content(second).getByText('Ответ по задаче game-2').waitFor();
+    await content(second).locator('.am-disposition').getByText('Guide',{exact:true}).waitFor();
     assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
     assert.equal(await primary.inputValue(),'Основной черновик');
     assert.equal(await strip.isVisible(),false);
@@ -760,6 +760,46 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(archiveDivider.column,'2');
     assert.equal(archiveDivider.width,'1px');
     assert.equal(archiveDivider.color,archiveDivider.panelColor);
+    async function measureHTMLMenu(width) {
+      await page.setViewportSize({width,height:900});
+      return content(second).locator('#thread').evaluate(thread => {
+        const snippet = window.taskFiles.htmlSnippet('<title>HTML fixture</title>');
+        thread.prepend(snippet);
+        snippet.querySelector('button[aria-haspopup]').click();
+        const menu = snippet.querySelector('.am-html-snippet-menu:popover-open');
+        const bounds = menu.getBoundingClientRect();
+        const options = [...menu.querySelectorAll('button')].map(button => {
+          const icon = button.querySelector('svg').getBoundingClientRect();
+          const caption = button.lastChild;
+          const range = document.createRange();
+          range.selectNodeContents(caption);
+          const label = range.getBoundingClientRect();
+          // Chromium can expose a second rectangle on the same line for clipped text.
+          const lines = new Set([...range.getClientRects()].map(rect => rect.top)).size;
+          return {lines, iconX:icon.left, labelX:label.left, labelRight:label.right,
+            clipped:caption.scrollWidth > caption.clientWidth, tooltip:caption.title};
+        });
+        menu.hidePopover();
+        snippet.remove();
+        return {left:bounds.left, right:bounds.right, paneWidth:document.documentElement.clientWidth, options};
+      });
+    }
+    for (const width of [1180, 1070]) {
+      const menu = await measureHTMLMenu(width);
+      const [copy, open] = menu.options;
+      assert(menu.paneWidth < 310, 'the HTML action menu is tested in a narrow split pane');
+      assert(menu.left >= 0 && menu.right <= menu.paneWidth, 'the menu stays inside the pane');
+      assert.deepEqual([copy.lines, open.lines], [1, 1], `both labels use one line at ${width}px`);
+      assert.equal(copy.iconX, open.iconX);
+      assert.equal(copy.labelX, open.labelX);
+      if (width === 1180) {
+        assert(menu.options.every(option => !option.clipped && option.labelRight < menu.right), 'the full labels are visible');
+      } else {
+        assert(open.clipped, 'the narrowest pane truncates the longer label');
+        assert.equal(open.tooltip, 'Открыть в отдельном окне');
+      }
+    }
+    await page.setViewportSize({width:1450,height:900});
     await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Развернуть панель'}).click();
     assert.equal((await archiveCaptionDivider()).content,'none','expanding a pane hides the archive divider');
     await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Восстановить раскладку'}).click();
@@ -940,7 +980,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(continuation.model,'gpt-6.2-astra[effort=high]');
     assert.equal(continuation.access,'standard');
     resumedPrimary=true;
-    const thinking=page.locator('#thread .am-message-content > .am-turn-progress').getByText('Размышляет',{exact:true});
+    const thinking=page.locator('#thread .am-message-content > .am-turn-progress').getByText('Думаю',{exact:true});
     await thinking.waitFor();
     const statusFontSize=await thinking.evaluate(note=>getComputedStyle(note.closest('.am-chat-status')).fontSize);
     assert(await stopped.evaluate(note=>note.closest('article').nextElementSibling.querySelector('.am-outgoing').textContent.includes('Продолжи проверку')));

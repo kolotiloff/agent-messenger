@@ -4148,17 +4148,27 @@
       if(isCommandTool((it.title||'').toLowerCase()))row.addEventListener('toggle',function showSyntax(){
         if(!row.open)return;
         highlightCommand(body,it.text);
+        if(row.dataset.revealCommand){
+          delete row.dataset.revealCommand;
+          revealCommand(body);
+        }
         row.removeEventListener('toggle',showSyntax);
       });
     }
     return row;
   }
+  function revealCommand(element){
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
+      element.animate?.([{opacity:.45,clipPath:'inset(0 30% 0 0)'},{opacity:1,clipPath:'inset(0)'}],
+        {duration:240,easing:'ease-out'});
+    }
+  }
   function actionCount(count,forms){
     const form=new Intl.PluralRules(amLocale).select(count);
     return count+' '+forms[form==='one'?0:form==='few'?1:2];
   }
-  function commandElapsed(start){
-    const seconds=Math.max(0,Math.floor((Date.now()-start)/1000));
+  function commandElapsed(start,end=Date.now()){
+    const seconds=Math.max(0,Math.floor((end-start)/1000));
     const minutes=Math.floor(seconds/60);
     return (minutes?minutes+tr(' мин')+' ':'')+(seconds%60)+tr(' с');
   }
@@ -4553,9 +4563,20 @@
   // interrupted preview when no completed text arrived for it.
   function visibleFeedItems(raw){
     const items=[];
+    const thinking=new Map();
     let preview=null;
     for(const [sourceIndex,item] of raw.entries()){
-      if(item.kind==='thinking_start'||item.kind==='thinking_end')continue;
+      if(item.kind==='thinking_start'){
+        thinking.set(item.title,Date.parse(item.at));
+        continue;
+      }
+      if(item.kind==='thinking_end'){
+        const start=thinking.get(item.title),end=Date.parse(item.at);
+        if(end>start)items.push({...item,kind:'thought',start,end,sourceIndex});
+        thinking.delete(item.title);
+        continue;
+      }
+      if(['task','answer','report','question','outcome'].includes(item.kind))thinking.clear();
       if(item.kind==='command_end'){items.push(item);continue;}
       if(item.kind==='text_delta'){
         if(!preview)preview={...item,kind:'text',text:''};
@@ -4575,6 +4596,28 @@
     }
     if(preview)items.push(preview);
     return items;
+  }
+  function completedChatWork(items,t){
+    const history=new Map();
+    let steps=[],start;
+    for(const it of items){
+      if(it.kind==='task'||it.kind==='answer'){
+        steps=[];
+        start=Date.parse(it.kind==='task'?(t.started_at||it.at):it.at);
+      }else if(it.kind==='accepted'&&t.remote&&!t.remote.from&&steps.length===0){
+        start=Date.parse(it.at);
+      }else if(it.kind==='report'||it.kind==='question'||it.kind==='outcome'||it.kind==='note'){
+        // An outgoing note stays where it appeared in the transcript.
+        if(it.kind==='report'&&it.verified&&it.audience!=='held'&&it.text?.trim()){
+          const work={report:it,start,end:Date.parse(it.at)};
+          history.set(it,work);
+          for(const step of steps)history.set(step,work);
+        }
+        steps=[];
+        if(it.kind!=='note')start=undefined;
+      }else steps.push(it);
+    }
+    return history;
   }
   let filePress=null;
   const taskThread=$('thread');
@@ -4630,9 +4673,15 @@
   function keepFeedContent(previous,next){
     if(previous.tagName!==next.tagName)return false;
     if(window.taskFiles?.sameHTMLPreviewContent(previous,next))return true;
+    if(next.classList.contains('am-work-history')){
+      const label=next.firstElementChild.textContent;
+      if(previous.firstElementChild.textContent!==label)previous.firstElementChild.textContent=label;
+      updateFeedChildren(previous.lastElementChild,[...next.lastElementChild.children],keepFeedContent);
+      return true;
+    }
     if(next.classList.contains('am-turn-progress')){
       const label=previous.lastElementChild;
-      previous.firstElementChild.hidden=next.firstElementChild.hidden;
+      label.className=next.lastElementChild.className;
       if(label.textContent!==next.lastElementChild.textContent){
         label.textContent=next.lastElementChild.textContent;
         label.getAnimations?.().forEach(animation=>animation.cancel());
@@ -4644,17 +4693,28 @@
       previous.hidden=next.hidden;
       return true;
     }
+    if(next.matches('details.am-tool')){
+      return previous.className===next.className&&previous.firstChild.isEqualNode(next.firstChild)&&
+        previous.lastChild.textContent===next.lastChild.textContent;
+    }
     if(next.classList.contains('am-tool-group')){
       updateFeedChildren(previous,[...next.children],(old,child)=>{
         // Tool disclosures retain focus and their open state when only the
         // group heading or another command changes.
         if(old.matches('summary')&&child.matches('summary')){
-          old.replaceChildren(...child.children);
+          const heading=old.firstElementChild,updated=child.firstElementChild;
+          const title=heading.firstElementChild,newTitle=updated.firstElementChild;
+          title.className=newTitle.className;
+          if(title.textContent!==newTitle.textContent)title.textContent=newTitle.textContent;
+          if(newTitle.hasAttribute('role'))title.setAttribute('role','status');
+          else title.removeAttribute('role');
+          const timer=title.nextElementSibling,newTimer=newTitle.nextElementSibling;
+          if(!newTimer)timer?.remove();
+          else if(!timer)heading.append(newTimer);
+          else if(timer.dataset.commandStart!==newTimer.dataset.commandStart)timer.replaceWith(newTimer);
           return true;
         }
-        return old.matches('details.am-tool')&&child.matches('details.am-tool')&&
-          old.className===child.className&&old.childNodes.length===child.childNodes.length&&
-          [...old.childNodes].every((node,index)=>node.isEqualNode(child.childNodes[index]));
+        return keepFeedContent(old,child);
       });
       return true;
     }
@@ -4720,13 +4780,14 @@
     const thread=$('thread'),head=$('task-head');
     const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.items,online]);if(signature===feedSignature)return;
     const raw=feed.items||[],items=visibleFeedItems(raw);
+    const workHistory=completedChatWork(items,t);
     const opening=raw.find(item=>item.kind==='task');
     if(!t.chat_coordinator&&!knownCoordinatorChats.has(t.id)&&opening?.author==='owner'&&
        /^(?:ты (?:— )?координатор(?: проекта)?|теперь ты координатор(?: проекта)?|you are (?:now )?the coordinator(?: of the project)?)(?:[ \t]*[.,:!\r\n]|\s*$)/iu.test((opening.text||'').trim())){
       knownCoordinatorChats.add(t.id);
       (paneHost||window).messengerCoordinatorChat?.(t.id);
     }
-    const count=items.filter(it=>it.kind!=='command_end').length,fresh=feedShown!==t.id;
+    const count=items.filter(it=>it.kind!=='command_end'&&(it.kind!=='thought'||workHistory.has(it))).length,fresh=feedShown!==t.id;
     const scrollTop=thread.scrollTop;
     const atBottom=fresh||(feedPinned&&scrollTop>0),grew=!fresh&&!atBottom&&count>feedCount;
     feedShown=t.id;feedCount=count;feedSignature=signature;
@@ -4738,12 +4799,18 @@
       paneHost.messengerPaneTitle?.(frame,t.title);
     }
     const opened=new Set(fresh?[]:[...thread.querySelectorAll('details[open][data-key]')].map(d=>d.dataset.key));
+    const seenCommands=new Set(fresh?[]:[...thread.querySelectorAll('.am-tool[data-key]')].map(d=>d.dataset.key));
+    const arrivingCommands=[];
+    const addToolLine=(it,key,action=toolAction(it))=>{
+      const line=toolLine(it,action);
+      line.dataset.key=key;
+      if(!fresh&&t.state==='running'&&!seenCommands.has(key)&&it.text?.length>=40&&isCommandTool((it.title||'').toLowerCase())){
+        line.dataset.revealCommand='true';
+        arrivingCommands.push(line);
+      }
+      return line;
+    };
     const direct=items[0]?.author==='owner';
-    // Keep live output visible until a verified reply for this run is available.
-    const replyProgress=new Map();
-    if(direct)for(const it of items){
-      if(it.run>0&&it.kind==='report'&&it.verified&&it.audience!=='held'&&it.text?.trim())replyProgress.set(it.run,[]);
-    }
     const out=[];let group=null,lastWorkerContent=null,tools=null;
     const appliedFiles=new Map();
     const pending=new Map(), unfinished=new Set();
@@ -4756,29 +4823,42 @@
     const live=new Set(running?pending.values():[]);
     // Lifecycle entries supply the heading only. Tool rows still come from the
     // provider's original feed, in the same order and with the same content.
-    const collectTools=key=>tools??={key,lines:[],commandsOnly:true,unfinished:false,start:0,tracked:0};
+    const collectTools=key=>tools??={key,lines:[],thoughts:[],commands:[],commandsOnly:true,reads:0,searches:0,unfinished:0,active:0,start:0,tracked:0};
     const flushTools=()=>{
       if(tools?.lines.length||tools?.tracked){
-        const {key,lines,commandsOnly,unfinished,start,tracked}=tools;
+        const {key,lines,thoughts,commandsOnly,reads,searches,unfinished,active,start,tracked}=tools;
         const host=workerGroup(tools.at);
         if(!tracked&&lines.length===1){host.append(lines[0]);}
         else{
-          const command=tools.command;
-          if(start&&command&&!tools.commandShown){
-            const liveCommand={title:'Bash',text:command};
-            const line=toolLine(liveCommand,toolAction(liveCommand));line.dataset.key='t'+tools.commandIndex;
-            lines.push(line);
+          for(const command of tools.commands){
+            if(command.active&&!command.shown)lines.push(addToolLine({title:'Bash',text:command.text},'t'+command.index));
           }
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
           const summary=el(lines.length?'summary':'div');
           const count=Math.max(lines.length,tracked);
-          const commandCount=actionCount(count,[tr('команда'),tr('команды'),tr('команд')]);
-          const label=commandsOnly
-            ?unfinished?commandCount:count===1?tr('Выполнена 1 команда'):tr('Выполнено {commands}').replace('{commands}',commandCount)
+          const commandCount=n=>actionCount(n,[tr('команда'),tr('команды'),tr('команд')]);
+          const completed=n=>(new Intl.PluralRules(amLocale).select(n)==='one'?tr('{commands} завершилась'):tr('{commands} завершились'))
+            .replace('{commands}',commandCount(n));
+          const finished=Math.max(0,count-unfinished);
+          let label=commandsOnly
+            ?unfinished?commandCount(count):completed(count)
             :actionCount(count,[tr('действие'),tr('действия'),tr('действий')]);
+          if(active){
+            const executing=(active===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(active));
+            label=commandsOnly&&finished
+              ?completed(finished)+', '+(active===1?tr('{count} выполняется'):tr('{count} выполняются')).replace('{count}',active)
+              :executing;
+          }else if(!unfinished&&reads+searches===count){
+            label=[
+              reads&&actionCount(reads,[tr('файл'),tr('файла'),tr('файлов')]),
+              searches&&actionCount(searches,[tr('поиск'),tr('поиска'),tr('поисков')])
+            ].filter(Boolean).join(', ');
+          }
           const heading=el('span',undefined,'am-tool-group-title');
-          heading.append(el('span',label));
+          const caption=el('span',label,active?'am-activity-sweep':'');
+          if(active)caption.setAttribute('role','status');
+          heading.append(caption);
           if(start){
             const timer=el('span',commandElapsed(start),'am-tool-timer');
             timer.dataset.commandStart=start;
@@ -4786,6 +4866,7 @@
           }
           summary.append(heading);box.append(summary,...lines);host.append(box);
         }
+        host.append(...thoughts);
       }
       tools=null;
     };
@@ -4903,9 +4984,9 @@
     function appendWorkerText(it,cls,text=it.text,key){
       const content=workerGroup(it.at),block=richText(text,cls,reportFiles);
       if(key!=null)block.dataset.feedKey='worker-text-'+key;
-      if(!fresh&&activeStates.includes(t.state)&&(it.kind==='text'||it.kind==='report'))arrivingText.push(block);
+      if(!fresh&&activeStates.includes(t.state)&&(it.kind==='report'||it.kind==='text'&&!workHistory.has(it)))arrivingText.push(block);
       content.append(block);
-      if(taskSidebarPreview&&it.text){
+      if(taskSidebarPreview&&it.text&&(cls||!workHistory.has(it))){
         const article=content.closest('article');
         const message=workerMessages.get(article)||{parts:[]};
         message.at=it.at;
@@ -4936,25 +5017,37 @@
       if(caption)initialDelivery=[caption.replace('{computer}',()=>computer),style];
     }
     let waitingQuestion=false,textPosition=0;
+    const runningCommands=new Set();
     for(const [index,it] of items.entries()){
-      if(it.kind==='command_end')continue;
+      if(it.kind==='command_end'){runningCommands.delete(it.title);continue;}
       if(it.kind==='command_start'){
+        runningCommands.add(it.title);
         const batch=collectTools(it.sourceIndex);
         batch.tracked++;
         batch.at??=it.at;
-        if(unfinished.has(index))batch.unfinished=true;
-        if(it.text){
-          batch.command=it.text;
-          batch.commandIndex=it.sourceIndex;
-          batch.commandShown=false;
-        }
+        if(unfinished.has(index))batch.unfinished++;
+        const active=live.has(index);
+        if(it.text)batch.commands.push({text:it.text,index:it.sourceIndex,active,shown:false});
         const start=Date.parse(it.at||'');
-        if(live.has(index)&&start){
-          batch.start=batch.start?Math.min(batch.start,start):start;
+        if(active){
+          batch.active++;
+          if(start)batch.start=batch.start?Math.min(batch.start,start):start;
+        }
+        continue;
+      }
+      if(it.kind==='thought'){
+        if(!workHistory.has(it))continue;
+        const thought=chatStatus(tr('Думал {duration}').replace('{duration}',commandElapsed(it.start,it.end)));
+        thought.dataset.feedKey='thought-'+it.sourceIndex;
+        if(tools&&runningCommands.size)tools.thoughts.push(thought);
+        else{
+          flushTools();
+          workerGroup(it.at).append(thought);
         }
         continue;
       }
       if(it.kind!=='tool')flushTools();
+      if(['task','answer','report','question','outcome'].includes(it.kind))runningCommands.clear();
       if(it.kind==='task'){outgoingMessage(it,initialDelivery);continue;}
       if(it.kind==='note'){
         const delivery={
@@ -4968,9 +5061,8 @@
       if(it.kind==='answer'){outgoingMessage(it);continue;}
       if(it.kind==='accepted')continue;
       if(it.kind==='text'){
-        const progress=replyProgress.get(it.run);
-        if(progress)progress.push(it.text);
-        else appendWorkerText(it,undefined,it.text,textPosition++);
+        const position=textPosition++;
+        if(it.text.trim()!==workHistory.get(it)?.report.text.trim())appendWorkerText(it,undefined,it.text,position);
         continue;
       }
       if(it.kind==='tool'){
@@ -4980,13 +5072,16 @@
           addFileChange(files,it.text,it.description);
           appliedFiles.set(it.run,files);
         }
-        const line=toolLine(it,toolAction(it));line.dataset.key='t'+it.sourceIndex;
-        if(it.text===batch.command&&isCommandTool((it.title||'').toLowerCase())){
-          batch.commandShown=true;
-          line.dataset.key='t'+batch.commandIndex;
+        let key=it.sourceIndex;
+        if(isCommandTool((it.title||'').toLowerCase())){
+          const command=batch.commands.find(command=>!command.shown&&command.text===it.text);
+          if(command){command.shown=true;key=command.index;}
         }
+        const action=toolAction(it);
         batch.at??=it.at;
-        batch.lines.push(line);
+        batch.lines.push(addToolLine(it,'t'+key,action));
+        if(action.kind==='read')batch.reads++;
+        if(action.kind==='search')batch.searches++;
         batch.commandsOnly&&=isCommandTool((it.title||'').toLowerCase());
         continue;
       }
@@ -4999,17 +5094,20 @@
         }
         const listed=finalReport?window.taskFiles?.reportFileList(it.text):null;
         if(listed&&changes)for(const path of changes.keys())listed.files.delete(path);
+        if(group?.childElementCount&&workHistory.has(it)){
+          const {start,end}=workHistory.get(it);
+          const label=end>=start
+            ?tr('Работа заняла {duration}').replace('{duration}',commandElapsed(start,end))
+            :tr('Ход работы');
+          const details=el('details',undefined,'am-tool am-work-history');
+          details.dataset.key='progress-'+(it.run||it.at);
+          const steps=el('div',undefined,'am-work-history-steps');
+          steps.append(...group.children);
+          details.append(el('summary',label),steps);
+          group.append(details);
+        }
         const c=appendWorkerText(it,'am-disposition',listed?.text??it.text);
         if(it.images?.length)c.append(pictures(it.images));
-        if(it.kind==='report'&&replyProgress.has(it.run)){
-          const earlier=replyProgress.get(it.run).filter(text=>text.trim()&&text.trim()!==it.text.trim());
-          if(earlier.length){
-            const details=el('details',undefined,'am-tool');
-            details.dataset.key='progress-'+it.run;
-            details.append(el('summary',tr('Ход работы')),...earlier.map(text=>richText(text)));
-            c.querySelector('.am-disposition')?.before(details);
-          }
-        }
         const fileKey=it.run||it.at||index;
         if(changes){
           c.append(fileChangeCard(changes,fileKey,reportFiles));
@@ -5083,6 +5181,9 @@
       for(const message of incomingOwnerMessages){
         message.animate?.([{opacity:.45},{opacity:1}],{duration:160,easing:'ease-out'});
       }
+      for(const line of arrivingCommands){
+        if(line.isConnected)revealCommand(line.querySelector('.am-tool-name'));
+      }
     }
     for(const d of thread.querySelectorAll('details[data-key]'))if(opened.has(d.dataset.key))d.open=true;
     // T-131: a task sent to another computer can be closed here also when
@@ -5147,19 +5248,15 @@
       working=true;
     }else{
       working=true;
-      if(commandVisible)text=tr('Выполняются команды');
-      else if(lastKind==='thinking_start')text=tr('Размышляет');
-      else if(lastKind==='text_delta')text=tr('Пишет ответ');
+      if(commandVisible||lastKind==='text_delta')return null;
+      if(lastKind==='thinking_start')text=tr('Думаю');
       else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')text=tr('Завершает работу');
-      else if(lastKind)text=tr('В работе');
+      else if(lastKind)text=tr('Работает');
       else text=tr('Ожидаем ответ');
     }
     const progress=chatStatus(undefined,'am-turn-progress');
     progress.dataset.feedKey='phase';
-    const indicator=el('span',undefined,'am-spinner am-thinking-indicator');
-    indicator.setAttribute('aria-hidden','true');
-    indicator.hidden=!working;
-    progress.append(indicator,el('span',text,'am-turn-phase'));
+    progress.append(el('span',text,'am-turn-phase'+(working?' am-activity-sweep':'')));
     progress.setAttribute('role','status');
     if(t.quiet?.final_at&&quiet?.dataset.showAfter)progress.dataset.hideAfter=quiet.dataset.showAfter;
     return progress;

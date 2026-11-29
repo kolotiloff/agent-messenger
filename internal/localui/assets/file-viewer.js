@@ -781,9 +781,11 @@ window.taskFiles = (() => {
     status.setAttribute('role', 'status');
     const doc = {ref, file:{format:'html', text}, status};
     const menuAction = (label, icon, handler) => {
-      const button = make('button', tr(label), 'am-select-option');
+      const button = make('button', undefined, 'am-select-option');
       button.type = 'button';
-      button.prepend(actionGlyph(icon));
+      const caption = make('span', tr(label), 'am-select-value');
+      caption.title = caption.textContent;
+      button.append(actionGlyph(icon), caption);
       button.addEventListener('click', () => {
         menu.hidePopover();
         more.focus({preventScroll:true});

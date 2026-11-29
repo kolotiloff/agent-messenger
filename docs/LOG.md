@@ -2,6 +2,30 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-374 T-397 T-402 — Integrate the next release
+
+Codex combined PRs #275–278 in a single candidate and reconciled the overlapping handoff and task entries. The release candidate remains unpublished while integration and signed upgrade checks run.
+
+## 2026-11-29 — T-397 — Count file reads and searches
+
+Codex added separate localized counts for read and search groups in PR #277. The browser fixture exercises a shell search becoming a counted row after it finishes, live count updates with the group open, a mixed group and the same counts in completed work.
+
+## 2026-11-29 — T-397 — Fold completed work above the final response
+
+Codex added a disclosure for completed chat work. Chromium and WebKit fixtures verified ordered steps, a visible final report, keyboard activation, nested command disclosure and a separate history for the next turn. The WebKit pane fixture verified report files and images. The live view uses a text shimmer and a single running-command summary, with a one-time reveal for new long command lines. A slowed Chromium recording used a synthetic feed. Native installed acceptance is pending.
+
+## 2026-11-29 — T-374 — Align the HTML preview actions
+
+Codex aligned HTML preview action icons and kept their captions on one line. Chromium and WebKit measured both complete Russian labels inside a narrow split pane. The browser fixture reproduced the second label wrapping on build 203. Installed acceptance is pending.
+
+## 2026-11-29 — T-374 — Record wrapping in the HTML preview menu
+
+Codex recorded the owner's build 203 screenshot as a follow-up in PR #275. Keep each menu action label beside its icon on a single line and verify a narrow split chat.
+
+## 2026-11-29 — T-401 — Publish Kotel build 203
+
+PR #274 merged as `64bf6005c3e7a1f1ee59f1ca019de89cf61a14f4`. Release run 119 signed the draft, exercised updates from build 179 on the five native runners, and verified the public channel on all five. The public tag is `v1.0.17-preview.203`. Chromium and WebKit passed the window checks, and an isolated ARM Mac speech probe downloaded the runtime and Denis and generated audio.
+
 ## 2026-11-29 — T-397 — Fade in arriving text without delaying it
 
 Codex kept new worker text in the existing paragraph and applies a brief fade to the appended plain-text span with no animation delay. The browser fixture observes the full text, retained paragraph, and exact animated suffix. Updated old assertions to match the approved archive alignment, date gap and tooltip punctuation. PR #274 tracks this release.

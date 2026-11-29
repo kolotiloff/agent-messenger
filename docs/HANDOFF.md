@@ -8,7 +8,15 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
+The next release candidate combines T-374 HTML preview actions, T-397 chat activity and T-402 speech on Windows and Linux. It also carries the verified build 203 release record. The candidate requires integration checks and signed update verification before publication.
+
+T-397 folds the final response's preceding work into one disclosure above the verified report. The live transcript renders work as it arrives, with a text shimmer for thinking and active commands. The command count and timer share a row, and short reveals mark the arrival of new long command lines. Completed reasoning intervals, progress text, and tool disclosures can be reopened in order. The final response and its file and image attachments stay visible. Groups of completed reads and searches show separate counts and retain their rows and disclosure state when the feed refreshes.
+
+T-374 keeps the inline HTML preview actions on one line, with aligned icons and labels. The menu stays within the chat pane. When a pane is too narrow for the full caption, it displays an ellipsis and the full caption is available on hover. Chromium and WebKit fixtures verified the full Russian captions and alignment in a narrow split chat. Installed acceptance is pending.
+
+Kotel 1.0.17, build 203, is public at [the renamed repository](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.203). [Release run 119](https://github.com/kolotiloff/kotel/actions/runs/46290787427) used source `64bf6005c3e7a1f1ee59f1ca019de89cf61a14f4` and verified the signed upgrade from build 179 and the live channel on all five targets. The publication form collapsed line breaks in the notes supplied to the signed update feeds. The public GitHub release description was reformatted after publication.
+
+The build keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable.
 
 T-397 displays each arriving text fragment immediately and fades in new plain-text suffixes in the existing paragraph. The history does not animate on open. The same update carries the revised browser assertions for live phases, tooltips, archive alignment, and opening date clipping.
 
