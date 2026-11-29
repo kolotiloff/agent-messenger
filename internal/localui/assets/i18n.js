@@ -17,6 +17,7 @@
   'Всегда':'Always',
   'Автоозвучка ответов':'Read replies aloud automatically',
   'Системный голос':'System voice',
+  'Скачайте голос':'Download a voice',
   'Координатор прислал сообщение':'Coordinator sent a message',
   'Приостановить озвучку':'Pause reading aloud',
   'Продолжить озвучку':'Resume reading aloud',

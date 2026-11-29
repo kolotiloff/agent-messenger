@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-402 — Extend message playback to Windows and Linux
+
+Codex added verified voice downloads and local synthesis with the existing chat and settings controls. The new acceptance job uses the publisher's Russian voice and checks that pausing freezes the waveform position and resuming continues the same audio source. Platform runner results pending.
+
 ## 2026-11-29 — T-397 — Fade in arriving text without delaying it
 
 Codex kept new worker text in the existing paragraph and applies a brief fade to the appended plain-text span with no animation delay. The browser fixture observes the full text, retained paragraph, and exact animated suffix. Updated old assertions to match the approved archive alignment, date gap and tooltip punctuation. PR #274 tracks this release.

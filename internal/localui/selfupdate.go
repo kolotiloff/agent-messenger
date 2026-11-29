@@ -9,6 +9,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/selfupdate"
+	"github.com/kolotiloff/agent-messenger/internal/speech"
 	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
@@ -35,6 +36,7 @@ type Desktop struct {
 	CheckChannel *updatefeed.Channel
 	Restart      Restarter
 	SelfUpdate   *SelfUpdate
+	Speech       *speech.Manager
 }
 
 func (d Desktop) updateCheckChannel() *updatefeed.Channel {

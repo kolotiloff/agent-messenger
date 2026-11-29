@@ -43,6 +43,41 @@ jobs:
             BROWSER_ENGINE="$engine" node scripts/check-window-task-panes.cjs
           done
 
+  desktop-speech:
+    name: Download and play speech / ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Install the playback test browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/speech-browser" --no-save --ignore-scripts playwright@1.62.1
+          node "$RUNNER_TEMP/speech-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Verify a real voice download and paused playback
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/speech-browser/node_modules/playwright"
+          export KOTEL_SPEECH_TEST_ROOT="$HOME/AgentMessengerTest"
+          mkdir -p "$KOTEL_SPEECH_TEST_ROOT"
+          export KOTEL_SPEECH_BINARY="$RUNNER_TEMP/kotel-speech"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export KOTEL_SPEECH_BINARY="$KOTEL_SPEECH_BINARY.exe"
+          fi
+          go build -o "$KOTEL_SPEECH_BINARY" ./cmd/messenger
+          go test -v -count=1 -timeout=8m ./internal/localui -run '^TestDesktopSpeechAcceptance$'
+
   native:
     name: Tests / ${{ matrix.runner }} / Go ${{ matrix.go }}
     runs-on: ${{ matrix.runner }}

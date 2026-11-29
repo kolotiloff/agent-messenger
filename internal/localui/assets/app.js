@@ -6,6 +6,7 @@
   if(paneHost)root.classList.add('am-embedded-chat');
   // Post native actions from the main document. Native origins and frame guards stay in force.
   const nativeHandlers=(paneHost||window).webkit?.messageHandlers;
+  const hasDesktopSpeech=!!(paneHost||window).createDesktopSpeech;
   let embeddedChatVisible=false;
   const taskSidebarPreview=root.classList.contains('am-task-sidebar-preview');
   // The Mac app and the Windows window draw their own frame and title (D-054).
@@ -7747,12 +7748,13 @@
       sections.querySelector('[data-tab=agents]').after(voiceTab);
       views.append($('voice-page'));
     }
-    if(nativeHandlers?.conversationAudio){
+    if(nativeHandlers?.conversationAudio||hasDesktopSpeech){
       let previous=sections.querySelector('[data-tab=voice]')||sections.querySelector('[data-tab=agents]');
       for(const [section,label,paths] of [
         ['speech',tr('Озвучка'),speechPaths],
         ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
       ]){
+        if(section==='notifications'&&!nativeHandlers?.conversationAudio)continue;
         const button=el('button',label,'am-tab');
         button.type='button';button.dataset.tab=section;
         button.setAttribute('aria-pressed','false');
@@ -8368,7 +8370,11 @@
   }
   composerDictation=setupComposerDictation();
   function setupConversationAudio(){
-    const bridge=nativeHandlers?.conversationAudio;
+    const nativeAudio=nativeHandlers?.conversationAudio;
+    if(!paneHost&&hasDesktopSpeech)window.kotelDesktopSpeech=window.createDesktopSpeech(token,
+      payload=>window.kotelConversationAudio(payload),()=>show('speech'),
+      ()=>{if(tab!=='speech')showError(Error(tr('Не удалось озвучить сообщение')));});
+    const bridge=nativeAudio||(paneHost||window).kotelDesktopSpeech;
     if(!bridge)return null;
     const send=(action,fields={})=>bridge.postMessage({action,...fields});
     const key='kotel-conversation-audio';
@@ -8402,12 +8408,14 @@
       const systemVoices=payload.system_voices||[];
       const select=$('speech-voice');
       const qualityLabels={2:tr('улучшенный'),3:tr('премиум')};
-      const choices=[['system',tr('Системный голос')],
+      const choices=[...(nativeAudio?[['system',tr('Системный голос')]]:[]),
         ...systemVoices.map(voice=>[voice.id,voice.name+' ('+(qualityLabels[voice.quality]||tr('системный'))+')']),
         ...voices.filter(voice=>voice.installed).map(voice=>[voice.id,voice.name])];
-      projectOptions(select,choices,choices.some(([id])=>id===payload.selected)?payload.selected:'system');
+      if(!choices.length)choices.push(['',tr('Скачайте голос')]);
+      projectOptions(select,choices,choices.some(([id])=>id===payload.selected)?payload.selected:choices[0][0]);
       syncSelects();
       $('speech-sample').textContent=playing?tr('Остановить озвучку'):tr('Прослушать пример');
+      $('speech-sample').disabled=!nativeAudio&&!payload.selected;
       $('speech-playback-status').textContent=payload.playback_error?tr('Не удалось озвучить сообщение'):'';
       $('speech-packs').hidden=!voices.length;
       $('speech-download-status').hidden=!payload.download_error;
@@ -8446,7 +8454,7 @@
       });
     };
     window.kotelConversationAudio=state;
-    if(!paneHost){
+    if(!paneHost&&nativeAudio){
       const savePreferences=()=>remember(key,JSON.stringify(preferences));
       const testRow=$('notification-test-row'),testStatus=$('notification-test-status');
       testRow.hidden=false;
@@ -8485,6 +8493,9 @@
           savePreferences();
         });
       }
+    }
+    if(!paneHost){
+      if(!nativeAudio)$('speech-auto').closest('.am-setting-row').hidden=true;
       const voice=$('speech-voice');
       enhanceSelect(voice);
       voice.addEventListener('change',()=>send('select',{id:voice.value}));
@@ -8499,10 +8510,10 @@
         if(paneBoard)switchActivePane({id,title:tr('Задача')},name);
         else selectProject(name,id);
       };
-      send('state');
     }
+    if(!paneHost||!nativeAudio)send('state');
     function observe(snapshot){
-      if(paneHost)return;
+      if(paneHost||!nativeAudio)return;
       const first=!observed.has(snapshot.project);
       if(first)observed.set(snapshot.project,new Set());
       const seen=observed.get(snapshot.project);
@@ -8530,7 +8541,7 @@
         if(t.state==='done'&&Date.parse(t.finished_at)>=started)deliver(t,'finished',t.finished_at,tr('Задача завершена'));
       }
     }
-    return {send,observe,get watch(){return preferences.questions||preferences.finished||preferences.coordinatorMessages||preferences.auto!=='off';},readButton(id,text){
+    return {send,observe,get watch(){return !!nativeAudio&&(preferences.questions||preferences.finished||preferences.coordinatorMessages||preferences.auto!=='off');},readButton(id,text){
       const button=el('button',undefined,'am-quiet-button');
       button.type='button';
       button.dataset.readMessage=id;

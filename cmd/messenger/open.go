@@ -18,6 +18,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/localui"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/speech"
 	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
@@ -60,6 +61,9 @@ func runOpen(root string, args []string, out io.Writer) error {
 		return err
 	}
 	desktop := localui.Desktop{Restart: desktopRestart(root)}
+	if executable, err := os.Executable(); err == nil {
+		desktop.Speech = speech.New(ctx, home, executable)
+	}
 	channel := &updatefeed.Channel{Directory: filepath.Join(home, "updates"), PublicKey: buildinfo.UpdatePublicKey}
 	var next relaunch
 	if runtime.GOOS == "darwin" {

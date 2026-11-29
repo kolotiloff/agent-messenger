@@ -1152,3 +1152,8 @@ An explicit HTML attachment or completed HTML code fence can open an interactive
 ## D-298 — Expand a single workspace pane
 
 Use one diagonal-arrow control to expand a conversation or file pane across the workspace and restore the split layout. Expansion is temporary, keeps the pane mounted, and preserves the split tree, open tabs and archive visibility. File links open in the right column. Dragging a file tab changes its placement independently of expansion.
+
+
+## D-299 — Play downloaded speech through the shared window on Windows and Linux
+
+2026-11-29, Codex, T-402. Keep the macOS voice catalog and chat controls. On Windows and Linux the first use opens Speech settings to install a voice. Fetch the pinned runtime once, verify each archive, and synthesize in a cancellable local child. Send UTF-8 text through stdin. Play the waveform through one Web Audio context in the main window, and pause by suspending that clock so every pane reports the same sample position. The voice choice persists on this computer.

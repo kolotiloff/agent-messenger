@@ -14,6 +14,8 @@ T-397 displays each arriving text fragment immediately and fades in new plain-te
 
 T-401 makes downloadable speech available in the public Mac app. The first voice download also gets the architecture-specific runtime from its publisher, verifies its pinned size and SHA-256, and installs only the executable. Additional voices reuse it. The progress row includes both downloads.
 
+T-402 adds offline message playback to Windows and Linux. The shared chat action opens Speech settings on the first use, where the owner can download a voice. Both platforms use the same audio source across chat panes and preserve its sample position while paused. The acceptance job exercises a real Russian voice download, local synthesis, and pause and resume in Chromium on Windows and Linux. Native window audio-device acceptance is pending.
+
 T-372 hides pane expansion when only one chat is visible, including with the archive open. T-398 reserves Escape for an open file menu instead of stopping the task. The full split-pane fixture passed in Chromium and WebKit, including sending a dictated reply after dismissing the file menu.
 
 T-372 extends the archive divider through the caption row beside side-by-side chat panes. The archive toggle stays in place, and the divider disappears when the archive is closed or a pane is expanded.
