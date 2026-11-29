@@ -101,4 +101,6 @@ The task sidebar uses a 4 px gap between New Task, Projects and the computer lis
 
 In a split task workspace, place each tab directly above its conversation and divide panes with the standard rule. A drag highlights the half of the target pane that the moved conversation will occupy. Keep the standard thread, composer and bottom inset in every pane.
 
+Extend the caption divider across the open archive when it is beside the file reader. Keep the archive toggle centered in the caption with the standard compact hover area.
+
 Mutually exclusive settings pages can use `.am-segmented-tabs` with equal-width segments and a single inset indicator on a soft track. Only the indicator moves, over 160 ms after user input. Reduced motion switches it immediately. Use tab and tabpanel semantics, arrow-key navigation and a visible keyboard focus ring. Navigating between tabs changes the view only.

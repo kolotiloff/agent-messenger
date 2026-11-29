@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-361 — Keep the archive caption consistent
+
+Extend the caption divider above the archive when files are open beside the chat. Center the shared compact archive button in the caption. The pane fixture checks the divider and button with a Markdown file open in both single and split chat layouts. PR #267.
+
 ## 2026-11-29 — T-133 and T-390 — Keep the date visible and simplify the limits ring
 
 The conversation date has a fixed row below each task tab, outside the scrolling message list. The sidebar limits button shares the context meter's outline in a single neutral color. PR #267.

@@ -433,6 +433,26 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const chatBoard=await board.boundingBox();
     assert(Math.abs(chatBoard.x+chatBoard.width-reader.x)<1,'reader is next to the chats');
     await checkDateBelowTab(second);
+    async function checkArchiveWithReader(){
+      await archive.hover();
+      const readerArchive=await archive.boundingBox();
+      assert.equal(readerArchive.height,singleArchiveBox.height,'archive hover uses the compact button');
+      assert.equal(readerArchive.width,singleArchiveBox.width);
+      assert(Math.abs(readerArchive.x-singleArchiveBox.x)<1&&Math.abs(readerArchive.y-singleArchiveBox.y)<1);
+      await archive.click();
+      const archivePanel=page.locator('#task-panel');
+      await archivePanel.waitFor();
+      assert.deepEqual(await archive.boundingBox(),readerArchive);
+      assert.deepEqual(await page.locator('#task-layout').evaluate(node=>{
+        const line=getComputedStyle(node,'::before');
+        return [line.gridColumnStart,line.gridRowStart,line.borderBlockEndWidth,line.borderBlockEndStyle];
+      }),['3','1','1px','solid']);
+      const fileHeaderBox=await fileView.locator('.am-file-header').boundingBox();
+      assert(Math.abs((await archivePanel.boundingBox()).y-fileHeaderBox.y-fileHeaderBox.height)<1);
+      await archive.click();
+      await archivePanel.waitFor({state:'hidden'});
+    }
+    await checkArchiveWithReader();
     const dockControl=page.getByRole('button',{name:'Открыть файл вкладкой чата',exact:true});
     if(macTitlebar){
       const dockBox=await dockControl.boundingBox();
@@ -777,6 +797,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await mainTitle.textContent(),'Новая задача');
     await page.locator('#machines .am-sidebar-task').filter({hasText:second}).click();
     await page.locator('#thread').getByRole('button',{name:'Guide',exact:true}).click();
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    await checkArchiveWithReader();
     const singleChatDrop=await page.locator('#task-layout > .am-chat').boundingBox();
     await startDrag(fileTab);
     await dragTo(singleChatDrop.x+singleChatDrop.width*.9,singleChatDrop.y+singleChatDrop.height/2);
