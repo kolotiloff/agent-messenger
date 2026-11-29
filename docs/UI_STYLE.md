@@ -31,7 +31,7 @@ The sidebar action and project filter, statistics periods and filter controls us
 
 Live activity scrolls with the conversation. The active command group shows elapsed execution only during a recorded command. Other activity appears as a muted final row with the standard message spacing. Sender headers use the same vertical spacing as command groups.
 
-Report file cards use the command group's section gap above the card and its disclosure chevron for additional files. File rows have no vertical padding between them.
+Report file blocks use the shared compact card and card header. Use the command group's section gap above the card, the content gap for the card inset and the space below its header, and the control gap before the list disclosure. Keep file rows flush in both disclosure states. Use the command group's chevron for the disclosure and keep it after the last visible file.
 
 In the limits popover, use the section gap above and below each computer group and below the computer name. Indent agents by the same amount as tasks under computers. Use a section gap between agents and a rule between computers.
 

@@ -4216,8 +4216,9 @@
     files.set(path,file);
   }
   function fileChangeCard(files,key,fileSource,reported=false){
-    const card=el('section',undefined,'am-file-changes');
-    const header=el('div',(reported?tr('Файлы из отчёта'):tr('Изменённые файлы'))+' ('+files.size+')','am-file-change-row');
+    const card=el('section',undefined,'am-card am-card-compact am-file-changes');
+    const header=el('div',undefined,'am-card-head');
+    header.append(el('span',(reported?tr('Файлы из отчёта'):tr('Изменённые файлы'))+' ('+files.size+')'));
     const counts=(added,removed)=>{
       const pair=el('span',undefined,'am-file-counts');
       pair.append(el('span','+'+added,'am-status-good'),el('span','−'+removed,'am-status-bad'));
@@ -4227,7 +4228,8 @@
     if(values.every(file=>file.counted)){
       header.append(counts(values.reduce((n,file)=>n+file.added,0),values.reduce((n,file)=>n+file.removed,0)));
     }
-    card.append(header);
+    const rows=el('div',undefined,'am-file-change-list');
+    card.append(header,rows);
     const more=el('details',undefined,'am-file-changes-more');
     more.dataset.key='changes-'+key;
     const disclosure=el('summary');
@@ -4240,9 +4242,9 @@
       const label=file.raw||path;
       row.append(fileSource&&window.taskFiles?window.taskFiles.link(label,label,fileSource):el('span',label));
       if(file.counted)row.append(counts(file.added,file.removed));
-      (index++<3?card:more).append(row);
+      (index++<3?rows:more).append(row);
     }
-    if(files.size>3)card.append(more);
+    if(files.size>3)rows.append(more);
     return card;
   }
   // A provider snapshot replaces the preview of the same text. Keep an

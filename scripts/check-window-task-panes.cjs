@@ -92,7 +92,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if(json.task.id==='game-2'){
             delete json.task.remote;
             json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
-            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md) and [Script](Docs/script.js).'});
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md) and [Script](Docs/script.js).',
+              file_changes:['One','Two','Three','Four','Five'].map(name=>({path:'D:\\Project\\Source\\'+name+'.cs',counts:'+2 −1'}))});
           }
         }
         return route.fulfill({json});
@@ -189,23 +190,43 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await reportedFiles.getByText('Файлы из отчёта (4)',{exact:true}).waitFor();
     assert.equal(await reportedFiles.getByRole('button').count(),3);
     assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
-    const fileSpacing=await reportedFiles.evaluate(card=>{
-      const doc=card.ownerDocument;
-      const css=node=>doc.defaultView.getComputedStyle(node);
-      const rows=[...card.querySelectorAll(':scope > .am-file-change-row.am-small')];
-      return {
-        gapToCard:card.getBoundingClientRect().top-card.previousElementSibling.getBoundingClientRect().bottom,
-        sectionGap:parseFloat(css(card).getPropertyValue('--am-space-4')),
-        rowGap:rows[1].getBoundingClientRect().top-rows[0].getBoundingClientRect().bottom,
-        rowHeight:rows[0].getBoundingClientRect().height,
-        lineHeight:parseFloat(css(rows[0]).lineHeight),
-        marker:css(card.querySelector('summary')).listStyleType,
-      };
-    });
-    assert.equal(fileSpacing.gapToCard,fileSpacing.sectionGap);
-    assert.equal(fileSpacing.rowGap,0);
-    assert.equal(fileSpacing.rowHeight,fileSpacing.lineHeight);
-    assert.equal(fileSpacing.marker,'none');
+    async function checkFileSpacing(card){
+      const spacing=await card.evaluate(card=>{
+        const css=node=>card.ownerDocument.defaultView.getComputedStyle(node);
+        const px=value=>parseFloat(value);
+        const token=name=>px(css(card).getPropertyValue(name));
+        const rows=[...card.querySelectorAll('.am-file-change-list > .am-file-change-row, details[open] > .am-file-change-row')];
+        const header=card.querySelector('.am-card-head').getBoundingClientRect();
+        const summary=card.querySelector('summary');
+        const bounds=card.getBoundingClientRect();
+        const lastRow=rows.at(-1).getBoundingClientRect();
+        return {
+          gapToCard:bounds.top-card.previousElementSibling.getBoundingClientRect().bottom,
+          sectionGap:token('--am-space-4'),
+          controlGap:token('--am-space-2'),
+          contentGap:token('--am-space-3'),
+          rowGaps:rows.slice(1).map((row,i)=>row.getBoundingClientRect().top-rows[i].getBoundingClientRect().bottom),
+          rowsAreCompact:rows.every(row=>px(css(row).paddingBlockStart)===0&&px(css(row).paddingBlockEnd)===0),
+          headerGap:rows[0].getBoundingClientRect().top-header.bottom,
+          disclosureGap:summary?summary.getBoundingClientRect().top-lastRow.bottom:null,
+          topInset:header.top-bounds.top-px(css(card).borderTopWidth),
+          bottomInset:bounds.bottom-(summary?.getBoundingClientRect()||lastRow).bottom-px(css(card).borderBottomWidth),
+          marker:summary?css(summary).listStyleType:null,
+        };
+      });
+      const align=(actual,expected)=>assert(Math.abs(actual-expected)<.1,JSON.stringify(spacing));
+      align(spacing.gapToCard,spacing.sectionGap);
+      spacing.rowGaps.forEach(gap=>align(gap,0));
+      assert(spacing.rowsAreCompact);
+      align(spacing.headerGap,spacing.contentGap);
+      align(spacing.topInset,spacing.contentGap);
+      align(spacing.bottomInset,spacing.contentGap);
+      if(spacing.marker!==null){
+        assert.equal(spacing.marker,'none');
+        align(spacing.disclosureGap,spacing.controlGap);
+      }
+    }
+    await checkFileSpacing(reportedFiles);
     const moreFiles=reportedFiles.getByText('Показать ещё (1)',{exact:true});
     await moreFiles.hover();
     await page.mouse.down();
@@ -218,6 +239,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await collapseFiles.waitFor();
     assert.equal(await moreFiles.isVisible(),false);
     assert((await collapseFiles.boundingBox()).y>(await finalFile.boundingBox()).y);
+    await checkFileSpacing(reportedFiles);
     await collapseFiles.click();
     await moreFiles.waitFor();
     assert.equal(await finalFile.isVisible(),false);
@@ -354,6 +376,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await primary.inputValue(),'Основной черновик');
     assert.equal(await strip.isVisible(),false);
     assert.equal(await sidebarTask.getAttribute('aria-pressed'),'true');
+    const changedFiles=content(second).locator('.am-file-changes');
+    await changedFiles.getByText('Изменённые файлы (5)',{exact:true}).waitFor();
+    await checkFileSpacing(changedFiles);
     await content(second).getByRole('button',{name:'Guide',exact:true}).click();
     const fileTab=page.getByRole('tab',{name:'Guide.md',exact:true});
     const fileView=page.locator('.am-file-viewer:visible');
