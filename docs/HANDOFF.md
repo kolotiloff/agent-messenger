@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-248 keeps author labels off outgoing owner and legacy unattributed messages in the main chat. Each pane shows turn activity in the footer. T-391 uses the shared dialog header for the network review and shows pending checks on individual devices.
+
 T-390 gives the sidebar limits button a static ring and lists resets in local calendar time. Unreported usage is marked unavailable. T-393 colors the composer shield by access mode and describes the current session setting when it is known.
 
 T-393 recognizes a saved late executor report when an older version left a remote conversation marked as closed locally with an unknown outcome. Only a report received after the latest close counts. The conversation can then be continued explicitly with another model or protection level. Disabled selectors keep a neutral appearance.

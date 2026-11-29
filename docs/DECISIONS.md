@@ -589,7 +589,7 @@ On Windows, the update relaunch and the installer's handoff to the installed app
 
 ## D-172 — Attribute each coordinator message separately (T-248)
 
-2026-11-22, owner asked for the same sender name and icon on subsequent coordinator messages. The messaging tools record the calling chat's provider and its optional explicit model on each answer, continuation and note. Send this metadata with the existing remote messages, reuse the message header from D-168, and show the origin's recorded continuation in its task history. Older records and unrecognized clients keep the coordinator role label. The worker's conversation and the owner's own message attribution follow the existing rules.
+2026-11-22, owner asked for the same sender name and icon on subsequent coordinator messages. The messaging tools record the calling chat's provider and its optional explicit model on each answer, continuation and note. Send this metadata with the existing remote messages, reuse the message header from D-168, and show the origin's recorded continuation in its task history. Older records and unrecognized clients retain their stored attribution. The main chat shows no author label on owner messages or on outgoing messages without a known provider.
 
 ## D-173 — Notify the coordinator when Codex is slow to exit (T-249)
 

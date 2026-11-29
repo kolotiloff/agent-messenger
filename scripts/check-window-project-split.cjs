@@ -162,7 +162,9 @@ if (require.main === module) (async()=>{
       const day=date.toDateString()===now.toDateString()?'':' '+date.toLocaleDateString('ru',{weekday:'short'});
       return 'Сброс'+day+' в '+date.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
     }),[nextLimitReset,weeklyLimitReset]);
-    for(const label of resetLabels)await limits.getByText(label,{exact:true}).waitFor();
+    await limits.getByText(resetLabels[0],{exact:true}).waitFor();
+    await limits.getByText(resetLabels[1],{exact:true}).waitFor();
+    assert.match(await limits.locator('.am-agent-limits-meta').first().textContent(),/, 28\s?%$/);
     await limits.getByText('Срок сброса прошёл',{exact:true}).waitFor();
     await limits.locator('.am-agent-limits-provider').filter({hasText:'Claude Code'}).getByText('Лимит не определён',{exact:true}).waitFor();
     assert.equal(await limits.locator('.am-agent-limits-provider').filter({hasText:'Cursor'}).getByText('Лимит не определён',{exact:true}).count(),6);
@@ -235,14 +237,19 @@ if (require.main === module) (async()=>{
       assert.equal(await row.locator('td').first().evaluate(background),rowColor,theme+' keyboard focus');
       await page.context().close();
     }
-    let personal=makeTask('personal','game','claude','Личный чат',0,{keep_open:true});
+    let personal=makeTask('personal','game','claude','Личный чат',0,{keep_open:true,pending_launch:true});
     let replyItems=[{kind:'text',at:iso(0),text:'Сообщение из game'}];
     const personalPage=await open([projects[0]],{width:1200,height:800},'dark',url=>{
       if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
         return {json:{...reply(url,'game',[projects[0]]),tasks:[personal]}};
       }
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===personal.id){
-        const items=[{kind:'task',author:'owner',at:personal.created_at,text:personal.title},...replyItems];
+        const items=[
+          {kind:'task',author:'owner',at:personal.created_at,text:personal.title},
+          {kind:'answer',author:'coordinator',at:personal.created_at,text:'Сообщение без имени'},
+          {kind:'note',author:'coordinator',sender_agent:'codex',at:personal.created_at,text:'Сообщение агента',state:'delivered'},
+          ...replyItems
+        ];
         return {json:{task:personal,items}};
       }
       if(url.pathname==='/api/task-archive'){
@@ -251,10 +258,22 @@ if (require.main === module) (async()=>{
       }
     },true);
     const personalThread=personalPage.locator('#thread');
-    const status=personalThread.getByText('Исполнитель работает',{exact:true});
-    await status.waitFor();
+    const status=personalPage.locator('#turn-progress');
+    await status.getByText('Ждёт запуска',{exact:true}).waitFor();
+    assert.equal(await personalThread.locator('.am-turn-progress').count(),0);
+    assert.equal(await status.evaluate(node=>node.nextElementSibling.id),'compose');
+    const outgoing=personalThread.locator('.am-outgoing');
+    assert.equal(await outgoing.filter({hasText:'Личный чат'}).locator('.am-meta').count(),0);
+    assert.equal(await outgoing.filter({hasText:'Сообщение без имени'}).locator('.am-meta').count(),0);
+    assert.match(await outgoing.filter({hasText:'Сообщение агента'}).locator('.am-meta').textContent(),/Codex, координатор/);
+    personal={...personal,pending_launch:false};
+    await status.getByText('Claude Code выполняет задачу',{exact:true}).waitFor();
+    replyItems.push({kind:'command_start',title:'fixture',at:iso(0.1)});
+    await status.getByText('Выполняет команды',{exact:true}).waitFor();
+    assert.match(await status.locator('#turn-progress-timer').textContent(),/\d/);
     replyItems=[{kind:'text_delta',run:1,at:iso(0),text:'Первый'}];
     await personalThread.getByText('Первый',{exact:true}).waitFor();
+    await status.getByText('Claude Code пишет ответ',{exact:true}).waitFor();
     replyItems.push({kind:'text_delta',run:1,at:iso(0),text:' фрагмент'});
     await personalThread.getByText('Первый фрагмент',{exact:true}).waitFor();
     replyItems.push({kind:'text',run:1,at:iso(0),text:'Первый фрагмент готов'});
@@ -265,6 +284,7 @@ if (require.main === module) (async()=>{
     replyItems.push({kind:'report',run:1,at:iso(0),state:'running',text:'Итоговый ответ'});
     const reportText=personalThread.getByText('Итоговый ответ',{exact:true});
     await reportText.waitFor();
+    await status.getByText('Завершает работу',{exact:true}).waitFor();
     const linger=personalThread.getByText('Ответ получен, исполнитель ещё завершает работу',{exact:true});
     assert.equal(await linger.isVisible(),false);
     assert.equal(await personalThread.getByText('Отчёт сохранён без подтверждения запуска').count(),0);
@@ -274,6 +294,7 @@ if (require.main === module) (async()=>{
     replyItems.at(-1).verified=true;
     replyItems.at(-1).state='finished';
     await linger.waitFor({state:'hidden'});
+    await status.waitFor({state:'hidden'});
     await reportText.waitFor();
     assert.equal(await personalThread.getByText('Задача завершена',{exact:true}).count(),0);
     await personalPage.locator('#list-toggle').click();
@@ -1590,7 +1611,7 @@ if (require.main === module) (async()=>{
       assert.match(await mac.locator('.am-sidebar-task').filter({hasText:'Проверка навигации'}).textContent(),/Ожидает принятия$/);
       for(const selector of ['.am-outgoing','.am-message:not(.am-outgoing)']){
         assert.equal(await mac.locator('#thread '+selector+' .am-meta').first().evaluate(n=>
-          n.nextElementSibling.getBoundingClientRect().top-n.getBoundingClientRect().bottom),8);
+          n.nextElementSibling.getBoundingClientRect().top-n.getBoundingClientRect().bottom),16);
       }
       assert.equal(box.height,44);
       const actionBox=await mac.locator('#task-new').boundingBox();

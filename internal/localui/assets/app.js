@@ -3539,7 +3539,7 @@
     if(draftOpen){
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
       $('answer-token-menu').hidePopover();
-      $('compose').hidden=true;$('lost-bar').hidden=true;$('to-bottom').hidden=true;
+      $('compose').hidden=true;$('lost-bar').hidden=true;$('turn-progress').hidden=true;$('to-bottom').hidden=true;
       if(thread.dataset.draft!=='true'){
         thread.dataset.draft='true';thread.replaceChildren();thread.setAttribute('aria-busy','false');
         head.replaceChildren(conversationTitle(tr('Новая задача')));
@@ -3559,7 +3559,7 @@
     if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!head.firstElementChild)showPane(thread,'loading');return;}
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window});return;}
     $('answer-token-menu').hidePopover();
-    $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
+    $('compose').hidden=true;$('lost-bar').hidden=true;$('turn-progress').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';
     if(shared){renderSharedTask(shared.t,shared.p);return;}
     head.replaceChildren();
@@ -3648,7 +3648,7 @@
     box.append(el('p',tr('Полная история задачи — в окне компьютера «')+p.name+tr('». Здесь её можно только посмотреть.'),'am-small am-muted'));
     thread.replaceChildren(box);
     if(taskSidebarPreview){const date=conversationDate(t);if(date)thread.prepend(date); }
-    $('compose').hidden=true;$('lost-bar').hidden=true;
+    $('compose').hidden=true;$('lost-bar').hidden=true;$('turn-progress').hidden=true;
   }
   function roleTag(text){return el('span',text,'am-role');}
   // Agent text: fenced ``` blocks become code blocks and `inline` spans become
@@ -3863,7 +3863,7 @@
     for(const notice of root.querySelectorAll('[data-show-after][hidden]')){
       if(now>=Number(notice.dataset.showAfter))notice.hidden=false;
     }
-    for(const timer of thread.querySelectorAll('[data-command-start]')){
+    for(const timer of root.querySelectorAll('[data-command-start]')){
       timer.textContent=commandElapsed(Number(timer.dataset.commandStart));
     }
     const minute=Math.floor(now/60000);
@@ -4304,7 +4304,7 @@
     const outgoingOwner=it=>outgoing(taskSidebarPreview?'':tr('Вы'),'',it.text,it.at);
     const outgoingCoordinator=it=>{
       const sender=shortNames[it.sender_agent];
-      outgoing(sender||tr('Координатор'),sender?tr('координатор'):'',it.text,it.at,sender?it.sender_model:'',sender?it.sender_agent:'');
+      outgoing(sender||(taskSidebarPreview?'':tr('Координатор')),sender?tr('координатор'):'',it.text,it.at,sender?it.sender_model:'',sender?it.sender_agent:'');
     };
     const workerGroup=at=>{
       if(group)return group;
@@ -4426,14 +4426,8 @@
       }
     }
     flushTools();
-    const stopping=stopProgress(t);
-    if(online&&t.state==='running'&&!taskUnreachable(t)&&!t.quiet?.final_at&&!stopping){
-      const label=t.remote?.unaccepted?taskStatus(t)[0]:t.waits_for_lock||t.pending_launch?tr('В очереди')
-        :feed.items?.at(-1)?.kind==='text_delta'?tr('Исполнитель пишет ответ'):tr('Исполнитель работает');
-      const live=el('div',label, 'am-turn-progress am-small am-muted am-tool-running-label');
-      live.setAttribute('role','status');
-      workerGroup(items.at(-1)?.at||t.created_at).append(live);
-    }
+    const commandStarts=[...live].map(index=>Date.parse(items[index].at)).filter(Number.isFinite);
+    renderTurnProgress(t,feed.items?.at(-1)?.kind,commandStarts.length?Math.min(...commandStarts):0);
     if(taskSidebarPreview){
       for(const [article,message] of workerMessages)appendMessageTime(article,null,message.at,message.parts.join('\n\n'));
       const date=conversationDate(t);
@@ -4487,6 +4481,31 @@
     if(atBottom){thread.scrollTop=thread.scrollHeight;feedPinned=true;}
     else if(grew)$('to-bottom').classList.add('am-has-new');
     toBottomState();
+  }
+  function renderTurnProgress(t,lastKind,commandStart){
+    const progress=$('turn-progress'),label=$('turn-progress-label'),timer=$('turn-progress-timer');
+    let text='',working=false;
+    if(activeStates.includes(t.state)&&!taskUnreachable(t)){
+      if(!online)text=tr('Клиент недоступен');
+      else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch)text=taskStatus(t)[0];
+      else if(t.quiet?.final_at)text=tr('Завершает работу');
+      else{
+        working=true;
+        text=commandStart?tr('Выполняет команды'):lastKind==='text_delta'?tr('{agent} пишет ответ'):tr('{agent} выполняет задачу');
+        text=text.replace('{agent}',()=>names[t.agent]||t.agent);
+      }
+    }
+    if(label.textContent!==text)label.textContent=text;
+    label.classList.toggle('am-tool-running-label',working);
+    if(working&&commandStart){
+      timer.dataset.commandStart=commandStart;
+      timer.textContent=commandElapsed(commandStart);
+      timer.hidden=false;
+    }else{
+      timer.hidden=true;
+      delete timer.dataset.commandStart;
+    }
+    progress.hidden=!text;
   }
   function nearBottom(thread){return thread.scrollHeight-thread.clientHeight-thread.scrollTop<40;}
   // The down button shows while the owner reads higher up in a task.
@@ -4774,14 +4793,18 @@
           const used=window.used_percent;
           const known=Number.isFinite(used)||Number.isFinite(reset)||expired||limit.state==='exhausted';
           meta.append(el('span',known?name:tr('Лимит не определён'),known?'':'am-muted'));
-          if(expired||Number.isFinite(reset)){
-            meta.append(el('span',expired?tr('Срок сброса прошёл'):limitResetLabel(reset,now),'am-muted'));
+          const detail=expired||Number.isFinite(reset)?el('span'):meta;
+          if(detail!==meta){
+            const resetLabel=expired?tr('Срок сброса прошёл'):limitResetLabel(reset,now);
+            detail.append(el('span',resetLabel,'am-muted'));
+            meta.append(detail);
           }
           row.append(meta);
           if(Number.isFinite(used)){
             const share=Math.min(100,Math.max(0,used));
             const percent=(used/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
-            meta.append(el('span',percent,'am-agent-limits-percent'));
+            if(detail!==meta)detail.append(el('span',', ','am-muted'));
+            detail.append(el('span',percent,'am-agent-limits-percent'));
             const track=el('div',undefined,'am-agent-limits-track'),fill=el('span',undefined,'am-agent-limits-fill');
             track.setAttribute('aria-hidden','true');
             fill.dataset.level=expired||stale?'stale':limitLevel(window);
@@ -6489,7 +6512,7 @@
             if(updateNetwork()===network&&current&&networkUpdateStatus(current,published).available)confirmPeerUpdate(current,versionName(published));
             else updateNotice('info',tr('Пропущено: состояние изменилось'));
           }:null;
-          updateNotice('info',checked.status,peer.name,action);
+          updateNotice('info',checked.available?tr('Доступна версия ')+versionName(published):checked.status,peer.name,action);
         }
       }
       if(!knownUpdate||versionOlder(knownUpdate,published))knownUpdate=published;
@@ -6513,13 +6536,14 @@
     if(window.webkit?.messageHandlers?.updates)startMacUpdate(checkedLocalUpdate,true);
     else void startUpdate(checkedLocalUpdate,true);
   }
-  function networkUpdateStatus(peer,published){
+  function networkUpdateStatus(peer,published,checking=false){
     const installed=peerInstalledVersion(peer)||'';
     if(!peerFresh(peer)||peer.reconnecting)return {installed,status:tr('Не в сети')};
     if(updateInProgress(updateMark(peer)))return {installed,status:tr('Обновление уже идёт')};
+    if(checking)return {installed,status:tr('Проверка обновлений…')};
     if(!installed||installed==='dev')return {installed,status:tr('Версия неизвестна')};
     if(!published)return {installed,status:'—'};
-    if(versionOlder(installed,published))return {installed,status:tr('Опубликована ')+versionName(published),available:true};
+    if(versionOlder(installed,published))return {installed,status:tr('Доступно обновление'),available:true};
     return {installed,status:tr('Установлена последняя версия')};
   }
   function renderNetworkUpdateReview(){
@@ -6530,7 +6554,7 @@
     const connected=network&&network===updateNetwork();
     const peers=connected?[...(server?.peers||[])].sort((a,b)=>Number(!!a.host)-Number(!!b.host)):[];
     const entries=peers.map(peer=>{
-      const state=networkUpdateStatus(peer,published);
+      const state=networkUpdateStatus(peer,published,!published&&!review.error);
       const pending=feedback.get(peer.id);
       const mark=updateMark(peer);
       const reply=(server?.updates||[]).find(update=>update.computer===peer.id);
@@ -6549,7 +6573,7 @@
       return {id:peer.id,name:peer.name||tr('Компьютер'),host:!!peer.host,...state};
     });
     const targets=entries.filter(entry=>entry.available);
-    const note=review.error||(!connected?tr('Сеть недоступна.'):!published?tr('Проверка обновлений…'):!entries.length?tr('В сети нет других компьютеров.'):targets.length?
+    const note=review.error||(!connected?tr('Сеть недоступна.'):!entries.length?tr('В сети нет других компьютеров.'):targets.length?
       tr('Компьютеры проверят обновление перед установкой. Если есть выполняющиеся задачи, установка подождёт.')+(targets.some(entry=>entry.host)?' '+tr('Запрос серверу уйдёт последним. При перезапуске сервера связь временно пропадёт.'):''):'');
     const snapshot=JSON.stringify([entries,note,networkUpdatesSending]);
     if(snapshot===review.snapshot)return;
@@ -6571,6 +6595,7 @@
       rows.append(row);
     }
     $('network-update-note').textContent=note;
+    $('network-update-note').hidden=!note;
     submit.hidden=!targets.length;
     submit.disabled=networkUpdatesSending;
     submit.onclick=()=>void send(targets.map(entry=>entry.id));

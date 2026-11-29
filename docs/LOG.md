@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-28 — T-248, T-390 and T-391 — Chat footer and update review
+
+The chat footer follows observed turn activity, and the conversation keeps spacing beneath named senders. Network update checks report progress per device, and the review has a shared dialog header. Usage percent follows reset time after a comma.
+
 ## 2026-11-28 — T-390 and T-393 — Limits and access cues
 
 Codex used a static ring for the sidebar limits button and switched the reset label to local calendar time. The limits popover identifies missing measurements. The composer shield distinguishes full, restricted, and executor-defined access, and the continuation menu identifies the known current setting.
