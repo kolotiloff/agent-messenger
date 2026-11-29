@@ -21,9 +21,10 @@ public_key="$(cat desktop/macos/update-public-key.txt)"
 local_preview="${KOTEL_LOCAL_DESKTOP_PREVIEW:-0}"
 [[ "$local_preview" == 0 || "$local_preview" == 1 ]] || { echo 'KOTEL_LOCAL_DESKTOP_PREVIEW must be 0 or 1' >&2; exit 1; }
 CGO_ENABLED=0 "$go_bin" build -trimpath -buildvcs=false -ldflags "-X github.com/kolotiloff/agent-messenger/internal/buildinfo.Version=$version -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Revision=$revision -X github.com/kolotiloff/agent-messenger/internal/buildinfo.UpdatePublicKey=$public_key -X github.com/kolotiloff/agent-messenger/internal/buildinfo.LocalDesktopPreview=$local_preview" -o "$app/Contents/Resources/kotel" ./cmd/messenger
-xcrun swiftc -target "$arch-apple-macos15.0" -swift-version 5 -O -F "$sparkle" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks -framework AppKit -framework WebKit desktop/macos/main.swift desktop/macos/Updater.swift desktop/macos/BundleName.swift desktop/macos/Dictation.swift -o "$app/Contents/MacOS/AgentMessenger"
+xcrun swiftc -target "$arch-apple-macos15.0" -swift-version 5 -O -F "$sparkle" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks -framework AppKit -framework WebKit desktop/macos/main.swift desktop/macos/Updater.swift desktop/macos/BundleName.swift desktop/macos/Dictation.swift desktop/macos/ConversationAudio.swift -o "$app/Contents/MacOS/AgentMessenger"
 cp desktop/macos/Info.plist "$app/Contents/Info.plist"
 if [[ "$local_preview" == 1 ]]; then
+  bash scripts/prepare-speech-mac.sh "${KOTEL_SPEECH_CACHE:-$out/speech-sdk}" "$arch" "$app/Contents/MacOS"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.kolotiloff.agent-messenger.local-preview" \
     -c "Set :CFBundleName Kotel Preview" -c "Set :CFBundleDisplayName Kotel Preview" \
     -c "Add :AMLocalDesktopPreview bool true" "$app/Contents/Info.plist"
@@ -55,6 +56,9 @@ xcrun swiftc -swift-version 5 desktop/macos/icon.swift -o "$out/icon-generator"
 iconutil -c icns "$out/AppIcon.iconset" -o "$app/Contents/Resources/KotelIcon.icns"
 codesign --force --sign - "$app/Contents/Resources/kotel"
 codesign --force --sign - "$app/Contents/MacOS/whisper-cli"
+if [[ -f "$app/Contents/MacOS/sherpa-onnx-offline-tts" ]]; then
+  codesign --force --sign - "$app/Contents/MacOS/sherpa-onnx-offline-tts"
+fi
 ln -s kotel "$app/Contents/Resources/messenger"
 codesign --force --sign - --entitlements desktop/macos/Entitlements.plist "$app"
 codesign --verify --deep --strict "$app"

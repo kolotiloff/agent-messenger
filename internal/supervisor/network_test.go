@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -151,6 +153,48 @@ func TestTaskTravelsBetweenComputers(t *testing.T) {
 	if _, err := b.store.ReadTask(r.ID, r.Receipt, false); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("publish text while the remote run is active", func(t *testing.T) {
+		if !a.store.HasRunningNetworkTasks(ctx) || !b.store.HasRunningNetworkTasks(ctx) {
+			t.Fatal("both sides should recognize the running task")
+		}
+		streamCtx, stopStream := context.WithCancel(ctx)
+		var loops sync.WaitGroup
+		for _, sup := range []*Supervisor{a, b} {
+			loops.Add(1)
+			go func(sup *Supervisor) {
+				defer loops.Done()
+				sup.runNetwork(streamCtx, 30*time.Second)
+			}(sup)
+		}
+		defer func() {
+			stopStream()
+			loops.Wait()
+		}()
+		for _, text := range []string{"First", " fragment"} {
+			if err := b.store.AppendTaskRunItem(r.ID, "text_delta", "", text, ""); err != nil {
+				t.Fatal(err)
+			}
+			deadline := time.Now().Add(8 * time.Second)
+			for {
+				feed, err := a.store.TaskFeed(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if slices.ContainsFunc(feed.Items, func(item core.FeedItem) bool {
+					return item.Kind == "text_delta" && item.Text == text
+				}) {
+					if feed.Task.State != "running" {
+						t.Fatalf("first heard about the fragment in state %q", feed.Task.State)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("the remote chat did not receive %q while the task was running", text)
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
+		}
+	})
 	if err := b.store.RecordDisposition(r.ID, r.Receipt, core.DispositionReport, "Level 1 is built"); err != nil {
 		t.Fatal(err)
 	}

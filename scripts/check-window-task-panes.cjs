@@ -22,8 +22,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     if(output)await fs.mkdir(output,{recursive:true});
     const reads = [], writes = [], errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    let stoppedPrimary=false,reportRevision=0,originalSecondDate;
+    let stoppedPrimary=false,resumedPrimary=false,remoteCoordinatorStage="",reportRevision=0,originalSecondDate;
     const reportAt=new Date().toISOString();
+    const longMissingPath='D:\\Project\\Diagnostics\\'+'LongFolderName'.repeat(10)+'\\One.cs';
     let startedTask=null;
     let updateBlocked=true;
     let showFirstFrame;
@@ -55,8 +56,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             const file=request.postDataJSON().path;
             if(file.endsWith('.jpg'))return route.fulfill({json:{name:path.basename(file),format:'image',media_type:'image/jpeg',data:jpeg}});
             const markdown=file.endsWith('.md');
-            return route.fulfill({json:{name:path.basename(file),path:'/fixture/'+file,format:markdown?'markdown':'text',text:markdown?'# Guide':'console.log("script");'}});
+            return route.fulfill({json:{name:path.basename(file),path:'/fixture/'+file,format:markdown?'markdown':'text',text:markdown?'# Guide\n\n| InterchangeableLookSlot | Variant A coverage and remaining geometry |\n| --- | --- |\n| FaceGear | Detailed coverage across several groups of objects. More details after wrapping. |':'console.log("script");'}});
           }
+          if(url.pathname==='/api/task-file-status')
+            return route.fulfill({json:{ok:true,missing:request.postDataJSON().paths.filter(file=>file===longMissingPath)}});
           if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:[{path:'photo.png',data:'AAH/'}]}});
           if(url.pathname==='/api/task-start'){
             const payload=request.postDataJSON();
@@ -77,7 +80,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
           if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
           if(task.id==='game-2')return {...task,remote:undefined,created_at:'',started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
-          if(task.id==='game-4'&&stoppedPrimary)return {...task,state:'cancelled',can_continue:true};
+          if(task.id==='game-4'&&remoteCoordinatorStage)return {...task,state:'running',chat_coordinator:true,updated_at:'2026-11-29T12:55:15Z',remote:{id:'pc1',name:'ПК-1',lost:true}};
+          if(task.id==='game-4'&&stoppedPrimary)return {...task,state:resumedPrimary?'running':'cancelled',can_continue:!resumedPrimary};
           return task;
         });
         if(url.pathname==='/api/task'){
@@ -90,10 +94,31 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             json.task.remote={id:'pc1',name:'Проверочный компьютер'};
             json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли. '+reportRevision+'\n[Messenger] Tokens of this task so far: new input 100, output 10.', images:[{id:'fixture-image',name:'check.png'}]});
           }
-          if(json.task.id==='game-4'&&stoppedPrimary){
-            json.task.state='cancelled';
-            json.task.can_continue=true;
-            json.items.push({kind:'outcome',state:'cancelled',at:new Date().toISOString(),text:'the task was cancelled; its report, if any, was not published'});
+          if(json.task.id==='game-4'&&remoteCoordinatorStage){
+            const finished=remoteCoordinatorStage==='finished';
+            json.task={...json.task,state:finished?'done':'running',chat_coordinator:true,updated_at:finished?'2026-11-29T12:56:14Z':'2026-11-29T12:55:16Z',
+              can_continue:finished,remote:{id:'pc1',name:'ПК-1',unaccepted:remoteCoordinatorStage==='pending'}};
+            json.items=[{kind:'task',author:'owner',text:'Ты координатор проекта. Отправь задачу на Мак.',at:'2026-11-29T12:55:05Z'}];
+            if(['partial-first','partial-second'].includes(remoteCoordinatorStage)){
+              json.items.push({kind:'text_delta',run:1,text:'Проверяю',at:'2026-11-29T12:55:17Z'});
+              if(remoteCoordinatorStage==='partial-second')json.items.push({kind:'text_delta',run:1,text:' результат',at:'2026-11-29T12:55:18Z'});
+            }
+            if(finished)json.items.push(
+              {kind:'accepted',text:'ПК-1',at:'2026-11-29T12:55:15Z'},
+              {kind:'report',author:'worker',verified:true,text:'Задача отправлена на Мак.',at:'2026-11-29T12:56:14Z'}
+            );
+          }else if(json.task.id==='game-4'&&stoppedPrimary){
+            json.task.state=resumedPrimary?'running':'cancelled';
+            json.task.can_continue=!resumedPrimary;
+            json.items.push(
+              {kind:'tool',title:'Bash',text:'git status --short',at:reportAt},
+              {kind:'tool',title:'Bash',text:'git diff --stat',at:reportAt},
+              {kind:'outcome',state:'cancelled',at:reportAt,text:'the task was cancelled; its report, if any, was not published'}
+            );
+            if(resumedPrimary)json.items.push(
+              {kind:'answer',author:'owner',text:'Продолжи проверку',at:reportAt},
+              {kind:'thinking_start',title:'fixture',at:reportAt}
+            );
           }
           if(json.task.id==='game-2'){
             delete json.task.remote;
@@ -102,7 +127,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             originalSecondDate=json.items[0].at;
             json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
             json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md), [Script](Docs/script.js) and [Photo](Art/Fit.jpg).',
-              file_changes:['One','Two','Three','Four','Five'].map(name=>({path:'D:\\Project\\Source\\'+name+'.cs',counts:'+2 −1'}))});
+              file_changes:['One','Two','Three','Four','Five'].map(name=>({path:name==='One'?longMissingPath:'D:\\Project\\Source\\'+name+'.cs',counts:'+2 −1'}))});
           }
         }
         return route.fulfill({json});
@@ -298,8 +323,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const viewport=page.viewportSize();
     const compact={width:viewport.width,height:360};
     await page.setViewportSize(compact);
-    const overflow=await firstThread.evaluate(node=>node.scrollHeight-node.clientHeight);
+    const overflow=await firstThread.evaluate(async node=>{
+      node.scrollTop=node.scrollHeight;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return node.scrollHeight-node.clientHeight;
+    });
+    assert(overflow>80,'the compact viewport can scroll past the opening date');
     await page.setViewportSize({...compact,height:compact.height+overflow-24});
+    await firstThread.evaluate(async node=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const date=node.firstElementChild;
+      const dateBox=date.getBoundingClientRect();
+      const above=dateBox.top-node.getBoundingClientRect().top;
+      const below=date.nextElementSibling.getBoundingClientRect().top-dateBox.bottom;
+      if(node.scrollTop!==0||above<32||Math.abs(above-below)>=1){
+        throw Error(`The resized chat clips its opening date: scroll=${node.scrollTop}, above=${above}, below=${below}`);
+      }
+    });
     await firstThread.evaluate(node=>{node.scrollTop=node.scrollHeight;});
     const dateTopAtEnd=await date.evaluate(node=>node.getBoundingClientRect().top);
     const scrollRange=await firstThread.evaluate(async node=>{
@@ -310,15 +350,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       return range;
     });
     assert(scrollRange>12&&scrollRange<40,'fixture scroll range: '+scrollRange);
-    const dateAtStart=await date.boundingBox();
     const dateTopAtStart=await date.evaluate(node=>node.getBoundingClientRect().top);
     assert(Math.abs(dateTopAtStart-dateTopAtEnd-scrollRange)<1);
+    const frameAtStart=await loadingFrame.boundingBox();
     const bar=await page.locator('.am-task-toolbar').boundingBox();
-    assert(dateAtStart.y>=bar.y+bar.height,'the date starts below the tab bar');
+    assert(frameAtStart&&bar&&frameAtStart.y+dateTopAtStart>=bar.y+bar.height,'the date starts below the tab bar');
     reportRevision=2;
     await content(first).getByText('Тесты прошли. 2',{exact:false}).waitFor();
     assert.equal(await firstThread.evaluate(node=>node.scrollTop),0,'a live refresh keeps the chat at its start');
-    assert.deepEqual(await date.boundingBox(),dateAtStart);
+    assert.equal(await date.evaluate(node=>node.getBoundingClientRect().top),dateTopAtStart);
+    await firstThread.evaluate(node=>{node.scrollTop=24;});
+    await tabChip(third).click();
+    await tabChip(first).click();
+    assert.equal(await firstThread.evaluate(node=>node.scrollTop),0,'returning to a tab restores the gap around a partly exposed opening date');
     await page.setViewportSize(viewport);
     assert.equal(await content(first).getByText(/Tokens of this task so far/).count(),0);
     assert.equal(await content(first).locator('.am-disposition .am-file-link').count(),0);
@@ -327,6 +371,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const singleInset=(await tabChip(third).boundingBox()).x-(await page.locator('#task-layout').boundingBox()).x;
     const archive=page.locator('#list-toggle');
     const singleArchiveBox=await archive.boundingBox();
+    assert.equal(await page.locator('.am-pane-expand:visible').count(),0);
+    await archive.click();
+    await page.locator('#task-panel').waitFor();
+    assert.equal(await page.locator('.am-pane-expand:visible').count(),0,'the archive alone does not make a single chat expandable');
+    await archive.click();
+    await page.locator('#task-panel').waitFor({state:'hidden'});
     await page.mouse.move(0,0);
     const background=title=>tabChip(title).evaluate(node=>getComputedStyle(node).backgroundColor);
     const selectedRow=page.locator('#machines .am-sidebar-task[aria-pressed=true]');
@@ -352,7 +402,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await draft.fill('Отдельный черновик');
     await draft.press('Escape');
     assert.equal(await page.locator('dialog[open]').count(),0);
-    assert.equal(writes.some(write=>write.path==='/api/task-stop'),false);
+    assert.equal(writes.some(write=>write.path==='/api/task-cancel'),false);
     await open(second);
     await content(second).getByText('Ответ по задаче game-2').waitFor();
     assert.equal(await panel(first).count(),0);
@@ -471,10 +521,48 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const changedFiles=content(second).locator('.am-file-changes');
     await changedFiles.getByText('Изменённые файлы (5)',{exact:true}).waitFor();
     await checkFileSpacing(changedFiles);
+    const missingRow=changedFiles.locator('.am-file-change-row').filter({hasText:longMissingPath});
+    const missingNote=missingRow.getByText('(нет на этом компьютере)',{exact:true});
+    const missingPath=missingRow.locator('.am-file-path');
+    await missingNote.waitFor();
+    const geometry=await missingNote.evaluate(note=>{
+      const row=note.closest('.am-file-change-row');
+      const [nameBox,noteBox,countBox,rowBox]=[row.querySelector('.am-file-path'),note,row.querySelector('.am-file-counts'),row]
+        .map(node=>node.getBoundingClientRect());
+      return {aligned:Math.abs(nameBox.x-noteBox.x)<1&&noteBox.y>=nameBox.bottom,
+        inside:nameBox.right<=countBox.left&&countBox.right<=rowBox.right+1};
+    });
+    assert(geometry.aligned&&geometry.inside);
+    assert.equal(await missingRow.getByRole('button').count(),0);
+    assert.equal(await missingPath.getAttribute('title'),longMissingPath);
+    assert(await missingPath.evaluate(node=>{
+      const full=node.querySelector('bdi').firstChild;
+      const range=document.createRange();
+      range.setStart(full,full.length-'One.cs'.length);
+      range.setEnd(full,full.length);
+      const tail=range.getBoundingClientRect(),box=node.getBoundingClientRect();
+      range.setStart(full,0);
+      const original=range.getBoundingClientRect();
+      return original.left<box.left&&tail.left>=box.left&&tail.right<=box.right+1;
+    }),'the file name stays visible when a long path is cut on the left');
+    await missingPath.dispatchEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:100});
+    const pathMenu=content(second).locator('.am-context-menu:popover-open');
+    await pathMenu.waitFor();
+    assert.deepEqual(await pathMenu.getByRole('menuitem').allTextContents(),['Копировать путь']);
+    await page.keyboard.press('Escape');
+    await pathMenu.waitFor({state:'hidden'});
+    assert.equal(writes.some(write=>write.path==='/api/task-cancel'),false,'Escape from the file path menu must not stop a task');
     await content(second).getByRole('button',{name:'Guide',exact:true}).click();
     const fileTab=page.getByRole('tab',{name:'Guide.md',exact:true});
     const fileView=page.locator('.am-file-viewer:visible');
     await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    const slot=fileView.getByRole('columnheader',{name:'InterchangeableLookSlot',exact:true});
+    assert(await slot.evaluate(cell=>{
+      const text=document.createRange();
+      text.selectNodeContents(cell);
+      return text.getClientRects().length===1&&cell.getBoundingClientRect().width>=text.getBoundingClientRect().width;
+    }), 'a long Markdown column header must stay on a readable line');
+    if(output)await fileView.screenshot({path:path.join(output,'markdown-table.png')});
     assert.equal(await fileTab.getAttribute('aria-selected'),'true');
     assert.equal(await content(second).locator('.am-file-viewer').count(),0);
     assert.equal(await fileTab.evaluate(node=>!!node.closest('.am-file-header')),true);
@@ -510,14 +598,34 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await page.getByRole('tab',{name:'Fit.jpg',exact:true}).count(),0);
     await page.keyboard.press('Escape');
     await filePicture.waitFor({state:'hidden'});
+    assert.equal(writes.some(write=>write.path==='/api/task-cancel'),false,'Escape from the image viewer must not stop a task');
     await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
-    const dockControl=page.getByRole('button',{name:'Открыть файл вкладкой чата',exact:true});
+    const expandControl=host=>host.getByRole('button',{name:'Развернуть панель',exact:true});
+    const restoreControl=host=>host.getByRole('button',{name:'Восстановить раскладку',exact:true});
+    const readerExpand=expandControl(fileView);
+    const moveToReader=async()=>{
+      await page.locator('.am-file-header[data-docked]:visible').getByRole('button',{name:'Действия с файлом'}).click();
+      await page.getByRole('menuitem',{name:'Переместить в правую колонку'}).click();
+    };
     if(macTitlebar){
-      const dockBox=await dockControl.boundingBox();
+      const dockBox=await readerExpand.boundingBox();
       await page.waitForFunction(box=>window.titlebarAreas?.holes.some(([x,y,w,h])=>
         Math.abs(x-box.x)<1&&Math.abs(y-box.y)<1&&Math.abs(w-box.width)<1&&Math.abs(h-box.height)<1),dockBox);
     }
-    await dockControl.click();
+    const readerBounds=await fileView.boundingBox();
+    await readerExpand.click();
+    assert.deepEqual(await fileView.boundingBox(),await page.locator('#task-layout').boundingBox());
+    await restoreControl(fileView).click();
+    assert.deepEqual(await fileView.boundingBox(),readerBounds);
+    await archive.click();
+    const archivePanel=page.locator('#task-panel');
+    await archivePanel.waitFor();
+    await readerExpand.click();
+    await archivePanel.waitFor({state:'hidden'});
+    await restoreControl(fileView).click();
+    await archivePanel.waitFor();
+    await archive.click();
+    await fileTab.dragTo(tab(second));
     await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
     assert.equal(await fileTab.evaluate(node=>!!node.closest('.am-file-header[data-docked]')),true);
     const ownerCell=fileView.locator('xpath=ancestor::*[@data-task-pane]');
@@ -529,11 +637,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await tab(ownerTitle).getAttribute('aria-selected'),'true');
     await fileTab.click();
     await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
-    await page.getByRole('button',{name:'Вернуть файл в правую колонку',exact:true}).click();
+    const dockedHeader=page.locator('.am-file-header[data-docked]:visible');
+    await expandControl(dockedHeader).click();
+    assert.equal(await fileView.locator('xpath=ancestor::*[@data-task-pane]').getAttribute('data-expanded-pane'),'');
+    await restoreControl(dockedHeader).click();
+    await moveToReader();
     const targetTab=tab(first);
     await fileTab.dragTo(targetTab);
     assert.equal(await fileView.locator('xpath=ancestor::*[@data-task-pane]').getAttribute('data-task-pane'),'game-1');
-    await page.getByRole('button',{name:'Вернуть файл в правую колонку',exact:true}).click();
+    await moveToReader();
     assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
     await tab(first).click();
     await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
@@ -567,7 +679,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const guidePane=fileTab.locator('xpath=ancestor::*[@data-task-pane]');
     assert((await guidePane.boundingBox()).x<(await cell(second).boundingBox()).x,'markdown opens to the left of that chat');
     assert.equal(await scriptPane.getByText('console.log("script");',{exact:true}).isVisible(),true);
+    for(const tile of [scriptPane,guidePane,cell(first)]){
+      const positions=await Promise.all([scriptPane,guidePane,cell(first)].map(pane=>pane.boundingBox()));
+      await expandControl(tile).click();
+      const area=await page.locator('#task-layout').boundingBox();
+      const bounds=await tile.boundingBox();
+      assert(Math.abs(bounds.x-area.x)<1&&Math.abs(bounds.width-area.width)<1);
+      assert(Math.abs(bounds.y-area.y)<1&&Math.abs(bounds.height-area.height)<1);
+      await restoreControl(tile).click();
+      assert.deepEqual(await Promise.all([scriptPane,guidePane,cell(first)].map(pane=>pane.boundingBox())),positions);
+    }
+    assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
+    await expandControl(scriptPane).click();
     await page.getByTitle('Закрыть script.js',{exact:true}).click();
+    assert.equal(await page.locator('#task-layout').getAttribute('data-pane-expanded'),null);
     await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
     assert.notEqual(await page.evaluate(()=>window.taskUsedMachineDragImage),true);
     assert.equal(writes.some(write=>write.path==='/api/machine-order'),false);
@@ -625,8 +750,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await archive.click();
     await page.locator('#task-panel').waitFor();
     assert.deepEqual(await archive.boundingBox(),archiveBox,'opening the archive keeps its toggle in place');
+    const archiveCaptionDivider = () => page.locator('#task-layout').evaluate(node => {
+      const line = getComputedStyle(node, '::before');
+      return {content: line.content, column: line.gridColumnStart, width: line.borderInlineStartWidth,
+        color: line.borderInlineStartColor, panelColor: getComputedStyle(node.querySelector('#task-panel')).borderLeftColor};
+    });
+    const archiveDivider = await archiveCaptionDivider();
+    assert.equal(archiveDivider.content,'""');
+    assert.equal(archiveDivider.column,'2');
+    assert.equal(archiveDivider.width,'1px');
+    assert.equal(archiveDivider.color,archiveDivider.panelColor);
+    await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Развернуть панель'}).click();
+    assert.equal((await archiveCaptionDivider()).content,'none','expanding a pane hides the archive divider');
+    await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Восстановить раскладку'}).click();
+    assert.equal((await archiveCaptionDivider()).content,'""','restoring the split restores the divider');
     await archive.click();
     await page.locator('#task-panel').waitFor({state:'hidden'});
+    assert.equal((await archiveCaptionDivider()).content,'none','the closed archive has no divider');
     await page.locator('#limits-open').click();
     await page.locator('#agent-limits').waitFor();
     const otherThread=await content(second).locator('#thread').boundingBox();
@@ -651,7 +791,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.notEqual(closeStyle.color,idleCloseColor);
     for(const title of [first,second,third]){
       const composer=content(title).locator('.am-compose-field:visible');
-      assert(await composer.locator(':is(#answer-send,#task-stop):visible > svg').isVisible());
+      const input=replyBox(title),draftText=await input.inputValue();
+      if(!draftText)await input.fill('Проверка кнопки отправки');
+      await composer.locator(':is(#answer-send,#task-stop):visible > svg').waitFor();
+      if(!draftText)await input.fill('');
       assert.equal(await content(title).locator('.am-watch-compose').count(),0);
       const thread=content(title).locator('#thread');
       assert(await thread.locator('.am-message-content').count());
@@ -772,8 +915,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert(await page.locator('#answer-send').isDisabled());
     assert(await page.locator('#task-stop').isVisible());
     stoppedPrimary=true;
-    const stopped=page.locator('#thread .am-system-event');
-    await stopped.getByText('Работа остановлена',{exact:true}).waitFor();
+    const stopped=page.locator('#thread .am-message-content > .am-chat-status').getByText('Работа остановлена',{exact:true});
+    await stopped.waitFor();
+    assert.deepEqual(await stopped.evaluate(note=>{
+      const actions=note.previousElementSibling;
+      const style=getComputedStyle(note);
+      return [
+        actions.className,
+        note.getBoundingClientRect().top-actions.getBoundingClientRect().bottom,
+        parseFloat(style.marginBlockStart),
+        note.closest('article').querySelectorAll('.am-meta').length
+      ];
+    }),['am-tool-group',16,16,1]);
     assert(!await page.getByText(/its report, if any/).count());
     await page.locator('#answer-text[placeholder="Продолжить в этой сессии…"]').waitFor();
     assert(await primary.isEnabled());
@@ -786,6 +939,40 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(continuation.text,'Продолжи проверку');
     assert.equal(continuation.model,'gpt-6.2-astra[effort=high]');
     assert.equal(continuation.access,'standard');
+    resumedPrimary=true;
+    const thinking=page.locator('#thread .am-message-content > .am-turn-progress').getByText('Размышляет',{exact:true});
+    await thinking.waitFor();
+    const statusFontSize=await thinking.evaluate(note=>getComputedStyle(note.closest('.am-chat-status')).fontSize);
+    assert(await stopped.evaluate(note=>note.closest('article').nextElementSibling.querySelector('.am-outgoing').textContent.includes('Продолжи проверку')));
+    assert.equal(await thinking.evaluate(note=>note.closest('article').querySelectorAll('.am-meta').length),1);
+    remoteCoordinatorStage='pending';
+    const delivery=page.locator('#thread .am-message-delivery-footer').first();
+    await delivery.getByText('Ждём подтверждения от ПК-1',{exact:true}).waitFor();
+    const deliveryMetrics=()=>delivery.evaluate(footer=>{
+      const label=footer.querySelector('.am-message-delivery'),time=footer.querySelector('time');
+      return [footer.getBoundingClientRect().height,
+        footer.previousElementSibling.getBoundingClientRect().height,
+        getComputedStyle(label).fontSize,getComputedStyle(time).fontSize];
+    });
+    const pendingMetrics=await deliveryMetrics();
+    assert.equal(pendingMetrics[2],statusFontSize,'delivery captions use the same type as worker statuses');
+    await page.locator('#machines .am-sidebar-task').filter({hasText:third}).locator('[title="Координатор"]').waitFor();
+    const streamingReply=page.locator('#thread .am-message-content');
+    remoteCoordinatorStage='partial-first';
+    await streamingReply.getByText('Проверяю',{exact:true}).waitFor();
+    remoteCoordinatorStage='partial-second';
+    await streamingReply.getByText('Проверяю результат',{exact:true}).waitFor();
+    remoteCoordinatorStage='finished';
+    await page.getByText('Задача отправлена на Мак.',{exact:true}).waitFor();
+    await delivery.getByText('Принято на компьютере ПК-1',{exact:true}).waitFor();
+    assert.deepEqual(await deliveryMetrics(),pendingMetrics);
+    if(output)await page.locator('.am-chat-body').screenshot({path:path.join(output,'remote-delivery.png')});
+    await primary.fill('Как ты отправил задачу?');
+    assert(await page.locator('#answer-send').isEnabled(),'the completed conversation feed must unblock a follow-up ahead of the sidebar');
+    const remoteFollowup=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/task-note');
+    await page.locator('#answer-send').click();
+    assert.deepEqual((await remoteFollowup).postDataJSON().text,'Как ты отправил задачу?');
+    remoteCoordinatorStage='';
     await openStatistic('Звуки меню');
     await page.getByText('Ответ по задаче game-3',{exact:true}).waitFor();
     assert.equal(await board.count(),0);
@@ -806,6 +993,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const otherColumn=await cell('Звуки меню').boundingBox();
     await openStatistic('Экспорт отчёта');
     await panel('Экспорт отчёта').frameLocator('iframe').getByText('Ответ по задаче tools-1',{exact:true}).waitFor();
+    const projectPicker=page.locator('[aria-controls="project-select-menu"]');
+    const projectMenu=page.locator('#project-select-menu');
+    await projectPicker.click();
+    await projectMenu.waitFor({state:'visible'});
+    await panel('Экспорт отчёта').frameLocator('iframe').getByText('Ответ по задаче tools-1',{exact:true}).click();
+    await projectMenu.waitFor({state:'hidden'});
     assert.deepEqual(await cell('Экспорт отчёта').boundingBox(),statsSlot);
     assert.deepEqual(await cell('Звуки меню').boundingBox(),otherColumn);
     assert.equal(await tab(first).count(),0);

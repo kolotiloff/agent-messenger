@@ -47,6 +47,21 @@ func TestClaudeTaskArgs(t *testing.T) {
 	}
 }
 
+func TestOwnerChatTaskPromptUsesVisibleReplies(t *testing.T) {
+	for _, spec := range []TaskRunSpec{{OwnerChat: true}, {OwnerChat: true, CoordinatorDB: "coordinator.db"}} {
+		prompt := taskPrompt(spec)
+		if !strings.Contains(prompt, "normal visible assistant message") || !strings.Contains(prompt, "same reply text in report") {
+			t.Fatalf("chat prompt lacks streamed reply instructions: %s", prompt)
+		}
+	}
+	if got := taskPrompt(TaskRunSpec{Profile: ProfileMessengerOnly, OwnerChat: true}); got != TaskTestPrompt {
+		t.Fatalf("test worker prompt changed: %s", got)
+	}
+	if got := taskPrompt(TaskRunSpec{}); got != TaskWorkerPrompt {
+		t.Fatalf("delegated worker prompt changed: %s", got)
+	}
+}
+
 func TestCodexTaskArgs(t *testing.T) {
 	args, err := TaskArgs(taskSpec("codex", ProfileWorker, "", false))
 	if err != nil {

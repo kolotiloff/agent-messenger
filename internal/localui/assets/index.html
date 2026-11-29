@@ -5,7 +5,7 @@
 <div id="notices" class="am-notices"><div id="restart-wait-status" role="status" hidden><button id="restart-wait-show" class="am-notice am-small" type="button" aria-haspopup="dialog" aria-controls="restart-dialog">Обновление ждёт окончания задач</button></div><div id="notice-cards" class="am-notice-cards" role="status" aria-live="polite" hidden></div></div><div class="am-shell"><aside class="am-sidebar" aria-label="Проект и компьютеры">
 <button id="task-new" class="am-quiet-button am-card-icon" type="button" aria-label="Новая задача" title="Новая задача" aria-controls="task-draft" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Новая задача</span></button>
 <div class="am-project"><div class="am-project-heading"><span class="am-label" id="project-heading">Проект</span><span id="project-count" class="am-queue-count" hidden></span><button id="split-projects" class="am-icon-btn am-chrome-icon" type="button" title="Разделить проекты" aria-label="Разделить проекты" aria-pressed="false" aria-controls="project-columns machines" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 5v14"/></svg></button></div>
-<div class="am-project-columns" id="project-columns"><div id="project-column-first"><select id="project-select" aria-label="Проект" disabled><option value="">Загружаем проекты…</option></select></div><div id="project-column-second" hidden><select id="project-select-second" aria-label="Проект справа" disabled></select></div></div><div id="sidebar-group-control" hidden><select id="sidebar-group" aria-label="Группировка задач"><option value="computer">По компьютеру</option><option value="project">По проекту</option><option value="nested">По компьютеру и проекту</option><option value="project-computer">По проекту и компьютеру</option></select></div></div>
+<div class="am-project-columns" id="project-columns"><div id="project-column-first"><select id="project-select" aria-label="Проект" disabled><option value="">Загружаем проекты…</option></select></div><div id="project-column-second" hidden><select id="project-select-second" aria-label="Проект справа" disabled></select></div></div><div id="sidebar-group-control" hidden><select id="sidebar-group" aria-label="Группировка задач"><option value="computer">По компьютеру</option><option value="project">По проекту</option><option value="nested">По компьютеру и проекту</option><option value="project-computer">По проекту и компьютеру</option></select></div><button id="project-new" class="am-icon-btn am-chrome-icon" type="button" aria-label="Новый проект" title="Новый проект" aria-haspopup="dialog" aria-controls="project-dialog" hidden disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button></div>
 <div class="am-computers"><div class="am-label">Компьютеры</div><div class="am-machines" id="machines"></div></div>
 <div class="am-side-bottom"><p id="app-update-version" class="am-small am-muted" hidden></p>
 <div class="am-side-footer">
@@ -28,7 +28,7 @@
 <main class="am-main"><h2 id="screen-title" hidden>Задачи</h2>
 <section id="voice-page" data-screen="voice" class="am-screen" hidden>
   <div class="am-settings">
-    <h2>Голос</h2>
+    <h2>Диктовка</h2>
     <div class="am-card">
       <div class="am-setting-row">
         <div class="am-access-text">
@@ -73,6 +73,34 @@
     </section>
   </div>
 </section>
+<section id="speech-page" data-screen="speech" class="am-screen" hidden>
+  <div class="am-settings">
+    <h2>Озвучка</h2>
+    <div class="am-card">
+      <div class="am-setting-row am-field am-inline-setting"><label for="speech-auto">Автоозвучка ответов</label><select id="speech-auto"><option value="off">Выключена</option><option value="coordinator">Только от координаторов</option><option value="all">От всех агентов</option></select></div>
+      <div class="am-setting-row am-field am-inline-setting"><label for="speech-voice">Голос</label><select id="speech-voice"><option value="system">Системный голос</option></select></div>
+      <div class="am-setting-row"><button id="speech-sample" type="button">Прослушать пример</button><p id="speech-playback-status" class="am-access-note" role="status"></p></div>
+    </div>
+    <div id="speech-packs" class="am-settings-group am-card" hidden>
+      <div class="am-setting-row"><span>Голоса для скачивания</span></div>
+      <div id="speech-models" class="am-voice-model-list"></div>
+      <div class="am-setting-row" id="speech-download-status" role="status" hidden></div>
+    </div>
+  </div>
+</section>
+<section id="notifications-page" data-screen="notifications" class="am-screen" hidden>
+  <div class="am-settings">
+    <h2>Уведомления</h2>
+    <div class="am-card">
+      <div class="am-setting-row"><label class="am-access-text" for="notify-questions">Ждёт моего ответа</label><button id="notify-questions" class="am-switch" type="button" role="switch" aria-checked="true"></button></div>
+      <div class="am-setting-row"><label class="am-access-text" for="notify-coordinator-messages">Координатор прислал сообщение</label><button id="notify-coordinator-messages" class="am-switch" type="button" role="switch" aria-checked="false"></button></div>
+      <div class="am-setting-row"><label class="am-access-text" for="notify-finished">Задача завершена</label><button id="notify-finished" class="am-switch" type="button" role="switch" aria-checked="false"></button></div>
+      <div class="am-setting-row am-field am-inline-setting"><label for="notify-sender">От кого</label><select id="notify-sender"><option value="all">От всех агентов</option><option value="coordinator">Только от координаторов</option></select></div>
+      <div class="am-setting-row am-field am-inline-setting"><label for="notify-when">Когда показывать</label><select id="notify-when"><option value="background">Когда Kotel свёрнут или в фоне</option><option value="always">Всегда</option></select></div>
+      <div id="notification-test-row" class="am-setting-row" hidden><p id="notification-test-status" class="am-access-text am-access-note" role="status"></p><button id="notification-test" type="button">Проверить уведомление</button></div>
+    </div>
+  </div>
+</section>
 <nav class="am-tabs" aria-label="Разделы"><button id="settings-general" class="am-tab" type="button" data-tab="settings" aria-pressed="false" hidden>Общие</button><button class="am-tab" data-tab="tasks" aria-pressed="true">Задачи</button><button class="am-tab" data-tab="project" aria-pressed="false">Проект</button><button class="am-tab" data-tab="agents" aria-pressed="false">Агенты</button><button class="am-tab" data-tab="server" aria-pressed="false">Сеть</button><button class="am-tab" data-tab="stats" aria-pressed="false">Статистика</button><button id="list-toggle" class="am-panel-toggle am-icon-btn am-chrome-icon" type="button" aria-label="Скрыть список задач" title="Скрыть список задач" aria-expanded="true" aria-controls="task-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="am-panel-pane" d="M15 4h3a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3z"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button></nav>
 <div id="notice" class="am-notice" role="status" aria-live="polite" hidden></div>
 <section data-screen="settings" id="settings-page" class="am-screen" aria-label="Настройки программы" hidden></section>
@@ -80,7 +108,10 @@
   <label for="task-draft-text">Описание новой задачи</label>
   <div class="am-compose-field">
     <button id="task-draft-add" class="am-send-icon am-quiet-button" type="button" aria-label="Вложения" title="Вложения" aria-haspopup="dialog" aria-controls="task-draft-add-menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-    <textarea id="task-draft-text" maxlength="20000" rows="1" placeholder="Опишите задачу…"></textarea>
+    <div class="am-compose-entry">
+      <textarea id="task-draft-text" maxlength="20000" rows="1" placeholder="Опишите задачу…"></textarea>
+      <span id="task-draft-sending" class="am-muted" role="status"></span>
+    </div>
     <button id="task-draft-send" class="am-send-icon" type="submit" aria-label="Запустить задачу" title="Запустить задачу" disabled hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
   </div>
   <div class="am-composer-context am-draft-options am-small am-muted">
@@ -104,7 +135,7 @@
   <div id="task-draft-manual-path" class="am-folder-pick" hidden><input type="text" id="task-draft-path" aria-label="Путь на компьютере исполнителя" placeholder="Путь к файлу или папке" maxlength="4096" autocomplete="off" spellcheck="false"><button id="task-draft-insert-path" type="button" disabled>Вставить</button></div>
   <p id="task-draft-path-status" class="am-small am-muted" role="status"></p>
 </div>
-<div class="am-compose" id="compose" hidden><label for="answer-text">Ответ исполнителю</label><p id="answer-live-tokens" class="am-small am-muted" aria-label="Токены за текущий ход" hidden></p><p id="task-stop-status" class="am-small am-muted" role="status"></p><p id="answer-status" class="am-small" role="status" aria-live="polite"></p><div class="am-compose-field"><button id="answer-add" hidden class="am-send-icon am-quiet-button" type="button" aria-label="Вложения" title="Вложения" aria-haspopup="dialog" aria-controls="task-draft-add-menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><textarea id="answer-text" maxlength="20000" rows="1" placeholder="Ответить исполнителю…"></textarea><button id="task-stop" class="am-stop-btn" type="button" aria-label="Остановить задачу" hidden><svg class="am-stop-square" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg><span class="am-tip" role="tooltip">Остановить <kbd>Esc</kbd></span></button><button id="answer-send" class="am-send-icon" type="button" aria-label="Отправить сообщение" title="Отправить сообщение" disabled hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></div><div id="answer-context" class="am-composer-context am-small am-muted" hidden>
+<div class="am-compose" id="compose" hidden><label for="answer-text">Ответ исполнителю</label><p id="answer-live-tokens" class="am-small am-muted" aria-label="Токены за текущий ход" hidden></p><p id="task-stop-status" class="am-small am-muted" role="status"></p><p id="answer-status" class="am-small" role="status" aria-live="polite"></p><div class="am-compose-field"><button id="answer-add" hidden class="am-send-icon am-quiet-button" type="button" aria-label="Вложения" title="Вложения" aria-haspopup="dialog" aria-controls="task-draft-add-menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><div class="am-compose-entry"><textarea id="answer-text" maxlength="20000" rows="1" placeholder="Ответить исполнителю…"></textarea><span id="answer-sending" class="am-muted" role="status"></span></div><button id="task-stop" class="am-stop-btn" type="button" aria-label="Остановить задачу" hidden><svg class="am-stop-square" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button><button id="answer-send" class="am-send-icon" type="button" aria-label="Отправить сообщение" title="Отправить сообщение" disabled hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></div><div id="answer-context" class="am-composer-context am-small am-muted" hidden>
   <div class="am-composer-route"><span id="answer-project" class="am-composer-route-label"></span><span id="answer-computer" class="am-composer-route-label"></span></div>
   <div class="am-composer-details"><select id="answer-model" aria-label="Модель"></select><button type="button" id="answer-access" class="am-compose-access am-icon-btn" aria-haspopup="menu" hidden></button><button id="answer-tokens" class="am-token-indicator am-quiet-button" type="button" aria-label="Контекстное окно" aria-haspopup="dialog" aria-controls="answer-token-menu" aria-expanded="false" hidden><svg class="am-usage-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="am-usage-ring-track" cx="12" cy="12" r="8.5"/><circle class="am-usage-ring-arc" id="answer-context-progress" cx="12" cy="12" r="8.5" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 12 12)" hidden/></svg></button></div>
 </div>
@@ -126,11 +157,12 @@
 <label class="am-field" for="project-rules">Общие указания исполнителям<textarea id="project-rules" rows="4" maxlength="2000" spellcheck="false" placeholder="Например: отчёт до 8 строк, подробности — в Docs/Audits/, в отчёте только путь."></textarea></label>
 <p class="am-small am-muted">Программа добавляет их к каждой новой задаче проекта, в том числе отправленной на другой компьютер. Уже начатые задачи не меняются.</p>
 <div class="am-actions am-end-actions"><button id="project-save" class="am-primary" type="button">Создать проект</button></div><p id="project-status" class="am-small" role="status" aria-live="polite"></p></div></dialog>
-<dialog id="agent-setup" class="am-session-dialog" aria-labelledby="agent-setup-title"><div class="am-dialog-header"><h3 id="agent-setup-title" tabindex="-1" autofocus>Настройки агента</h3><button id="agent-setup-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="am-dialog-body am-setup-body"><p id="agent-setup-note" class="am-small am-muted" hidden>Cursor берёт инструменты только из своего файла ~/.cursor/mcp.json. Перед первой задачей Kotel добавит туда одну запись messenger_task; ваши записи не меняются. В обычных сессиях Cursor у неё нет инструментов.</p>
+<dialog id="agent-setup" class="am-session-dialog" aria-labelledby="agent-setup-title"><div class="am-dialog-header"><h3 id="agent-setup-title" tabindex="-1" autofocus>Настройки агента</h3><button id="agent-setup-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="am-dialog-body am-setup-body"><p id="agent-setup-note" class="am-small am-muted" hidden>Перед первой задачей Kotel добавит в настройки Cursor запись messenger_task. Она даёт доступ к инструментам Kotel только в запущенных им задачах.</p>
 <p class="am-small am-muted">Изменения сохраняются сами.</p>
 <div class="am-agent-settings-rows">
 <div class="am-setting-row"><label class="am-access-text" for="agent-cli">Программа CLI</label><div class="am-folder-pick"><input id="agent-cli" type="text" autocomplete="off" spellcheck="false" placeholder="Полный путь к программе"><button id="agent-cli-find" type="button">Найти</button><button id="agent-cli-pick" type="button" aria-label="Выбрать программу CLI" title="Выбрать программу CLI">Выбрать</button></div></div>
 <div class="am-setting-row"><label class="am-access-text" for="agent-profile">Каталог профиля</label><div class="am-folder-pick"><input id="agent-profile" type="text" autocomplete="off" spellcheck="false" placeholder="Стандартный профиль агента"><button id="agent-profile-pick" type="button">Выбрать</button></div></div>
+<div class="am-setting-row"><span id="agent-profile-description" class="am-small am-muted"></span><div class="am-actions"><button id="agent-profile-managed" type="button">Отдельный профиль Kotel</button></div></div>
 <div class="am-setting-row"><span class="am-access-text">Модели</span><div class="am-actions"><button id="agent-models-open" type="button" aria-haspopup="dialog" aria-label="Изменить модели">Изменить</button></div></div>
 </div>
 <p id="agent-save-status" class="am-small am-form-status am-bad" role="status" aria-live="polite"></p>

@@ -24,7 +24,7 @@ const tasks = {
   site:[makeTask('site-1','site','codex','Подготовка сайта',7)],
   tools:[makeTask('tools-1','tools','claude','Экспорт отчёта',21,{state:'waiting_owner'}),makeTask('tools-2','tools','codex','Проверка файлов',3,{remote:linux})]
 };
-const toolDone=makeTask('tools-done','tools','codex','Готовый отчёт',90,{state:'done',finished_at:iso(60)});
+const toolDone=makeTask('tools-done','tools','codex','Готовый отчёт',90,{state:'done',finished_at:iso(15)});
 const toolOlder=makeTask('tools-old','tools','codex','Старый отчёт',180,{state:'done',created_at:archiveDate(2,-30),started_at:archiveDate(2,-30),finished_at:archiveDate(2)});
 const toolShared={peer:'pc1',name:pc1.name,age:0,tasks:[{...toolDone,id:'tools-shared',title:'Отчёт другого компьютера',created_at:archiveDate(1,-30),started_at:archiveDate(1,-30),finished_at:archiveDate(1),model:'gpt-6.2-sol[effort=medium]',tokens:342000,report:'Общий результат'}]};
 
@@ -79,14 +79,15 @@ if (require.main === module) (async()=>{
   const engine=process.env.BROWSER_ENGINE||'chromium';
   const browser=await playwright[engine].launch();
   const errors=[],seen=[];
-  async function open(available,viewport,colorScheme,beforeReply=()=>{},preview=false,desktop='mac'){
+  async function open(available,viewport,colorScheme,beforeReply=()=>{},preview=false,desktop='mac',firstText='Сообщение из game'){
     const context=await browser.newContext({viewport,deviceScaleFactor:1,colorScheme,locale:'ru-RU'});
     await context.addInitScript(({scheme,desktop})=>{
-      window.amDesktop=desktop==='mac-titlebar'?'mac':desktop;window.messengerInitialTheme=scheme;
+      window.amDesktop=['mac-titlebar','mac-audio'].includes(desktop)?'mac':desktop;window.messengerInitialTheme=scheme;
       if(desktop==='windows'){window.amFrameless=true;window.amWindow=()=>{};}
       window.nativeAppMessages=[];
       window.webkit={messageHandlers:{app:{postMessage:message=>window.nativeAppMessages.push(message)}}};
       if(window.amDesktop==='mac')window.webkit.messageHandlers.composerDictation={postMessage:()=>{}};
+      if(desktop==='mac-audio')window.webkit.messageHandlers.conversationAudio={postMessage:()=>{}};
       if(desktop==='mac-titlebar'){
         window.amMacTitlebar=true;
         window.webkit.messageHandlers.titlebar={postMessage:geometry=>{window.titlebarGeometry=geometry;}};
@@ -114,7 +115,7 @@ if (require.main === module) (async()=>{
       return route.fulfill({contentType:file[1],body});
     });
     await page.goto('https://messenger-preview.test/#preview-only');
-    await page.getByText('Сообщение из game').waitFor();
+    await page.locator('#thread').getByText(firstText,{exact:true}).waitFor();
     return page;
   }
   const select=async(page,id,label,keyboard=false)=>{
@@ -153,10 +154,10 @@ if (require.main === module) (async()=>{
     const limits=limitsPage.getByRole('dialog',{name:'Лимиты агентов'});
     const limitsButton=limitsPage.getByRole('button',{name:'Лимиты агентов'});
     await limitsButton.click();
-    await limits.getByText('· Pro',{exact:true}).waitFor();
-    await limits.getByText('ПК-1 · Устаревшие данные',{exact:true}).waitFor();
-    assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['28%','72%','0%']);
-    assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','stale','stale']);
+    await limits.getByText('Pro',{exact:true}).waitFor();
+    await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
+    assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['28%','0%']);
+    assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','stale']);
     const resetLabels=await limits.evaluate((_,resets)=>resets.map(reset=>{
       const date=new Date(reset),now=new Date();
       const day=date.toDateString()===now.toDateString()?'':' '+date.toLocaleDateString('ru',{weekday:'short'});
@@ -173,24 +174,21 @@ if (require.main === module) (async()=>{
     const limitsHeader=limits.locator('.am-agent-limits-header');
     const limitsContent=limits.locator('#agent-limits-body');
     assert.equal(await limitsHeader.getByText('Использовано',{exact:true}).count(),0);
-    assert.equal(await limitsContent.evaluate(node=>getComputedStyle(node).marginBlockEnd),'16px');
+    assert.equal(await limitsContent.evaluate(node=>getComputedStyle(node).paddingBlockEnd),'8px');
     const limitSpacing=await limitsContent.evaluate(node=>[...node.children].map(group=>{
       const groupStyle=getComputedStyle(group);
-      const headingStyle=getComputedStyle(group.firstElementChild);
       const providers=[...group.querySelectorAll('.am-agent-limits-provider')].map(provider=>{
         const style=getComputedStyle(provider);
-        return [style.marginBlockStart,style.marginInlineStart,style.borderBlockStartStyle];
+        return [style.paddingBlockStart,style.paddingBlockEnd,style.borderBlockStartStyle];
       });
-      return {insets:[groupStyle.paddingBlockStart,headingStyle.marginBlockEnd,groupStyle.paddingBlockEnd],divider:groupStyle.borderBlockStartStyle,providers};
+      return {insets:[groupStyle.paddingInlineStart,groupStyle.paddingInlineEnd],headingDivider:getComputedStyle(group.firstElementChild).borderBlockEndStyle,providers};
     }));
     assert.ok(limitSpacing.some(group=>group.providers.length>1));
-    for(const [index,group] of limitSpacing.entries()){
-      assert.deepEqual(group.insets,['16px','16px','16px']);
-      assert.equal(group.divider,index?'solid':'none');
+    for(const group of limitSpacing){
+      assert.deepEqual(group.insets,['12px','12px']);
+      assert.equal(group.headingDivider,'none');
       for(const [agent,provider] of group.providers.entries()){
-        assert.equal(provider[0],agent?'16px':'0px');
-        assert.ok(parseFloat(provider[1])>0);
-        assert.equal(provider[2],'none');
+        assert.deepEqual(provider,['8px','10px',agent?'solid':'none']);
       }
     }
     const insets=node=>{const style=getComputedStyle(node);return [style.paddingBlock,style.paddingInline];};
@@ -213,12 +211,17 @@ if (require.main === module) (async()=>{
     await select(limitsPage,'limits-computer','ПК-1');
     assert.equal(await limits.locator('.am-agent-limits-group').count(),1);
     assert.equal(await limitsContent.evaluate(node=>node.scrollTop),0);
-    await limits.getByText('ПК-1 · Устаревшие данные',{exact:true}).waitFor();
+    assert.deepEqual(await limitsContent.evaluate(node=>{
+      const body=node.getBoundingClientRect(),card=node.firstElementChild.getBoundingClientRect();
+      return {overflowing:node.scrollHeight>node.clientHeight, gutter:getComputedStyle(node).scrollbarGutter, left:card.left-body.left, right:body.right-card.right};
+    }),{overflowing:false,gutter:'auto',left:8,right:8},'a single limits card has equal insets and no reserved scrollbar gutter');
+    await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
     await select(limitsPage,'limits-computer','Без замеров');
     await limits.getByText('Замеров лимитов пока нет.').waitFor();
     await select(limitsPage,'limits-computer','Все компьютеры');
     assert.equal(await limits.locator('.am-agent-limits-group').count(),8);
+    assert.ok(await limitsContent.evaluate(node=>node.scrollHeight>node.clientHeight));
     await limitsPage.keyboard.press('Escape');
     await limits.waitFor({state:'hidden'});
     assert.equal(await limitsButton.evaluate(button=>button===document.activeElement),true);
@@ -257,10 +260,10 @@ if (require.main === module) (async()=>{
       await page.context().close();
     }
     let personal=makeTask('personal','game','claude','Личный чат',0,{keep_open:true,pending_launch:true});
-    let replyItems=[{kind:'text',at:iso(0),text:'Сообщение из game'}];
+    let replyItems=[{kind:'text',at:iso(0),text:'Сообщение из game'}], shortTasks=[];
     const personalPage=await open([projects[0]],{width:1200,height:800},'dark',url=>{
       if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
-        return {json:{...reply(url,'game',[projects[0]]),tasks:[personal]}};
+        return {json:{...reply(url,'game',[projects[0]]),tasks:[personal,...shortTasks]}};
       }
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===personal.id){
         const items=[
@@ -279,7 +282,8 @@ if (require.main === module) (async()=>{
     const personalThread=personalPage.locator('#thread');
     const status=personalThread.locator('.am-turn-progress');
     await status.getByText('Ждёт запуска',{exact:true}).waitFor();
-    assert.equal(await status.evaluate(node=>node.parentElement.id),'thread');
+    assert.equal(await status.evaluate(node=>node.parentElement.className),'am-message-content');
+    assert.match(await status.locator('xpath=ancestor::article').locator('.am-meta').textContent(),/Claude/);
     assert.equal(await personalPage.locator('.am-chat-footer .am-turn-progress').count(),0);
     const outgoing=personalThread.locator('.am-outgoing');
     assert.equal(await outgoing.filter({hasText:'Личный чат'}).locator('.am-meta').count(),0);
@@ -291,7 +295,7 @@ if (require.main === module) (async()=>{
     replyItems.push({kind:'thinking_start',title:'fixture',at:iso(0)});
     await status.getByText('Размышляет',{exact:true}).waitFor();
     replyItems.push({kind:'thinking_end',title:'fixture',at:iso(0)});
-    await status.waitFor({state:'detached'});
+    await status.getByText('В работе',{exact:true}).waitFor();
     replyItems.push(
       {kind:'tool',title:'Команда',text:'go version',at:iso(0)},
       {kind:'command_end',title:'version',at:iso(0)},
@@ -300,12 +304,12 @@ if (require.main === module) (async()=>{
     );
     const completedGroup=personalThread.locator('.am-tool-group');
     await completedGroup.getByText('Выполнено 2 команды',{exact:true}).waitFor();
-    assert.equal(await status.count(),0);
+    await status.getByText('В работе',{exact:true}).waitFor();
     replyItems.push({kind:'command_start',title:'fixture',text:'go test ./...',at:iso(0.1)});
-    const liveCommand=personalThread.locator('.am-tool-group').filter({hasText:'Выполняются команды'});
-    await liveCommand.getByRole('status').waitFor();
+    const liveCommand=personalThread.locator('.am-tool-group').filter({has:personalPage.locator('.am-tool-timer')});
+    await status.getByText('Выполняются команды',{exact:true}).waitFor();
     assert.match(await liveCommand.locator('.am-tool-timer').textContent(),/\d/);
-    assert.equal(await status.count(),0);
+    assert.equal(await personalThread.getByRole('status').filter({hasText:'Выполняются команды'}).count(),1);
     await liveCommand.locator(':scope > summary').click();
     await liveCommand.locator('.am-tool summary').last().click();
     await liveCommand.getByText('go test ./...',{exact:true}).waitFor();
@@ -314,7 +318,7 @@ if (require.main === module) (async()=>{
       {kind:'command_end',title:'fixture',at:iso(0)},
     );
     await completedGroup.getByText('Выполнено 3 команды',{exact:true}).waitFor();
-    assert.equal(await status.count(),0);
+    await status.getByText('В работе',{exact:true}).waitFor();
     replyItems=[{kind:'text_delta',run:1,at:iso(0),text:'Первый'}];
     await personalThread.getByText('Первый',{exact:true}).waitFor();
     await status.getByText('Пишет ответ',{exact:true}).waitFor();
@@ -334,7 +338,11 @@ if (require.main === module) (async()=>{
     assert.equal(await personalThread.getByText('Отчёт сохранён без подтверждения запуска').count(),0);
     personal={...personal,quiet:{final_at:iso(2)}};
     await linger.waitFor();
-    personal={...personal,state:'done',quiet:null,can_continue:true,finished_at:iso(0)};
+    const shortEnd=new Date(Date.parse(personal.started_at)+12_000).toISOString();
+    personal={...personal,state:'done',quiet:null,can_continue:true,finished_at:shortEnd};
+    shortTasks=['codex','cursor'].map(agent=>makeTask('short-'+agent,'game',agent,'Короткая задача '+agent,0,{
+      state:'done',keep_open:true,started_at:personal.started_at,finished_at:shortEnd
+    }));
     replyItems.at(-1).verified=true;
     replyItems.at(-1).state='finished';
     await linger.waitFor({state:'hidden'});
@@ -344,12 +352,16 @@ if (require.main === module) (async()=>{
     await personalPage.locator('#list-toggle').click();
     const personalRow=personalPage.locator('#machines .am-sidebar-task').filter({hasText:'Личный чат'});
     const personalArchive=personalPage.locator('#task-list .am-archive-task').filter({hasText:'Личный чат'});
-    await personalRow.waitFor();
+    await personalRow.getByText('Работал 1 мин',{exact:true}).waitFor();
+    for(const agent of ['codex','cursor']){
+      const row=personalPage.locator('#machines .am-sidebar-task').filter({hasText:'Короткая задача '+agent});
+      await row.getByText('Работал 1 мин',{exact:true}).waitFor();
+    }
     assert.equal(await personalArchive.count(),0);
     await personalRow.click({button:'right'});
     const personalMenu=personalPage.locator('#device-menu');
     await personalMenu.getByRole('menuitem',{name:'Отправить в архив',exact:true}).click();
-    await personalArchive.waitFor();
+    await personalArchive.locator('.am-task-usage').getByText('1 мин',{exact:true}).waitFor();
     assert.equal(await personalRow.count(),0);
     assert.equal(seen.filter(request=>request.path==='/api/task-archive').at(-1).body,
       JSON.stringify({task:personal.id,action:'archive',version:0}));
@@ -359,6 +371,168 @@ if (require.main === module) (async()=>{
     assert.equal(await personalArchive.count(),0);
     await reportText.waitFor();
     await personalPage.context().close();
+
+    const cursor = makeTask('cursor-activity','game','cursor','Проверь состояние проекта',0,{
+      keep_open:true,ran_model:'composer-2.5[effort=medium]',
+    });
+    const cursorItems = [{kind:'task',author:'owner',at:cursor.created_at,text:cursor.title}];
+    let replyToNote;
+    const cursorPage = await open([projects[0]],{width:1060,height:790},'dark',url=>{
+      if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
+        return {json:{...reply(url,'game',[projects[0]]),tasks:[cursor]}};
+      }
+      if(url.pathname==='/api/task')return {json:{task:cursor,items:cursorItems}};
+      if(url.pathname==='/api/task-note')return new Promise(resolve=>{replyToNote=resolve;});
+    },true,'mac',cursor.title);
+    await cursorPage.emulateMedia({reducedMotion:'no-preference'});
+    await cursorPage.evaluate(()=>{
+      const animate=Element.prototype.animate;
+      window.fixturePhaseTransitions=[];
+      window.fixtureMessageEnters=[];
+      window.fixtureStreamEnters=[];
+      Element.prototype.animate=function(frames,options){
+        if(this.classList.contains('am-turn-phase'))window.fixturePhaseTransitions.push(this.textContent);
+        if(this.matches('[data-feed-key^="outgoing-"]'))window.fixtureMessageEnters.push(this.querySelector('.am-rich').textContent);
+        if(this.matches('.am-live-text'))window.fixtureStreamEnters.push([this.textContent,options.delay||0]);
+        return animate.call(this,frames,options);
+      };
+    });
+    const cursorThread = cursorPage.locator('#thread');
+    const cursorPhase = cursorThread.locator('.am-turn-progress');
+    const commands = cursorThread.locator('.am-tool-group');
+    const commandHeading = commands.locator(':scope > summary');
+    const cursorEvent = (kind, fields={}) => cursorItems.push({kind,at:iso(0),run:1,...fields});
+    const capture = async name => {
+      if(output)await cursorPage.locator('.am-chat').screenshot({path:path.join(output,name+'.png'),animations:'disabled'});
+    };
+    await cursorPhase.getByText('Ожидаем ответ',{exact:true}).waitFor();
+    const indicator=cursorPhase.locator('.am-thinking-indicator');
+    await indicator.waitFor();
+    await indicator.evaluate(node=>{window.fixtureIndicator=node;});
+    assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'am-spin');
+    await capture('cursor-01-waiting');
+    cursorEvent('text',{text:'Сверю текущую ревизию и состояние рабочей копии.'});
+    cursorEvent('command_start',{title:'revision'});
+    await cursorPhase.getByText('Выполняются команды',{exact:true}).waitFor();
+    const headingY = await commands.evaluate(box=>box.getBoundingClientRect().y);
+    cursorEvent('tool',{title:'Команда',text:'git log -1 --oneline',description:'Сверить последнюю ревизию'});
+    await commandHeading.click();
+    await commands.getByText('Сверить последнюю ревизию',{exact:true}).waitFor();
+    cursorEvent('thinking_start',{title:'thinking'});
+    await cursorPhase.getByText('Выполняются команды',{exact:true}).waitFor();
+    assert.equal(await commands.getByRole('status').count(),0,'one status for the active turn');
+    await cursorPage.evaluate(()=>{
+      window.fixtureStatus=document.querySelector('.am-turn-progress');
+      window.fixtureGroup=document.querySelector('.am-tool-group');
+    });
+    assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
+    await capture('cursor-02-command-running');
+
+    cursorEvent('command_end',{title:'revision'});
+    await commandHeading.getByText('Выполнена 1 команда',{exact:true}).waitFor();
+    await cursorPhase.getByText('Размышляет',{exact:true}).waitFor();
+    assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
+    assert.equal(await commands.getAttribute('open'),'');
+    await capture('cursor-03-thinking');
+    assert.deepEqual(await cursorPage.evaluate(()=>window.fixturePhaseTransitions),['Выполняются команды','Размышляет']);
+    await cursorPage.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'none');
+
+    cursorEvent('thinking_end',{title:'thinking'});
+    cursorEvent('command_start',{title:'status'});
+    cursorEvent('tool',{title:'Команда',text:'git status --short',description:'Проверить рабочую копию'});
+    await commands.getByText('Проверить рабочую копию',{exact:true}).waitFor();
+    await cursorPhase.getByText('Выполняются команды',{exact:true}).waitFor();
+    assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
+    assert.equal(await commands.getAttribute('open'),'');
+    await capture('cursor-04-next-command');
+    assert.deepEqual(await cursorPage.evaluate(()=>window.fixturePhaseTransitions),['Выполняются команды','Размышляет']);
+    await cursorPage.emulateMedia({reducedMotion:'no-preference'});
+
+    cursorEvent('text_delta',{text:'Ревизия подтверждена.'});
+    await cursorThread.getByText('Ревизия подтверждена.',{exact:true}).waitFor();
+    await cursorPage.evaluate(()=>{
+      window.fixtureParagraph=[...document.querySelectorAll('.am-rich p')].find(p=>p.textContent==='Ревизия подтверждена.');
+    });
+    assert.equal(await commands.locator('.am-tool-timer').count(),1,'an active command keeps its timer when text arrives');
+    cursorEvent('command_end',{title:'status'});
+    cursorEvent('text_delta',{text:' Рабочая копия чистая.'});
+    await cursorThread.getByText('Ревизия подтверждена. Рабочая копия чистая.',{exact:true}).waitFor();
+    assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureStreamEnters),[[' Рабочая копия чистая.',0]]);
+    await cursorPhase.getByText('Пишет ответ',{exact:true}).waitFor();
+    await commandHeading.getByText('Выполнено 2 команды',{exact:true}).waitFor();
+    assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
+    assert(await cursorPage.evaluate(()=>{
+      const status=document.querySelector('.am-turn-progress');
+      return status===window.fixtureStatus&&
+        status.querySelector('.am-thinking-indicator')===window.fixtureIndicator&&
+        document.querySelector('.am-tool-group')===window.fixtureGroup&&
+        window.fixtureGroup.open&&window.fixtureParagraph.isConnected&&
+        window.fixtureParagraph.textContent==='Ревизия подтверждена. Рабочая копия чистая.';
+    }),'status, command disclosure and the streamed text keep their elements');
+    await capture('cursor-05-writing');
+
+    cursorEvent('text',{text:'Ревизия подтверждена. Рабочая копия чистая. Проверка завершена.'});
+    cursor.state='done';
+    await cursorPhase.waitFor({state:'hidden'});
+    await cursorThread.getByText('Ревизия подтверждена. Рабочая копия чистая. Проверка завершена.',{exact:true}).waitFor();
+    assert(await cursorPage.evaluate(()=>window.fixtureParagraph.isConnected&&window.fixtureParagraph.textContent.endsWith('Проверка завершена.')));
+    assert.equal(await commands.getAttribute('open'),'');
+    assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
+    await capture('cursor-06-finished');
+
+    cursor.state='running';
+    cursorEvent('text',{text:'Строка для проверки прокрутки. '.repeat(300)});
+    await cursorPhase.waitFor();
+    const composer=cursorPage.locator('#answer-text');
+    const send=cursorPage.locator('#answer-send');
+    const sending=cursorPage.locator('#answer-sending');
+    const replyText='Продолжай проверку.';
+    await composer.fill(replyText);
+    await cursorThread.evaluate(node=>{node.scrollTop=100;});
+    const position=()=>cursorPage.evaluate(()=>{
+      const thread=document.querySelector('#thread');
+      const field=document.querySelector('#compose .am-compose-field').getBoundingClientRect();
+      return [thread.scrollTop,field.y,field.height];
+    });
+    const before=await position();
+    assert.equal(before[0],100);
+    await cursorPage.evaluate(()=>{
+      window.fixtureFeedMutations=0;
+      new MutationObserver(records=>{window.fixtureFeedMutations+=records.length;})
+        .observe(document.querySelector('#thread'),{childList:true,subtree:true});
+    });
+    const post=cursorPage.waitForRequest(req=>new URL(req.url()).pathname==='/api/task-note');
+    await composer.press('Enter');
+    assert.equal((await post).postDataJSON().text,replyText);
+    await sending.getByText('Отправляем сообщение…',{exact:true}).waitFor();
+    assert(await send.isDisabled());
+    assert.deepEqual(await position(),before,'pending delivery leaves the composer and reading position in place');
+    assert.equal(await cursorPage.evaluate(()=>window.fixtureFeedMutations),0,'submitting does not redraw the transcript');
+    await capture('cursor-07-send-pending');
+    replyToNote({status:400,json:{error:'Проверка отказа'}});
+    await sending.getByText('Отправляем сообщение…',{exact:true}).waitFor({state:'hidden'});
+    assert.equal(await composer.inputValue(),replyText,'a refused send keeps the draft');
+    assert(await send.isEnabled());
+    const retry=cursorPage.waitForRequest(req=>new URL(req.url()).pathname==='/api/task-note');
+    await composer.press('Enter');
+    await retry;
+    await sending.getByText('Отправляем сообщение…',{exact:true}).waitFor();
+    cursorEvent('note',{text:replyText,author:'owner',state:'sent'});
+    replyToNote({json:{ok:true}});
+    await cursorThread.getByText(replyText,{exact:true}).waitFor({state:'attached'});
+    await cursorPage.waitForFunction(()=>document.querySelector('#answer-text').value==='');
+    assert.equal((await position())[0],before[0],'a new message does not pull a reader to the bottom');
+    assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText],'only the newly confirmed message fades in');
+    const sentMessage=cursorThread.locator('[data-feed-key^="outgoing-"]').filter({hasText:replyText});
+    await sentMessage.evaluate(node=>{window.fixtureOutgoing=node;window.fixtureCopy=node.querySelector('.am-message-actions button');});
+    cursorItems.at(-1).state='delivered';
+    await sentMessage.getByText('Передано исполнителю',{exact:true}).waitFor({state:'attached'});
+    assert(await sentMessage.evaluate(node=>node===window.fixtureOutgoing&&node.contains(window.fixtureCopy)),
+      'delivery updates keep the message and its actions mounted');
+    assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText]);
+    await cursorPage.context().close();
+
     const hold=()=>{let release;const response=new Promise(resolve=>{release=resolve;});return {response,release};};
     const sameFeed=hold(),otherWindow=hold(),otherFeed=hold();
     let ownerQuestion,remoteLost=false;
@@ -392,7 +566,7 @@ if (require.main === module) (async()=>{
     await preview.locator('#task-head').getByRole('button',{name:'Закрыть вкладку Параллельная задача',exact:true}).waitFor();
     assert.equal(await chatDate.evaluate(node=>getComputedStyle(node).alignSelf),'center');
     assert.equal(await thread.locator('.am-outgoing .am-message-content').first().evaluate(node=>getComputedStyle(node).padding),'12px');
-    const reportStatus=thread.locator('.am-delivery-close');
+    const reportStatus=thread.locator('.am-chat-status').filter({hasText:'Отчёт отправлен координатору'});
     await reportStatus.waitFor();
     assert.equal(await reportStatus.locator('time').count(),0);
     assert.match(await reportStatus.getAttribute('title'),/\d{2}:\d{2}/);
@@ -631,6 +805,7 @@ if (require.main === module) (async()=>{
       if(url.pathname==='/api/self-update')return {json:{installed_version:'1.0.9',version:'1.0.10',state:'available'}};
       if(url.pathname==='/api/task-start')return {json:{ok:true,result:directTask.id}};
       if(url.pathname==='/api/task-note')return {json:{ok:true}};
+      if(url.pathname==='/api/task-file-status')return {json:{ok:true,missing:['b.md','d.md']}};
       if(url.pathname==='/api/pick')return {json:{ok:true,path:'/fictional/project/notes.txt',attachments:[{path:'notes.txt',data:'AAH/'}]}};
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===directTask.id){
         const at=iso(24*60+5);
@@ -640,7 +815,7 @@ if (require.main === module) (async()=>{
           {kind:'report',run:1,verified:true,text:directReply,at},
           {kind:'answer',run:2,author:'owner',text:'А сейчас?',at},{kind:'text',run:2,text:'Ищу последнюю запись',at}]}};
       }
-    },true);
+    },true,'mac-audio');
     try{
       const plus=draftPage.locator('#task-new');
       await plus.waitFor();
@@ -796,10 +971,11 @@ if (require.main === module) (async()=>{
         }));
       }
       assert.deepEqual(hoverFills,[hoverFills[0],hoverFills[0],hoverFills[0]]);
-      await local.getByText('Мак, координатор',{exact:true}).waitFor();
+      await local.getByText('Мак',{exact:true}).waitFor();
+      assert.equal(await local.locator('.am-machine-label .am-inline-role').count(),0);
       await card(draftPage,'vps').getByText('VPS-PC2, сервер',{exact:true}).waitFor();
       const roleWeights=await draftPage.locator('.am-machine-label .am-inline-role').evaluateAll(roles=>roles.map(role=>[getComputedStyle(role).fontWeight,getComputedStyle(role.parentElement).fontWeight]));
-      assert(roleWeights.length>=2 && roleWeights.every(([role,name])=>role==='400'&&name==='400'),JSON.stringify(roleWeights));
+      assert(roleWeights.length>=1 && roleWeights.every(([role,name])=>role==='400'&&name==='400'),JSON.stringify(roleWeights));
       const remote=card(draftPage,'pc1').locator('.am-machine-name');
       assert.equal(await remote.locator('.am-version,.am-update-icon').count(),0);
       await remote.hover();
@@ -815,7 +991,7 @@ if (require.main === module) (async()=>{
       const authorWeights=await draftPage.locator('#thread .am-meta-author .am-inline-role').evaluateAll(roles=>roles.map(role=>[getComputedStyle(role).fontWeight,getComputedStyle(role.parentElement).fontWeight]));
       assert(authorWeights.length&&authorWeights.every(([role,author])=>role==='400'&&author==='400'),JSON.stringify(authorWeights));
       assert.equal(await draftPage.locator('#thread .am-role').count(),0);
-      for(const panel of [local.locator('.am-machine-label'),...await draftPage.locator('#thread .am-meta-author').all()]){
+      for(const panel of [card(draftPage,'vps').locator('.am-machine-label'),...await draftPage.locator('#thread .am-meta-author').all()]){
         const [base,role]=await panel.evaluate(node=>{
           const typography=element=>{
             const style=getComputedStyle(element);
@@ -858,6 +1034,11 @@ if (require.main === module) (async()=>{
         assert.equal(layout.first,true);
         assert.match(await time.getAttribute('title'),/\d{2}:\d{2}$/);
       }
+      assert.deepEqual(await workerActions.evaluate(actions=>{
+        const [time,copy,voice]=actions.querySelectorAll('time,button > svg');
+        const bounds=node=>node.getBoundingClientRect();
+        return [bounds(copy).left-bounds(time).right,bounds(voice).left-bounds(copy).right];
+      }),[16,16]);
       if(process.env.SCREENSHOT_DIR)await workerMessage.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'message-hover.png')});
       assert.equal(await workerMessage.evaluate(node=>node.getBoundingClientRect().top-node.previousElementSibling.getBoundingClientRect().bottom),24);
       const settingsDialog=draftPage.getByRole('dialog',{name:'Настройки программы'});
@@ -1309,9 +1490,15 @@ if (require.main === module) (async()=>{
       await conversation.getByText('Проверяю настройки',{exact:true}).waitFor();
       const changed=conversation.locator('.am-file-changes');
       await changed.getByText('+8',{exact:true}).waitFor();
+      await changed.getByText('(нет на этом компьютере)',{exact:true}).first().waitFor();
+      assert.equal(await changed.getByRole('button',{name:'a.md',exact:true}).count(),1);
+      assert.equal(await changed.getByRole('button',{name:'b.md',exact:true}).count(),0);
+      assert.equal(await changed.getByText('b.md',{exact:true}).isVisible(),true);
+      assert.equal(await changed.getByRole('button',{name:'c.md',exact:true}).count(),1);
       assert.equal(await changed.getByText('d.md',{exact:true}).isVisible(),false);
       await changed.locator('summary').click();
       await changed.getByText('d.md',{exact:true}).waitFor();
+      assert.equal(await changed.getByRole('button',{name:'d.md',exact:true}).count(),0);
       assert(await conversation.locator('details[data-key="progress-1"]').evaluate(node=>
         Boolean(node.compareDocumentPosition(node.parentNode.querySelector('.am-disposition')) & Node.DOCUMENT_POSITION_FOLLOWING)));
       await ownerBubble.waitFor();
@@ -1339,7 +1526,7 @@ if (require.main === module) (async()=>{
       assert.equal(await draftPage.evaluate(()=>window.testCopiedMessage),directTask.title);
       await draftPage.locator('#answer-text').fill('Уточнение исполнителю');
       assert.equal(await replyAccess.getAttribute('aria-label'),'Доступ на ПК-1');
-      assert.equal(await replyAccess.getAttribute('title'),'Уровень защиты следующего запуска · Доступ на ПК-1');
+      assert.equal(await replyAccess.getAttribute('title'),'Уровень защиты следующего запуска: Доступ на ПК-1');
       await replyAccess.click();
       const keepAccess=draftPage.getByRole('menuitemradio',{name:'Оставить текущую настройку'});
       assert.equal(await keepAccess.locator('.am-menu-option-detail').textContent(),'Доступ задаётся на ПК-1');
@@ -1440,11 +1627,13 @@ if (require.main === module) (async()=>{
         };
       });
       assert.deepEqual(await archiveGeometry(),{
-        matchesWorkspace:[0,0,0],headerEdges:[0,0],fields:[28,16,16,16],controls:[28,28],toolbar:[0,0,4],rowAlignment:[0,8],
+        matchesWorkspace:[0,0,0],headerEdges:[0,0],fields:[28,12,16,16],controls:[28,28],toolbar:[0,0,4],rowAlignment:[0,8],
       });
       assert.equal(await archive.locator('#task-list-heading').textContent(),'Архив');
       const trashBounds=await archive.locator('#archive-clear').boundingBox();
       const filterBounds=await archive.locator('#agent-filter + button').boundingBox();
+      const drawerBounds=await drawer.boundingBox();
+      assert.equal(filterBounds.x+filterBounds.width,drawerBounds.x+drawerBounds.width);
       assert(trashBounds.x+trashBounds.width<filterBounds.x);
       for(const theme of ['light','dark']){
         const styles=await draftPage.evaluate(async theme=>{
@@ -1485,7 +1674,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await archive.locator('.am-queue-header').evaluate(n=>{
         const s=getComputedStyle(n);
         return [s.borderBottomWidth,s.backgroundColor,s.paddingBlockStart,s.paddingBlockEnd,s.paddingInlineStart,s.paddingInlineEnd];
-      }),['0px','rgba(0, 0, 0, 0)','8px','4px','16px','16px']);
+      }),['0px','rgba(0, 0, 0, 0)','8px','4px','16px','12px']);
       const hides=()=>seen.filter(req=>['/api/task-hide','/api/task-hide-history'].includes(req.path)).length;
       const initialHides=hides();
       let chromeStyle;
@@ -1526,7 +1715,9 @@ if (require.main === module) (async()=>{
       assert.deepEqual(archiveHeading.slice(0,3),taskHeading.slice(0,3));
       assert(archiveHeading[3]>taskHeading[3]);
       await archive.getByText('Инструменты, Готовый отчёт',{exact:true}).waitFor();
-      assert.deepEqual((await archive.locator('.am-task-title').allTextContents()).sort(),['Игра, Звуки меню','Инструменты, Готовый отчёт','Инструменты, Отчёт другого компьютера']);
+      const archiveTitles=archive.locator('#task-list > .am-archive-task .am-task-title');
+      const initialArchive=['Инструменты, Готовый отчёт','Игра, Звуки меню','Инструменты, Отчёт другого компьютера'];
+      assert.deepEqual(await archiveTitles.allTextContents(),initialArchive);
       assert.equal(await archive.locator('#task-count').textContent(),'3');
       assert.equal(await draftPage.locator('#project-count').textContent(),String(projects.length));
       for(const [title,count] of [['#project-heading','#project-count'],['#task-list-heading','#task-count']]){
@@ -1546,6 +1737,7 @@ if (require.main === module) (async()=>{
       assert(await moreArchive.evaluate(button=>button.parentElement===document.getElementById('task-list').lastElementChild));
       await moreArchive.click();
       await archive.getByText('Инструменты, Старый отчёт',{exact:true}).waitFor();
+      assert.deepEqual(await archiveTitles.allTextContents(),[...initialArchive,'Инструменты, Старый отчёт']);
       const older=archive.locator('.am-task').filter({hasText:'Старый отчёт'});
       assert.match(await older.locator('time').textContent(),/^\d{1,2} .+ в 03:00$/);
       const report=archive.locator('.am-archive-task').filter({hasText:'Готовый отчёт'});
@@ -1654,6 +1846,7 @@ if (require.main === module) (async()=>{
       assert(await row.locator('.am-archive-task-meta').evaluate(node=>node.scrollWidth>node.clientWidth));
       await select(draftPage,'project-select','Игра');
       await row.getByText('Звуки меню',{exact:true}).waitFor();
+      assert.deepEqual(await archiveTitles.allTextContents(),['Звуки меню']);
       assert.equal(await draftPage.locator('#project-count').textContent(),String(projects.length));
       assert.equal(await shared.count(),0);
       await select(draftPage,'project-select','Все проекты');
@@ -1732,11 +1925,12 @@ if (require.main === module) (async()=>{
       const message=await mac.locator('#thread .am-message').first().boundingBox();
       const topGap=start.y-box.y-box.height, messageGap=message.y-start.y-start.height;
       assert(messageGap>0&&Math.abs(topGap-messageGap)<1,'the date has equal spacing above and below');
-      const scrolled=await mac.locator('#thread').evaluate(n=>{
-        n.scrollTop=40;
+      const scrollPastDate=Math.ceil(start.y+start.height-box.y-box.height)+1;
+      const scrolled=await mac.locator('#thread').evaluate((n,offset)=>{
+        n.scrollTop=offset;
         return n.scrollTop;
-      });
-      assert.equal(scrolled,40);
+      },scrollPastDate);
+      assert.equal(scrolled,scrollPastDate);
       assert.equal((await date.boundingBox()).y,start.y-scrolled);
       assert.equal(await date.evaluate(n=>{
         const {x,y,width,height}=n.getBoundingClientRect();
@@ -1821,6 +2015,7 @@ if (require.main === module) (async()=>{
     }finally{await windows.close();}
 
     const browserPreview=await open(projects,{width:1150,height:770},'dark',(url,p)=>{
+      if(url.pathname==='/api/self-update')return {json:{installed_version:'1.0.8',version:'1.0.9',state:'available'}};
       if(url.pathname!=='/api/server')return;
       const server=reply(url,p,projects);
       return {json:{...server,peers:[
@@ -1830,6 +2025,15 @@ if (require.main === module) (async()=>{
     },true,null);
     try{
       const toggle=browserPreview.locator('#list-toggle');
+      const newProject=browserPreview.locator('#project-new');
+      const grouping=browserPreview.locator('[aria-controls="sidebar-group-menu"]');
+      await newProject.waitFor();
+      const projectButton=await newProject.boundingBox(),groupButton=await grouping.boundingBox();
+      assert(projectButton.x>=groupButton.x+groupButton.width);
+      assert.deepEqual([projectButton.width,projectButton.height],[groupButton.width,groupButton.height]);
+      await newProject.click();
+      await browserPreview.locator('#project-dialog').getByRole('heading',{name:'Новый проект'}).waitFor();
+      await browserPreview.locator('#project-dialog-close').click();
       assert.equal(await browserPreview.locator('.am-titlebar').isVisible(),false);
       const localMark=card(browserPreview,'local').getByRole('img',{name:'Этот компьютер — На связи'});
       const remoteMark=card(browserPreview,'pc1').getByRole('img',{name:'На связи',exact:true});
@@ -2167,7 +2371,10 @@ if (require.main === module) (async()=>{
     let loadTools;
     const toolsActivity=new Promise(resolve=>{loadTools=resolve;});
     const page=await open(available,{width:1197,height:706},'dark',
-      (url,project)=>{if(url.pathname==='/api/project-activity'&&project==='tools')return toolsActivity;});
+      (url,project)=>{
+        if(url.pathname==='/api/project-activity'&&project==='tools')return toolsActivity;
+        if(url.pathname==='/api/self-update')return {json:{installed_version:'1.0.8',version:'1.0.9',state:'available'}};
+      });
     assert.equal(await card(page,'local').count(),1);
     await card(page,'pc1').getByText('ждёт ответа').waitFor();
     const stableCards=['local','pc1','pc2'];

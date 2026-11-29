@@ -42,10 +42,28 @@ func TestContinueFromWindowUsesNewSettingsInSameSession(t *testing.T) {
 		}
 	}
 	stopRun(first)
+	if err := f.st.SetTaskArchive(id, "archive", 0); err != nil {
+		t.Fatal(err)
+	}
+	feed, err := f.st.TaskFeed(id)
+	if err != nil || !feed.Task.Archived || !feed.Task.CanContinue {
+		t.Fatalf("archived chat cannot be composed in: %+v, %v", feed.Task, err)
+	}
+	if err := f.st.ContinueFromWindow(id, "invalid", "Continue", TaskContinuation{Model: "unknown-model"}, nil); !errors.Is(err, ErrRejected) {
+		t.Fatalf("unknown model accepted: %v", err)
+	}
+	feed, err = f.st.TaskFeed(id)
+	if err != nil || !feed.Task.Archived || feed.Task.ArchiveVersion != 1 {
+		t.Fatalf("rejected continuation changed archive: %+v, %v", feed.Task, err)
+	}
 	for i := 0; i < 2; i++ {
 		if err := f.st.ContinueFromWindow(id, "next", "Continue", next, files); err != nil {
 			t.Fatal(err)
 		}
+	}
+	feed, err = f.st.TaskFeed(id)
+	if err != nil || feed.Task.Archived || feed.Task.ArchiveVersion != 2 || !feed.Task.KeepOpen {
+		t.Fatalf("resumed chat is not current: %+v, %v", feed.Task, err)
 	}
 	if err := f.st.ContinueFromWindow(id, "next", "Continue", TaskContinuation{Access: "full"}, files); !errors.Is(err, ErrRejected) {
 		t.Fatalf("operation replay accepted different settings: %v", err)
@@ -95,13 +113,25 @@ func TestRemoteContinuationSettingsRespectExecutorPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.carry(t, false)
+	if err := p.a.st.SetTaskArchive(id, "archive", 0); err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, true)
 	options := TaskContinuation{Model: model, Access: "full"}
 	if err := p.a.st.ContinueFromWindow(id, "next", "Continue", options, nil); !errors.Is(err, ErrRejected) {
 		t.Fatalf("old executor accepted changed settings: %v", err)
 	}
+	feed, err := p.a.st.TaskFeed(id)
+	if err != nil || !feed.Task.Archived || !feed.Task.CanContinue {
+		t.Fatalf("archive after rejected remote continuation: %+v, %v", feed.Task, err)
+	}
 	setPeer("1.0.17-preview.150")
 	if err := p.a.st.ContinueFromWindow(id, "next", "Continue", options, nil); err != nil {
 		t.Fatal(err)
+	}
+	feed, err = p.a.st.TaskFeed(id)
+	if err != nil || feed.Task.Archived || feed.Task.ArchiveVersion != 2 {
+		t.Fatalf("remote chat is not current: %+v, %v", feed.Task, err)
 	}
 	if err := p.a.st.ContinueFromWindow(id, "next", "Continue", options, nil); err != nil {
 		t.Fatal(err)
@@ -109,7 +139,7 @@ func TestRemoteContinuationSettingsRespectExecutorPolicy(t *testing.T) {
 	p.carry(t, true)
 	p.b.launch(t, mirror.ID, session)
 	task, _ := p.b.st.TaskByID(mirror.ID)
-	if task.Model != model || task.SessionID != session || task.FullAccess {
+	if task.Model != model || task.SessionID != session || task.FullAccess || task.archiveState != "" || task.archiveVersion != 2 {
 		t.Fatalf("remote settings or executor policy not applied: %+v", task)
 	}
 }

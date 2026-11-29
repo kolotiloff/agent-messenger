@@ -1,6 +1,6 @@
 # Download and start
 
-Download Kotel from [GitHub Releases](https://github.com/kolotiloff/agent-messenger/releases/latest). The buttons in the [README](../README.md) always point to the current packages. A GitHub account is not required. Existing users can update from the version arrow on their computer. The Kotel bridge opens the same projects, settings and history. Choose the file for your operating system and processor for a fresh installation.
+Download Kotel from [GitHub Releases](https://github.com/kolotiloff/kotel/releases/latest). The buttons in the [README](../README.md) always point to the current packages. A GitHub account is not required. Existing users can update from the version arrow on their computer. The Kotel bridge opens the same projects, settings and history. Choose the file for your operating system and processor for a fresh installation.
 
 | File | For |
 |---|---|
@@ -51,7 +51,7 @@ Data lives in `$XDG_DATA_HOME/agent-messenger` or `~/.local/share/agent-messenge
 One command as root installs the network server as a service and prints an invitation; running it again updates it ([details](BROKER.md)):
 
 ```bash
-curl -fsSL https://github.com/kolotiloff/agent-messenger/releases/latest/download/install-server.sh | sh
+curl -fsSL https://github.com/kolotiloff/kotel/releases/latest/download/install-server.sh | sh
 ```
 
 `agent-messenger-server invite` gives a new invitation, `agent-messenger-server status` shows the state and the connected computers.

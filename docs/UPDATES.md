@@ -1,6 +1,6 @@
 # Updates
 
-Updates on Mac, Windows and Linux, and updates of another computer of the network. The programs receive signed builds from the public GitHub Releases of `kolotiloff/agent-messenger`. No GitHub key or login is needed to download. Signing uses the existing release secret in GitHub Actions or the developer's Keychain; the sources and the app contain only the public Ed25519 verification key.
+Updates on Mac, Windows and Linux, and updates of another computer of the network. The programs receive signed builds from the public GitHub Releases of `kolotiloff/kotel`, the original repository formerly named `kolotiloff/agent-messenger`. No GitHub key or login is needed to download. Signing uses the existing release secret in GitHub Actions or the developer's Keychain; the sources and the app contain only the public Ed25519 verification key.
 
 ## Kotel transition (build 116)
 

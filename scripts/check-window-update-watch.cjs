@@ -12,7 +12,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
   try {
     const page = await browser.newPage({viewport: {width: 1120, height: 720}, deviceScaleFactor: 2, colorScheme: 'dark'});
     page.setDefaultTimeout(5000);
-    let cursor = 1, mark, wake, releaseCancel, downloadProgress, holdVersionCheck, networkReview;
+    let cursor = 1, mark, wake, releaseCancel, downloadProgress, holdVersionCheck, networkReview, releaseChecked;
     const cancellations=[];
     const updateRequests=[];
     let cancelResponse='ok';
@@ -30,7 +30,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     }
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
-      if(url.pathname==='/api/update-check'&&holdVersionCheck)await holdVersionCheck;
+      if(url.pathname==='/api/update-check'){
+        if(holdVersionCheck)await holdVersionCheck;
+        releaseChecked=true;
+      }
       if (url.pathname === '/api/server-action') {
         const body = route.request().postDataJSON();
         if (body.action === 'update-watch') {
@@ -54,7 +57,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const fixtures = {
         '/api/window':{projects:[{name:'Проект'}],project:'Проект',computer_name:'Мак',agents:[],tasks:[task],coordinator:{},folder:'/fixture'},
         '/api/client-info':{client:'running',client_version:'1.0.0-preview.104'},
-        '/api/self-update':{installed_version:'1.0.1-preview.104'},
+        '/api/self-update':{installed_version:'1.0.1-preview.104',...(releaseChecked?{state:'available',version:'1.0.1-preview.104'}:{})},
         '/api/update-check':{ok:true,installed_version:'1.0.1-preview.104',version:published},
         '/api/update-progress':downloadProgress,
         '/api/server':server,
@@ -78,7 +81,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await fs.mkdir(process.env.SCREENSHOT_DIR,{recursive:true});
       await card.screenshot({path:path.join(process.env.SCREENSHOT_DIR,name+'.png')});
     }
+    const menu=page.locator('#device-menu');
+    const header=card.locator('.am-machine-name');
+    await header.click({button:'right'});
+    await menu.getByRole('menuitem',{name:'Проверить обновления'}).waitFor();
+    assert.equal(await card.getByRole('button',{name:'Обновить версию'}).count(),0);
+    await menu.getByRole('menuitem',{name:'Проверить обновления'}).click();
+    const oldVersion=peer.version;
+    peer.version=published;
     const arrow=card.getByRole('button',{name:/Обновить версию/});
+    await page.getByText('Установлена последняя версия',{exact:true}).first().waitFor();
+    await header.click({button:'right'});
+    await menu.getByText('Установлена последняя версия',{exact:true}).waitFor();
+    assert.equal(await menu.getByRole('menuitem',{name:'Обновить версию'}).count(),0);
+    await page.keyboard.press('Escape');
+    delete peer.version;
+    await refreshServer();
+    await header.click({button:'right'});
+    await menu.getByRole('menuitem',{name:'Проверить обновления'}).waitFor();
+    await page.keyboard.press('Escape');
+    peer.version=oldVersion;
+    await refreshServer();
     await arrow.waitFor();
     assert.equal(await page.locator('#notices .am-notice-bad').count(),0,'previous update errors and timeouts must stay quiet on startup');
     const pending={computer:peer.id,request_id:'previous-pending',state:'waiting',updated_at:previousTime};
@@ -104,8 +127,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await row.locator('.am-task-status').evaluate(e=>getComputedStyle(e).color),'rgb(206, 178, 113)');
     assert.match(await arrow.locator('path').getAttribute('d'),/M3 15v4/);
     await shot('available');
-    const menu=page.locator('#device-menu');
-    await card.locator('.am-machine-name').click({button:'right'});
+    await header.click({button:'right'});
     const menuOffer=menu.getByRole('menuitem',{name:/Обновить версию/});
     await menuOffer.hover();
     assert.equal(await menuOffer.locator('svg').count(),0);
@@ -309,6 +331,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await checked.waitFor();
     await page.locator('#notices .am-notice').filter({hasText:'Установлена последняя версия'}).getByRole('button',{name:'Закрыть'}).click();
     published='1.0.7-preview.110';
+    releaseChecked=false;
+    await page.reload();
     const priorRequests=updateRequests.length;
     await card.locator('.am-machine-name').click({button:'right'});
     await menu.getByRole('menuitem',{name:'Проверить обновления'}).click();

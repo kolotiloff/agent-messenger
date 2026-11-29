@@ -12,7 +12,7 @@ import (
 // route, start reply and cursor in a single computer transaction.
 func applySplitRemoteStart(ctx context.Context, computer *sql.DB, openProject func(string) (*sql.DB, error), broker string, m NetIncoming) error {
 	body, valid := decodeNetIncoming(m)
-	if !valid || body.Kind != "start" {
+	if !valid || (body.Kind != "start" && body.Kind != chatCoordinatorStartKind) {
 		return fmt.Errorf("%w: this delivery is not a remote start", ErrRejected)
 	}
 	common, err := beginSplitAdmission(ctx, computer)

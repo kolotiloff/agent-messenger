@@ -26,6 +26,9 @@ const TaskServerName = "messenger_task"
 // TaskToolNames are the worker tools, in the order a run uses them.
 var TaskToolNames = []string{"read_task", "report", "ask", "ask_owner"}
 
+// ChatCoordinatorToolNames is the project workflow exposed to an opted-in chat.
+var ChatCoordinatorToolNames = []string{"list_agents", "tasks", "start_task", "wait", "answer", "task_messages", "task_output", "task_images"}
+
 // TaskWorkerPrompt is the first message of every run. The task itself is read
 // through read_task, after the conversation identity is bound.
 const TaskWorkerPrompt = "You are a worker started by Kotel for one task in this project folder. " +
@@ -42,12 +45,33 @@ const TaskWorkerPrompt = "You are a worker started by Kotel for one task in this
 // has no other tools.
 const TaskTestPrompt = "Kotel test run. Use ONLY the messenger_task tools: call read_task, then exactly one of report, ask or ask_owner, then stop."
 
-func taskPrompt(profile string) string {
-	if profile == ProfileMessengerOnly {
+// ChatCoordinatorInstructions describe the opt-in workflow for a direct chat.
+const ChatCoordinatorInstructions = "The owner enabled coordination for this conversation. First call read_task to read their request. " +
+	"Follow the project instructions and the owner's rules from read_task. For local work, commit repository changes before reporting and ask_owner if you cannot. " +
+	"Use list_agents to choose a computer and agent in this project. Respect accepts_tasks and has_project when known. " +
+	"Only delegate work the owner asked you to coordinate, with a unique op_id for each assignment, and never retry an uncertain assignment with a new op_id. " +
+	"Before starting assignments, get an event cursor from tasks. While following them, call wait repeatedly with the latest cursor and timeout_seconds 30. " +
+	"While a delegated assignment is outstanding, keep the turn open and call wait again after a timeout. A status update that work was delegated is not the final report. " +
+	"Only treat events for the assignments you are following as their results. Answer their questions with answer, or ask_owner if you need a decision. " +
+	"On the next message, check outstanding assignments with the last cursor. If you lost it, recover their results with tasks (state all) and task_messages. " +
+	"If another chat takes over, stop waiting and tell the owner. When the requested work is done, give the owner the results here using report, then stop. " +
+	"Ending the turn stops monitoring; results stay available for the next turn of this conversation."
+
+func taskPrompt(spec TaskRunSpec) string {
+	if spec.CoordinatorDB != "" {
+		return ChatCoordinatorInstructions + ownerReplyPrompt
+	}
+	if spec.Profile == ProfileMessengerOnly {
 		return TaskTestPrompt
+	}
+	if spec.OwnerChat {
+		return TaskWorkerPrompt + ownerReplyPrompt
 	}
 	return TaskWorkerPrompt
 }
+
+const ownerReplyPrompt = " Before calling report, write the reply to the owner as a normal visible assistant message so they can read it as it arrives. " +
+	"Use the same reply text in report, with any change ID, test and file metadata in the normal fields."
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -57,8 +81,11 @@ type TaskRunSpec struct {
 	CLI       string
 	Messenger string // absolute path of the messenger executable
 	DB        string
-	RunID     string
-	Receipt   string
+	// CoordinatorDB is the computer's database entry point for an opted-in chat.
+	CoordinatorDB string
+	OwnerChat     bool
+	RunID         string
+	Receipt       string
 	// Session is the recorded conversation ID. For Claude it is always set (a
 	// new run uses it with --session-id). For Codex it is empty on the first
 	// run and set when resuming.
@@ -74,7 +101,11 @@ type TaskRunSpec struct {
 }
 
 func taskMCPArgs(s TaskRunSpec) []string {
-	return []string{"task-mcp", "--db", s.DB, "--run", s.RunID, "--receipt", s.Receipt}
+	args := []string{"task-mcp", "--db", s.DB, "--run", s.RunID, "--receipt", s.Receipt}
+	if s.CoordinatorDB != "" {
+		args = append(args, "--coordinator-db", s.CoordinatorDB)
+	}
+	return args
 }
 
 // TaskArgs builds the argv of a worker run. It never selects a "latest"
@@ -112,6 +143,11 @@ func claudeTaskArgs(s TaskRunSpec) ([]string, error) {
 	for _, name := range TaskToolNames {
 		allowed = append(allowed, "mcp__"+TaskServerName+"__"+name)
 	}
+	if s.CoordinatorDB != "" {
+		for _, name := range ChatCoordinatorToolNames {
+			allowed = append(allowed, "mcp__"+TaskServerName+"__"+name)
+		}
+	}
 	args := []string{s.CLI, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--mcp-config", string(config)}
 	if s.Profile == ProfileMessengerOnly {
 		args = append(args, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
@@ -141,7 +177,7 @@ func claudeTaskArgs(s TaskRunSpec) ([]string, error) {
 	} else {
 		args = append(args, "--session-id", s.Session)
 	}
-	args = append(args, taskPrompt(s.Profile))
+	args = append(args, taskPrompt(s))
 	return args, ExplicitResume(args, s.Session)
 }
 
@@ -179,10 +215,10 @@ func codexTaskArgs(s TaskRunSpec) ([]string, error) {
 	}
 	args = appendCodexTaskConfig(args, s)
 	if s.Resume {
-		args = append(args, "resume", s.Session, taskPrompt(s.Profile))
+		args = append(args, "resume", s.Session, taskPrompt(s))
 		return args, ExplicitResume(args, s.Session)
 	}
-	return append(args, taskPrompt(s.Profile)), nil
+	return append(args, taskPrompt(s)), nil
 }
 
 func appendCodexTaskConfig(args []string, s TaskRunSpec) []string {

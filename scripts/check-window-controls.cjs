@@ -24,6 +24,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       let cursorServerName = 'kotel';
       let machineOrder = null, machinePeers = undefined, peerLasting = true;
       let setupStates = [], installed = false;
+      let codexProfile = '';
       let updates = [];
       let autoUpdate = false, autoSupported = false, autoRefuse = false;
       const writes = [];
@@ -67,6 +68,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             if(state.action==='find')setupStates.filter(s=>s.provider===state.provider&&s.action==='install').forEach(s=>s.state='recovered');
             return route.fulfill({json:state});
           }
+          if (pathname === '/api/agent-profile') return route.fulfill({json:{ok:true,environment:'/fictional/data/agent-profiles/codex'}});
+          if (pathname === '/api/agent-set') codexProfile=route.request().postDataJSON().environment;
           if (pathname === '/api/agent-trust') trusted=true;
           if (pathname === '/api/agent-login') {
             if(route.request().postDataJSON().provider==='cursor')return route.fulfill({status:400,json:{ok:false,detail:'Каталог профиля агента недоступен: /fictional/missing-profile. Проверьте путь к профилю в настройках агента.'}});
@@ -80,7 +83,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         const fixtures = {
           '/api/window': {projects: created ? [{name: 'Welcome test'}] : [], project: created ? 'Welcome test' : '',
             folder: created ? '/fictional/project' : '', messenger: '/fictional/messenger', data_root: '/fictional/data',
-            agents: [...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted'}}] : [])], tasks: [],
+            agents: [...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted'}}] : [])], tasks: [],
             coordinator: {connected, client: 'cursor-vscode', active: coordinatorActive},
             cursor_link: {state: connected ? 'connected' : created ? 'missing' : 'no_folder', ...(connected ? {server_name: cursorServerName} : {})},
             computer_name: 'Theme test', tasks_enabled: true},
@@ -500,6 +503,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#agent-cli-find').click();
       await agentSetup.getByText('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.',{exact:true}).waitFor();
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-find').map(w=>w.body),[{provider:'codex',action:'find'},{provider:'codex',action:'find'}]);
+      const managedProfile = '/fictional/data/agent-profiles/codex';
+      await agentSetup.getByRole('button',{name:'Отдельный профиль Kotel'}).click();
+      await page.waitForFunction(value=>document.querySelector('#agent-profile').value===value,managedProfile);
+      await agentSetup.getByRole('button',{name:'Войти',exact:true}).click();
+      assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-set').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
+      assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
+      await page.locator('#toasts .am-toast-close').click();
       // T-182: the internet scope asks for the external address and sends it.
       await page.locator('#agent-setup-close').click();
       await page.locator('[data-tab=server]').click();
@@ -799,9 +809,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await page.locator('#machines .am-agent-run, #machines .am-agent-wait').count(),0);
       await page.waitForFunction(() => document.querySelector('#project-select').value==='Site');
       assert.equal(await runner.locator('.am-agent-idle').count(),3);
-      const emptyHost=page.locator('#machines [data-peer="host"] .am-machine-body .am-muted');
-      assert.equal(await runner.locator('.am-agent-idle').first().evaluate(node=>getComputedStyle(node).color),
-        await emptyHost.evaluate(node=>getComputedStyle(node).color));
+      const colors=await page.waitForFunction(()=>{
+        const idle=document.querySelector('#machines [data-peer="dev-1"] .am-agent-idle');
+        const empty=document.querySelector('#machines [data-peer="host"] .am-machine-body .am-muted');
+        if(idle&&empty)return [getComputedStyle(idle).color,getComputedStyle(empty).color];
+      });
+      const [idleColor,emptyColor]=await colors.jsonValue();
+      assert.equal(idleColor,emptyColor);
       await chooseProject('Frame');
       await runningLabel.waitFor();
       assert.equal(await runningLabel.evaluate(node=>getComputedStyle(node).animationName),'none');
@@ -1167,11 +1181,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await unknownSender.locator('strong').textContent(),'Координатор');
       assert.equal(await page.locator('#thread .am-message:not(.am-outgoing) .am-meta-model').first().textContent(),'Sol 6.2 Medium');
       assert.match(await page.locator('#task-head').innerText(),/Codex \(Sol 6\.2 Medium\)/);
-      const closedTime=page.locator('#thread .am-delivery-close time');
+      const closedTime=page.locator('#thread .am-chat-status').filter({hasText:'Отчёт отправлен координатору'}).locator('time');
       assert.equal(await closedTime.getAttribute('datetime'),ended);
       assert.match(await closedTime.innerText(),/\d{1,2}:\d{2}/);
-      assert.equal(await page.locator('#thread .am-outcome time').first().getAttribute('datetime'),began);
-      const overload = page.locator('#thread .am-outcome').last();
+      assert.equal(await page.locator('#thread .am-status-outcome time').first().getAttribute('datetime'),began);
+      const overload = page.locator('#thread .am-status-outcome').last();
       assert.match(await overload.innerText(),/Завершение запуска не подтверждено/);
       assert.match(await overload.innerText(),/Модель перегружена/);
       assert.equal(await page.locator('#thread').getByText('Отчёт сохранён без подтверждения запуска',{exact:true}).count(),1);
@@ -1185,24 +1199,26 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       }
       const timer=actionGroup.locator('.am-tool-timer');
       assert.match(await timer.innerText(),/^1 мин \d{1,2} с$/);
-      const label=actionGroup.getByText('Выполняются команды',{exact:true});
+      const label=page.locator('#thread .am-turn-progress').getByText('Выполняются команды',{exact:true});
       const fontSize=locator=>locator.evaluate(node=>getComputedStyle(node).fontSize);
       const color=locator=>locator.evaluate(node=>getComputedStyle(node).color);
       const animation=locator=>locator.evaluate(node=>getComputedStyle(node).animationName);
       assert.equal(await fontSize(timer),await fontSize(label));
       await page.emulateMedia({reducedMotion:'no-preference'});
-      assert.equal(await animation(label),'am-tool-running-sweep');
+      const indicator=page.locator('#thread .am-turn-progress .am-thinking-indicator');
+      assert.equal(await animation(indicator),'am-spin');
+      assert.equal(await animation(label),'none');
       assert.equal(await animation(timer),'none');
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await animation(label),'none');
+      assert.equal(await animation(indicator),'none');
       assert.equal(await color(timer),await color(label));
       const startText=await timer.innerText();
       await page.waitForFunction(text=>document.querySelector('.am-tool-timer')?.textContent!==text,startText);
       laterActivity=true;
-      await actionGroup.getByText('5 действий',{exact:true}).waitFor();
-      assert.equal(await timer.count(),0);
-      await toolGroups.nth(1).getByText('Выполняются команды',{exact:true}).waitFor();
-      assert.equal(await page.locator('#thread .am-tool-timer').count(),1);
+      await toolGroups.nth(1).locator('.am-tool-timer').waitFor();
+      assert.equal(await timer.count(),1);
+      assert.equal(await page.locator('#thread .am-tool-timer').count(),2);
       commandFinished=true;
       const finishedLabel=actionGroup.getByText('Выполнено 5 команд',{exact:true});
       await finishedLabel.waitFor();

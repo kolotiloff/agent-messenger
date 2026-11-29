@@ -306,7 +306,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		sup.runNetwork(ctx)
+		sup.runNetwork(ctx, networkInterval)
 	}()
 	if _, disabled := launcher.(DisabledLauncher); !disabled {
 		wg.Add(1)

@@ -80,7 +80,7 @@ func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version st
 	}
 	stream := codexTaskStream{thread: threadID, write: emit}
 	params = map[string]any{"threadId": threadID, "input": []map[string]any{
-		{"type": "text", "text": taskPrompt(s.Profile), "text_elements": []any{}},
+		{"type": "text", "text": taskPrompt(s), "text_elements": []any{}},
 	}}
 	if model != "" {
 		params["model"] = model

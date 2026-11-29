@@ -5,14 +5,35 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
 const engine = process.env.BROWSER_ENGINE || 'chromium';
 const script = 'public class Fixture {\n  /* start\n  comment */\n  string Label = "<tag>";\n  int Count = 42;\n}\n';
+const html = `<!doctype html><style>button { color: rgb(10, 20, 30) }</style>
+  <button onclick="this.textContent='Clicked'">Try preview</button>
+  <button onclick="location.href='https://preview-fixture.invalid/'">External navigation</button>
+  <button onclick="location.href='http://localhost/api/preview-fixture'">Local navigation</button>
+  <img src="https://preview-fixture.invalid/image.png">
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      try { parent.document.body.innerHTML = 'Unexpected access'; } catch (error) {
+        document.body.dataset.isolated = String(error.name === 'SecurityError');
+      }
+      fetch('http://localhost/api/preview-fixture').catch(() => {});
+    });
+  </script>`;
 
 (async () => {
   const browser = await playwright[engine].launch({headless:true});
   try {
     const page = await browser.newPage({viewport:{width:1140,height:760}, colorScheme:'dark'});
     page.setDefaultTimeout(6000);
-    await page.route('http://localhost/**', async route => {
+    const blockedRequests = [];
+    await page.context().route(/preview-fixture/, route => {
+      blockedRequests.push(route.request().url());
+      return route.abort();
+    });
+    await page.context().route('http://localhost/**', async route => {
       const file = new URL(route.request().url()).pathname;
+      if (file === '/api/preview-fixture') return route.fallback();
+      if (file === '/html-preview') return route.fulfill({path:path.join(assets, 'html-preview.html'), contentType:'text/html; charset=utf-8',
+        headers:{'X-Frame-Options':'SAMEORIGIN', 'Content-Security-Policy':"frame-ancestors 'self'"}});
       if (file === '/') return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta charset="utf-8">
         <link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/file-viewer.css">
         <div id="am-concept" class="am-task-sidebar-preview" data-chat-font="inter"><div id="task-layout" class="am-chat-layout am-queue-collapsed"><header class="am-task-toolbar"><h3 class="am-chat-head">Отчёт о проверке</h3><span></span></header><div class="am-chat"><div class="am-chat-body"><div id="report" class="am-thread"></div></div></div></div></div>
@@ -20,7 +41,7 @@ const script = 'public class Fixture {\n  /* start\n  comment */\n  string Label
       return route.fulfill({path:path.join(assets,file.slice(1))});
     });
     await page.goto('http://localhost/');
-    await page.evaluate(script => {
+    await page.evaluate(({script, html}) => {
       window.fileRequests = [];
       const source = {
         request: async (ref, action) => {
@@ -36,6 +57,9 @@ const script = 'public class Fixture {\n  /* start\n  comment */\n  string Label
           if (ref.path === 'Src/Fixture.cs') return {
             name:'Fixture.cs', format:'text', text:script,
           };
+          if (ref.path === 'Docs/Interactive.HTML') return {
+            name:'Interactive.HTML', format:'html', text:html,
+          };
           throw Error('Unavailable in this fixture');
         },
       };
@@ -47,8 +71,11 @@ const script = 'public class Fixture {\n  /* start\n  comment */\n  string Label
         window.taskFiles.paragraph(document.createElement('p'), '[Missing](Missing.md)', {...source,remote:'Remote fixture',
           request:async () => { throw Object.assign(Error('Missing'),{fileMissing:true}); }}, true),
         window.taskFiles.paragraph(document.createElement('p'), '[Script](Src/Fixture.cs#L3)', source, true),
+        window.taskFiles.paragraph(document.createElement('p'), '[Interactive](Docs/Interactive.HTML)', source, true),
       );
-    }, script);
+      window.fixturePreviewLink = () => window.taskFiles.paragraph(
+        document.createElement('p'), '[Interactive](Docs/Interactive.HTML)', source, true);
+    }, {script, html});
     assert.equal(await page.getByRole('button',{name:'Docs/PLAN.md'}).count(),1);
     assert.equal(await page.getByRole('button',{name:'Docs/Sub/More.txt'}).count(),1);
     const roadmap=page.getByRole('button',{name:'Roadmap'});
@@ -118,11 +145,53 @@ const script = 'public class Fixture {\n  /* start\n  comment */\n  string Label
     await popup.setViewportSize({width:600,height:500});
     assert.equal(await popup.locator('mark').isVisible(),true);
     await popup.close();
+    const htmlLink = page.getByRole('button',{name:'Interactive',exact:true});
+    const chatPreview = page.locator('#report .am-html-preview');
+    assert.equal(await chatPreview.locator('iframe').count(),0);
+    await htmlLink.click();
+    const chatFrame = chatPreview.frameLocator('iframe').frameLocator('iframe');
+    await chatFrame.getByRole('button',{name:'Try preview'}).click();
+    await chatFrame.getByRole('button',{name:'Clicked'}).waitFor();
+    assert.equal(await page.evaluate(() => window.taskFiles.sameHTMLPreviewContent(
+      document.querySelector('#report .am-html-preview').parentElement, window.fixturePreviewLink())), true);
+    const htmlPopupPromise = page.waitForEvent('popup');
+    await chatPreview.getByRole('button',{name:'Открыть в отдельном окне'}).click();
+    const htmlPopup = await htmlPopupPromise;
+    htmlPopup.setDefaultTimeout(6000);
+    const htmlFrame = htmlPopup.frameLocator('iframe').frameLocator('iframe');
+    const tryButton = htmlFrame.getByRole('button',{name:'Try preview'});
+    await tryButton.waitFor();
+    assert.equal(await tryButton.evaluate(node => getComputedStyle(node).color), 'rgb(10, 20, 30)');
+    assert.equal(await htmlFrame.locator('body').getAttribute('data-isolated'), 'true');
+    assert.equal(await htmlPopup.evaluate(() => window.opener), null);
+    await tryButton.click();
+    await htmlFrame.getByRole('button',{name:'Clicked'}).waitFor();
+    await htmlFrame.getByRole('button',{name:'External navigation'}).click();
+    assert.deepEqual(blockedRequests, []);
+    await htmlPopup.close();
+    await page.evaluate(() => { window.open = () => null; });
+    const openHTMLMenu = () => htmlLink.dispatchEvent('contextmenu', {clientX:400, clientY:200, bubbles:true, cancelable:true});
+    await openHTMLMenu();
+    await menu.getByRole('menuitem',{name:'Открыть в отдельном окне',exact:true}).click();
+    const inlineHtml = viewer.frameLocator('iframe').frameLocator('iframe');
+    await inlineHtml.getByRole('button',{name:'Try preview'}).waitFor();
+    await inlineHtml.getByRole('button',{name:'Local navigation'}).click();
+    assert.deepEqual(blockedRequests, []);
+    await action('Показать исходный текст');
+    assert.equal(await viewer.locator('pre:visible').textContent(), html);
+    await action('Показать HTML');
+    await inlineHtml.getByRole('button',{name:'Try preview'}).waitFor();
+    await page.getByTitle('Закрыть Interactive.HTML',{exact:true}).click();
+    await chatPreview.getByRole('button',{name:'Открыть в панели файлов'}).click();
+    await inlineHtml.getByRole('button',{name:'Try preview'}).waitFor();
+    await page.getByTitle('Закрыть Interactive.HTML',{exact:true}).click();
     await page.evaluate(() => {
       window.webkit.messageHandlers.reportFileWindow = {postMessage: payload => { window.separatePreview = payload; }};
     });
     await action('Открыть в отдельном окне');
     assert.deepEqual(await page.evaluate(() => window.separatePreview),{name:'More.txt',text:'first\nsecond',line:2});
+    await chatPreview.getByRole('button',{name:'Открыть в отдельном окне'}).click();
+    assert.deepEqual(await page.evaluate(() => window.separatePreview),{name:'Interactive.HTML',text:html,line:0,format:'html'});
     await page.getByTitle('Закрыть More.txt',{exact:true}).click();
     await page.getByTitle('Закрыть PLAN.md',{exact:true}).click();
     assert.equal(await viewer.isVisible(),false);
@@ -158,7 +227,9 @@ const script = 'public class Fixture {\n  /* start\n  comment */\n  string Label
     assert.equal(await menu.getByRole('menuitem').count(),1);
     assert.equal(await page.locator('#report').isVisible(),true);
     assert.deepEqual(await page.evaluate(() => window.fileRequests),[
-      ['Docs/PLAN.md','preview'],['Docs/PLAN.md','download'],['Docs/PLAN.md','download'],['Docs/Sub/More.txt','preview'],['Src/Fixture.cs','preview'],['Docs/PLAN.md','preview'],
+      ['Docs/PLAN.md','preview'],['Docs/PLAN.md','download'],['Docs/PLAN.md','download'],['Docs/Sub/More.txt','preview'],
+      ['Docs/Interactive.HTML','preview'],['Docs/Interactive.HTML','preview'],['Docs/Interactive.HTML','preview'],
+      ['Src/Fixture.cs','preview'],['Docs/PLAN.md','preview'],
     ]);
     console.log('Task file viewer passed ('+engine+')');
   } finally { await browser.close(); }

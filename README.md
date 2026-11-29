@@ -11,13 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kolotiloff/agent-messenger/releases/latest/download/Kotel-Mac.zip"><img src="docs/assets/download-mac.svg" alt="macOS (Apple Silicon)" height="46"></a>
-  <a href="https://github.com/kolotiloff/agent-messenger/releases/latest/download/Kotel-Windows-x64.exe"><img src="docs/assets/download-windows.svg" alt="Windows 10/11 x64" height="46"></a>
-  <a href="https://github.com/kolotiloff/agent-messenger/releases/latest/download/Kotel-Linux-x64"><img src="docs/assets/download-linux.svg" alt="Linux x64" height="46"></a>
+  <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Mac.zip"><img src="docs/assets/download-mac.svg" alt="macOS (Apple Silicon)" height="46"></a>
+  <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Windows-x64.exe"><img src="docs/assets/download-windows.svg" alt="Windows 10/11 x64" height="46"></a>
+  <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Linux-x64"><img src="docs/assets/download-linux.svg" alt="Linux x64" height="46"></a>
 </p>
 
 <p align="center">
-  <sub>Technical preview · ARM64: <a href="https://github.com/kolotiloff/agent-messenger/releases/latest/download/Kotel-Windows-ARM64.exe">Windows</a> · <a href="https://github.com/kolotiloff/agent-messenger/releases/latest/download/Kotel-Linux-ARM64">Linux</a> · <a href="docs/DOWNLOAD.md">Installation and first steps</a> · <a href="https://github.com/kolotiloff/agent-messenger/releases/latest">Latest release</a></sub>
+  <sub>Technical preview · ARM64: <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Windows-ARM64.exe">Windows</a> · <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Linux-ARM64">Linux</a> · <a href="docs/DOWNLOAD.md">Installation and first steps</a> · <a href="https://github.com/kolotiloff/kotel/releases/latest">Latest release</a></sub>
 </p>
 
 <picture>

@@ -728,6 +728,9 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	if !has {
 		return cfg, fmt.Errorf("%w: agent %s is not set up on %s", ErrRejected, r.Provider, peer.Name)
 	}
+	if r.ByOwner && isChatCoordinatorRequest(r.Text) && !peerReadsChatCoordinator(peer.Version) {
+		return cfg, fmt.Errorf("%w: update the selected computer to start a coordinator chat there", ErrRejected)
+	}
 	if r.Access != "" && (!previewBuild.MatchString(peer.Version) || !peerBuildAtLeast(peer.Version, 118)) {
 		return cfg, fmt.Errorf("%w: update the executor to build 118 or later before requesting per-task access", ErrRejected)
 	}
@@ -795,6 +798,12 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	}
 	if len(r.Attachments) > 0 {
 		kind = "start_with_attachments"
+	}
+	if r.ByOwner && isChatCoordinatorRequest(r.Text) {
+		kind = chatCoordinatorStartKind
+		if err := enableChatCoordinator(tx, r.Project, id, r.Text); err != nil {
+			return "", err
+		}
 	}
 	if err := putTaskAttachments(tx, id, r.Attachments); err != nil {
 		return "", err
@@ -940,6 +949,30 @@ func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, questio
 }
 
 // ---- sending ----
+
+// HasRunningNetworkTasks reports whether the mailbox may be carrying live output.
+func (s *Store) HasRunningNetworkTasks(ctx context.Context) bool {
+	active := func(db *sql.DB) bool {
+		var running bool
+		err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tasks
+ WHERE state='running' AND (remote_peer IS NOT NULL OR origin_peer IS NOT NULL))`).Scan(&running)
+		return err == nil && running
+	}
+	if s.split == nil {
+		return active(s.db)
+	}
+	files, err := splitProjectFiles(ctx, s.db)
+	if err != nil {
+		return false
+	}
+	for _, file := range files {
+		db, err := s.split.open(file)
+		if err == nil && active(db) {
+			return true
+		}
+	}
+	return false
+}
 
 // NetPending lists the messages waiting to be sent in the network, oldest
 // first.
@@ -1193,7 +1226,7 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 			return nil
 		}
 		switch kind {
-		case "start", "start_with_access", "start_with_attachments":
+		case "start", "start_with_access", "start_with_attachments", chatCoordinatorStartKind:
 			const why = "the other computer is no longer in the network; the task never reached it"
 			if err := setTaskState(tx, task, "failed", why); err != nil {
 				return err
@@ -1267,7 +1300,7 @@ func (s *Store) ApplyNet(broker string, m NetIncoming) error {
 			return applyProjectRequestTx(tx, tx, from, m, b, s.gone)
 		}
 		switch b.Kind {
-		case "start":
+		case "start", chatCoordinatorStartKind:
 			if err := applyStart(tx, from, b); err != nil {
 				return err
 			}
@@ -1298,7 +1331,7 @@ func (s *Store) applySplitNet(broker string, m NetIncoming) error {
 	ctx := context.Background()
 	body, valid := decodeNetIncoming(m)
 	switch {
-	case valid && body.Kind == "start":
+	case valid && (body.Kind == "start" || body.Kind == chatCoordinatorStartKind):
 		return applySplitRemoteStart(ctx, s.db, s.split.open, broker, m)
 	case valid && (isProjectRequest(body.Kind) || isProjectResponse(body.Kind)):
 		return applySplitProjectMessage(ctx, s.db, s.split.open, broker, m, body, s.gone)
@@ -1371,7 +1404,7 @@ func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 	if b.Kind == "start_with_attachments" {
 		valid = valid && len(b.Attachments) > 0 && ValidTaskAccess(b.Access)
 		b.Kind = "start"
-	} else if len(b.Attachments) > 0 && b.Kind != "note" && b.Kind != "answer" && b.Kind != "continue" && b.Kind != continueWithSettingsKind {
+	} else if len(b.Attachments) > 0 && b.Kind != "note" && b.Kind != "answer" && b.Kind != "continue" && b.Kind != continueWithSettingsKind && b.Kind != chatCoordinatorStartKind {
 		valid = false
 	}
 	if b.Kind == "start_with_access" {
@@ -1468,6 +1501,12 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 		return r, fmt.Errorf("%w: invalid task access", ErrRejected)
 	}
 	r = StartTaskRequest{Access: b.Access, Project: b.Project, OpID: mirrorOp(from), Provider: b.Agent, Title: b.Title, Text: strings.TrimSpace(b.Text), Model: strings.TrimSpace(b.Model), Rules: strings.TrimSpace(b.Rules), SenderAgent: b.SenderAgent, SenderModel: b.SenderModel, ByOwner: b.ByOwner}
+	if b.Kind == chatCoordinatorStartKind {
+		if !b.ByOwner || b.SenderAgent != AudienceOwner || !isChatCoordinatorRequest(r.Text) {
+			return r, fmt.Errorf("%w: a coordinator chat requires an explicit owner request", ErrRejected)
+		}
+		r.remoteCoordinator = true
+	}
 	if r.Attachments, err = normalizeTaskAttachments(b.Attachments); err != nil {
 		return r, err
 	}
