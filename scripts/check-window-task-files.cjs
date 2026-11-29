@@ -82,7 +82,7 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
     assert.match(await viewer.locator('pre').textContent(),/^# Plan/);
     await action('Показать Markdown');
     await viewer.getByRole('heading',{name:'Plan',exact:true}).waitFor();
-    await first.click({button:'right'});
+    await fileActions.click();
     await menu.getByRole('menuitem',{name:'Открыть в текстовом редакторе'}).waitFor();
     await menu.getByRole('menuitem',{name:'Показать в папке'}).waitFor();
     await fileActions.click();

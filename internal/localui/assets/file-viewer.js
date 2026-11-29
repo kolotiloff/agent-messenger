@@ -349,14 +349,6 @@ window.taskFiles = (() => {
       next.button.focus();
     };
     close.onclick = () => closeTab(doc);
-    tab.addEventListener('contextmenu', event => {
-      event.preventDefault();
-      requestAnimationFrame(() => {
-        if (!tab.isConnected) return;
-        show(doc);
-        if (!actions.matches(':popover-open')) actions.showPopover();
-      });
-    });
     tab.append(button, close);
     tabs.append(tab);
     documents.push(doc);

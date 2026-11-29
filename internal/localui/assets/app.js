@@ -4153,7 +4153,10 @@
     card.append(header);
     const more=el('details',undefined,'am-file-changes-more');
     more.dataset.key='changes-'+key;
-    more.append(el('summary',tr('Показать ещё')+' ('+(files.size-3)+')'));
+    const disclosure=el('summary');
+    disclosure.append(el('span',tr('Показать ещё')+' ('+(files.size-3)+')','am-file-more-label'),
+      el('span',tr('Свернуть список'),'am-file-less-label'));
+    more.append(disclosure);
     let index=0;
     for(const [path,file] of files){
       const row=el('div',undefined,'am-file-change-row am-small');

@@ -117,6 +117,7 @@
   'Остановка запрошена':'Stop requested',
   'Ожидает ресурс':'Waiting for resource',
   'Показать ещё':'Show more',
+  'Свернуть список':'Collapse list',
   '{tokens} по задаче':'{tokens} for this task',
   'нет данных':'no data',
   'Достигнут предел. Выключите одну модель.':'Limit reached. Turn off one model to add another.',
