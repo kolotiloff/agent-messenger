@@ -57,23 +57,25 @@ window.createDesktopSpeech = function(token, publish, openSettings, showError) {
     const playback={id,paused:false,request:new AbortController()};
     active=playback;
     emit();
+    const timeout=setTimeout(()=>playback.request.abort(),195000);
     try{
       context??=new AudioContext();
       // Unlock the audio device while the click is still active.
       await context.resume();
-      const signal=AbortSignal.any([playback.request.signal,AbortSignal.timeout(195000)]);
-      const response=await request('/api/speech/audio',{text:[...text].slice(0,20000).join('')},signal);
+      if(active!==playback)return;
+      const response=await request('/api/speech/audio',{text:[...text].slice(0,20000).join('')},playback.request.signal);
       const buffer=await context.decodeAudioData(await response.arrayBuffer());
       if(active!==playback)return;
       if(playback.paused)await context.suspend();
       if(active!==playback)return;
-      if(!playback.paused&&context.state==='suspended')void context.resume();
+      if(!playback.paused&&context.state==='suspended')context.resume().catch(()=>finish(playback,true));
       playback.source=context.createBufferSource();
       playback.source.buffer=buffer;
       playback.source.connect(context.destination);
       playback.source.onended=()=>finish(playback,false);
       playback.source.start();
     }catch(_){finish(playback,true);}
+    finally{clearTimeout(timeout);}
   }
   function setPaused(paused){
     if(!active||active.paused===paused)return;

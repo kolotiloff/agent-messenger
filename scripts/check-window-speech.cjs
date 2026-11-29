@@ -11,6 +11,7 @@ const line = 'Это проверка русской озвучки. Пауза 
     const address = process.argv[2];
     const origin = new URL(address).origin;
     let synthesis = 0;
+    const messageAt = new Date().toISOString();
     await page.addInitScript(() => {
       const NativeAudioContext = window.AudioContext;
       window.AudioContext = class extends NativeAudioContext {
@@ -21,6 +22,7 @@ const line = 'Это проверка русской озвучки. Пауза 
         createBufferSource() {
           const source = super.createBufferSource();
           window.speechSource = source;
+          window.speechSourceCreated = this.currentTime;
           return source;
         }
       };
@@ -33,7 +35,7 @@ const line = 'Это проверка русской озвучки. Пауза 
       }
       if (url.pathname === '/api/speech') return route.continue();
       const data = reply(url, url.searchParams.get('project') || 'game', projects);
-      if (url.pathname === '/api/task') data.items[1].text = line;
+      if (url.pathname === '/api/task') Object.assign(data.items[1], {text:line, at:messageAt});
       return route.fulfill({json:data});
     });
     await page.goto(address);
@@ -51,7 +53,7 @@ const line = 'Это проверка русской озвучки. Пауза 
 
     await message.hover();
     await button.click();
-    await page.waitForFunction(() => window.speechSource?.buffer && window.speechContext.currentTime > 0.2,
+    await page.waitForFunction(() => window.speechSource?.buffer && window.speechContext.currentTime > window.speechSourceCreated + 0.2,
       null, {timeout:120000});
     const duration = await page.evaluate(() => {
       const {buffer} = window.speechSource;

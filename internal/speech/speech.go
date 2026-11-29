@@ -125,13 +125,13 @@ func (m *Manager) Action(action, id string) State {
 		case "remove":
 			if m.active == nil || m.active.id != id {
 				m.failed = os.RemoveAll(filepath.Join(m.root, id)) != nil
-				if data, err := os.ReadFile(filepath.Join(m.root, "selected")); err == nil && string(data) == id {
-					_ = os.Remove(filepath.Join(m.root, "selected"))
+				if !m.failed {
+					m.rememberSelection(m.stateLocked().Selected)
 				}
 			}
 		case "select":
 			if m.engineReady() && m.voiceReady(v) {
-				m.failed = os.WriteFile(filepath.Join(m.root, "selected"), []byte(id), 0o600) != nil
+				m.rememberSelection(id)
 			}
 		}
 		break
@@ -139,8 +139,15 @@ func (m *Manager) Action(action, id string) State {
 	return m.stateLocked()
 }
 
+func (m *Manager) rememberSelection(id string) {
+	if id != "" {
+		m.failed = os.WriteFile(filepath.Join(m.root, "selected"), []byte(id), 0o600) != nil
+	}
+}
+
 func (m *Manager) start(v voice) {
 	runtimeReady := m.engineReady()
+	selected := m.stateLocked().Selected
 	ctx, cancel := context.WithTimeout(m.ctx, 20*time.Minute)
 	d := &download{id: v.name, cancel: cancel, size: v.size}
 	if !runtimeReady {
@@ -152,6 +159,9 @@ func (m *Manager) start(v voice) {
 		err := m.download(ctx, d, v, runtimeReady)
 		m.mu.Lock()
 		m.active, m.failed = nil, err != nil && !errors.Is(ctx.Err(), context.Canceled)
+		if err == nil && selected == "" {
+			m.rememberSelection(m.stateLocked().Selected)
+		}
 		m.mu.Unlock()
 	}()
 }
