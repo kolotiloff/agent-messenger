@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-374 — Align the HTML preview actions
+
+Codex aligned HTML preview action icons and kept their captions on one line. Chromium and WebKit measured both complete Russian labels inside a narrow split pane. The browser fixture reproduced the second label wrapping on build 203. Installed acceptance is pending.
+
 ## 2026-11-29 — T-374 — Record wrapping in the HTML preview menu
 
 Codex recorded the owner's build 203 screenshot as a follow-up in PR #275. Keep each menu action label beside its icon on a single line and verify a narrow split chat.

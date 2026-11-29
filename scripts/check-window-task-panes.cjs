@@ -760,6 +760,46 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(archiveDivider.column,'2');
     assert.equal(archiveDivider.width,'1px');
     assert.equal(archiveDivider.color,archiveDivider.panelColor);
+    async function measureHTMLMenu(width) {
+      await page.setViewportSize({width,height:900});
+      return content(second).locator('#thread').evaluate(thread => {
+        const snippet = window.taskFiles.htmlSnippet('<title>HTML fixture</title>');
+        thread.prepend(snippet);
+        snippet.querySelector('button[aria-haspopup]').click();
+        const menu = snippet.querySelector('.am-html-snippet-menu:popover-open');
+        const bounds = menu.getBoundingClientRect();
+        const options = [...menu.querySelectorAll('button')].map(button => {
+          const icon = button.querySelector('svg').getBoundingClientRect();
+          const caption = button.lastChild;
+          const range = document.createRange();
+          range.selectNodeContents(caption);
+          const label = range.getBoundingClientRect();
+          // Chromium can expose a second rectangle on the same line for clipped text.
+          const lines = new Set([...range.getClientRects()].map(rect => rect.top)).size;
+          return {lines, iconX:icon.left, labelX:label.left, labelRight:label.right,
+            clipped:caption.scrollWidth > caption.clientWidth, tooltip:caption.title};
+        });
+        menu.hidePopover();
+        snippet.remove();
+        return {left:bounds.left, right:bounds.right, paneWidth:document.documentElement.clientWidth, options};
+      });
+    }
+    for (const width of [1180, 1070]) {
+      const menu = await measureHTMLMenu(width);
+      const [copy, open] = menu.options;
+      assert(menu.paneWidth < 310, 'the HTML action menu is tested in a narrow split pane');
+      assert(menu.left >= 0 && menu.right <= menu.paneWidth, 'the menu stays inside the pane');
+      assert.deepEqual([copy.lines, open.lines], [1, 1], `both labels use one line at ${width}px`);
+      assert.equal(copy.iconX, open.iconX);
+      assert.equal(copy.labelX, open.labelX);
+      if (width === 1180) {
+        assert(menu.options.every(option => !option.clipped && option.labelRight < menu.right), 'the full labels are visible');
+      } else {
+        assert(open.clipped, 'the narrowest pane truncates the longer label');
+        assert.equal(open.tooltip, 'Открыть в отдельном окне');
+      }
+    }
+    await page.setViewportSize({width:1450,height:900});
     await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Развернуть панель'}).click();
     assert.equal((await archiveCaptionDivider()).content,'none','expanding a pane hides the archive divider');
     await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Восстановить раскладку'}).click();

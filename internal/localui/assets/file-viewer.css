@@ -136,8 +136,13 @@ body.am-frameless #am-concept .am-chat-layout.am-queue-collapsed[data-file-activ
 #am-concept .am-html-snippet pre { margin:0; border-radius:0; }
 #am-concept .am-html-snippet-status:empty { display:none; }
 #am-concept .am-html-snippet-status { padding:var(--am-pad-compact); }
-#am-concept .am-html-snippet-menu { position:fixed; inset:auto; margin:0; }
-#am-concept .am-html-snippet-menu .am-select-option { gap:var(--am-gap-control); }
+#am-concept .am-html-snippet-menu { inline-size:max-content; max-inline-size:100vw; }
+#am-concept .am-html-snippet-menu .am-select-option {
+  inline-size:100%;
+  justify-content:flex-start;
+  gap:var(--am-gap-control);
+  text-align:start;
+}
 #am-concept .am-file-content :is(h1,h2,h3,h4,h5,h6,p,ol,ul,blockquote) {
   margin-block: 0 var(--am-space-3);
 }

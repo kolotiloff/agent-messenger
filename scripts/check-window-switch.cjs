@@ -558,7 +558,7 @@ const shots = process.env.SCREENSHOT_DIR;
       const htmlPreview = thread.locator('.am-html-snippet');
       const codeButton = htmlPreview.getByRole('button', {name:'Показать код'});
       await codeButton.waitFor();
-      assert.equal(await htmlPreview.locator('header span').textContent(), 'Кнопка & счётчик');
+      assert.equal(await htmlPreview.locator('.am-html-snippet-header > span').textContent(), 'Кнопка & счётчик');
       assert.equal(await htmlPreview.locator('pre').isVisible(), false);
       const rendered = htmlPreview.frameLocator('iframe').frameLocator('iframe');
       await rendered.getByRole('button', {name:'Проверить HTML'}).click();
