@@ -3886,7 +3886,7 @@
         else if(/^-[\w-]/.test(value))style='literal';
         if(!/^[A-Za-z_]\w*=/.test(value))commandStart=false;
       }
-      pre.append(style?el('span',value,'am-shell-'+style):value);
+      pre.append(style?el('span',value,'am-syntax-'+style):value);
     }
   }
   function toolLine(it,action){

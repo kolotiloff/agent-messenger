@@ -197,18 +197,65 @@ window.taskFiles = (() => {
     return target;
   }
 
-  function plain(parent, text, targetLine) {
+  const codeKeywords = /\b(?:abstract|as|async|await|base|bool|boolean|break|byte|case|catch|char|class|const|continue|def|defer|default|del|do|double|dynamic|else|elseif|enum|except|export|extends|extern|false|final|finally|float|for|foreach|from|func|function|global|go|if|implements|import|in|int|interface|internal|is|let|long|namespace|new|nil|None|null|override|package|param|pass|private|protected|public|raise|readonly|ref|return|sealed|select|short|static|string|struct|super|switch|this|throw|throws|trait|true|try|type|typeof|undefined|unsafe|using|var|virtual|void|when|where|while|with|yield)\b/;
+  const slashComments = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/;
+  const hashComments = /#[^\n]*/;
+  const codeSyntax = [
+    {files:/\.(?:cs|js|jsx|mjs|cjs|ts|tsx|go|c|h|cc|cpp|hpp|java|kt|swift|rs)$/, comments:slashComments, strings:/@"(?:""|[^"])*"|\x60(?:\\[\s\S]|[^\\\x60])*\x60/},
+    {files:/\.(?:py|pyw)$/, comments:hashComments, strings:/"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)/},
+    {files:/\.(?:sh|bash|zsh)$/, comments:hashComments, variables:/\$\{[^}\n]*\}|\$[\w?#!@*]+/},
+    {files:/\.(?:ps1|psm1|psd1)$/, comments:/<#[\s\S]*?(?:#>|$)|#[^\n]*/, variables:/\$\{[^}\n]*\}|\$[\w:]+/, strings:/"(?:\x60[\s\S]|[^"\x60])*"|'(?:''|[^'])*'/, ignoreCase:true},
+    {files:/\.jsonc?$/, comments:slashComments, keywords:/\b(?:true|false|null)\b/},
+  ];
+  const codeString = /"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'/;
+  const codeNumber = /\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b/;
+
+  function appendCode(text, name, append) {
+    const syntax = codeSyntax.find(item => item.files.test(name.toLowerCase()));
+    if (!syntax) { append(text, 0); return; }
+    const rules = [
+      ['comment', syntax.comments], ['literal', syntax.strings], ['literal', codeString],
+      ['variable', syntax.variables], ['number', codeNumber], ['name', syntax.keywords || codeKeywords],
+    ].filter(([,pattern]) => pattern);
+    const tokens = new RegExp(rules.map(([,pattern]) => '(' + pattern.source + ')').join('|'), syntax.ignoreCase ? 'gi' : 'g');
+    let offset = 0;
+    for (const match of text.matchAll(tokens)) {
+      if (offset < match.index) append(text.slice(offset, match.index), offset);
+      const index = match.slice(1).findIndex(value => value !== undefined);
+      append(match[0], match.index, rules[index][0]);
+      offset = match.index + match[0].length;
+    }
+    if (offset < text.length) append(text.slice(offset), offset);
+  }
+
+  function plain(parent, text, targetLine, name) {
     const pre = make('pre', undefined, 'am-file-plain');
-    let target = null;
+    let start, end, target;
     if (targetLine > 0) {
       const lines = text.split('\n');
       if (targetLine <= lines.length) {
-        target = make('span', lines[targetLine - 1]);
-        pre.append(lines.slice(0, targetLine - 1).join('\n') + (targetLine > 1 ? '\n' : ''), target,
-          targetLine < lines.length ? '\n' + lines.slice(targetLine).join('\n') : '');
+        start = lines.slice(0, targetLine - 1).reduce((length, line) => length + line.length + 1, 0);
+        end = start + lines[targetLine - 1].length;
+        target = make('span');
       }
     }
-    if (!target) pre.textContent = text;
+    const append = (node, value, style) => {
+      if (value) node.append(style ? make('span', value, 'am-syntax-' + style) : value);
+    };
+    appendCode(text, name, (value, offset, style) => {
+      if (!target || offset + value.length <= start) { append(pre, value, style); return; }
+      if (offset >= end) {
+        if (!target.parentNode) pre.append(target);
+        append(pre, value, style);
+        return;
+      }
+      const from = Math.max(0, start - offset), to = end - offset;
+      append(pre, value.slice(0, from), style);
+      if (!target.parentNode) pre.append(target);
+      append(target, value.slice(from, to), style);
+      append(pre, value.slice(to), style);
+    });
+    if (target && !target.parentNode) pre.append(target);
     parent.append(pre);
     return target;
   }
@@ -676,7 +723,7 @@ window.taskFiles = (() => {
     if (!file) return;
     const directory = ref.path.slice(0, Math.max(ref.path.lastIndexOf('/'), ref.path.lastIndexOf('\\')) + 1);
     const target = file.format === 'markdown' && !doc.raw ? markdown(body, file.text || '', {...source, directory}, ref.line)
-      : file.format ? plain(body, file.text || '', ref.line) : null;
+      : file.format ? plain(body, file.text || '', ref.line, file.name || ref.name) : null;
     if (target) target.classList.add('am-file-target');
     body.scrollTop = scroll;
     if (target && revealLine) body.scrollTop = target.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 2;

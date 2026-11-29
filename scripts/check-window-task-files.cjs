@@ -4,6 +4,7 @@ const path = require('node:path');
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
 const engine = process.env.BROWSER_ENGINE || 'chromium';
+const script = 'public class Fixture {\n  /* start\n  comment */\n  string Label = "<tag>";\n  int Count = 42;\n}\n';
 
 (async () => {
   const browser = await playwright[engine].launch({headless:true});
@@ -19,7 +20,7 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
       return route.fulfill({path:path.join(assets,file.slice(1))});
     });
     await page.goto('http://localhost/');
-    await page.evaluate(() => {
+    await page.evaluate(script => {
       window.fileRequests = [];
       const source = {
         request: async (ref, action) => {
@@ -32,6 +33,9 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
           if (ref.path === 'Docs/Sub/More.txt') return {
             path:'/fixture/Docs/Sub/More.txt', name:'More.txt', format:'text', text:'first\nsecond',
           };
+          if (ref.path === 'Src/Fixture.cs') return {
+            name:'Fixture.cs', format:'text', text:script,
+          };
           throw Error('Unavailable in this fixture');
         },
       };
@@ -42,8 +46,9 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
           request:async (ref, action) => ({...await source.request(ref, action),local_copy:true})}, true),
         window.taskFiles.paragraph(document.createElement('p'), '[Missing](Missing.md)', {...source,remote:'Remote fixture',
           request:async () => { throw Object.assign(Error('Missing'),{fileMissing:true}); }}, true),
+        window.taskFiles.paragraph(document.createElement('p'), '[Script](Src/Fixture.cs#L3)', source, true),
       );
-    });
+    }, script);
     assert.equal(await page.getByRole('button',{name:'Docs/PLAN.md'}).count(),1);
     assert.equal(await page.getByRole('button',{name:'Docs/Sub/More.txt'}).count(),1);
     const roadmap=page.getByRole('button',{name:'Roadmap'});
@@ -122,6 +127,24 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
     await page.getByTitle('Закрыть PLAN.md',{exact:true}).click();
     assert.equal(await viewer.isVisible(),false);
     assert.equal(await page.locator('#report').isVisible(),true);
+    await page.getByRole('button',{name:'Script',exact:true}).click();
+    const sourceCode = viewer.locator('pre:visible');
+    await sourceCode.locator('.am-file-target .am-syntax-comment').waitFor();
+    assert.equal(await sourceCode.textContent(),script);
+    assert.equal(await sourceCode.locator('.am-file-target').textContent(),'  comment */');
+    assert.deepEqual(await sourceCode.locator('.am-syntax-name').allTextContents(),['public','class','string','int']);
+    assert.equal(await sourceCode.locator('.am-syntax-literal').textContent(),'"<tag>"');
+    assert.equal(await sourceCode.locator('.am-syntax-number').textContent(),'42');
+    for(const colorScheme of ['dark','light']){
+      await page.emulateMedia({colorScheme});
+      const colors = await sourceCode.evaluate(node => [
+        getComputedStyle(node).color,
+        ...['name','literal','number','comment'].map(style => getComputedStyle(node.querySelector('.am-syntax-' + style)).color),
+      ]);
+      assert.equal(new Set(colors).size,colors.length);
+    }
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.getByTitle('Закрыть Fixture.cs',{exact:true}).click();
     await page.getByRole('button',{name:'Remote',exact:true}).click();
     await viewer.getByRole('status').getByText('Локальная копия проекта').waitFor();
     await viewer.getByRole('heading',{name:'Plan',exact:true}).waitFor();
@@ -135,7 +158,7 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
     assert.equal(await menu.getByRole('menuitem').count(),1);
     assert.equal(await page.locator('#report').isVisible(),true);
     assert.deepEqual(await page.evaluate(() => window.fileRequests),[
-      ['Docs/PLAN.md','preview'],['Docs/PLAN.md','download'],['Docs/PLAN.md','download'],['Docs/Sub/More.txt','preview'],['Docs/PLAN.md','preview'],
+      ['Docs/PLAN.md','preview'],['Docs/PLAN.md','download'],['Docs/PLAN.md','download'],['Docs/Sub/More.txt','preview'],['Src/Fixture.cs','preview'],['Docs/PLAN.md','preview'],
     ]);
     console.log('Task file viewer passed ('+engine+')');
   } finally { await browser.close(); }
