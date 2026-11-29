@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-29 — T-388 — Confirm local provider commands in the composer
 
-Codex added catalog-backed reasoning selection for a local Codex worker draft and checks the account RPC before offering usage refresh. The existing model and command pickers handle the actions. Chromium and WebKit verified route and version changes and the effort in the submitted task. Fake app-server tests verify the metadata-only call sequence. Installed-provider acceptance and release remain with the owner.
+Codex added catalog-backed reasoning selection for a local Codex worker draft and checks the account RPC before offering usage refresh. The existing model and command pickers handle the actions. Chromium and WebKit verified route and version changes and the effort in the submitted task. Fake app-server tests verify the metadata-only call sequence. Installed-provider acceptance and release remain with the owner. [PR #280](https://github.com/kolotiloff/kotel/pull/280).
 
 ## 2026-11-29 — T-397 — Fade in arriving text without delaying it
 
