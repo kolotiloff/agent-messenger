@@ -1723,7 +1723,6 @@ if (require.main === module) (async()=>{
       const date=mac.locator('#conversation-date');
       await mac.locator('#thread').evaluate(n=>n.scrollTop=0);
       const start=await date.boundingBox();
-      assert.equal(start.y-box.y-box.height,12);
       await mac.locator('.am-sidebar-task').filter({hasText:'Экран настроек'}).click();
       await mac.locator('#task-head').getByRole('tab',{name:'Экран настроек',exact:true}).waitFor();
       await mac.locator('#thread').getByText('Принято на компьютере ПК-1 $&',{exact:true}).waitFor();
@@ -1731,7 +1730,8 @@ if (require.main === module) (async()=>{
       assert(await date.evaluate(n=>n.parentElement.id==='thread'&&n===n.parentElement.firstElementChild));
       await mac.locator('#thread').evaluate(n=>n.scrollTop=0);
       const message=await mac.locator('#thread .am-message').first().boundingBox();
-      assert(message.y>=start.y+start.height);
+      const topGap=start.y-box.y-box.height, messageGap=message.y-start.y-start.height;
+      assert(messageGap>0&&Math.abs(topGap-messageGap)<1,'the date has equal spacing above and below');
       const scrolled=await mac.locator('#thread').evaluate(n=>{
         n.scrollTop=40;
         return n.scrollTop;

@@ -433,7 +433,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       });
       assert.equal(dateLayout.first,'conversation-date');
       assert(Math.abs(dateLayout.top-dateLayout.inset)<1,'the date follows the thread inset');
-      assert(dateLayout.messageGap>0,'the first message follows the date with a gap');
+      assert(dateLayout.messageGap>0&&Math.abs(dateLayout.messageGap-dateLayout.top)<1,'the top inset matches the gap before the first message');
       assert(dateLayout.visible,'the date is fully visible');
     }
     await checkDateBelowTab(second);

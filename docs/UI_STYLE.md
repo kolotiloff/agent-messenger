@@ -37,7 +37,7 @@ In the limits popover, use the section gap above and below each computer group a
 
 The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses the same ring geometry in a single neutral color.
 
-Start the scrolling conversation below its tab. Center the date as the first item in the thread, using the thread’s standard top inset and message gap.
+Start the scrolling conversation below its tab. Center the date as the first item in the thread, with the standard message gap both above the date and before the opening message.
 
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 
