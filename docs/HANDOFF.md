@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-371 follow-up on candidate `0e33228a8b866cd75ed0ba9fc4e3f668d2450b02` moves unread task edit notices to the requesting client's SQLite database. The window can recover a pending request or recorded result after a lost submit response, after a client restart, and on a fresh loopback port. A delayed source confirmation supersedes an unknown outcome. Older background clients request an update before accepting the new window's edit. The follow-up is on `codex/t371-task-edit-receipts` for review against the candidate. Physical two-device acceptance remains open.
+
 PR #279 is the draft candidate after public build 203. It combines the optional setup wizard, local Codex composer commands, paired-computer task rename and archive, the attachment warning fix, and the HTML preview, chat activity and downloadable speech changes. The interface audit reproduced menu clipping and keyboard focus problems. The code audit reproduced stale voice playback, cancellation at install publication, duplicate catalog requests, stalled playback, lost command disclosures and delayed scroll regression. The candidate includes fixes and focused regression coverage for those findings.
 
 The publication gate remains open. T-344 cannot safely acknowledge a note delivered to a busy Codex turn after an ambiguous exit. The current queue remains the delivery path. Real Codex streaming and context changes on a separate Mac and peer, file and task changes across two physical devices, and native Windows and Linux audio output remain unverified. The production signing workflow and update from public build 203 have not run for the candidate.

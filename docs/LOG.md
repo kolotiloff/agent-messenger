@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-371 — Recover remote task edit confirmation
+
+Codex fixed the audit finding on candidate `0e33228a8b866cd75ed0ba9fc4e3f668d2450b02`. A Go fixture discarded the submit response after the SQLite commit, restarted the local client and read the result through a second loopback port. The broker fixtures covered both storage layouts and a late confirmation after a capability downgrade. Chromium and WebKit exercised the same window recovery, explicit dismissal, and older-client behavior. Physical two-device acceptance remains open.
+
 ## 2026-11-29 — T-371 T-374 T-384 T-388 T-389 T-397 T-402 — Integrate the next preview candidate
 
 Codex integrated seven follow-ups into draft PR #279 and repeated the targeted browser checks. Two independent audits on the first candidate found HTML menu geometry and focus, voice selection and installation, repeated speech reads and stalled playback, command row ordering and delayed scroll issues. The integrated fixes retain the feature behavior and add regression coverage. The report for T-389 records the local broker attachment validation. The live two-computer checks, durable Codex steering and publication remain open.

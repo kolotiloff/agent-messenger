@@ -149,6 +149,21 @@ func TestTaskMetadataAcrossLocalBroker(t *testing.T) {
 
 			r := edit("rename", "rename", "New title")
 			message := queue(r)
+			notices := func(want string) {
+				t.Helper()
+				got, err := observer.TaskEditNotices()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want == "" {
+					if len(got) != 0 {
+						t.Fatalf("expected no notices: %+v", got)
+					}
+				} else if len(got) != 1 || got[0].ID != r.ID || got[0].State != want || got[0].Title != before.Title {
+					t.Fatalf("expected notice %s: %+v", want, got)
+				}
+			}
+			notices("pending")
 			round(observer)
 			// The origin's client is not exchanging messages yet. The
 			// broker is up and the observer must keep the old title.
@@ -156,9 +171,32 @@ func TestTaskMetadataAcrossLocalBroker(t *testing.T) {
 			if originTask().Title != before.Title || shared().Title != before.Title {
 				t.Fatal("a queued edit changed a title")
 			}
+			// A capability downgrade makes the result unknown temporarily.
+			advertised := shared()
+			withoutEdit := advertised
+			withoutEdit.Edit = nil
+			if err := observer.store.SetNetTasks([]core.NetPeerTasks{{Peer: nOrigin.Self, Tasks: []core.NetTask{withoutEdit}}}); err != nil {
+				t.Fatal(err)
+			}
+			notices("unknown")
+			ack := func(state string) {
+				if err := observer.AcknowledgeTaskEdit(r.ID, state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ack("unknown")
+			notices("")
+			if err := observer.store.SetNetTasks([]core.NetPeerTasks{{Peer: nOrigin.Self, Tasks: []core.NetTask{advertised}}}); err != nil {
+				t.Fatal(err)
+			}
+			notices("pending")
 			round(origin)
 			round(observer)
 			status(r.ID, "committed")
+			ack("unknown") // A late dismissal cannot dismiss a newer outcome.
+			notices("committed")
+			ack("committed")
+			notices("")
 			if originTask().Title != r.Title || shared().Title != r.Title {
 				t.Fatal("committed title missing on one side")
 			}
