@@ -10,6 +10,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 The next release candidate combines T-374 HTML preview actions, T-397 chat activity and T-402 speech on Windows and Linux. It also carries the verified build 203 release record. The candidate requires integration checks and signed update verification before publication.
 
+T-397 updates the footer inset during the reply input event and keeps the end of the chat visible while the field grows or shrinks. An earlier reading position stays in place. Local Chromium and WebKit fixtures verified the change at three viewport sizes.
+
 T-397 folds the final response's preceding work into one disclosure above the verified report. The live transcript renders work as it arrives, with a text shimmer for thinking and active commands. The command count and timer share a row, and short reveals mark the arrival of new long command lines. Completed reasoning intervals, progress text, and tool disclosures can be reopened in order. The final response and its file and image attachments stay visible. Groups of completed reads and searches show separate counts and retain their rows and disclosure state when the feed refreshes.
 
 T-374 keeps the inline HTML preview actions on one line, with aligned icons and labels. The menu stays within the chat pane. When a pane is too narrow for the full caption, it displays an ellipsis and the full caption is available on hover. Chromium and WebKit fixtures verified the full Russian captions and alignment in a narrow split chat. Installed acceptance is pending.

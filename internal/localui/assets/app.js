@@ -4621,6 +4621,7 @@
   }
   let filePress=null;
   const taskThread=$('thread');
+  const chatBody=taskThread.parentElement,chatFooter=chatBody.querySelector('.am-chat-footer');
   let messagePointer=null,hoveredMessage=null;
   function setMessageHover(target){
     const message=taskThread.contains(target)?target.closest('.am-message-group'):null;
@@ -5309,7 +5310,14 @@
   }
   // The reply box is one line and grows only while its text does not fit;
   // the stop and send buttons stay at its bottom.
-  function sizeAnswer(){sizeComposer($('answer-text'));}
+  function sizeAnswer(){
+    const box=$('answer-text'),height=box.style.height;
+    const follow=taskThread.scrollTop>0&&nearBottom(taskThread);
+    sizeComposer(box);
+    // Apply the inset and follow the old end in the same input event. Waiting
+    // for the observer can leave the last message under the expanded footer.
+    if(box.style.height!==height)layoutChatFooter(follow);
+  }
   function sizeComposer(input,expand=true){
     input.style.height='';input.style.overflowY='';
     if(!expand)return;
@@ -8686,18 +8694,19 @@
     }
   });});
   root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-thread,.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports').forEach(element=>gutterObserver.observe(element));
-  const chatBody=root.querySelector('.am-chat-body'),chatFooter=root.querySelector('.am-chat-footer');
   $('thread').addEventListener('scroll',toBottomState,{passive:true});
   $('to-bottom').addEventListener('click',()=>{const t=$('thread');t.scrollTo({top:t.scrollHeight,behavior:'smooth'});});
   // Keep end-following through footer and viewport resizes. Short chats
   // return to the opening when following the end would clip the date.
+  function layoutChatFooter(follow){
+    const height=chatFooter.getBoundingClientRect().height+'px';
+    if(chatBody.style.getPropertyValue('--am-footer-height')!==height)chatBody.style.setProperty('--am-footer-height',height);
+    if(follow)followFeedEnd(taskThread);
+    toBottomState();
+  }
   const chatSizeObserver=new ResizeObserver(()=>requestAnimationFrame(()=>{
     updateNoticeTooltips();
-    const t=$('thread');
-    const follow=feedPinned&&t.scrollTop>0;
-    chatBody.style.setProperty('--am-footer-height',chatFooter.getBoundingClientRect().height+'px');
-    if(follow)followFeedEnd(t);
-    toBottomState();
+    layoutChatFooter(feedPinned&&taskThread.scrollTop>0);
   }));
   chatSizeObserver.observe(chatFooter);
   chatSizeObserver.observe($('thread'));

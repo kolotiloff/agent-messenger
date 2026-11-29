@@ -1670,14 +1670,37 @@ if (require.main === module) (async()=>{
       await assertComposerClearance();
       const answer=draftPage.locator('#answer-text');
       const shortAnswerHeight=(await answer.boundingBox()).height;
-      await answer.fill('Уточнение исполнителю\nВторая строка\nТретья строка');
+      const longAnswer='Уточнение исполнителю\nВторая строка\nТретья строка';
+      const shortAnswer='Уточнение исполнителю';
+      // Capture the geometry in the input event, before resize observer delivery.
+      await answer.evaluate(input=>input.addEventListener('input',()=>{
+        const thread=document.querySelector('#thread');
+        const footer=document.querySelector('.am-chat-footer');
+        window.replyInputLayout=[
+          thread.scrollHeight-thread.clientHeight-thread.scrollTop,
+          parseFloat(getComputedStyle(thread).getPropertyValue('--am-footer-height')),
+          footer.getBoundingClientRect().height
+        ];
+      },{once:true}));
+      await answer.fill(longAnswer);
       assert((await answer.boundingBox()).height>shortAnswerHeight);
+      const [inputDistance,inset,footerHeight]=await draftPage.evaluate(()=>window.replyInputLayout);
+      assert(inputDistance<=1,`${inputDistance}px from the end during the input event`);
+      assert.equal(inset,footerHeight,'the footer inset follows the input before observer delivery');
       const distance=await conversation.evaluate(thread=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
         resolve(thread.scrollHeight-thread.clientHeight-thread.scrollTop);
       }))));
       assert(distance<=1,distance+'px from the end of the chat after the composer grew');
       await assertComposerClearance();
-      await answer.fill('Уточнение исполнителю');
+      await answer.fill(shortAnswer);
+      for(const text of [longAnswer,shortAnswer]){
+        await conversation.evaluate(thread=>{thread.scrollTop=100;});
+        await answer.fill(text);
+        const offset=await conversation.evaluate(thread=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          resolve(thread.scrollTop);
+        }))));
+        assert.equal(offset,100,'changing the reply height preserves an earlier reading position');
+      }
       if(process.env.SCREENSHOT_DIR){
         const field=await draftPage.locator('#compose .am-compose-field').boundingBox();
         const foot=await draftPage.locator('#answer-context').boundingBox();
