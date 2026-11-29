@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-344 — Check Codex same-turn delivery
+
+Codex checked the installed app-server 0.170.0 with fresh profiles and a loopback Responses stub. While the stub held the first sample, a stale turn ID was rejected and one valid steer returned the active turn ID while the correlated user item was absent from both events and `thread/read`. Killing the app-server at that boundary and restarting left the item absent. In a separate run, releasing the sample produced one matching user item in both lifecycle events, one copy of the note in stub input, and one history item under the same thread and turn after restart. A distinct steer after completion was rejected. No real model was called.
+
+The [pinned response schema](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/app-server-protocol/schema/typescript/v2/TurnSteerResponse.ts) returns only the turn ID. The [pinned input handler](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/core/src/session/turn_input.rs) returns after queueing and before rollout persistence. A matching `clientId` in a user item can confirm delivery. The API gives no durable disposition by operation ID for a missing item after a lost response or process exit. Kotel's existing pending notes are picked up by the next run, so sending one live without a resolvable disposition would make that fallback unsafe. T-344 stays blocked and the D-096 queue remains active.
+
 ## 2026-11-29 — T-397 — Fade in arriving text without delaying it
 
 Codex kept new worker text in the existing paragraph and applies a brief fade to the appended plain-text span with no animation delay. The browser fixture observes the full text, retained paragraph, and exact animated suffix. Updated old assertions to match the approved archive alignment, date gap and tooltip punctuation. PR #274 tracks this release.

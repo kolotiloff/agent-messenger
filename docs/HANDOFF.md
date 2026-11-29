@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-344 is blocked on durable confirmation of same-turn delivery. The Codex worker profile already uses app-server. In Codex 0.170.0, a successful `turn/steer` can precede any correlated user item, and the item can be absent after an app-server restart. A correlated item provides positive evidence once it appears. The protocol exposes no durable outcome for an accepted request whose item never appears. Owner notes still follow D-096. See the [protocol check](LOG.md#2026-11-29--t-344--check-codex-same-turn-delivery).
+
 The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
 
 T-397 displays each arriving text fragment immediately and fades in new plain-text suffixes in the existing paragraph. The history does not animate on open. The same update carries the revised browser assertions for live phases, tooltips, archive alignment, and opening date clipping.
