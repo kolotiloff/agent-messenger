@@ -211,6 +211,8 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 ## Next
 
+- T-374 follow-up. Keep each action in the inline HTML preview menu on a single row. In Russian, “Скопировать HTML” and “Открыть в отдельном окне” each fit beside their icon, with icons and labels aligned across both rows. Verify the menu stays within a narrow split chat.
+
 - T-386. Stream Codex worker text through app-server. Preserve saved sessions, scoped tools, worker identity, cancellation and receipt verification. Verify incremental text, restart and remote delivery before switching the normal worker path. See D-274.
 
 - T-388. The local Codex usage command is wired to the provider’s account RPC. Discover and execute further native commands through provider-specific capabilities. A provider command appears only if the selected transport and model support the action. Keep terminal-only commands out until there is a matching window action.
