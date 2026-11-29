@@ -1582,7 +1582,7 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 			return err
 		}
 		// A line of the worker's progress, for the window only (D-055).
-		activity := isCommandActivity(b.Event)
+		activity := isRunActivity(b.Event)
 		if b.Event != "text" && b.Event != "tool" && b.Event != "text_delta" && !activity {
 			return nil
 		}

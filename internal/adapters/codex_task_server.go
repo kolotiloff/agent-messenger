@@ -216,7 +216,7 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 	}
 	event := map[string]any{"type": "item.completed"}
 	if method == "item/started" {
-		if item.Type != "commandExecution" {
+		if item.Type != "commandExecution" && item.Type != "reasoning" {
 			return
 		}
 		event["type"] = "item.started"
@@ -226,6 +226,8 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 		event["item"] = map[string]any{"type": "agent_message", "text": item.Text}
 	case "commandExecution":
 		event["item"] = map[string]any{"type": "command_execution", "id": item.ID, "command": item.Command}
+	case "reasoning":
+		event["item"] = map[string]any{"type": "reasoning", "id": item.ID}
 	case "fileChange":
 		event["item"] = map[string]any{"type": "file_change", "status": item.Status, "changes": item.Changes}
 	case "mcpToolCall":

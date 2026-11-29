@@ -293,6 +293,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		var outputNoted time.Time
 		finalNoted := false
 		activeCommands := make(map[string]bool)
+		thinkingID := ""
 		// Batch partial text so the window can follow it without writing
 		// every provider fragment to SQLite and to the network outbox.
 		var partialMu sync.Mutex
@@ -347,6 +348,20 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				_ = s.store.SetTaskRunModel(runID, result.Model)
 			}
 			for _, item := range adapters.TaskFeedEntries(task.Provider, line) {
+				switch item.Kind {
+				case "thinking_start":
+					if item.Title == thinkingID {
+						continue
+					}
+					thinkingID = item.Title
+				case "thinking_end":
+					if thinkingID == "" || item.Title != thinkingID {
+						continue
+					}
+					thinkingID = ""
+				default:
+					thinkingID = ""
+				}
 				switch item.Kind {
 				case "text_delta":
 					partialMu.Lock()

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-28 — T-385 — Activity in the conversation
+
+Live phase labels scroll with the messages. Running commands use the action group. Reasoning is shown from provider lifecycle events with no reasoning content in the feed.
+
 ## 2026-11-28 — T-363, T-390 and T-393 — Report files, limits and access
 
 The file rows follow the text line height. The card starts one section gap below the report, and the expansion uses the existing action chevron. Computer groups in the limits popover have matching insets, with rules between agents. Full access uses the red status color in the composer and access menu.

@@ -459,6 +459,15 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 	case "claude":
 		if e["type"] == "stream_event" {
 			event, _ := e["event"].(map[string]any)
+			if index, ok := event["index"].(float64); ok {
+				block, _ := event["content_block"].(map[string]any)
+				switch {
+				case event["type"] == "content_block_start" && (block["type"] == "thinking" || block["type"] == "redacted_thinking"):
+					return []FeedEntry{{Kind: "thinking_start", Title: fmt.Sprint(index)}}
+				case event["type"] == "content_block_stop":
+					return []FeedEntry{{Kind: "thinking_end", Title: fmt.Sprint(index)}}
+				}
+			}
 			delta, _ := event["delta"].(map[string]any)
 			if event["type"] == "content_block_delta" && delta["type"] == "text_delta" {
 				if text, _ := delta["text"].(string); text != "" {
@@ -535,6 +544,15 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 			return nil
 		}
 		item, _ := e["item"].(map[string]any)
+		if item["type"] == "reasoning" {
+			switch e["type"] {
+			case "item.started":
+				return appendCommandEvent(nil, "thinking_start", item["id"])
+			case "item.completed":
+				return appendCommandEvent(nil, "thinking_end", item["id"])
+			}
+			return nil
+		}
 		if e["type"] == "item.started" && item["type"] == "command_execution" {
 			if id, ok := item["id"].(string); ok && id != "" {
 				command, _ := item["command"].(string)

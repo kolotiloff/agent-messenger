@@ -29,7 +29,7 @@ Window notices stay in the same upper corner when Settings opens. Leave the fina
 
 The sidebar action and project filter, statistics periods and filter controls use the same 8 px control gap. Compact list rows keep their 4 px gap. The first computer begins 8 px below the Mac project filter. Settings section headings sit above the first card with the section gap. Computer, Archive and Statistics task rows share the list hover fill. Statistics tasks have the same 4 px gap as archived tasks. Dropdown options have 4 px vertical and 12 px horizontal padding. Only the hovered or keyboard-focused option gets a background, and a check marks the selected value. Panes use `--am-pane-inset` (16 px, or 12 px in a narrow window). The Projects divider aligns with the full-width task toolbar. The Archive header starts below the toolbar. The quiet Clear Archive icon sits beside the count and opens a confirmation dialog. The footer aligns the visible icon and version text edges by applying the icon's internal inset to the version text.
 
-The activity line above the composer stays visible while the message history scrolls. Its timer shows elapsed execution only during a recorded command. Sender headers use the same vertical spacing as command groups.
+Live activity scrolls with the conversation. The active command group shows elapsed execution only during a recorded command. Other activity appears as a muted final row with the standard message spacing. Sender headers use the same vertical spacing as command groups.
 
 Report file cards use the command group's section gap above the card and its disclosure chevron for additional files. File rows have no vertical padding between them.
 

@@ -1070,3 +1070,7 @@ Show the recording and recognition states inside the composer without resizing i
 ## D-281 — Model and access for a saved conversation
 
 The chat composer can select the model and access for the next launch of an existing session. The provider, project and executor stay attached to the session. The owner can make selections during a working run and use Stop before sending the next turn. Selected settings are committed together with the continuation. The executor still applies its access policy at launch, including the separate network-access limit.
+
+## D-282 — Put live activity in the conversation
+
+T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed.

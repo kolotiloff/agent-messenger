@@ -271,7 +271,7 @@
   // T-133: the task shown last, and whether the feed should go to its end on
   // the next render (a new task opened, or the owner just wrote).
   let feedShown='',feedStick=false,feedPinned=true,feedCount=0;
-  let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false,answering=false;
+  let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false,answering='';
   const agentChecks=new Map(),checking=new Set(),rowNote=new Map();let autoChecked=false,discoveryLoaded=false;
   let clientInfo=null,clientInfoAt=0,restart={busy:false,ask:null,error:'',wait:false},autoRestarted=false,restartWaitDetails=false;
   // The start screen covers the window until the client first answers, for
@@ -3542,7 +3542,7 @@
     if(draftOpen){
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
       $('answer-token-menu').hidePopover();
-      $('compose').hidden=true;$('lost-bar').hidden=true;$('turn-progress').hidden=true;$('to-bottom').hidden=true;
+      $('compose').hidden=true;$('lost-bar').hidden=true;$('to-bottom').hidden=true;
       if(thread.dataset.draft!=='true'){
         thread.dataset.draft='true';thread.replaceChildren();thread.setAttribute('aria-busy','false');
         head.replaceChildren(conversationTitle(tr('Новая задача')));
@@ -3562,7 +3562,7 @@
     if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!head.firstElementChild)showPane(thread,'loading');return;}
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window});return;}
     $('answer-token-menu').hidePopover();
-    $('compose').hidden=true;$('lost-bar').hidden=true;$('turn-progress').hidden=true;feedSignature='';$('to-bottom').hidden=true;
+    $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';
     if(shared){renderSharedTask(shared.t,shared.p);return;}
     head.replaceChildren();
@@ -3651,7 +3651,7 @@
     box.append(el('p',tr('Полная история задачи — в окне компьютера «')+p.name+tr('». Здесь её можно только посмотреть.'),'am-small am-muted'));
     thread.replaceChildren(box);
     if(taskSidebarPreview){const date=conversationDate(t);if(date)thread.prepend(date); }
-    $('compose').hidden=true;$('lost-bar').hidden=true;$('turn-progress').hidden=true;
+    $('compose').hidden=true;$('lost-bar').hidden=true;
   }
   function roleTag(text){return el('span',text,'am-role');}
   // Agent text: fenced ``` blocks become code blocks and `inline` spans become
@@ -4150,6 +4150,7 @@
     const items=[];
     let preview=null;
     for(const item of raw){
+      if(item.kind==='thinking_start'||item.kind==='thinking_end')continue;
       if(item.kind==='text_delta'){
         if(!preview)preview={...item,kind:'text',text:''};
         preview.text+=item.text;
@@ -4195,7 +4196,7 @@
       if(it.kind==='command_end'){unfinished.delete(pending.get(it.title));pending.delete(it.title);}
       if(['task','answer','report','question','outcome'].includes(it.kind))pending.clear();
     }
-    const running=t.state==='running'&&!t.pending_launch&&!t.remote?.lost&&!t.remote?.silent&&online;
+    const running=t.state==='running'&&!t.pending_launch&&!t.remote?.unaccepted&&!taskUnreachable(t)&&!stopProgress(t)&&!t.quiet?.final_at&&online;
     // Only the latest worker action group can show a timer. Keep matching
     // late command ends so an earlier group can still show its finished count.
     let liveFrom=items.length;
@@ -4218,6 +4219,9 @@
         const host=workerGroup(tools.at);
         if(!start&&lines.length===1){host.append(lines[0]);}
         else{
+          const command=tools.command;
+          const liveCommand=start&&!lines.length&&command?{title:'Команда',text:command}:null;
+          if(liveCommand)lines.push(toolLine(liveCommand,toolAction(liveCommand)));
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
           const summary=el(lines.length?'summary':'div');
@@ -4225,7 +4229,9 @@
             ?tr('Выполнено {commands}').replace('{commands}',actionCount(lines.length,[tr('команда'),tr('команды'),tr('команд')]))
             :actionCount(lines.length,[tr('действие'),tr('действия'),tr('действий')]);
           const heading=el('span',undefined,'am-tool-group-title');
-          heading.append(el('span',label,start?'am-tool-running-label':''));
+          const caption=el('span',label,start?'am-tool-running-label':'');
+          if(start)caption.setAttribute('role','status');
+          heading.append(caption);
           if(start){
             const timer=el('span',commandElapsed(start),'am-tool-timer');
             timer.dataset.commandStart=start;
@@ -4343,6 +4349,7 @@
         if(live.has(index)&&start){
           batch.start=batch.start?Math.min(batch.start,start):start;
           batch.at??=it.at;
+          batch.command=it.text||batch.command;
         }
         continue;
       }
@@ -4429,14 +4436,14 @@
       }
     }
     flushTools();
-    const commandStarts=[...live].map(index=>Date.parse(items[index].at)).filter(Number.isFinite);
-    renderTurnProgress(t,feed.items?.at(-1)?.kind,commandStarts.length?Math.min(...commandStarts):0);
     if(taskSidebarPreview){
       for(const [article,message] of workerMessages)appendMessageTime(article,null,message.at,message.parts.join('\n\n'));
       const date=conversationDate(t);
       if(date)out.unshift(date);
       if(quiet)out.push(quiet);
     }
+    const progress=turnProgress(t,feed.items?.at(-1)?.kind,live.size>0,quiet);
+    if(progress)out.push(progress);
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
     else head.replaceChildren(header);
     thread.replaceChildren(...out);
@@ -4485,30 +4492,27 @@
     else if(grew)$('to-bottom').classList.add('am-has-new');
     toBottomState();
   }
-  function renderTurnProgress(t,lastKind,commandStart){
-    const progress=$('turn-progress'),label=$('turn-progress-label'),timer=$('turn-progress-timer');
-    let text='',working=false;
-    if(activeStates.includes(t.state)&&!taskUnreachable(t)){
-      if(!online)text=tr('Клиент недоступен');
-      else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch)text=taskStatus(t)[0];
-      else if(t.quiet?.final_at)text=tr('Завершает работу');
-      else{
-        working=true;
-        text=commandStart?tr('Выполняет команды'):lastKind==='text_delta'?tr('{agent} пишет ответ'):tr('{agent} выполняет задачу');
-        text=text.replace('{agent}',()=>names[t.agent]||t.agent);
-      }
-    }
-    if(label.textContent!==text)label.textContent=text;
-    label.classList.toggle('am-tool-running-label',working);
-    if(working&&commandStart){
-      timer.dataset.commandStart=commandStart;
-      timer.textContent=commandElapsed(commandStart);
-      timer.hidden=false;
+  function turnProgress(t,lastKind,commandVisible,quiet){
+    const sending=answering===t.id;
+    if(!sending&&(!activeStates.includes(t.state)||taskUnreachable(t)||commandVisible))return null;
+    let text,working=false;
+    if(sending)text=tr('Отправляем сообщение…');
+    else if(!online)text=tr('Клиент недоступен');
+    else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch)text=taskStatus(t)[0];
+    else if(t.quiet?.final_at){
+      if(quiet)return null;
+      text=tr('Завершает работу');
     }else{
-      timer.hidden=true;
-      delete timer.dataset.commandStart;
+      working=true;
+      if(lastKind==='thinking_start')text=tr('Размышляет');
+      else if(lastKind==='text_delta')text=tr('Пишет ответ');
+      else if(['task','accepted','answer','note'].includes(lastKind))text=tr('Ожидаем ответ');
+      else text=tr('В работе');
     }
-    progress.hidden=!text;
+    const progress=el('div',text,'am-turn-progress am-small am-muted');
+    progress.classList.toggle('am-tool-running-label',working);
+    progress.setAttribute('role','status');
+    return progress;
   }
   function nearBottom(thread){return thread.scrollHeight-thread.clientHeight-thread.scrollTop<40;}
   // The down button shows while the owner reads higher up in a task.
@@ -4692,8 +4696,8 @@
       payload.op_id=recall(storageKey)||'window-'+(question||task.id)+'-'+crypto.randomUUID();
       remember(storageKey,payload.op_id);
     }
-    answering=true;answerControls();
-    $('answer-status').textContent=question?tr('Отправляем ответ…'):tr('Отправляем сообщение…');
+    answering=task.id;
+    feedSignature='';feedStick=true;renderThread();
     try{
       await postAPI(question?'/api/task-answer':'/api/task-note',payload);
       if(settings)continuationSettings.delete(task.id);
@@ -4707,7 +4711,7 @@
       const message=attachments.length?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');
       showError({message,command:error.command,hint:error.hint});
     }
-    finally{answering=false;answerControls();}
+    finally{answering='';feedSignature='';renderThread();}
   }
   // Agent cards (T-061, D-070): the agent's name with a check, settings and
   // an on/off switch; four steps of the same height (program, sign-in, work

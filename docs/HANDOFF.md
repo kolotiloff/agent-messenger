@@ -10,7 +10,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 T-363 gives report file lists compact rows and the same top gap and disclosure chevron as action groups. T-390 gives computer groups equal vertical insets and adds inset rules between agents. T-393 applies the red and yellow access colors to the shield and menu label in both composers. Local Mac review build 157 includes these changes.
 
-T-248 keeps author labels off outgoing owner and legacy unattributed messages in the main chat. Each pane shows turn activity in the footer. T-391 uses the shared dialog header for the network review and shows pending checks on individual devices.
+T-248 keeps author labels off outgoing owner and legacy unattributed messages in the main chat. T-385 keeps live activity in the conversation and shows reasoning only while the worker reports a reasoning phase. Local Mac review build 158 includes these changes. T-391 uses the shared dialog header for the network review and shows pending checks on individual devices.
 
 T-390 gives the sidebar limits button a static ring and lists resets in local calendar time. Unreported usage is marked unavailable. T-393 colors the composer shield by access mode and describes the current session setting when it is known.
 
