@@ -3,8 +3,9 @@
 // One player in the window owns the playback clock across all chat panes.
 window.createDesktopSpeech = function(token, publish, openSettings, showError) {
   let catalog={}, active=null, context, playbackError=false, transferError=false;
-  let poll, revision=0;
-  const emit=()=>publish({...catalog,playing:active?.id||'',paused:!!active?.paused,
+  let poll, revision=0, selectionVersion=0, queued=0, closed=false;
+  const actions={selection:Promise.resolve(),transfer:Promise.resolve()};
+  const emit=selectionRequest=>publish({...catalog,selection_request:selectionRequest,playing:active?.id||'',paused:!!active?.paused,
     playback_error:playbackError,download_error:transferError||catalog.download_error});
   const request=async(path,body,signal)=>{
     const headers={Authorization:'Bearer '+token};
@@ -14,22 +15,42 @@ window.createDesktopSpeech = function(token, publish, openSettings, showError) {
     if(!response.ok)throw Error('Speech request failed');
     return response;
   };
-  async function update(body){
-    const id=++revision;
-    clearTimeout(poll);
-    poll=null;
+  async function update(body, selectionRequest){
+    const id=++revision, selectedAtStart=selectionVersion;
+    const current=()=>!closed&&(body||id===revision);
     try{
       const response=await request('/api/speech',body);
       const next=await response.json();
-      if(id!==revision)return;
-      catalog=next;
+      if(!current())return;
+      if(body?.action==='select'){
+        ++selectionVersion;
+        catalog={...catalog,selected:next.selected,download_error:next.download_error};
+      }else{
+        // A slower transfer response must not undo a confirmed voice choice.
+        catalog=selectedAtStart===selectionVersion?next:{...next,selected:catalog.selected};
+      }
       transferError=false;
     }catch(_){
-      if(id!==revision)return;
-      if(body){transferError=true;poll=setTimeout(()=>update(),400);}
+      if(!current())return;
+      if(body)transferError=true;
     }
-    emit();
-    if(!poll&&catalog.voices?.some(voice=>voice.downloading))poll=setTimeout(()=>update(),400);
+    if(body)--queued;
+    emit(selectionRequest);
+    if(body||catalog.voices?.some(voice=>voice.downloading))schedulePoll();
+  }
+  function schedulePoll(){
+    if(!closed&&!queued)poll=setTimeout(()=>update(),400);
+  }
+  function change(action,id,selectionRequest){
+    ++revision; // Ignore any poll that began before this action.
+    clearTimeout(poll);
+    ++queued;
+    // Save choices in order without delaying a cancellation behind a selection.
+    const lane=action==='select'?'selection':'transfer';
+    actions[lane]=actions[lane].then(async()=>{
+      if(closed)return;
+      await update({action,id},selectionRequest);
+    });
   }
   function stop(){
     if(!active)return;
@@ -49,9 +70,9 @@ window.createDesktopSpeech = function(token, publish, openSettings, showError) {
     emit();
     if(error)showError();
   }
-  async function speak({id,text}){
+  async function speak({id,text,voice}){
     if(!text)return;
-    if(!catalog.selected){openSettings();return;}
+    if(!voice&&!catalog.selected){openSettings();return;}
     stop();
     playbackError=false;
     const playback={id,paused:false,request:new AbortController()};
@@ -63,7 +84,7 @@ window.createDesktopSpeech = function(token, publish, openSettings, showError) {
       // Unlock the audio device while the click is still active.
       await context.resume();
       if(active!==playback)return;
-      const response=await request('/api/speech/audio',{text:[...text].slice(0,20000).join('')},playback.request.signal);
+      const response=await request('/api/speech/audio',{text:[...text].slice(0,20000).join(''),voice},playback.request.signal);
       const buffer=await context.decodeAudioData(await response.arrayBuffer());
       if(active!==playback)return;
       if(playback.paused)await context.suspend();
@@ -85,21 +106,29 @@ window.createDesktopSpeech = function(token, publish, openSettings, showError) {
     if(playback.source)(paused?context.suspend():context.resume()).catch(()=>finish(playback,true));
     emit();
   }
+  function refreshCatalog(){
+    if(closed||queued)return;
+    clearTimeout(poll);
+    void update();
+  }
+  window.addEventListener('online',refreshCatalog);
   window.addEventListener('pagehide',()=>{
+    closed=true;
     clearTimeout(poll);
     stop();
     context?.close();
   });
   return {postMessage({action,...fields}){
+    if(closed)return;
     switch(action){
-    case 'state': emit(); if(!catalog.voices)void update(); break;
+    case 'state': emit(); if(!catalog.voices||transferError)refreshCatalog(); break;
     case 'speak': void speak(fields); break;
     case 'stop': stop(); playbackError=false; emit(); break;
     case 'pause': if(active?.id===fields.id)setPaused(true); break;
     case 'resume': if(active?.id===fields.id)setPaused(false); break;
     case 'download': case 'cancel': case 'remove': case 'select':
       if((action==='select'||action==='remove')&&active){stop();emit();}
-      void update({action,id:fields.id});
+      change(action,fields.id,fields.request);
       break;
     }
   }};

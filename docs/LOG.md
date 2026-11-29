@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-402 — Keep speech selection and cancellation consistent
+
+Codex reproduced both races at `b59fb5a38`. Chromium and WebKit passed with delayed voice selections, a simultaneous cancel and a lost acknowledgement. Go fixtures passed for explicit synthesis and cancellation after verification. The Mac shell type-checked on arm64 and x64. Background startup race tests also fail on the baseline.
+
 ## 2026-11-29 — T-397 — Preserve chat position when the reply field resizes
 
 PR #277 applies the new footer inset in the input event. Both local browser engines reproduced the previous 42 px inset mismatch and passed 240 growth and shrink updates per engine across three viewport sizes, at the end and above it. The browser assertion also checks the geometry in the input event.

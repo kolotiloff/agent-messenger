@@ -121,6 +121,7 @@ func (m *Manager) Action(action, id string) State {
 		case "cancel":
 			if m.active != nil && m.active.id == id {
 				m.active.cancel()
+				m.active, m.failed = nil, false
 			}
 		case "remove":
 			if m.active == nil || m.active.id != id {
@@ -161,8 +162,7 @@ func (m *Manager) rememberSelection(id string) {
 }
 
 func (m *Manager) start(v voice) {
-	runtimeReady := m.engineReady()
-	selected := m.stateLocked().Selected
+	runtimeReady, voiceReady := m.engineReady(), m.voiceReady(v)
 	ctx, cancel := context.WithTimeout(m.ctx, 20*time.Minute)
 	d := &download{id: v.name, cancel: cancel, size: v.size}
 	if !runtimeReady {
@@ -171,17 +171,16 @@ func (m *Manager) start(v voice) {
 	m.active, m.failed = d, false
 	go func() {
 		defer cancel()
-		err := m.download(ctx, d, v, runtimeReady)
+		err := m.download(ctx, d, v, runtimeReady, voiceReady)
 		m.mu.Lock()
-		m.active, m.failed = nil, err != nil && !errors.Is(ctx.Err(), context.Canceled)
-		if err == nil && selected == "" {
-			m.rememberSelection(m.stateLocked().Selected)
+		defer m.mu.Unlock()
+		if m.active == d {
+			m.active, m.failed = nil, err != nil && !errors.Is(ctx.Err(), context.Canceled)
 		}
-		m.mu.Unlock()
 	}()
 }
 
-func (m *Manager) download(ctx context.Context, d *download, v voice, runtimeReady bool) error {
+func (m *Manager) download(ctx context.Context, d *download, v voice, runtimeReady, voiceReady bool) error {
 	if err := os.MkdirAll(m.root, 0o700); err != nil {
 		return err
 	}
@@ -191,29 +190,50 @@ func (m *Manager) download(ctx context.Context, d *download, v voice, runtimeRea
 		err := install(ctx, m.root, runtimeBase, m.engine, func(path string) bool {
 			name, ok := strings.CutPrefix(path, "lib/")
 			return ok && slices.Contains(files, name)
-		}, engineReady, d.done.Store)
+		}, engineReady, d.done.Store, func(source string) error {
+			return m.commitInstall(ctx, source, m.engine.name, engineReady, voiceReady)
+		})
 		if err != nil {
 			return err
 		}
 		offset = m.engine.size
 	}
-	if !m.voiceReady(v) {
-		err := install(ctx, m.root, voiceBase, v.asset, func(path string) bool {
-			return path == v.model || path == "tokens.txt" || strings.HasPrefix(path, "espeak-ng-data/")
-		}, v.ready, func(n int64) { d.done.Store(offset + n) })
-		if err != nil {
-			return err
-		}
+	if voiceReady {
+		return nil
 	}
-	if !m.engineReady() || !m.voiceReady(v) {
-		return errors.New("speech archive is missing required files")
+	return install(ctx, m.root, voiceBase, v.asset, func(path string) bool {
+		return path == v.model || path == "tokens.txt" || strings.HasPrefix(path, "espeak-ng-data/")
+	}, v.ready, func(n int64) { d.done.Store(offset + n) }, func(source string) error {
+		return m.commitInstall(ctx, source, v.name, v.ready, true)
+	})
+}
+
+// Cancel and publication share the same lock. A committed runtime can be reused
+// even if the subsequent voice install is cancelled.
+func (m *Manager) commitInstall(ctx context.Context, source, name string, ready func(string) bool, complete bool) error {
+	dest := filepath.Join(m.root, name)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	chooseDefault := complete && m.stateLocked().Selected == ""
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Another window may have installed the same verified archive.
+	if err := os.Rename(source, dest); err != nil && !ready(dest) {
+		return err
+	}
+	if complete {
+		m.active, m.failed = nil, false
+		if chooseDefault {
+			m.rememberSelection(m.stateLocked().Selected)
+		}
 	}
 	return nil
 }
 
 // Synthesize writes to a private temporary file before sending a successful
 // response. A crash or cancellation cannot return half a waveform.
-func (m *Manager) Synthesize(ctx context.Context, text string) (*os.File, error) {
+func (m *Manager) Synthesize(ctx context.Context, text, voiceID string) (*os.File, error) {
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\x00", ""))
 	if len(text) == 0 || len(text) > MaxTextBytes {
 		return nil, errors.New("invalid speech text")
@@ -224,9 +244,11 @@ func (m *Manager) Synthesize(ctx context.Context, text string) (*os.File, error)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	selected := m.State().Selected
+	if voiceID == "" {
+		voiceID = m.State().Selected
+	}
 	for _, v := range catalog {
-		if selected != v.name {
+		if voiceID != v.name || !m.engineReady() || !m.voiceReady(v) {
 			continue
 		}
 		file, err := os.CreateTemp(m.root, ".speech-*.wav")

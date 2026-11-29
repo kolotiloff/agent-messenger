@@ -8488,7 +8488,7 @@
     const started=Date.now();
     const observed=new Map();
     let playing='',paused=false;
-    let voiceRows=[];
+    let voiceRows=[],pendingVoice;
     const clean=text=>text.replace(/^\s*\[(?:Messenger|Kotel)\] Tokens of this task so far:.*$/gmi,'').trim();
     const play=(id,text,automatic=false)=>send('speak',{id,text:clean(text),automatic});
     const playbackLabels={play:tr('Озвучить'),pause:tr('Приостановить озвучку'),resume:tr('Продолжить озвучку')};
@@ -8504,11 +8504,20 @@
       button.setAttribute('aria-label',label);
       button.setAttribute('aria-pressed',String(active&&!paused));
     };
-    const state=payload=>{
-      playing=payload.playing||'';
-      paused=!!payload.paused;
+    const paintPlayback=()=>{
       root.querySelectorAll('[data-read-message]').forEach(readLabel);
-      if(paneHost)return;
+      if(!paneHost){
+        $('speech-sample').textContent=playing?tr('Остановить озвучку'):tr('Прослушать пример');
+        $('speech-sample').disabled=!playing&&!$('speech-voice').value;
+      }
+    };
+    const state=payload=>{
+      if(pendingVoice&&payload.selection_request===pendingVoice.request)pendingVoice=null;
+      if(!pendingVoice||!nativeAudio){
+        playing=payload.playing||'';
+        paused=!!payload.paused;
+      }
+      if(paneHost){paintPlayback();return;}
       const voices=payload.voices||[];
       const systemVoices=payload.system_voices||[];
       const select=$('speech-voice');
@@ -8517,10 +8526,10 @@
         ...systemVoices.map(voice=>[voice.id,voice.name+' ('+(qualityLabels[voice.quality]||tr('системный'))+')']),
         ...voices.filter(voice=>voice.installed).map(voice=>[voice.id,voice.name])];
       if(!choices.length)choices.push(['',tr('Скачайте голос')]);
-      projectOptions(select,choices,choices.some(([id])=>id===payload.selected)?payload.selected:choices[0][0]);
+      const selected=pendingVoice?.id??payload.selected;
+      projectOptions(select,choices,choices.some(([id])=>id===selected)?selected:choices[0][0]);
       syncSelects();
-      $('speech-sample').textContent=playing?tr('Остановить озвучку'):tr('Прослушать пример');
-      $('speech-sample').disabled=!nativeAudio&&!payload.selected;
+      paintPlayback();
       $('speech-playback-status').textContent=payload.playback_error?tr('Не удалось озвучить сообщение'):'';
       $('speech-packs').hidden=!voices.length;
       $('speech-download-status').hidden=!payload.download_error;
@@ -8603,11 +8612,18 @@
       if(!nativeAudio)$('speech-auto').closest('.am-setting-row').hidden=true;
       const voice=$('speech-voice');
       enhanceSelect(voice);
-      voice.addEventListener('change',()=>send('select',{id:voice.value}));
+      voice.addEventListener('change',()=>{
+        pendingVoice={id:voice.value,request:crypto.randomUUID()};
+        playing='';
+        paused=false;
+        paintPlayback();
+        send('select',pendingVoice);
+      });
       $('speech-sample').addEventListener('click',()=>{
-        const selected=$('speech-voice').value;
+        const selected=voice.value;
         if(playing)send('stop');
-        else play('sample',selected.includes('en_US')?'This is a sample of the selected voice.':tr('Так звучит выбранный голос.'));
+        else if(selected)send('speak',{id:'sample',voice:selected,
+          text:selected.includes('en_US')?'This is a sample of the selected voice.':tr('Так звучит выбранный голос.')});
       });
       window.kotelOpenNotification=(name,id)=>{
         show('tasks');

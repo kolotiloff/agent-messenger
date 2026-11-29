@@ -32,10 +32,11 @@ func serveSpeech(w http.ResponseWriter, r *http.Request, manager *speech.Manager
 		Action string `json:"action"`
 		ID     string `json:"id"`
 		Text   string `json:"text"`
+		Voice  string `json:"voice"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*speech.MaxTextBytes))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF || len(body.ID) > 128 {
+	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF || len(body.ID) > 128 || len(body.Voice) > 128 {
 		http.Error(w, "invalid speech request", http.StatusBadRequest)
 		return
 	}
@@ -52,7 +53,7 @@ func serveSpeech(w http.ResponseWriter, r *http.Request, manager *speech.Manager
 	ctx, cancel := context.WithTimeout(r.Context(), synthesisDeadline)
 	defer cancel()
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(synthesisDeadline + 10*time.Second))
-	audio, err := manager.Synthesize(ctx, body.Text)
+	audio, err := manager.Synthesize(ctx, body.Text, body.Voice)
 	if err != nil {
 		http.Error(w, "speech synthesis failed", http.StatusUnprocessableEntity)
 		return
