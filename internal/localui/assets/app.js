@@ -4800,8 +4800,8 @@
     const opened=new Set(fresh?[]:[...thread.querySelectorAll('details[open][data-key]')].map(d=>d.dataset.key));
     const seenCommands=new Set(fresh?[]:[...thread.querySelectorAll('.am-tool[data-key]')].map(d=>d.dataset.key));
     const arrivingCommands=[];
-    const addToolLine=(it,key)=>{
-      const line=toolLine(it,toolAction(it));
+    const addToolLine=(it,key,action=toolAction(it))=>{
+      const line=toolLine(it,action);
       line.dataset.key=key;
       if(!fresh&&t.state==='running'&&!seenCommands.has(key)&&it.text?.length>=40&&isCommandTool((it.title||'').toLowerCase())){
         line.dataset.revealCommand='true';
@@ -4822,10 +4822,10 @@
     const live=new Set(running?pending.values():[]);
     // Lifecycle entries supply the heading only. Tool rows still come from the
     // provider's original feed, in the same order and with the same content.
-    const collectTools=key=>tools??={key,lines:[],thoughts:[],commands:[],commandsOnly:true,unfinished:0,active:0,start:0,tracked:0};
+    const collectTools=key=>tools??={key,lines:[],thoughts:[],commands:[],commandsOnly:true,reads:0,searches:0,unfinished:0,active:0,start:0,tracked:0};
     const flushTools=()=>{
       if(tools?.lines.length||tools?.tracked){
-        const {key,lines,thoughts,commandsOnly,unfinished,active,start,tracked}=tools;
+        const {key,lines,thoughts,commandsOnly,reads,searches,unfinished,active,start,tracked}=tools;
         const host=workerGroup(tools.at);
         if(!tracked&&lines.length===1){host.append(lines[0]);}
         else{
@@ -4848,6 +4848,11 @@
             label=commandsOnly&&finished
               ?completed(finished)+', '+(active===1?tr('{count} выполняется'):tr('{count} выполняются')).replace('{count}',active)
               :executing;
+          }else if(!unfinished&&reads+searches===count){
+            label=[
+              reads&&actionCount(reads,[tr('файл'),tr('файла'),tr('файлов')]),
+              searches&&actionCount(searches,[tr('поиск'),tr('поиска'),tr('поисков')])
+            ].filter(Boolean).join(', ');
           }
           const heading=el('span',undefined,'am-tool-group-title');
           const caption=el('span',label,active?'am-activity-sweep':'');
@@ -5071,9 +5076,11 @@
           const command=batch.commands.find(command=>!command.shown&&command.text===it.text);
           if(command){command.shown=true;key=command.index;}
         }
-        const line=addToolLine(it,'t'+key);
+        const action=toolAction(it);
         batch.at??=it.at;
-        batch.lines.push(line);
+        batch.lines.push(addToolLine(it,'t'+key,action));
+        if(action.kind==='read')batch.reads++;
+        if(action.kind==='search')batch.searches++;
         batch.commandsOnly&&=isCommandTool((it.title||'').toLowerCase());
         continue;
       }

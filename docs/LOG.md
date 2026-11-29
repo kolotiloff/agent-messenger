@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Count file reads and searches
+
+Codex added separate localized counts for read and search groups in PR #277. The browser fixture exercises a shell search becoming a counted row after it finishes, live count updates with the group open, a mixed group and the same counts in completed work.
+
 ## 2026-11-29 — T-397 — Fold completed work above the final response
 
 Codex added a disclosure for completed chat work. Chromium and WebKit fixtures verified ordered steps, a visible final report, keyboard activation, nested command disclosure and a separate history for the next turn. The WebKit pane fixture verified report files and images. The live view uses a text shimmer and a single running-command summary, with a one-time reveal for new long command lines. A slowed Chromium recording used a synthetic feed. Native installed acceptance is pending.

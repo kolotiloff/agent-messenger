@@ -582,6 +582,47 @@ if (require.main === module) (async()=>{
     assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText]);
     await cursorPage.context().close();
 
+    const lookup=makeTask('exploration-counts','game','codex','Проверить навигацию',1,{keep_open:true});
+    const lookupItems=[{kind:'task',author:'owner',at:lookup.created_at,text:lookup.title}];
+    const lookupPage=await open([projects[0]],{width:1060,height:790},'dark',url=>{
+      if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
+        return {json:{...reply(url,'game',[projects[0]]),tasks:[lookup]}};
+      }
+      if(url.pathname==='/api/task')return {json:{task:lookup,items:lookupItems}};
+    },true,'mac',lookup.title);
+    const lookupEvent=(kind,fields)=>lookupItems.push({kind,run:1,at:iso(0),...fields});
+    const lookupThread=lookupPage.locator('#thread');
+    const activeLookup=lookupThread.locator('.am-tool-group').first();
+    const lookupHeading=activeLookup.locator(':scope > summary');
+    lookupEvent('tool',{title:'Read',text:'navigation_test.go'});
+    lookupEvent('command_start',{title:'lookup-command',text:'rg TestNavigation'});
+    lookupEvent('tool',{title:'Команда',text:'rg TestNavigation'});
+    await lookupHeading.getByText('Выполняется 1 команда',{exact:true}).waitFor();
+    lookupEvent('command_end',{title:'lookup-command'});
+    await lookupHeading.getByText('1 файл, 1 поиск',{exact:true}).waitFor();
+    await lookupHeading.click();
+    await activeLookup.getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
+    for(const file of ['project.go','task.go'])lookupEvent('tool',{title:'Read',text:file});
+    for(const query of ['Selection','UpdateTasks','SwitchProject','OpenTask','ProjectChanged']){
+      lookupEvent('tool',{title:'Grep',text:query});
+    }
+    await lookupHeading.getByText('3 файла, 6 поисков',{exact:true}).waitFor();
+    assert.equal(await activeLookup.getAttribute('open'),'');
+    assert.equal(await activeLookup.locator(':scope > .am-tool').count(),9);
+    lookupEvent('text',{text:'Найдено место для исправления.'});
+    lookupEvent('tool',{title:'Read',text:'project.go'});
+    lookupEvent('tool',{title:'Edit',text:'project.go'});
+    await lookupThread.getByText('2 действия',{exact:true}).waitFor();
+    lookupEvent('report',{text:'Проверка завершена.',verified:true,state:'finished'});
+    lookup.state='done';
+    await lookupThread.getByText('Проверка завершена.',{exact:true}).waitFor();
+    const lookupHistory=lookupThread.locator('.am-work-history');
+    assert.equal(await lookupHistory.getAttribute('open'),null);
+    await lookupHistory.locator(':scope > summary').click();
+    await lookupHistory.getByText('3 файла, 6 поисков',{exact:true}).waitFor();
+    await lookupHistory.getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
+    await lookupPage.context().close();
+
     const hold=()=>{let release;const response=new Promise(resolve=>{release=resolve;});return {response,release};};
     const sameFeed=hold(),otherWindow=hold(),otherFeed=hold();
     let ownerQuestion,remoteLost=false;
