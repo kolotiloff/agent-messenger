@@ -77,6 +77,12 @@ const line = 'Это проверка русской озвучки. Пауза 
     assert.equal(await page.evaluate(previous => previous === window.speechSource, source), true);
     assert.equal(synthesis, 1, 'resume must not synthesize again');
     await message.locator('[data-playback=play]').waitFor({state:'attached',timeout:30000});
+    await page.locator('#settings-open').click();
+    await page.locator('#settings-menu-open').click();
+    await page.locator('[data-tab=speech]').click();
+    await denis.locator('[data-action=remove]').click();
+    await denis.locator('[data-action=download]').waitFor();
+    assert.equal(await page.locator('#speech-sample').isDisabled(), true);
     console.log('Downloaded Denis, generated Russian audio, and paused and resumed the same waveform on '+process.platform);
   } finally {
     await browser.close();

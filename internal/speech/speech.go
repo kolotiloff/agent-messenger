@@ -124,7 +124,7 @@ func (m *Manager) Action(action, id string) State {
 			}
 		case "remove":
 			if m.active == nil || m.active.id != id {
-				m.failed = os.RemoveAll(filepath.Join(m.root, id)) != nil
+				m.failed = m.removeVoice(id) != nil
 				if !m.failed {
 					m.rememberSelection(m.stateLocked().Selected)
 				}
@@ -137,6 +137,21 @@ func (m *Manager) Action(action, id string) State {
 		break
 	}
 	return m.stateLocked()
+}
+
+// Unpublish the pack in one rename. On Windows an open native file may
+// prevent the rename, so keep the entire usable pack visible on failure.
+func (m *Manager) removeVoice(id string) error {
+	stage, err := os.MkdirTemp(m.root, ".remove-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	err = os.Rename(filepath.Join(m.root, id), filepath.Join(stage, id))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func (m *Manager) rememberSelection(id string) {

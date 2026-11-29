@@ -12,7 +12,7 @@ The public Mac app fetches the pinned speech runtime once, verifies the archive,
 
 ## 2026-11-29 — T-402 — Extend message playback to Windows and Linux
 
-Codex added verified voice downloads and local synthesis with the existing chat and settings controls. The new acceptance job uses the publisher's Russian voice and checks that pausing freezes the waveform position and resuming continues the same audio source. Platform runner results pending.
+Codex added verified voice downloads and local synthesis with the existing chat and settings controls. On Windows and Linux x64 the publisher's Denis voice downloaded successfully, the native engine generated Russian audio, and the waveform paused and resumed at the same position. Windows and Linux arm64 builds compile. PR #276. [Acceptance run](https://github.com/kolotiloff/kotel/actions/runs/46301988633).
 
 ## 2026-11-29 — T-397 — Remove duplicate transcript polling before release
 
