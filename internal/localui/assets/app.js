@@ -127,6 +127,7 @@
     menu.style.top=upwards?'auto':rect.bottom+gap+'px';
     menu.style.bottom=upwards?innerHeight-rect.top+gap+'px':'auto';
   }
+  window.messengerPositionPopover=positionPopover;
   function enhanceSelect(select, searchable=false, iconPaths=null) {
     const trigger=document.createElement('button');trigger.type='button';trigger.className='am-select-trigger';
     const label=select.labels[0]?.textContent||tr(select.getAttribute('aria-label')||'')||tr('Выбор');

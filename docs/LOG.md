@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-374 — Keep HTML actions inside the viewport
+
+Codex fixed the HTML action menu audit on the PR #279 candidate. The menu repositions while open, shares file action styling and arrow navigation, and restores trigger focus on Escape. Focused macOS Chromium and WebKit checks passed in both themes. The split-pane fixture derives full and truncated caption cases from the rendered menu width. Installed acceptance is pending.
+
 ## 2026-11-29 — T-397 — Preserve chat position when the reply field resizes
 
 PR #277 applies the new footer inset in the input event. Both local browser engines reproduced the previous 42 px inset mismatch and passed 240 growth and shrink updates per engine across three viewport sizes, at the end and above it. The browser assertion also checks the geometry in the input event.

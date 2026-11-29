@@ -136,7 +136,7 @@ body.am-frameless #am-concept .am-chat-layout.am-queue-collapsed[data-file-activ
 #am-concept .am-html-snippet pre { margin:0; border-radius:0; }
 #am-concept .am-html-snippet-status:empty { display:none; }
 #am-concept .am-html-snippet-status { padding:var(--am-pad-compact); }
-#am-concept .am-html-snippet-menu { inline-size:max-content; max-inline-size:100vw; }
+#am-concept .am-html-snippet-menu { inline-size:max-content; max-inline-size:calc(100vw - 2 * var(--am-menu-inset)); }
 #am-concept .am-html-snippet-menu .am-select-option {
   inline-size:100%;
   justify-content:flex-start;

@@ -760,45 +760,130 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(archiveDivider.column,'2');
     assert.equal(archiveDivider.width,'1px');
     assert.equal(archiveDivider.color,archiveDivider.panelColor);
-    async function measureHTMLMenu(width) {
-      await page.setViewportSize({width,height:900});
-      return content(second).locator('#thread').evaluate(thread => {
-        const snippet = window.taskFiles.htmlSnippet('<title>HTML fixture</title>');
-        thread.prepend(snippet);
-        snippet.querySelector('button[aria-haspopup]').click();
-        const menu = snippet.querySelector('.am-html-snippet-menu:popover-open');
-        const bounds = menu.getBoundingClientRect();
-        const options = [...menu.querySelectorAll('button')].map(button => {
-          const icon = button.querySelector('svg').getBoundingClientRect();
-          const caption = button.lastChild;
-          const range = document.createRange();
-          range.selectNodeContents(caption);
-          const label = range.getBoundingClientRect();
-          // Chromium can expose a second rectangle on the same line for clipped text.
-          const lines = new Set([...range.getClientRects()].map(rect => rect.top)).size;
-          return {lines, iconX:icon.left, labelX:label.left, labelRight:label.right,
-            clipped:caption.scrollWidth > caption.clientWidth, tooltip:caption.title};
-        });
-        menu.hidePopover();
-        snippet.remove();
-        return {left:bounds.left, right:bounds.right, paneWidth:document.documentElement.clientWidth, options};
+    const mountHTMLMenu = host => host.evaluate(async node => {
+      await document.fonts.ready;
+      const snippet = window.taskFiles.htmlSnippet('<title>HTML fixture</title>');
+      snippet.dataset.menuFixture = '';
+      // Keep the real card header above the workspace and near the bottom edge.
+      Object.assign(snippet.style, {position:'fixed', zIndex:'10', right:'8px', bottom:'8px', width:'min(250px, 100%)'});
+      snippet.querySelector('iframe').hidden = true;
+      node.prepend(snippet);
+    });
+    const menuFixture = '[data-menu-fixture]';
+    const menuTrigger = 'button[aria-haspopup]';
+    const openMenu = '.am-html-snippet-menu:popover-open';
+    const measureHTMLMenu = menu => menu.evaluate(node => {
+      const bounds = node.getBoundingClientRect();
+      const viewport = document.documentElement;
+      const options = [...node.querySelectorAll('button')].map(button => {
+        const icon = button.querySelector('svg').getBoundingClientRect();
+        const caption = button.lastElementChild;
+        const style = getComputedStyle(caption);
+        const range = document.createRange();
+        range.selectNodeContents(caption);
+        const label = range.getBoundingClientRect();
+        // Chromium can expose a second rectangle on the same line for clipped text.
+        const lines = new Set([...range.getClientRects()].map(rect => rect.top)).size;
+        return {lines, iconX:icon.left, labelX:label.left, labelRight:label.right,
+          clipped:label.right > caption.getBoundingClientRect().right + 0.5, text:caption.textContent,
+          overflow:style.overflowX, textOverflow:style.textOverflow, tooltip:caption.title};
       });
+      const inset = parseFloat(getComputedStyle(node).getPropertyValue('--am-menu-inset'));
+      const previousMaxWidth = node.style.maxInlineSize;
+      node.style.maxInlineSize = 'none';
+      const intrinsicWidth = node.getBoundingClientRect().width;
+      node.style.maxInlineSize = previousMaxWidth;
+      return {left:bounds.left, right:bounds.right, top:bounds.top, bottom:bounds.bottom,
+        paneWidth:viewport.clientWidth, paneHeight:viewport.clientHeight, inset, intrinsicWidth, options};
+    });
+    const assertMenuBounds = menu => {
+      assert(menu.left >= -0.5 && menu.right <= menu.paneWidth + 0.5,
+        'the menu stays inside the pane horizontally: '+JSON.stringify(menu));
+      assert(menu.top >= -0.5 && menu.bottom <= menu.paneHeight + 0.5,
+        'the menu stays inside the pane vertically: '+JSON.stringify(menu));
+    };
+
+    const splitContent = content(second).locator('#am-concept');
+    async function measureSplitMenu(width) {
+      await page.setViewportSize({width,height:900});
+      await mountHTMLMenu(splitContent);
+      const card = splitContent.locator(menuFixture);
+      await card.locator(menuTrigger).evaluate(button => button.click());
+      const menu = await measureHTMLMenu(card.locator(openMenu));
+      await card.evaluate(node => node.remove());
+      return menu;
     }
-    for (const width of [1180, 1070]) {
-      const menu = await measureHTMLMenu(width);
+    const widths = {};
+    // Find split panes on either side of the actual font's fit threshold.
+    for (let width = 1070; width <= 1340 && !widths.full; width += 10) {
+      const menu = await measureSplitMenu(width);
+      const available = menu.paneWidth - 2 * menu.inset;
+      if (available <= menu.intrinsicWidth - 4) widths.narrow = width;
+      if (available >= menu.intrinsicWidth + 4) widths.full = width;
+    }
+    assert(widths.narrow && widths.full && widths.narrow < widths.full,
+      'the split layout provides widths just below and above the measured fit threshold');
+    for (const [fit, width] of Object.entries(widths)) {
+      const menu = await measureSplitMenu(width);
+      assertMenuBounds(menu);
       const [copy, open] = menu.options;
-      assert(menu.paneWidth < 310, 'the HTML action menu is tested in a narrow split pane');
-      assert(menu.left >= 0 && menu.right <= menu.paneWidth, 'the menu stays inside the pane');
       assert.deepEqual([copy.lines, open.lines], [1, 1], `both labels use one line at ${width}px`);
       assert.equal(copy.iconX, open.iconX);
       assert.equal(copy.labelX, open.labelX);
-      if (width === 1180) {
-        assert(menu.options.every(option => !option.clipped && option.labelRight < menu.right), 'the full labels are visible');
+      if (fit === 'full') {
+        assert.deepEqual(menu.options.map(option => option.text), ['Скопировать HTML', 'Открыть в отдельном окне']);
+        assert(menu.options.every(option => !option.clipped && option.labelRight < menu.right),
+          'the full labels are visible once the pane can fit the measured text');
       } else {
-        assert(open.clipped, 'the narrowest pane truncates the longer label');
+        assert(open.clipped && open.overflow === 'hidden' && open.textOverflow === 'ellipsis',
+          'the narrower pane truncates the longer label with an ellipsis');
         assert.equal(open.tooltip, 'Открыть в отдельном окне');
       }
     }
+
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme:theme, reducedMotion:'reduce'});
+      await page.setViewportSize({width:1100,height:720});
+      await mountHTMLMenu(page.locator('#am-concept'));
+      const card = page.locator(menuFixture);
+      const trigger = card.locator(menuTrigger);
+      const menu = card.locator(openMenu);
+      await trigger.click();
+      const wideBounds = await measureHTMLMenu(menu);
+      assertMenuBounds(wideBounds);
+      await page.setViewportSize({width:600,height:720});
+      await page.locator('html').evaluate(() => new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }));
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+      const narrowBounds = await measureHTMLMenu(menu);
+      assertMenuBounds(narrowBounds);
+      assert(narrowBounds.right < wideBounds.right, 'the open menu moves with the trigger');
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+
+      await trigger.press('Enter');
+      const bounds = await measureHTMLMenu(menu);
+      assertMenuBounds(bounds);
+      assert(bounds.bottom <= (await trigger.boundingBox()).y, 'the keyboard-opened menu flips above the trigger');
+      const items = menu.locator('button');
+      assert.equal(await items.first().evaluate(button => button === document.activeElement), true);
+      assert.equal(await items.last().evaluate(button => {
+        const fileRow = document.querySelector('.am-file-actions > button.am-select-option');
+        return getComputedStyle(button).backgroundColor === getComputedStyle(fileRow).backgroundColor;
+      }), true, 'the idle HTML row matches the idle file action row');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await items.last().evaluate(button => button === document.activeElement), true);
+      await page.keyboard.press('ArrowUp');
+      assert.equal(await items.first().evaluate(button => button === document.activeElement), true);
+      assert.equal(await items.first().evaluate(button => button.matches(':focus-visible')), true);
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      assert.equal(await trigger.evaluate(button => button === document.activeElement), true);
+      await card.evaluate(node => node.remove());
+    }
+    await page.emulateMedia({colorScheme:'dark', reducedMotion:'no-preference'});
     await page.setViewportSize({width:1450,height:900});
     await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Развернуть панель'}).click();
     assert.equal((await archiveCaptionDivider()).content,'none','expanding a pane hides the archive divider');
