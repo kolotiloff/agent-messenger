@@ -82,7 +82,10 @@
     }
   });
   root.addEventListener('focusin',event=>{
-    if(event.target.matches(':focus-visible'))queueButtonTooltip(event.target,true);
+    const target=event.target;
+    if(target.matches(':focus-visible'))setTimeout(()=>{
+      if(document.activeElement===target&&target.matches(':focus-visible'))queueButtonTooltip(target,true);
+    },0);
   });
   root.addEventListener('focusout',event=>{
     if(tooltipButton?.contains(event.target))hideButtonTooltip();
@@ -4000,8 +4003,8 @@
       if(i%2===1)return;
       if(i%4===2){
         const code=piece.replace(/\n$/,'');
-        box.append(el('pre',code,'am-code-block'));
-        if(i+1<pieces.length&&pieces[i-1].trim().toLowerCase()==='html'&&window.taskFiles)box.append(window.taskFiles.htmlSnippet(code));
+        const completeHTML=i+1<pieces.length&&!pieces[i+1].trim()&&pieces[i-1].trim().toLowerCase()==='html';
+        box.append(completeHTML&&window.taskFiles?window.taskFiles.htmlSnippet(code):el('pre',code,'am-code-block'));
         return;
       }
       for(const para of piece.split(/\n{2,}/)){

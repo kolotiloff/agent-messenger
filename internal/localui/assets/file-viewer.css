@@ -55,7 +55,8 @@ body.am-frameless #am-concept .am-chat-layout.am-queue-collapsed[data-file-activ
   padding-inline-end:calc(3 * var(--am-window-button-width) + var(--am-control-compact));
 }
 #am-concept .am-file-actions .am-select-option { justify-content:flex-start; }
-#am-concept .am-file-actions .am-select-option svg {
+#am-concept :is(.am-file-actions,.am-html-snippet-menu) .am-select-option svg {
+  flex:none;
   inline-size:var(--am-action-icon-size);
   block-size:var(--am-action-icon-size);
   fill:none;
@@ -112,6 +113,31 @@ body.am-frameless #am-concept .am-chat-layout.am-queue-collapsed[data-file-activ
   block-size: clamp(16rem, 45vh, 32rem);
   border: 0;
 }
+#am-concept .am-html-snippet {
+  margin-block:var(--am-gap-content);
+  border:1px solid var(--am-line);
+  border-radius:var(--am-radius-m);
+  overflow:hidden;
+  background:var(--am-panel);
+}
+#am-concept .am-html-snippet-header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--am-gap-control);
+  padding:var(--am-space-1) var(--am-space-2) var(--am-space-1) var(--am-space-3);
+  border-block-end:1px solid var(--am-line);
+}
+#am-concept .am-html-snippet-header > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#am-concept .am-html-snippet-controls { display:flex; flex:none; gap:var(--am-space-1); }
+#am-concept .am-html-snippet-controls button[aria-pressed="true"] { background:var(--am-quiet-hover); }
+#am-concept .am-html-snippet :is(iframe,pre):not([hidden]) { display:block; }
+#am-concept .am-html-snippet iframe { inline-size:100%; block-size:calc(var(--am-control) * 4); border:0; }
+#am-concept .am-html-snippet pre { margin:0; border-radius:0; }
+#am-concept .am-html-snippet-status:empty { display:none; }
+#am-concept .am-html-snippet-status { padding:var(--am-pad-compact); }
+#am-concept .am-html-snippet-menu { position:fixed; inset:auto; margin:0; }
+#am-concept .am-html-snippet-menu .am-select-option { gap:var(--am-gap-control); }
 #am-concept .am-file-content :is(h1,h2,h3,h4,h5,h6,p,ol,ul,blockquote) {
   margin-block: 0 var(--am-space-3);
 }

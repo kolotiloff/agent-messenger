@@ -524,6 +524,7 @@ window.taskFiles = (() => {
   }
 
   const actionIcons = {
+    more:'M5 12h.01M12 12h.01M19 12h.01',
     source:'m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18',
     copyPath:'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
     window:'M14 4h6v6M20 4l-9 9M11 5H5v14h14v-6',
@@ -533,17 +534,20 @@ window.taskFiles = (() => {
     folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
   };
 
-  function action(label, icon, listener) {
-    const button = make('button', tr(label), 'am-select-option');
-    button.type = 'button';
-    button.setAttribute('role', 'menuitem');
+  function actionGlyph(icon) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
     const path = document.createElementNS(svg.namespaceURI, 'path');
     path.setAttribute('d', actionIcons[icon]);
     svg.append(path);
-    button.prepend(svg);
+    return svg;
+  }
+  function action(label, icon, listener) {
+    const button = make('button', tr(label), 'am-select-option');
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.prepend(actionGlyph(icon));
     button.addEventListener('click', () => {
       actions.hidePopover();
       menuButton?.focus({preventScroll:true});
@@ -669,7 +673,7 @@ window.taskFiles = (() => {
     return popup;
   }
 
-  function htmlPreviewFrame(preview, name, text) {
+  function htmlPreviewFrame(preview, name, text, measure = false) {
     // The trusted shell has its own resource policy. Only its opaque, sandboxed
     // child receives project HTML, and the child cannot access the shell.
     const frame = preview.createElement('iframe');
@@ -679,6 +683,27 @@ window.taskFiles = (() => {
       const content = frame.contentDocument?.querySelector('iframe');
       if (content) {
         content.title = name;
+        if (measure) {
+          const shell = frame.contentWindow;
+          shell.addEventListener('message', event => {
+            const height = event.data?.kotelPreviewHeight;
+            if (event.source !== content.contentWindow || !Number.isFinite(height) || height <= 0) return;
+            frame.style.blockSize = `clamp(var(--am-control), ${Math.ceil(Math.min(1024, height))}px, 32rem)`;
+          });
+          // The opaque document can report its size without access to Kotel.
+          const observer = `<script>addEventListener('DOMContentLoaded', () => {
+            const body = document.body;
+            if (!body) return;
+            const resize = () => parent.postMessage({kotelPreviewHeight:
+              body.offsetTop + Math.max(body.offsetHeight, body.scrollHeight) + (parseFloat(getComputedStyle(body).marginBottom) || 0)}, '*');
+            new ResizeObserver(resize).observe(body);
+            addEventListener('load', resize);
+            resize();
+          }, {once:true});</script>`;
+          const doctype = text.match(/^\s*<!doctype[^>]*>/i)?.[0] || '';
+          content.srcdoc = doctype + observer + text.slice(doctype.length);
+          return;
+        }
         content.srcdoc = text;
       }
     });
@@ -731,10 +756,71 @@ window.taskFiles = (() => {
   }
 
   function htmlSnippet(text) {
-    const trigger = make('button', tr('Предпросмотр HTML'));
-    trigger.type = 'button';
-    const ref = {name:'HTML', line:0};
-    return htmlPreviewControls(trigger, ref, async () => ({format:'html', text}), text);
+    const title = document.createElement('textarea');
+    title.innerHTML = text.match(/<title\b[^>]*>([^<]*)<\/title\s*>/i)?.[1] || '';
+    const ref = {name:title.value.trim().replace(/\s+/g, ' ').slice(0, 120) || 'HTML', line:0};
+    const card = make('section', undefined, 'am-html-preview am-html-snippet');
+    const header = make('header', undefined, 'am-html-snippet-header');
+    const controls = make('div', undefined, 'am-html-snippet-controls');
+    const iconButton = (label, icon) => {
+      const button = make('button', undefined, 'am-icon-btn am-chrome-icon');
+      button.type = 'button';
+      button.title = tr(label);
+      button.setAttribute('aria-label', button.title);
+      button.append(actionGlyph(icon));
+      return button;
+    };
+    const toggle = iconButton('Показать код', 'source');
+    toggle.setAttribute('aria-pressed', 'false');
+    const more = iconButton('Действия с HTML', 'more');
+    more.setAttribute('aria-haspopup', 'true');
+    more.setAttribute('aria-expanded', 'false');
+    const menu = make('div', undefined, 'am-select-menu am-html-snippet-menu');
+    menu.setAttribute('popover', 'auto');
+    const status = make('div', undefined, 'am-muted am-html-snippet-status');
+    status.setAttribute('role', 'status');
+    const doc = {ref, file:{format:'html', text}, status};
+    const menuAction = (label, icon, handler) => {
+      const button = make('button', tr(label), 'am-select-option');
+      button.type = 'button';
+      button.prepend(actionGlyph(icon));
+      button.addEventListener('click', () => {
+        menu.hidePopover();
+        more.focus({preventScroll:true});
+        handler();
+      });
+      menu.append(button);
+    };
+    menuAction('Скопировать HTML', 'copy', copy(doc, text));
+    menuAction('Открыть в отдельном окне', 'window', () => openSeparate(doc));
+    more.addEventListener('click', () => {
+      if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
+      more.setAttribute('aria-expanded', 'true');
+      menu.showPopover({source:more});
+      const anchor = more.getBoundingClientRect();
+      menu.style.left = Math.max(0, anchor.right - menu.offsetWidth) + 'px';
+      menu.style.top = (anchor.bottom + menu.offsetHeight <= innerHeight ? anchor.bottom : Math.max(0, anchor.top - menu.offsetHeight)) + 'px';
+      menu.firstElementChild.focus({preventScroll:true});
+    });
+    menu.addEventListener('toggle', () => more.setAttribute('aria-expanded', String(menu.matches(':popover-open'))));
+    const frame = htmlPreviewFrame(document, ref.name, text, true);
+    frame.loading = 'lazy';
+    const source = make('pre', undefined, 'am-code-block');
+    source.append(make('code', text));
+    source.hidden = true;
+    toggle.addEventListener('click', () => {
+      const show = source.hidden;
+      source.hidden = !show;
+      frame.hidden = show;
+      toggle.title = tr(show ? 'Показать предпросмотр' : 'Показать код');
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.setAttribute('aria-pressed', String(show));
+    });
+    controls.append(toggle, more, menu);
+    header.append(make('span', ref.name), controls);
+    card.append(header, frame, source, status);
+    htmlPreviewKeys.set(card, text);
+    return card;
   }
 
   function sameHTMLPreviewContent(previous, next) {
@@ -745,6 +831,7 @@ window.taskFiles = (() => {
     const normalized = node => {
       const copy = node.cloneNode(true);
       for (const preview of previews(copy)) {
+        if (preview.classList.contains('am-html-snippet')) { preview.replaceChildren(); continue; }
         preview.firstElementChild.removeAttribute('aria-expanded');
         preview.lastElementChild.remove();
       }

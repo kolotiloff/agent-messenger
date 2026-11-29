@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-374 — Show interactive HTML directly in chat
+
+Codex implemented the approved card with a source toggle and actions for copying HTML or opening it in a separate window. Chromium and WebKit fixtures verified compact sizing, interaction, retaining state during updates, copying the complete source, and separate-window rendering. Release work is tracked in PR #274.
+
 ## 2026-11-29 — T-372 and T-398 — Hide unused expansion and protect file menu dismissal
 
 Only multiple chat or file panes expose expansion. Escape dismisses an open popover without requesting task cancellation. The pane fixture checks both the single-pane archive state and file menu dismissal before it sends a dictated reply.
