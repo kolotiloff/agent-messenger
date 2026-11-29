@@ -10,6 +10,8 @@ Extend the caption divider above the archive when files are open beside the chat
 
 The conversation date has a fixed row below each task tab, outside the scrolling message list. The sidebar limits button shares the context meter's outline in a single neutral color. PR #267.
 
+The date also falls back to the opening message when task records omit the date. An isolated native WebKit window with a fictional chat verified the centered date below the 44-point caption.
+
 ## 2026-11-29 — T-390 — Share the limits ring style
 
 The sidebar limits icon uses the same ring dimensions, stroke and accent as the chat context indicator. Its arc is static. The window fixture compares both rendered rings and their measurements.

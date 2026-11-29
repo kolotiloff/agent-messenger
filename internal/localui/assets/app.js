@@ -3688,11 +3688,14 @@
     heading.title=title;
     return heading;
   }
-  function renderConversationDate(task){
+  function renderConversationDate(task, snapshot){
     const date=$('conversation-date');
-    let at=Date.parse(task?.created_at);
-    if(!Number.isFinite(at))at=Date.parse(task?.started_at);
-    date.hidden=!taskSidebarPreview||!Number.isFinite(at);
+    const at=[
+      task?.created_at,snapshot?.task?.created_at,
+      snapshot?.items?.find(item=>item.kind==='task')?.at,
+      task?.started_at,snapshot?.task?.started_at
+    ].map(value=>Date.parse(value)).find(Number.isFinite);
+    date.hidden=!taskSidebarPreview||at===undefined;
     if(date.hidden)return;
     const day=new Date(at);
     const datetime=day.toISOString();
@@ -4293,6 +4296,7 @@
   function renderFeed(t){
     if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
+    renderConversationDate(t,feed);
     const signature=JSON.stringify([t,feed.items,online]);if(signature===feedSignature)return;
     const items=visibleFeedItems(feed.items||[]);
     const count=items.filter(it=>it.kind!=='command_end').length,fresh=feedShown!==t.id,atBottom=fresh||feedStick||feedPinned,grew=!fresh&&!atBottom&&count>feedCount;feedShown=t.id;feedStick=false;feedCount=count;feedSignature=signature;
@@ -4567,7 +4571,6 @@
     if(progress)out.push(progress);
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
     else head.replaceChildren(header);
-    renderConversationDate(t);
     thread.replaceChildren(...out);
     for(const d of thread.querySelectorAll('details[data-key]'))if(opened.has(d.dataset.key))d.open=true;
     // T-131: a task sent to another computer can be closed here also when

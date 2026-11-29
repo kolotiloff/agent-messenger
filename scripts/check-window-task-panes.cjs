@@ -17,7 +17,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     if(output)await fs.mkdir(output,{recursive:true});
     const reads = [], writes = [], errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    let stoppedPrimary=false,reportRevision=0;
+    let stoppedPrimary=false,reportRevision=0,originalSecondDate;
     const reportAt=new Date().toISOString();
     let startedTask=null;
     let updateBlocked=true;
@@ -70,7 +70,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         });
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
           if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
-          if(task.id==='game-2')return {...task,remote:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
+          if(task.id==='game-2')return {...task,remote:undefined,created_at:undefined,started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:'cancelled',can_continue:true};
           return task;
         });
@@ -91,6 +91,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           }
           if(json.task.id==='game-2'){
             delete json.task.remote;
+            delete json.task.created_at;
+            delete json.task.started_at;
+            originalSecondDate=json.items[0].at;
             json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
             json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md) and [Script](Docs/script.js).',
               file_changes:['One','Two','Three','Four','Five'].map(name=>({path:'D:\\Project\\Source\\'+name+'.cs',counts:'+2 −1'}))});
@@ -419,6 +422,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     }
     await checkDateBelowTab(second);
     await checkDateBelowTab(first);
+    assert.equal(await content(second).locator('#conversation-date').getAttribute('datetime'),originalSecondDate);
     const changedFiles=content(second).locator('.am-file-changes');
     await changedFiles.getByText('Изменённые файлы (5)',{exact:true}).waitFor();
     await checkFileSpacing(changedFiles);

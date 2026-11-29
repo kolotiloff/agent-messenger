@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-133 keeps the conversation date in a fixed row under its own tab in single and split layouts. Messages scroll below the date. A feed refresh also keeps an explicitly scrolled conversation at its start, even with less than 40 pixels of overflow.
+T-133 keeps the conversation date in a fixed row under its own tab in single and split layouts. Messages scroll below the date. The date can come from the feed's task record or opening message when the task list has no creation time. A feed refresh also keeps an explicitly scrolled conversation at its start, even with less than 40 pixels of overflow.
 
 T-361 keeps the archive's top divider aligned with the caption rules when a Markdown or script reader is open. The window's archive toggle keeps its compact hover area with or without the reader.
 
