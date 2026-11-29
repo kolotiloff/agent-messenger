@@ -1152,3 +1152,7 @@ An explicit HTML attachment or completed HTML code fence can open an interactive
 ## D-298 — Expand a single workspace pane
 
 Use one diagonal-arrow control to expand a conversation or file pane across the workspace and restore the split layout. Expansion is temporary, keeps the pane mounted, and preserves the split tree, open tabs and archive visibility. File links open in the right column. Dragging a file tab changes its placement independently of expansion.
+
+## D-299 — Fold completed work above the final response
+
+Keep worker progress visible during a turn. When its verified report is published, fold the preceding worker steps into a disclosure above it. Use the recorded interval for the label when both timestamps are known. Keep the report, its attachments, and delivery and failure information visible outside the disclosure. An outgoing message stays at its position in the transcript. A live thinking or working label uses a text shimmer. A running command group carries its own activity label and timer. New long command lines appear with a short reveal, and each line keeps its position during refreshes. Follow the operating system motion preference.

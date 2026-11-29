@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 folds the final response's preceding work into one disclosure above the verified report. The live transcript renders work as it arrives, with a text shimmer for thinking and active commands. The command count and timer share a row, and short reveals mark the arrival of new long command lines. Completed reasoning intervals, progress text, and tool disclosures can be reopened in order. The final response and its file and image attachments stay visible.
+
 The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
 
 T-397 displays each arriving text fragment immediately and fades in new plain-text suffixes in the existing paragraph. The history does not animate on open. The same update carries the revised browser assertions for live phases, tooltips, archive alignment, and opening date clipping.
