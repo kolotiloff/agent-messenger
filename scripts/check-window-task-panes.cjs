@@ -178,6 +178,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await reportedFiles.getByText('Файлы из отчёта (4)',{exact:true}).waitFor();
     assert.equal(await reportedFiles.getByRole('button').count(),3);
     assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
+    const fileSpacing=await reportedFiles.evaluate(card=>{
+      const doc=card.ownerDocument;
+      const css=node=>doc.defaultView.getComputedStyle(node);
+      const rows=[...card.querySelectorAll(':scope > .am-file-change-row.am-small')];
+      return {
+        gapToCard:card.getBoundingClientRect().top-card.previousElementSibling.getBoundingClientRect().bottom,
+        sectionGap:parseFloat(css(card).getPropertyValue('--am-space-4')),
+        rowGap:rows[1].getBoundingClientRect().top-rows[0].getBoundingClientRect().bottom,
+        rowHeight:rows[0].getBoundingClientRect().height,
+        lineHeight:parseFloat(css(rows[0]).lineHeight),
+        marker:css(card.querySelector('summary')).listStyleType,
+      };
+    });
+    assert.equal(fileSpacing.gapToCard,fileSpacing.sectionGap);
+    assert.equal(fileSpacing.rowGap,0);
+    assert.equal(fileSpacing.rowHeight,fileSpacing.lineHeight);
+    assert.equal(fileSpacing.marker,'none');
     await reportedFiles.getByText('Показать ещё (1)',{exact:true}).click();
     await reportedFiles.getByRole('button',{name:'Src/Four.cs',exact:true}).waitFor();
     await content(first).getByText(/Тесты прошли/).waitFor();

@@ -1200,7 +1200,9 @@
         const detail=el('span',it.detail,'am-small am-muted am-menu-option-detail');
         detail.id='device-menu-detail-'+items.length;
         const copy=el('span',undefined,'am-menu-option-copy');
-        copy.append(el('span',it.text),detail);
+        const label=el('span',it.text);
+        if(it.accessMode)label.dataset.accessMode=it.accessMode;
+        copy.append(label,detail);
         item.replaceChildren(copy);
         item.setAttribute('aria-label',it.text);
         item.setAttribute('aria-describedby',detail.id);
@@ -2984,8 +2986,9 @@
     const label=requestedFull?tr('Запрошен полный доступ'):executorDefault?tr('Как на компьютере исполнителя'):remote?(compact?tr('Доступ на {computer}').replace('{computer}',()=>remote):remoteDetail):enabled?tr('Полный доступ'):tr('С ограничениями');
     const detail=requestedFull?tr('Полный доступ действует, только если его разрешил компьютер исполнителя.'):
       executorDefault?tr('Использовать доступ, заданный для этого агента.'):remote?remoteDetail:enabled?tr('Доступ к сети и файлам за пределами проекта без подтверждения.'):restrictedAccessDetail(provider);
-    node.classList.toggle('am-full-access',requestedFull||!executorDefault&&!remote&&enabled===true);
-    node.classList.toggle('am-restricted-access',!executorDefault&&!remote&&enabled===false);
+    if(requestedFull||!executorDefault&&!remote&&enabled===true)node.dataset.accessMode='full';
+    else if(!executorDefault&&!remote&&enabled===false)node.dataset.accessMode='standard';
+    else delete node.dataset.accessMode;
     node.title=node.hidden?'':detail;
     node.setAttribute('aria-label',label);
     node.replaceChildren();
@@ -3090,7 +3093,7 @@
     const provider=$('task-draft-model').value.split(':')[0];
     const remote=!!$('task-draft-computer').value;
     const choices=composerAccessChoices(provider,remote);
-    popMenu(rect.left,rect.bottom,choices.map(([value,text,detail])=>({text,detail,selected:value===button.value,pick:()=>{button.value=value;renderTaskDraft();button.focus();}})),null,'',button);
+    popMenu(rect.left,rect.bottom,choices.map(([value,text,detail])=>({text,detail,accessMode:value,selected:value===button.value,pick:()=>{button.value=value;renderTaskDraft();button.focus();}})),null,'',button);
   });
   function composerAccessChoices(provider,remote){
     const choices=[
@@ -4127,7 +4130,7 @@
       header.append(counts(values.reduce((n,file)=>n+file.added,0),values.reduce((n,file)=>n+file.removed,0)));
     }
     card.append(header);
-    const more=el('details');
+    const more=el('details',undefined,'am-file-changes-more');
     more.dataset.key='changes-'+key;
     more.append(el('summary',tr('Показать ещё')+' ('+(files.size-3)+')'));
     let index=0;
@@ -4627,7 +4630,7 @@
     const currentAccess=task.remote&&!task.remote.from?tr('Доступ задаётся на {computer}').replace('{computer}',()=>task.remote.name||tr('компьютере исполнителя')):
       task.full_access?tr('Полный доступ'):tr('С ограничениями');
     const entries=[['',tr('Оставить текущую настройку'),currentAccess],...choices].map(([value,text,detail])=>({
-      text,detail,selected:(pending?.access||'')===value,pick:()=>{
+      text,detail,accessMode:value,selected:(pending?.access||'')===value,pick:()=>{
         setContinuationSetting(task,'access',value);
         button.focus();
       }

@@ -174,6 +174,20 @@ if (require.main === module) (async()=>{
     const limitsContent=limits.locator('#agent-limits-body');
     assert.equal(await limitsHeader.getByText('Использовано',{exact:true}).count(),0);
     assert.equal(await limitsContent.evaluate(node=>getComputedStyle(node).marginBlockEnd),'16px');
+    const limitSpacing=await limitsContent.evaluate(node=>[...node.children].map(group=>{
+      const groupStyle=getComputedStyle(group);
+      const headingStyle=getComputedStyle(group.firstElementChild);
+      const providers=[...group.querySelectorAll('.am-agent-limits-provider')].map(provider=>{
+        const style=getComputedStyle(provider);
+        return [style.marginBlockStart,style.paddingBlockStart,style.borderBlockStartStyle];
+      });
+      return {insets:[groupStyle.paddingBlockStart,headingStyle.marginBlockEnd,groupStyle.paddingBlockEnd],providers};
+    }));
+    assert.ok(limitSpacing.some(group=>group.providers.length>1));
+    for(const group of limitSpacing){
+      assert.deepEqual(group.insets,['16px','16px','16px']);
+      for(const provider of group.providers.slice(1))assert.deepEqual(provider,['8px','8px','solid']);
+    }
     const insets=node=>{const style=getComputedStyle(node);return [style.paddingBlock,style.paddingInline];};
     const limitsInsets=await limitsHeader.evaluate(insets);
     const headerBefore=await limitsHeader.boundingBox();
@@ -623,7 +637,7 @@ if (require.main === module) (async()=>{
           }finally{root.dataset.theme=original;}
         },theme);
         assert.deepEqual(colors.stroke,colors.text);
-        assert(colors.text[0]>colors.text[1]+35&&colors.text[0]>colors.text[2]+35,'muted red for full access');
+        assert(colors.text[0]>colors.text[1]+35&&colors.text[0]>colors.text[2]+35,'red for full access');
         const luminance=rgb=>rgb.map(channel=>channel/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
           .reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
         const [dark,light]=[luminance(colors.text),luminance(colors.bg)].sort((a,b)=>a-b);
@@ -1115,7 +1129,7 @@ if (require.main === module) (async()=>{
       const shield=form.locator('#task-draft-access');
       const shieldColor=()=>shield.evaluate(node=>getComputedStyle(node.querySelector('svg')).stroke);
       const restrictedColor=await shieldColor();
-      assert.equal(await shield.evaluate(node=>node.classList.contains('am-restricted-access')),true);
+      assert.equal(await shield.getAttribute('data-access-mode'),'standard');
       await shield.hover();
       assert.equal(await shieldColor(),restrictedColor);
       assert.equal(await shield.evaluate(node=>{
@@ -1134,6 +1148,16 @@ if (require.main === module) (async()=>{
       await standardAccess.press('Escape');
       assert.equal(await shield.evaluate(node=>node===document.activeElement),true);
       assert.equal(await shieldColor(),restrictedColor);
+      await select(draftPage,'task-draft-computer','ПК-1');
+      await shield.click();
+      const fullAccess=draftPage.getByRole('menuitemradio',{name:'Полный доступ'});
+      const fullMenuColor=await fullAccess.locator('[data-access-mode=full]').evaluate(node=>getComputedStyle(node).color);
+      assert.equal(await standardAccess.locator('[data-access-mode=standard]').evaluate(node=>getComputedStyle(node).color),restrictedColor);
+      assert.notEqual(fullMenuColor,restrictedColor);
+      await fullAccess.click();
+      assert.equal(await shield.getAttribute('aria-label'),'Запрошен полный доступ');
+      assert.equal(await shieldColor(),fullMenuColor);
+      await select(draftPage,'task-draft-computer','Мак');
       await addPath.click();
       const folderGlyph=selector=>draftPage.locator(selector).evaluate(button=>{
         const icon=button.querySelector('svg');
@@ -1278,7 +1302,7 @@ if (require.main === module) (async()=>{
       assert.equal(await keepAccess.locator('.am-menu-option-detail').textContent(),'Доступ задаётся на ПК-1');
       await draftPage.getByRole('menuitemradio',{name:'Как на компьютере исполнителя'}).click();
       assert.equal(await replyAccess.getAttribute('aria-label'),'Как на компьютере исполнителя');
-      assert.equal(await replyAccess.evaluate(node=>node.matches('.am-full-access,.am-restricted-access')),false);
+      assert.equal(await replyAccess.getAttribute('data-access-mode'),null);
       await replyAccess.click();
       await keepAccess.click();
       assert.equal(await accessBelow(replyAccess),true);

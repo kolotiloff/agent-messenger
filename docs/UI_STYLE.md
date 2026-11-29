@@ -31,6 +31,10 @@ The sidebar action and project filter, statistics periods and filter controls us
 
 The activity line above the composer stays visible while the message history scrolls. Its timer shows elapsed execution only during a recorded command. Sender headers use the same vertical spacing as command groups.
 
+Report file cards use the command group's section gap above the card and its disclosure chevron for additional files. File rows have no vertical padding between them.
+
+In the limits popover, use the section gap above and below each computer group and below the computer name. Separate adjacent agents on the same computer with an inset rule and a control gap on each side.
+
 The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses a static ring.
 
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.

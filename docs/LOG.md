@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-28 — T-363, T-390 and T-393 — Report files, limits and access
+
+The file rows follow the text line height. The card starts one section gap below the report, and the expansion uses the existing action chevron. Computer groups in the limits popover have matching insets, with rules between agents. Full access uses the red status color in the composer and access menu.
+
 ## 2026-11-28 — T-248, T-390 and T-391 — Chat footer and update review
 
 The chat footer follows observed turn activity, and the conversation keeps spacing beneath named senders. Network update checks report progress per device, and the review has a shared dialog header. Usage percent follows reset time after a comma.
