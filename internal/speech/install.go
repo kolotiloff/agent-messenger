@@ -27,9 +27,9 @@ func (p *transferWriter) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-// Stage beside the destination so a verified, complete installation becomes
-// visible in one rename. Only allow the files the engine actually needs.
-func install(ctx context.Context, root, base string, a asset, keep func(string) bool, ready func(string) bool, report func(int64)) error {
+// Stage beside the destination so publish can make the verified installation
+// visible in one rename. Only extract the files the engine actually needs.
+func install(ctx context.Context, root, base string, a asset, keep func(string) bool, ready func(string) bool, report func(int64), publish func(string) error) error {
 	stage, err := os.MkdirTemp(root, ".install-")
 	if err != nil {
 		return err
@@ -70,17 +70,10 @@ func install(ctx context.Context, root, base string, a asset, keep func(string) 
 	if err := file.Close(); err != nil {
 		return err
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	if !ready(dest) {
 		return errors.New("speech archive is missing required files")
 	}
-	if ready(filepath.Join(root, a.name)) {
-		// Another window may have installed the same verified archive.
-		return nil
-	}
-	return os.Rename(dest, filepath.Join(root, a.name))
+	return publish(dest)
 }
 
 func unpack(ctx context.Context, archive *tar.Reader, prefix, dest string, keep func(string) bool) error {

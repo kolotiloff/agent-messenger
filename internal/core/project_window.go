@@ -7,12 +7,13 @@ import (
 
 // ProjectActivity is the sidebar snapshot for an inactive project.
 type ProjectActivity struct {
-	Project      string            `json:"project"`
-	Tasks        []WindowTask      `json:"tasks"`
-	Shared       []NetPeerTasks    `json:"shared"`
-	Coordinator  windowCoordinator `json:"coordinator"`
-	HistoryPaged bool              `json:"history_paged,omitempty"`
-	HistoryNext  string            `json:"history_next,omitempty"`
+	Project      string                    `json:"project"`
+	Tasks        []WindowTask              `json:"tasks"`
+	Shared       []NetPeerTasks            `json:"shared"`
+	MirrorEdits  map[string]MirrorTaskEdit `json:"mirror_edits,omitempty"`
+	Coordinator  windowCoordinator         `json:"coordinator"`
+	HistoryPaged bool                      `json:"history_paged,omitempty"`
+	HistoryNext  string                    `json:"history_next,omitempty"`
 }
 
 func (s *Store) ProjectActivity(project string) (ProjectActivity, error) {
@@ -52,7 +53,7 @@ func (s *Store) projectActivity(project, agent string, withHistory bool) (Projec
 		if out.Coordinator, err = readWindowCoordinator(tx, project); err != nil {
 			return err
 		}
-		out.Shared, err = projectNetTasks(tx, project, s.split != nil)
+		out.Shared, err = projectNetTasks(tx, project, s.split != nil, &out.MirrorEdits)
 		return err
 	})
 	if err == nil {

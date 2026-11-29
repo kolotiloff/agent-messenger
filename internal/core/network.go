@@ -205,6 +205,7 @@ type netBody struct {
 	Title            string           `json:"title,omitempty"`
 	TitleVersion     int64            `json:"title_version,omitempty"`
 	ArchiveVersion   int64            `json:"archive_version,omitempty"`
+	FinishedAt       string           `json:"finished_at,omitempty"`
 	Description      string           `json:"description,omitempty"`
 	Text             string           `json:"text,omitempty"`
 	Model            string           `json:"model,omitempty"`
@@ -319,6 +320,9 @@ func (s *Store) SetNetwork(broker, self string, peers []NetPeer) error {
 			return err
 		}
 		if was != broker || broker == "" {
+			if err := setMeta(tx, taskEditSharedKey, ""); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(`DELETE FROM net_tasks`); err != nil {
 				return err
 			}
@@ -1203,6 +1207,13 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 		if _, err := tx.Exec(`DELETE FROM net_outbox WHERE seq=?`, seq); err != nil {
 			return err
 		}
+		if kind == taskEditResultKind || taskMetadataUpdate(kind) {
+			return nil
+		}
+		if kind == taskEditRequestKind {
+			_, err := tx.Exec(`UPDATE net_task_edits SET state='unknown',reason=? WHERE id=? AND state='pending'`, taskEditUnknownReason, task)
+			return err
+		}
 		if kind == "log_request" || kind == "log" {
 			return logUndeliverable(tx, kind, task)
 		}
@@ -1276,6 +1287,9 @@ func (s *Store) ApplyNet(broker string, m NetIncoming) error {
 		}
 		b, valid := decodeNetIncoming(m)
 		from := netLink{broker: broker, peer: m.From, task: b.Task}
+		if valid && (b.Kind == taskEditRequestKind || b.Kind == taskEditResultKind) {
+			return applyTaskEditDelivery(tx, s, broker, m, b)
+		}
 		if valid && taskMetadataUpdate(b.Kind) {
 			// Match the already bound origin. Its revision guards retries
 			// without letting another peer claim its operation ID or route.
@@ -1337,6 +1351,12 @@ func (s *Store) applySplitNet(broker string, m NetIncoming) error {
 		return applySplitProjectMessage(ctx, s.db, s.split.open, broker, m, body, s.gone)
 	}
 	return s.tx(func(tx *sql.Tx) error {
+		if valid && (body.Kind == taskEditRequestKind || body.Kind == taskEditResultKind) {
+			if err := applyTaskEditDelivery(tx, s, broker, m, body); err != nil {
+				return err
+			}
+			return advanceNetCursor(tx, broker, m.Seq)
+		}
 		apply, err := claimNetDelivery(tx, broker, m)
 		if err != nil {
 			return err

@@ -417,6 +417,72 @@ if (require.main === module) (async()=>{
     await history.first().getByText('go test ./internal/localui',{exact:true}).waitFor();
     await personalPage.context().close();
 
+    let codexTask=makeTask('codex-command-order','game','codex','Порядок команд',1,{keep_open:true});
+    const codexCommand='go test ./internal/localui';
+    const codexItems=[{kind:'task',author:'owner',at:codexTask.created_at,text:codexTask.title}];
+    const codexEvent=(kind,fields={})=>codexItems.push({
+      kind,author:'worker',run:1,at:new Date(Date.parse(codexTask.started_at)+codexItems.length*1000).toISOString(),...fields
+    });
+    codexEvent('command_start',{title:'run-1/item-first',text:codexCommand});
+    const codexPage=await open([projects[0]],{width:1200,height:800},'dark',url=>{
+      if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
+        return {json:{...reply(url,'game',[projects[0]]),tasks:[codexTask]}};
+      }
+      if(url.pathname==='/api/task')return {json:{task:codexTask,items:codexItems}};
+    },true,'mac',codexTask.title);
+    const codexThread=codexPage.locator('#thread');
+    const codexGroups=codexThread.locator('.am-tool-group');
+    const firstGroup=codexGroups.first();
+    await firstGroup.locator(':scope > summary').click();
+    await firstGroup.locator('.am-tool summary').click();
+    codexEvent('text_delta',{text:'Проверяю следующие'});
+    await codexThread.getByText('Проверяю следующие',{exact:true}).waitFor();
+    codexEvent('text',{text:'Проверяю следующие файлы.'});
+    codexEvent('tool',{title:'read',text:'go.mod'});
+    codexEvent('command_start',{title:'run-1/item-second',text:codexCommand});
+    const progressText=codexThread.getByText('Проверяю следующие файлы.',{exact:true});
+    await progressText.waitFor();
+    const mixedGroup=codexGroups.nth(1);
+    await mixedGroup.locator(':scope > summary').click();
+    codexEvent('tool',{title:'Команда',text:codexCommand,description:'Проверить следующий набор'});
+    codexEvent('command_end',{title:'run-1/item-second'});
+    await mixedGroup.getByText('2 действия',{exact:true}).waitFor();
+    assert.equal(await mixedGroup.getByText('Проверить следующий набор',{exact:true}).isVisible(),true);
+    assert.equal(await firstGroup.locator('.am-tool-timer').count(),1);
+    // Let a full refresh render the tool row before sending its lifecycle end.
+    const taskResponse=()=>codexPage.waitForResponse(response=>new URL(response.url()).pathname==='/api/task');
+    const partial=taskResponse();
+    codexEvent('tool',{title:'Команда',text:codexCommand,description:'Проверить первый набор'});
+    await (await partial).finished();
+    await taskResponse();
+    assert.equal(await codexThread.getByText('Проверить первый набор',{exact:true}).count(),0);
+    assert.equal(await codexThread.locator('.am-tool-group .am-tool').count(),3);
+    codexEvent('command_end',{title:'run-1/item-first'});
+    await firstGroup.getByText('1 команда завершилась',{exact:true}).waitFor();
+    assert.equal(await codexGroups.count(),2);
+    assert.equal(await codexThread.locator('.am-tool-group .am-tool').count(),3);
+    assert.equal(await firstGroup.getByText('Проверить первый набор',{exact:true}).isVisible(),true);
+    assert.equal(await firstGroup.locator('.am-tool[open] pre').innerText(),codexCommand);
+    assert.equal(await progressText.isVisible(),true);
+    const orderedSteps=(node,length)=>[...node.children].slice(0,length).map(child=>child.matches('.am-tool-group')
+      ? [...child.querySelectorAll('.am-tool-name')].map(row=>row.textContent)
+      : child.textContent);
+    const expectedSteps=[['Проверить первый набор'],'Проверяю следующие файлы.',['Прочитать файл go.mod','Проверить следующий набор']];
+    assert.deepEqual(await firstGroup.locator('..').evaluate(orderedSteps,3),expectedSteps);
+    codexEvent('report',{text:'Проверка завершена.',state:'finished',verified:true});
+    codexTask={...codexTask,state:'done',finished_at:codexItems.at(-1).at};
+    const finalText=codexThread.getByText('Проверка завершена.',{exact:true});
+    await finalText.waitFor();
+    const codexHistory=codexThread.locator('.am-work-history');
+    assert.equal(await codexHistory.getAttribute('open'),null);
+    await codexHistory.locator(':scope > summary').click();
+    assert.deepEqual(await codexHistory.locator('.am-work-history-steps').evaluate(orderedSteps),expectedSteps);
+    assert.equal(await firstGroup.locator('.am-tool[open] pre').innerText(),codexCommand);
+    assert.equal(await mixedGroup.getAttribute('open'),'');
+    assert.equal(await progressText.isVisible(),true);
+    assert.equal(await finalText.isVisible(),true);
+    await codexPage.context().close();
+
     const cursor = makeTask('cursor-activity','game','cursor','Проверь состояние проекта',0,{
       keep_open:true,ran_model:'composer-2.5[effort=medium]',
     });
@@ -1151,8 +1217,10 @@ if (require.main === module) (async()=>{
         const css=getComputedStyle(item);
         return [css.height,css.borderRadius,css.backgroundColor];
       });
-      assert.equal(await general.getByText('Первоначальная настройка',{exact:true}).count(),0,
-        'General must not offer the paused setup wizard');
+      assert(await general.locator('#window-setup-open').isVisible(),
+        'General can reopen optional setup on an existing profile');
+      assert.equal(await draftPage.locator('#window-setup-dialog').isVisible(),false,
+        'An existing profile opens General without launching setup');
       const settingsControl=await controlStyle(general.locator('.am-select-trigger').first());
       const settingsControlWidth=(await general.locator('.am-select-trigger').first().boundingBox()).width;
       const topLeft=async locator=>{
@@ -1692,6 +1760,22 @@ if (require.main === module) (async()=>{
       }))));
       assert(distance<=1,distance+'px from the end of the chat after the composer grew');
       await assertComposerClearance();
+      await answer.fill(shortAnswer);
+      const distanceAfterRollback=await answer.evaluate(async (input,text)=>{
+        const thread=document.querySelector('#thread');
+        const end=()=>thread.scrollHeight-thread.clientHeight;
+        const oldEnd=end();
+        thread.scrollTop=oldEnd;
+        input.value=text;
+        input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+        await new Promise(resolve=>requestAnimationFrame(()=>{
+          // Reproduce delivery of the old scroll limit after the input layout.
+          thread.scrollTop=oldEnd;
+          requestAnimationFrame(resolve);
+        }));
+        return end()-thread.scrollTop;
+      },longAnswer);
+      assert(distanceAfterRollback<=1,distanceAfterRollback+'px from the end after the old scroll limit was delivered');
       await answer.fill(shortAnswer);
       for(const text of [longAnswer,shortAnswer]){
         await conversation.evaluate(thread=>{thread.scrollTop=100;});

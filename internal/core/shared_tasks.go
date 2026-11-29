@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	brokerapi "github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
 
@@ -42,21 +43,22 @@ CREATE TABLE IF NOT EXISTS net_tasks_hidden (
 
 // NetTask is one task of a computer's shared list.
 type NetTask struct {
-	ID            string `json:"id"`
-	Project       string `json:"project"`
-	Title         string `json:"title"`
-	Agent         string `json:"agent"`
-	State         string `json:"state"`
-	CreatedAt     string `json:"created_at"`
-	StartedAt     string `json:"started_at,omitempty"`
-	PendingLaunch bool   `json:"pending_launch,omitempty"`
-	WaitsForLock  string `json:"waits_for_lock,omitempty"`
-	Model         string `json:"model,omitempty"`
-	FinishedAt    string `json:"finished_at,omitempty"`
-	Archived      bool   `json:"archived,omitempty"`
-	KeepOpen      bool   `json:"keep_open,omitempty"`
-	Report        string `json:"report,omitempty"`
-	Tokens        int64  `json:"tokens,omitempty"`
+	ID            string                      `json:"id"`
+	Project       string                      `json:"project"`
+	Title         string                      `json:"title"`
+	Agent         string                      `json:"agent"`
+	State         string                      `json:"state"`
+	CreatedAt     string                      `json:"created_at"`
+	StartedAt     string                      `json:"started_at,omitempty"`
+	PendingLaunch bool                        `json:"pending_launch,omitempty"`
+	WaitsForLock  string                      `json:"waits_for_lock,omitempty"`
+	Model         string                      `json:"model,omitempty"`
+	FinishedAt    string                      `json:"finished_at,omitempty"`
+	Archived      bool                        `json:"archived,omitempty"`
+	Edit          *brokerapi.TaskEditRevision `json:"edit,omitempty"`
+	KeepOpen      bool                        `json:"keep_open,omitempty"`
+	Report        string                      `json:"report,omitempty"`
+	Tokens        int64                       `json:"tokens,omitempty"`
 	// RunsOnPeer and RunsOn: the computer the task was sent to (T-186).
 	RunsOnPeer string `json:"runs_on_peer,omitempty"`
 	RunsOn     string `json:"runs_on,omitempty"`
@@ -123,7 +125,7 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
   (SELECT MIN(launched_at) FROM task_runs WHERE task_id=t.id),''),
  COALESCE(t.state='running' AND launch.kind='launch_queued',0),
  CASE WHEN t.state='running' AND launch.kind='launch_queued' THEN launch.text ELSE '' END,
- COALESCE(t.ran_model,''),
+ COALESCE(t.ran_model,''),t.origin_title_version,t.archive_version,
  COALESCE((SELECT r.disposition_text FROM task_runs r WHERE r.task_id=t.id AND r.disposition='report' ORDER BY r.ordinal DESC LIMIT 1),
   (SELECT i.text FROM remote_task_items i WHERE i.task_id=t.id AND i.kind='report' ORDER BY i.seq DESC LIMIT 1),'')
  FROM tasks t LEFT JOIN task_events launch ON t.remote_peer IS NOT NULL AND launch.seq=(
@@ -138,13 +140,15 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
 	out := []NetTask{}
 	for rows.Next() {
 		var t NetTask
+		revision := brokerapi.TaskEditRevision{}
 		if err := rows.Scan(&t.ID, &t.Project, &t.Title, &t.Agent, &t.State, &t.CreatedAt, &t.FinishedAt, &t.Archived, &t.KeepOpen, &t.Tokens, &t.RunsOnPeer, &t.StartedAt,
-			&t.PendingLaunch, &t.WaitsForLock, &t.Model, &t.Report); err != nil {
+			&t.PendingLaunch, &t.WaitsForLock, &t.Model, &revision.Title, &revision.Archive, &t.Report); err != nil {
 			return nil, err
 		}
 		if _, _, err := modelcatalog.SplitReported(t.Model); err != nil {
 			t.Model = ""
 		}
+		t.Edit = &revision
 		t.Title, t.Report = clip(t.Title, MaxSharedTitle), clip(t.Report, MaxSharedReport)
 		out = append(out, t)
 	}
@@ -229,10 +233,18 @@ func (s *Store) HideNetTask(peer, task string) error {
 	return err
 }
 
+type MirrorTaskEdit struct {
+	Peer       string                      `json:"peer"`
+	Task       string                      `json:"task"`
+	Edit       *brokerapi.TaskEditRevision `json:"edit"`
+	FinishedAt string                      `json:"finished_at,omitempty"`
+}
+
 // projectNetTasks returns the other computers' tasks of a project, leaving
 // out the computers with none, the tasks that run here and the tasks the
 // owner removed from the list.
-func projectNetTasks(tx *sql.Tx, project string, split bool) ([]NetPeerTasks, error) {
+// Mirror targets are separate because the window already has their local rows.
+func projectNetTasks(tx *sql.Tx, project string, split bool, mirrors *map[string]MirrorTaskEdit) ([]NetPeerTasks, error) {
 	rows, err := tx.Query(`SELECT peer,name,age,tasks,updated_at FROM net_tasks ORDER BY name, peer`)
 	if err != nil {
 		return nil, err
@@ -268,12 +280,21 @@ func projectNetTasks(tx *sql.Tx, project string, split bool) ([]NetPeerTasks, er
 			if t.Project != project {
 				continue
 			}
-			var here int
-			if err := tx.QueryRow(`SELECT (SELECT COUNT(*) FROM `+routes+` WHERE origin_peer=? AND origin_task=? AND project=?)+(SELECT COUNT(*) FROM net_tasks_hidden WHERE peer=? AND task=?)`, p.Peer, t.ID, project, p.Peer, t.ID).Scan(&here); err != nil {
+			var mirror string
+			var hidden bool
+			if err := tx.QueryRow(`SELECT COALESCE((SELECT id FROM `+routes+` WHERE origin_peer=? AND origin_task=? AND project=?
+ AND origin_broker=(SELECT value FROM meta WHERE key='net_broker')),''),
+ EXISTS(SELECT 1 FROM net_tasks_hidden WHERE peer=? AND task=?)`, p.Peer, t.ID, project, p.Peer, t.ID).Scan(&mirror, &hidden); err != nil {
 				return nil, err
 			}
-			if here == 0 {
+			if mirror == "" && !hidden {
 				keep = append(keep, t)
+			}
+			if mirrors != nil && mirror != "" && t.Edit != nil {
+				if *mirrors == nil {
+					*mirrors = make(map[string]MirrorTaskEdit)
+				}
+				(*mirrors)[mirror] = MirrorTaskEdit{Peer: p.Peer, Task: t.ID, Edit: t.Edit, FinishedAt: t.FinishedAt}
 			}
 		}
 		if len(keep) > 0 {

@@ -32,6 +32,12 @@ func advanceTaskHistoryEdit(tx *sql.Tx, project string) error {
 // Removal is a terminal archive state. Task history, files and session
 // identity remain available for existing records such as Statistics.
 func (s *Store) SetTaskArchive(id, action string, expected int64) error {
+	return s.taskTx(id, func(_ *sql.Tx, tx *sql.Tx) error {
+		return changeTaskArchiveTx(tx, id, action, expected, "")
+	})
+}
+
+func changeTaskArchiveTx(tx *sql.Tx, id, action string, expected int64, finishedAt string) error {
 	var from, to string
 	switch action {
 	case "archive":
@@ -39,34 +45,35 @@ func (s *Store) SetTaskArchive(id, action string, expected int64) error {
 	case "restore":
 		from = archiveStored
 	case "remove":
+		if finishedAt != "" {
+			return fmt.Errorf("%w: неизвестное действие с архивом", ErrRejected)
+		}
 		from, to = archiveStored, archiveRemoved
 	default:
 		return fmt.Errorf("%w: неизвестное действие с архивом", ErrRejected)
 	}
-	return s.taskTx(id, func(_ *sql.Tx, tx *sql.Tx) error {
-		var state, archive, project string
-		var version int64
-		var hidden bool
-		err := tx.QueryRow(`SELECT state,archive_state,archive_version,hidden_at IS NOT NULL,project
- FROM tasks WHERE id=? AND origin_peer IS NULL`, id).Scan(&state, &archive, &version, &hidden, &project)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && !finishedTask(state)) {
-			return fmt.Errorf("%w: архив доступен для завершённой задачи на компьютере, который её создал", ErrRejected)
-		}
-		if err != nil {
-			return err
-		}
-		if version > 0 && version-1 == expected && archive == to {
-			return nil
-		}
-		if hidden || archive != from || version != expected {
-			return fmt.Errorf("%w: состояние архива уже изменилось", ErrRejected)
-		}
-		links, err := taskLink(tx, id)
-		if err != nil {
-			return err
-		}
-		return setTaskArchiveTx(tx, id, project, to, version+1, links.remote)
-	})
+	var state, archive, project, finished string
+	var version int64
+	var hidden bool
+	err := tx.QueryRow(`SELECT state,archive_state,archive_version,hidden_at IS NOT NULL,project,COALESCE(finished_at,'')
+ FROM tasks WHERE id=? AND origin_peer IS NULL`, id).Scan(&state, &archive, &version, &hidden, &project, &finished)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !finishedTask(state)) {
+		return fmt.Errorf("%w: архив доступен для завершённой задачи на компьютере, который её создал", ErrRejected)
+	}
+	if err != nil {
+		return err
+	}
+	if finishedAt == "" && version > 0 && version-1 == expected && archive == to {
+		return nil
+	}
+	if hidden || (finishedAt != "" && finishedAt != finished) || archive != from || version != expected {
+		return fmt.Errorf("%w: состояние архива уже изменилось", ErrRejected)
+	}
+	links, err := taskLink(tx, id)
+	if err != nil {
+		return err
+	}
+	return setTaskArchiveTx(tx, id, project, to, version+1, links.remote)
 }
 
 func setTaskArchiveTx(tx *sql.Tx, id, project, to string, version int64, remote *netLink) error {

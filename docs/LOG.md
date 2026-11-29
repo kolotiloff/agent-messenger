@@ -2,6 +2,28 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-371 T-374 T-384 T-388 T-389 T-397 T-402 — Integrate the next preview candidate
+
+Codex integrated seven follow-ups into draft PR #279 and repeated the targeted browser checks. Two independent audits on the first candidate found HTML menu geometry and focus, voice selection and installation, repeated speech reads and stalled playback, command row ordering and delayed scroll issues. The integrated fixes retain the feature behavior and add regression coverage. The report for T-389 records the local broker attachment validation. The live two-computer checks, durable Codex steering and publication remain open.
+
+## 2026-11-29 — T-388 — Confirm local provider commands in the composer
+
+Codex added catalog-backed reasoning selection for a local Codex worker draft and checks the account RPC before offering usage refresh. The existing model and command pickers handle the actions. Chromium and WebKit verified route and version changes and the effort in the submitted task. Fake app-server tests verify the metadata-only call sequence. Installed-provider acceptance and release remain with the owner. [PR #280](https://github.com/kolotiloff/kotel/pull/280).
+
+## 2026-11-29 — T-384 — Re-enable optional first-run setup
+
+Codex rebuilt the wizard around shared settings controls, separated agent selection from its model list, and added a shortcut to the first draft. Browser and isolated macOS checks exercised onboarding and permanent dismissal, including reopening from General. An upgrade fixture with the paused wizard's legacy marker stayed out of setup on launch. Branch: `codex/t384-first-run-setup`.
+
+## 2026-11-29 — T-344 — Check Codex same-turn delivery
+
+Codex checked the installed app-server 0.170.0 with fresh profiles and a loopback Responses stub. While the stub held the first sample, a stale turn ID was rejected and one valid steer returned the active turn ID while the correlated user item was absent from both events and `thread/read`. Killing the app-server at that boundary and restarting left the item absent. In a separate run, releasing the sample produced one matching user item in both lifecycle events, one copy of the note in stub input, and one history item under the same thread and turn after restart. A distinct steer after completion was rejected. No real model was called.
+
+The [pinned response schema](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/app-server-protocol/schema/typescript/v2/TurnSteerResponse.ts) returns only the turn ID. The [pinned input handler](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/core/src/session/turn_input.rs) returns after queueing and before rollout persistence. A matching `clientId` in a user item can confirm delivery. The API gives no durable disposition by operation ID for a missing item after a lost response or process exit. Kotel's existing pending notes are picked up by the next run, so sending one live without a resolvable disposition would make that fallback unsafe. T-344 stays blocked and the D-096 queue remains active.
+
+## 2026-11-29 — T-386 T-346 — Reconcile release acceptance for Codex
+
+Codex verified build 203 local and broker fixtures for incremental text and measured context. Live Codex timing, model changes, and compaction remain open because the local client owns the registry and no isolated remote test environment was available. PR #279 is the integration candidate for the HTML, chat and speech changes.
+
 ## 2026-11-29 — T-397 — Preserve chat position when the reply field resizes
 
 PR #277 applies the new footer inset in the input event. Both local browser engines reproduced the previous 42 px inset mismatch and passed 240 growth and shrink updates per engine across three viewport sizes, at the end and above it. The browser assertion also checks the geometry in the input event.

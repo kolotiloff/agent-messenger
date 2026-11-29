@@ -15,7 +15,7 @@ import (
 )
 
 // Shared task lists (T-047). Every computer posts the tasks it started in
-// the last days and receives the lists of the other computers, read-only.
+// the last days and receives the summaries of the other computers.
 // The broker keeps only the latest list of each computer, like presence;
 // task messages (mailbox.go) are not used, so their limits stay free for
 // real work. The endpoint is separate from presence: a broker before
@@ -29,21 +29,28 @@ const (
 	maxSharedBody   = 256 << 10
 )
 
+// TaskEditRevision advertises remote edit support and the origin's revisions.
+type TaskEditRevision struct {
+	Title   int64 `json:"title"`
+	Archive int64 `json:"archive"`
+}
+
 // SharedTask is one task of a computer's list.
 type SharedTask struct {
-	ID            string `json:"id"`
-	Project       string `json:"project"`
-	Title         string `json:"title"`
-	Agent         string `json:"agent"`
-	State         string `json:"state"`
-	CreatedAt     string `json:"created_at"`
-	StartedAt     string `json:"started_at,omitempty"`
-	PendingLaunch bool   `json:"pending_launch,omitempty"`
-	WaitsForLock  string `json:"waits_for_lock,omitempty"`
-	Model         string `json:"model,omitempty"`
-	FinishedAt    string `json:"finished_at,omitempty"`
-	Archived      bool   `json:"archived,omitempty"`
-	KeepOpen      bool   `json:"keep_open,omitempty"`
+	ID            string            `json:"id"`
+	Project       string            `json:"project"`
+	Title         string            `json:"title"`
+	Agent         string            `json:"agent"`
+	State         string            `json:"state"`
+	CreatedAt     string            `json:"created_at"`
+	StartedAt     string            `json:"started_at,omitempty"`
+	PendingLaunch bool              `json:"pending_launch,omitempty"`
+	WaitsForLock  string            `json:"waits_for_lock,omitempty"`
+	Model         string            `json:"model,omitempty"`
+	FinishedAt    string            `json:"finished_at,omitempty"`
+	Archived      bool              `json:"archived,omitempty"`
+	Edit          *TaskEditRevision `json:"edit,omitempty"`
+	KeepOpen      bool              `json:"keep_open,omitempty"`
 	// Report is the beginning of the worker's report.
 	Report string `json:"report,omitempty"`
 	Tokens int64  `json:"tokens,omitempty"`
@@ -81,6 +88,9 @@ func validSharedTasks(tasks []SharedTask) bool {
 		return false
 	}
 	for _, t := range tasks {
+		if t.Edit != nil && (t.Edit.Title < 0 || t.Edit.Archive < 0) {
+			return false
+		}
 		if len(t.RunsOnPeer) > 64 || !utf8.ValidString(t.RunsOn) || utf8.RuneCountInString(t.RunsOn) > MaxDeviceName {
 			return false
 		}
@@ -207,6 +217,19 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 	var out sharedResponse
 	client := pinnedClient(c.Fingerprint)
 	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
+		for _, t := range tasks {
+			if t.Edit != nil {
+				tasks = append([]SharedTask(nil), tasks...)
+				for i := range tasks {
+					tasks[i].Edit = nil
+				}
+				out = sharedResponse{}
+				code, err = call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+				break
+			}
+		}
+	}
 	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
 		for _, t := range tasks {
 			if t.KeepOpen {

@@ -14,10 +14,8 @@ import (
 	"time"
 )
 
-// Setup-phase methods, and the account limits read (T-191). None of them
-// starts a model turn. turn/start is not
-// reachable through this client.
-var codexSetupMethods = map[string]bool{"initialize": true, "config/read": true, "thread/start": true, "account/rateLimits/read": true}
+// Setup and metadata methods. None of them starts a model turn.
+var codexSetupMethods = map[string]bool{"initialize": true, "config/read": true, "thread/start": true, "account/rateLimits/read": true, "model/list": true}
 
 // Notifications the client may send during setup.
 var codexSetupNotifications = map[string]bool{"initialized": true}
@@ -177,7 +175,10 @@ func (c *CodexRPC) call(ctx context.Context, method string, params any, onNotifi
 				return nil, fmt.Errorf("%w: unexpected server request or response id", ErrCodexProtocol)
 			}
 			if len(frame.Error) != 0 {
-				c.closed = true
+				var refusal struct{ Code int }
+				// A known missing catalog method can still leave the account RPC available.
+				c.closed = method != "model/list" || len(frame.Result) != 0 ||
+					json.Unmarshal(frame.Error, &refusal) != nil || refusal.Code != -32601
 				return nil, fmt.Errorf("app-server refused %s", method)
 			}
 			if len(frame.Result) == 0 || string(frame.Result) == "null" {

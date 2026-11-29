@@ -272,6 +272,15 @@ window.taskFiles = (() => {
   const documents = [];
   const nativeSaves = new Map();
 
+  function moveMenuFocus(event) {
+    const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!direction) return;
+    event.preventDefault();
+    const items = [...event.currentTarget.querySelectorAll('button:enabled')];
+    const at = items.indexOf(document.activeElement);
+    items[(at + direction + items.length) % items.length]?.focus();
+  }
+
   function setup() {
     layout = document.getElementById('task-layout') || document.getElementById('am-concept');
     actions = make('div', undefined, 'am-select-menu am-context-menu am-file-actions');
@@ -290,13 +299,7 @@ window.taskFiles = (() => {
         actions.firstElementChild?.focus({preventScroll:true});
       });
     });
-    actions.addEventListener('keydown', event => {
-      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-      event.preventDefault();
-      const items = [...actions.querySelectorAll('button:enabled')];
-      const at = items.indexOf(document.activeElement);
-      items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-    });
+    actions.addEventListener('keydown', moveMenuFocus);
     reader = createGroup();
     reader.panel.prepend(reader.header);
     layout.append(reader.panel);
@@ -755,6 +758,16 @@ window.taskFiles = (() => {
     return wrapper;
   }
 
+  const htmlMenuTriggers = new WeakMap();
+  function positionHTMLMenu(menu) {
+    window.messengerPositionPopover(menu, htmlMenuTriggers.get(menu), null, true);
+  }
+
+  window.addEventListener('resize', () => {
+    const menu = document.querySelector('.am-html-snippet-menu:popover-open');
+    if (menu) positionHTMLMenu(menu);
+  });
+
   function htmlSnippet(text) {
     const title = document.createElement('textarea');
     title.innerHTML = text.match(/<title\b[^>]*>([^<]*)<\/title\s*>/i)?.[1] || '';
@@ -773,16 +786,20 @@ window.taskFiles = (() => {
     const toggle = iconButton('Показать код', 'source');
     toggle.setAttribute('aria-pressed', 'false');
     const more = iconButton('Действия с HTML', 'more');
-    more.setAttribute('aria-haspopup', 'true');
+    more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', 'false');
-    const menu = make('div', undefined, 'am-select-menu am-html-snippet-menu');
+    const menu = make('div', undefined, 'am-select-menu am-context-menu am-html-snippet-menu');
     menu.setAttribute('popover', 'auto');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', more.title);
+    htmlMenuTriggers.set(menu, more);
     const status = make('div', undefined, 'am-muted am-html-snippet-status');
     status.setAttribute('role', 'status');
     const doc = {ref, file:{format:'html', text}, status};
     const menuAction = (label, icon, handler) => {
       const button = make('button', undefined, 'am-select-option');
       button.type = 'button';
+      button.setAttribute('role', 'menuitem');
       const caption = make('span', tr(label), 'am-select-value');
       caption.title = caption.textContent;
       button.append(actionGlyph(icon), caption);
@@ -797,14 +814,20 @@ window.taskFiles = (() => {
     menuAction('Открыть в отдельном окне', 'window', () => openSeparate(doc));
     more.addEventListener('click', () => {
       if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
-      more.setAttribute('aria-expanded', 'true');
       menu.showPopover({source:more});
-      const anchor = more.getBoundingClientRect();
-      menu.style.left = Math.max(0, anchor.right - menu.offsetWidth) + 'px';
-      menu.style.top = (anchor.bottom + menu.offsetHeight <= innerHeight ? anchor.bottom : Math.max(0, anchor.top - menu.offsetHeight)) + 'px';
+      positionHTMLMenu(menu);
       menu.firstElementChild.focus({preventScroll:true});
     });
-    menu.addEventListener('toggle', () => more.setAttribute('aria-expanded', String(menu.matches(':popover-open'))));
+    menu.addEventListener('beforetoggle', event => more.setAttribute('aria-expanded', String(event.newState === 'open')));
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        menu.hidePopover();
+        more.focus({preventScroll:true});
+        return;
+      }
+      moveMenuFocus(event);
+    });
     const frame = htmlPreviewFrame(document, ref.name, text, true);
     frame.loading = 'lazy';
     const source = make('pre', undefined, 'am-code-block');
