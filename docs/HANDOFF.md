@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
+Kotel 1.0.17, build 203, is public at [the renamed repository](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.203). [Release run 119](https://github.com/kolotiloff/kotel/actions/runs/46290787427) used source `64bf6005c3e7a1f1ee59f1ca019de89cf61a14f4` and verified the signed upgrade from build 179 and the live channel on all five targets. The publication form collapsed line breaks in the notes supplied to the signed update feeds. The public GitHub release description was reformatted after publication.
+
+The build keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable.
 
 T-397 displays each arriving text fragment immediately and fades in new plain-text suffixes in the existing paragraph. The history does not animate on open. The same update carries the revised browser assertions for live phases, tooltips, archive alignment, and opening date clipping.
 

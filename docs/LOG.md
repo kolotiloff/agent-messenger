@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-401 — Publish Kotel build 203
+
+PR #274 merged as `64bf6005c3e7a1f1ee59f1ca019de89cf61a14f4`. Release run 119 signed the draft, exercised updates from build 179 on the five native runners, and verified the public channel on all five. The public tag is `v1.0.17-preview.203`. Chromium and WebKit passed the window checks, and an isolated ARM Mac speech probe downloaded the runtime and Denis and generated audio.
+
 ## 2026-11-29 — T-397 — Fade in arriving text without delaying it
 
 Codex kept new worker text in the existing paragraph and applies a brief fade to the appended plain-text span with no animation delay. The browser fixture observes the full text, retained paragraph, and exact animated suffix. Updated old assertions to match the approved archive alignment, date gap and tooltip punctuation. PR #274 tracks this release.
