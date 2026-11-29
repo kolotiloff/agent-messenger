@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-401 — Enable downloadable voices in the signed release
+
+The public Mac app fetches the pinned speech runtime once, verifies the archive, and extracts only the executable before fetching the voice. The project-split fixture now expects the active phase after command or reasoning completion and preserves the initial waiting assertion. Release tracking is in PR #274.
+
 ## 2026-11-29 — T-397 — Remove duplicate transcript polling before release
 
 Codex made the active feed use the revision watch while it is connected, keeping the faster fallback for older clients and interrupted watches. The browser fixture compares both agent colors in one render so a refreshed sidebar cannot detach one of the measured rows. Release tracking is in PR #274.

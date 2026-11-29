@@ -295,7 +295,7 @@ if (require.main === module) (async()=>{
     replyItems.push({kind:'thinking_start',title:'fixture',at:iso(0)});
     await status.getByText('Размышляет',{exact:true}).waitFor();
     replyItems.push({kind:'thinking_end',title:'fixture',at:iso(0)});
-    await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
+    await status.getByText('В работе',{exact:true}).waitFor();
     replyItems.push(
       {kind:'tool',title:'Команда',text:'go version',at:iso(0)},
       {kind:'command_end',title:'version',at:iso(0)},
@@ -304,7 +304,7 @@ if (require.main === module) (async()=>{
     );
     const completedGroup=personalThread.locator('.am-tool-group');
     await completedGroup.getByText('Выполнено 2 команды',{exact:true}).waitFor();
-    await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
+    await status.getByText('В работе',{exact:true}).waitFor();
     replyItems.push({kind:'command_start',title:'fixture',text:'go test ./...',at:iso(0.1)});
     const liveCommand=personalThread.locator('.am-tool-group').filter({has:personalPage.locator('.am-tool-timer')});
     await status.getByText('Выполняются команды',{exact:true}).waitFor();
@@ -318,7 +318,7 @@ if (require.main === module) (async()=>{
       {kind:'command_end',title:'fixture',at:iso(0)},
     );
     await completedGroup.getByText('Выполнено 3 команды',{exact:true}).waitFor();
-    await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
+    await status.getByText('В работе',{exact:true}).waitFor();
     replyItems=[{kind:'text_delta',run:1,at:iso(0),text:'Первый'}];
     await personalThread.getByText('Первый',{exact:true}).waitFor();
     await status.getByText('Пишет ответ',{exact:true}).waitFor();

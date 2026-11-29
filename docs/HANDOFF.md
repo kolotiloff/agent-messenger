@@ -10,6 +10,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
 
+T-401 makes downloadable speech available in the public Mac app. The first voice download also gets the architecture-specific runtime from its publisher, verifies its pinned size and SHA-256, and installs only the executable. Additional voices reuse it. The progress row includes both downloads.
+
 T-372 hides pane expansion when only one chat is visible, including with the archive open. T-398 reserves Escape for an open file menu instead of stopping the task. The full split-pane fixture passed in Chromium and WebKit, including sending a dictated reply after dismissing the file menu.
 
 T-372 extends the archive divider through the caption row beside side-by-side chat panes. The archive toggle stays in place, and the divider disappears when the archive is closed or a pane is expanded.
@@ -76,7 +78,7 @@ The T-391 follow-up offers a peer update only against known published release da
 
 The T-397 follow-up keeps stop, error and live statuses with the worker output of their turn and uses a single chat spacing token below actions. The message footer aligns the timestamp, Copy and Read aloud with evenly spaced visible elements while keeping the same button hit areas.
 
-T-401 adds separate Dictation, Speech and Notification settings in the Mac window. The local preview offers a system voice, two downloadable voices, per-message playback and optional automatic reading. Notifications can distinguish owner questions from completions. The sidebar marks explicitly enabled coordinator sessions next to their model icon. This branch also contains T-395 through T-400. Release distribution of the downloadable speech runtime remains pending.
+T-401 adds separate Dictation, Speech and Notification settings in the Mac window, with system and downloadable voices, per-message playback and optional automatic reading. Notifications can distinguish owner questions from completions. The sidebar marks explicitly enabled coordinator sessions next to their model icon. This branch also contains T-395 through T-400.
 
 T-400 applies the same one-minute minimum to elapsed times in the task list and archive for all agents, including tasks already finished. Queued for the next release on `codex/t400-unified-task-durations`.
 

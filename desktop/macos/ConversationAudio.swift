@@ -36,6 +36,8 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
     private var pending: [(String, String)] = []
     private var download: URLSessionDownloadTask?
     private var downloading: Voice?
+    private var runtimeTransfer: Int64 = 0
+    private var downloadingRuntime = false
     private var transferred: Int64 = 0
     private var downloadError = false
     private var playbackError = false
@@ -44,7 +46,25 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
         files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Kotel").appendingPathComponent("SpeechVoices")
     }
-    private var engine: URL? { Bundle.main.url(forAuxiliaryExecutable: "sherpa-onnx-offline-tts") }
+    private static let engineName = "sherpa-onnx-offline-tts"
+    private static let runtimeVersion = "1.13.0"
+    #if arch(arm64)
+    private static let runtimeArch = "arm64"
+    private static let runtimeBytes: Int64 = 211354962
+    private static let runtimeChecksum = "ca44fc35df96d4f5bf527a62dc48d6282ba059441d68a1d0f6c7705611012bf5"
+    #else
+    private static let runtimeArch = "x64"
+    private static let runtimeBytes: Int64 = 233404619
+    private static let runtimeChecksum = "1da91ee96d0cbe38f1dbc85f4dfd336cf41eaf1918f57c139a3f818674906e20"
+    #endif
+    private static var runtimeArchiveName: String {
+        "sherpa-onnx-v\(runtimeVersion)-osx-\(runtimeArch)-static"
+    }
+    private var runtime: URL { root.appendingPathComponent("\(Self.engineName)-\(Self.runtimeVersion)") }
+    private var engine: URL? {
+        if let bundled = Bundle.main.url(forAuxiliaryExecutable: Self.engineName) { return bundled }
+        return files.isExecutableFile(atPath: runtime.path) ? runtime : nil
+    }
     private let defaults = UserDefaults.standard
     private var selected: String { defaults.string(forKey: "conversationSpeechVoice") ?? "system" }
     var onState: (([String: Any]) -> Void)?
@@ -68,7 +88,7 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
             .first { $0.pathExtension == "onnx" }
     }
 
-    private func installed(_ voice: Voice) -> Bool { model(in: directory(voice)) != nil }
+    private func installed(_ voice: Voice) -> Bool { engine != nil && model(in: directory(voice)) != nil }
 
     private var russianSystemVoices: [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("ru-") }
@@ -81,10 +101,13 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
             "system_voices": russianSystemVoices.map {
                 ["id": $0.identifier, "name": $0.name, "quality": $0.quality.rawValue]
             },
-            "voices": engine == nil ? [] : voices.map { voice in
-                ["id": voice.id, "name": voice.name, "language": voice.language, "size": voice.bytes,
-                 "installed": installed(voice), "downloading": downloading?.id == voice.id,
-                 "transferred": downloading?.id == voice.id ? transferred : 0] as [String: Any]
+            "voices": voices.map { voice in
+                let current = downloading?.id == voice.id
+                let runtimeSize = current ? runtimeTransfer : engine == nil ? Self.runtimeBytes : 0
+                let modelSize = model(in: directory(voice)) == nil ? voice.bytes : 0
+                return ["id": voice.id, "name": voice.name, "language": voice.language, "size": modelSize + runtimeSize,
+                        "installed": installed(voice), "downloading": current,
+                        "transferred": current ? transferred : 0] as [String: Any]
             }
         ])
     }
@@ -95,13 +118,16 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
         switch body["action"] as? String {
         case "state": state()
         case "download":
-            guard let voice, engine != nil, downloading == nil, !installed(voice) else { return }
+            guard let voice, downloading == nil, !installed(voice) else { return }
             downloading = voice
             transferred = 0
             downloadError = false
-            let task = session.downloadTask(with: voice.url)
-            download = task
-            task.resume()
+            downloadingRuntime = engine == nil
+            runtimeTransfer = downloadingRuntime ? Self.runtimeBytes : 0
+            let url = downloadingRuntime
+                ? URL(string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/v\(Self.runtimeVersion)/\(Self.runtimeArchiveName).tar.bz2")!
+                : voice.url
+            startDownload(url)
             state()
         case "cancel":
             guard downloading?.id == id else { return }
@@ -239,9 +265,15 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
         state()
     }
 
+    private func startDownload(_ url: URL) {
+        let task = session.downloadTask(with: url)
+        download = task
+        task.resume()
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard download === downloadTask else { return }
-        transferred = totalBytesWritten
+        transferred = (downloadingRuntime ? 0 : runtimeTransfer) + totalBytesWritten
         state()
     }
 
@@ -251,6 +283,10 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard download === downloadTask, let voice = downloading else { return }
+        if downloadingRuntime {
+            installRuntime(from: location, task: downloadTask, voice: voice)
+            return
+        }
         let stage = root.appendingPathComponent(UUID().uuidString)
         defer { try? files.removeItem(at: stage) }
         do {
@@ -273,6 +309,61 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
             try files.moveItem(at: source, to: directory(voice))
             finishDownload(failed: false)
         } catch { finishDownload(failed: true) }
+    }
+
+    private func installRuntime(from location: URL, task: URLSessionDownloadTask, voice: Voice) {
+        let stage = root.appendingPathComponent(UUID().uuidString)
+        let archive = stage.appendingPathComponent("runtime.tar.bz2")
+        do {
+            guard let response = task.response as? HTTPURLResponse, response.statusCode == 200,
+                  (try location.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) == Self.runtimeBytes else {
+                finishDownload(failed: true)
+                return
+            }
+            try files.createDirectory(at: stage, withIntermediateDirectories: true)
+            try files.moveItem(at: location, to: archive)
+        } catch {
+            try? files.removeItem(at: stage)
+            finishDownload(failed: true)
+            return
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let executable = stage.appendingPathComponent(Self.engineName)
+            let verified = Self.unpackRuntime(archive, in: stage)
+            DispatchQueue.main.async { [weak self] in
+                defer { try? FileManager.default.removeItem(at: stage) }
+                guard let self, self.download === task else { return }
+                guard verified, self.files.isExecutableFile(atPath: executable.path) else {
+                    self.finishDownload(failed: true)
+                    return
+                }
+                do {
+                    try self.files.moveItem(at: executable, to: self.runtime)
+                    if self.installed(voice) {
+                        self.finishDownload(failed: false)
+                    } else {
+                        self.downloadingRuntime = false
+                        self.startDownload(voice.url)
+                    }
+                } catch { self.finishDownload(failed: true) }
+            }
+        }
+    }
+
+    private static func unpackRuntime(_ archive: URL, in stage: URL) -> Bool {
+        do {
+            let data = try Data(contentsOf: archive, options: [.mappedIfSafe])
+            let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard hash == runtimeChecksum else { return false }
+            let unpack = Process()
+            unpack.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+            unpack.arguments = ["-xf", archive.path, "-C", stage.path, "--strip-components", "2",
+                                "\(runtimeArchiveName)/bin/\(engineName)"]
+            unpack.standardError = FileHandle.nullDevice
+            try unpack.run()
+            unpack.waitUntilExit()
+            return unpack.terminationStatus == 0
+        } catch { return false }
     }
 
     private func notify(_ body: [String: Any]) {
