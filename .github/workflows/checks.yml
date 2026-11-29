@@ -65,7 +65,9 @@ jobs:
       - name: Install the playback test browser
         run: |
           npm install --prefix "$RUNNER_TEMP/speech-browser" --no-save --ignore-scripts playwright@1.62.1
-          node "$RUNNER_TEMP/speech-browser/node_modules/playwright/cli.js" install --with-deps chromium
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            node "$RUNNER_TEMP/speech-browser/node_modules/playwright/cli.js" install --with-deps --only-shell chromium
+          fi
       - name: Verify a real voice download and paused playback
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/speech-browser/node_modules/playwright"
@@ -73,7 +75,9 @@ jobs:
           mkdir -p "$KOTEL_SPEECH_TEST_ROOT"
           export KOTEL_SPEECH_BINARY="$RUNNER_TEMP/kotel-speech"
           if [[ "$RUNNER_OS" == Windows ]]; then
-            export KOTEL_SPEECH_BINARY="$KOTEL_SPEECH_BINARY.exe"
+            export KOTEL_SPEECH_BINARY="$(cygpath -m "$KOTEL_SPEECH_BINARY.exe")"
+            export KOTEL_SPEECH_TEST_ROOT="$(cygpath -m "$KOTEL_SPEECH_TEST_ROOT")"
+            export PLAYWRIGHT_MODULE="$(cygpath -m "$PLAYWRIGHT_MODULE")"
           fi
           go build -o "$KOTEL_SPEECH_BINARY" ./cmd/messenger
           go test -v -count=1 -timeout=8m ./internal/localui -run '^TestDesktopSpeechAcceptance$'

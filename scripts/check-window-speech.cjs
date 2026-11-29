@@ -5,7 +5,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const line = 'Это проверка русской озвучки. Пауза сохраняет место остановки. После продолжения сообщение звучит до конца.';
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({channel:process.platform==='win32'?'msedge':undefined});
   try {
     const page = await browser.newPage({viewport:{width:1250,height:850},locale:'ru-RU'});
     const address = process.argv[2];

@@ -1121,6 +1121,10 @@ Use the standard green for the coordinator mark immediately before the model ico
 
 On macOS post system notifications and let the owner test a banner in Settings. Surface authorization or delivery failures and check for events from the native window while it is in the background.
 
+### Windows and Linux follow-up (T-402)
+
+2026-11-29, Codex, T-402. Keep the macOS voice catalog and chat controls. On Windows and Linux the first use opens Speech settings to install a voice. Fetch the pinned runtime once, verify each archive, and synthesize in a cancellable local child. Send UTF-8 text through stdin. Play the waveform through one Web Audio context in the main window, and pause by suspending that clock so every pane reports the same sample position. The voice choice persists on this computer.
+
 ## D-292 — Keep reply submission independent of the live phase
 
 Keep pending send feedback within the reply composer. Continue following the transcript when the reader is already at the end. An active turn keeps one activity indicator while its phase label changes. A newly delivered owner message appears with a brief opacity transition when motion is enabled.
@@ -1152,8 +1156,3 @@ An explicit HTML attachment or completed HTML code fence can open an interactive
 ## D-298 — Expand a single workspace pane
 
 Use one diagonal-arrow control to expand a conversation or file pane across the workspace and restore the split layout. Expansion is temporary, keeps the pane mounted, and preserves the split tree, open tabs and archive visibility. File links open in the right column. Dragging a file tab changes its placement independently of expansion.
-
-
-## D-299 — Play downloaded speech through the shared window on Windows and Linux
-
-2026-11-29, Codex, T-402. Keep the macOS voice catalog and chat controls. On Windows and Linux the first use opens Speech settings to install a voice. Fetch the pinned runtime once, verify each archive, and synthesize in a cancellable local child. Send UTF-8 text through stdin. Play the waveform through one Web Audio context in the main window, and pause by suspending that clock so every pane reports the same sample position. The voice choice persists on this computer.
