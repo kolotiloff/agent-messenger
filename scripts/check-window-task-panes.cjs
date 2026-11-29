@@ -254,6 +254,33 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await photo.locator('#picture-zoom-reset').getByText(/^(?:1[1-9]\d|[2-8]\d\d)%$/).waitFor();
     await page.keyboard.press('Escape');
     await photo.waitFor({state:'hidden'});
+    // A short scroll range can still hide the date when a refreshed feed
+    // mistakes an explicit scroll to the start for being pinned to the end.
+    const firstThread=content(first).locator('#thread');
+    const date=content(first).locator('#conversation-date');
+    const viewport=page.viewportSize();
+    const compact={width:viewport.width,height:360};
+    await page.setViewportSize(compact);
+    const overflow=await firstThread.evaluate(node=>node.scrollHeight-node.clientHeight);
+    await page.setViewportSize({...compact,height:compact.height+overflow-24});
+    const scrollRange=await firstThread.evaluate(async node=>{
+      const pause=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      node.scrollTop=node.scrollHeight;
+      await pause();
+      const range=node.scrollHeight-node.clientHeight;
+      node.scrollTop=0;
+      await pause();
+      return range;
+    });
+    assert(scrollRange>12&&scrollRange<40,'fixture scroll range: '+scrollRange);
+    const dateAtStart=await date.boundingBox();
+    const bar=await page.locator('.am-task-toolbar').boundingBox();
+    assert(dateAtStart.y>=bar.y+bar.height,'the date starts below the tab bar');
+    reportRevision=2;
+    await content(first).getByText('Тесты прошли. 2',{exact:false}).waitFor();
+    assert.equal(await firstThread.evaluate(node=>node.scrollTop),0,'a live refresh keeps the chat at its start');
+    assert.deepEqual(await date.boundingBox(),dateAtStart);
+    await page.setViewportSize(viewport);
     assert.equal(await content(first).getByText(/Tokens of this task so far/).count(),0);
     assert.equal(await content(first).locator('.am-disposition .am-file-link').count(),0);
     assert.equal(await mainTitle.isVisible(),false);
@@ -376,6 +403,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await primary.inputValue(),'Основной черновик');
     assert.equal(await strip.isVisible(),false);
     assert.equal(await sidebarTask.getAttribute('aria-pressed'),'true');
+    async function checkDateBelowTab(title){
+      const feed=content(title).locator('#thread');
+      const startDate=content(title).locator('#conversation-date');
+      await feed.evaluate(node=>{node.scrollTop=0;});
+      const header=await cell(title).locator(':scope > .am-pane-header').boundingBox();
+      const scrollBox=await feed.boundingBox(), dateBox=await startDate.boundingBox();
+      const padding=await feed.evaluate(node=>parseFloat(getComputedStyle(node).paddingBlockStart));
+      assert(Math.abs(scrollBox.y-header.y-header.height)<1,'the chat starts below its own tab');
+      assert(Math.abs(dateBox.y-scrollBox.y-padding)<1,'the date is fully visible at the start');
+    }
+    await checkDateBelowTab(second);
+    await checkDateBelowTab(first);
     const changedFiles=content(second).locator('.am-file-changes');
     await changedFiles.getByText('Изменённые файлы (5)',{exact:true}).waitFor();
     await checkFileSpacing(changedFiles);
@@ -389,6 +428,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const reader=await fileView.boundingBox();
     const chatBoard=await board.boundingBox();
     assert(Math.abs(chatBoard.x+chatBoard.width-reader.x)<1,'reader is next to the chats');
+    await checkDateBelowTab(second);
     const dockControl=page.getByRole('button',{name:'Открыть файл вкладкой чата',exact:true});
     if(macTitlebar){
       const dockBox=await dockControl.boundingBox();

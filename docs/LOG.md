@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-133 — Keep the conversation date reachable
+
+A live feed refresh respects an explicit scroll to the beginning even in a short conversation. The pane fixture checks the date after a refresh with a 24-pixel scroll range, then checks the start of the feed under the split headers with and without the file reader.
+
 ## 2026-11-29 — T-361 and T-391 — File preview and update menu
 
 Attach the tab and its content to the destination before closing an empty source pane. The window fixture moves Markdown and a script below a single chat, then beside it, follows the same report link, and closes and reopens each file. The file viewer uses the shared command palette for recognized source files. The fixture verifies light and dark colors, exact source text, and the marked line inside a multiline comment. The settings menu uses a single circular arrow for the update check.

@@ -4635,7 +4635,12 @@
     if(t.quiet?.final_at&&quiet?.dataset.showAfter&&!sending)progress.dataset.hideAfter=quiet.dataset.showAfter;
     return progress;
   }
-  function nearBottom(thread){return thread.scrollHeight-thread.clientHeight-thread.scrollTop<40;}
+  function nearBottom(thread){
+    const range=thread.scrollHeight-thread.clientHeight;
+    // The beginning remains reachable even when the whole scroll range is
+    // smaller than the tolerance used for following the end of the feed.
+    return range<=0||(thread.scrollTop>0&&range-thread.scrollTop<40);
+  }
   // The down button shows while the owner reads higher up in a task.
   function toBottomState(){
     const thread=$('thread'),b=$('to-bottom');feedPinned=nearBottom(thread);const show=!!feed&&!!selectedTask&&!feedPinned;
