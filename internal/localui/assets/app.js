@@ -6402,12 +6402,15 @@
       // A modal covers the title row, so its controls must receive clicks.
       if(!root.querySelector('dialog:modal')){
         const tabs=root.querySelector('.am-tabs'),side=root.querySelector('.am-sidebar');
-        const paneHeaders=[...root.querySelectorAll('.am-pane-header[data-caption]')];
+        const paneHeaders=[...root.querySelectorAll('.am-pane-header[data-caption],.am-file-header')]
+          .filter(header=>header.offsetWidth&&getComputedStyle(header).visibility==='visible');
         if(taskSidebarPreview&&tab==='tasks'){
           const main=root.querySelector('.am-main'),r=main.getBoundingClientRect();
           const height=parseFloat(getComputedStyle(main).paddingBlockStart);
           const bar=toolbar?.getBoundingClientRect();
           zones.push(bar?.width&&matchMedia('(min-width:621px)').matches?bar:new DOMRect(r.left,0,r.width,height));
+          const fileHeader=paneHeaders.find(header=>header.classList.contains('am-file-header'));
+          if(fileHeader)zones.push(fileHeader.getBoundingClientRect());
         }else if(tabs&&tabs.offsetParent){const r=tabs.getBoundingClientRect();zones.push(new DOMRect(r.left,0,r.width,r.bottom));}
         if(side){const r=side.getBoundingClientRect(),first=side.firstElementChild?.getBoundingClientRect();zones.push(new DOMRect(r.left,r.top,r.width,Math.max(16,(first?first.top:r.top+40)-r.top)));}
         if(navToggle?.offsetWidth)holes.push(navToggle.getBoundingClientRect());
@@ -6417,7 +6420,7 @@
         }
       }
       const fileDrop=tab==='tasks'&&!root.querySelector('dialog:modal')?
-        [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth).map(node=>node.getBoundingClientRect()):[];
+        [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth&&getComputedStyle(node).visibility==='visible').map(node=>node.getBoundingClientRect()):[];
       const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
     };
@@ -6425,7 +6428,7 @@
     new ResizeObserver(later).observe(document.documentElement);
     if(toolbar)new ResizeObserver(later).observe(toolbar);
     const layout=$('task-layout');
-    new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+    new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-file-expanded']});
     new MutationObserver(later).observe($('task-draft'),{attributeFilter:['hidden']});
     $('task-draft-computer').addEventListener('change',later);
     if(navToggle)new MutationObserver(later).observe(navToggle,{attributeFilter:['aria-expanded']});

@@ -45,6 +45,17 @@
   padding-inline-end:var(--am-control-compact);
 }
 #am-concept [data-file-active] .am-pane-header[data-caption-end] { padding-inline-end:0; }
+@media (min-width:621px) {
+  body.am-mac-titlebar #am-concept.am-nav-collapsed #task-layout[data-file-expanded] .am-file-header {
+    padding-inline-start:calc(var(--am-mac-caption-reserve) + var(--am-control-compact) + var(--am-gap-content));
+  }
+  body.am-mac-titlebar #am-concept.am-nav-collapsed:has(#task-layout[data-file-expanded]) #computer-sidebar-toggle {
+    z-index:7;
+  }
+}
+body.am-frameless #am-concept .am-chat-layout.am-queue-collapsed[data-file-active] .am-file-header {
+  padding-inline-end:calc(3 * var(--am-window-button-width) + var(--am-control-compact));
+}
 #am-concept .am-file-actions .am-select-option { justify-content:flex-start; }
 #am-concept .am-file-actions .am-select-option svg {
   inline-size:var(--am-action-icon-size);
