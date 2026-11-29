@@ -898,6 +898,11 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
   padding-inline:var(--am-chat-inset) calc(var(--am-chat-inset) - var(--am-gutter, 0px));
 }
 #am-concept.am-task-sidebar-preview .am-chat-footer { inset-inline:var(--am-chat-inset); }
+#am-concept.am-task-sidebar-preview .am-chat-footer:has(> #compose:not([hidden],[data-context-only]))::before {
+  content:""; position:absolute; inset-inline:0; inset-block-end:100%;
+  block-size:var(--am-gap-region); pointer-events:none;
+  background:linear-gradient(to bottom, transparent, var(--am-bg));
+}
 #am-concept.am-task-sidebar-preview .am-queue-header {
   margin-inline:calc(-1 * var(--am-pane-inset));
   padding:var(--am-gap-control) var(--am-pane-inset) var(--am-space-1);

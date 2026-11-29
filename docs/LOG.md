@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-29 — T-133 — Match spacing above and below the opening date
 
-Dated chats use the same message spacing above the date and before the opening message. The date remains part of the scrollable thread.
+Dated chats use the same message spacing above the date and before the opening message. The date remains part of the scrollable thread. Scrolling text fades into the reply footer across the same width as the message column.
 
 ## 2026-11-29 — T-133 — Scroll the opening date with the conversation
 

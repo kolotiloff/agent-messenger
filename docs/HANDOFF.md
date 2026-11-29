@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-133 starts the conversation below its own tab in single and split layouts. The centered date is the first entry in the scrollable thread, with the same standard gap above it and before the opening message. The date can come from the feed's task record or opening message when the task list has no creation time. A feed refresh also keeps an explicitly scrolled conversation at its start, even with less than 40 pixels of overflow.
+T-133 starts the conversation below its own tab in single and split layouts. The centered date is the first entry in the scrollable thread, with the same standard gap above it and before the opening message. Scrolling text fades across the message column as it reaches the reply footer. The date can come from the feed's task record or opening message when the task list has no creation time. A feed refresh also keeps an explicitly scrolled conversation at its start, even with less than 40 pixels of overflow.
 
 T-361 keeps the archive's top divider aligned with the caption rules when a Markdown or script reader is open. The window's archive toggle keeps its compact hover area with or without the reader.
 

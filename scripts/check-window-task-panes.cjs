@@ -265,6 +265,30 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await photo.waitFor({state:'hidden'});
     // The date scrolls with the messages, and a short chat stays at the top through a refresh.
     const firstThread=content(first).locator('#thread');
+    const fade=await firstThread.evaluate(thread=>{
+      const footer=thread.parentElement.querySelector('.am-chat-footer');
+      const field=footer.querySelector('#compose .am-compose-field');
+      const threadBox=thread.getBoundingClientRect();
+      const {left,right}=field.getBoundingClientRect();
+      const {paddingLeft,paddingRight,rowGap}=getComputedStyle(thread);
+      const style=getComputedStyle(footer,'::before');
+      return {
+        leftAligned:Math.abs(left-threadBox.left-parseFloat(paddingLeft))<1,
+        rightAligned:Math.abs(right-threadBox.left-thread.clientWidth+parseFloat(paddingRight))<1,
+        fadeWidth:parseFloat(style.width),
+        fieldWidth:right-left,
+        height:style.height,
+        gap:rowGap,
+        background:style.backgroundImage,
+        pointerEvents:style.pointerEvents,
+      };
+    });
+    assert(fade.leftAligned&&fade.rightAligned,'the reply field and messages share their column edges');
+    assert(Math.abs(fade.fadeWidth-fade.fieldWidth)<1,'the fade covers the full message column');
+    assert.equal(fade.height,fade.gap);
+    assert.match(fade.background,/linear-gradient/);
+    assert.equal(fade.pointerEvents,'none');
+
     const date=content(first).locator('#conversation-date');
     const viewport=page.viewportSize();
     const compact={width:viewport.width,height:360};
