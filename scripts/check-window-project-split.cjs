@@ -389,9 +389,11 @@ if (require.main === module) (async()=>{
       const animate=Element.prototype.animate;
       window.fixturePhaseTransitions=[];
       window.fixtureMessageEnters=[];
+      window.fixtureStreamEnters=[];
       Element.prototype.animate=function(frames,options){
         if(this.classList.contains('am-turn-phase'))window.fixturePhaseTransitions.push(this.textContent);
         if(this.matches('[data-feed-key^="outgoing-"]'))window.fixtureMessageEnters.push(this.querySelector('.am-rich').textContent);
+        if(this.matches('.am-live-text'))window.fixtureStreamEnters.push([this.textContent,options.delay||0]);
         return animate.call(this,frames,options);
       };
     });
@@ -456,6 +458,7 @@ if (require.main === module) (async()=>{
     cursorEvent('command_end',{title:'status'});
     cursorEvent('text_delta',{text:' Рабочая копия чистая.'});
     await cursorThread.getByText('Ревизия подтверждена. Рабочая копия чистая.',{exact:true}).waitFor();
+    assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureStreamEnters),[[' Рабочая копия чистая.',0]]);
     await cursorPhase.getByText('Пишет ответ',{exact:true}).waitFor();
     await commandHeading.getByText('Выполнено 2 команды',{exact:true}).waitFor();
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
@@ -1523,7 +1526,7 @@ if (require.main === module) (async()=>{
       assert.equal(await draftPage.evaluate(()=>window.testCopiedMessage),directTask.title);
       await draftPage.locator('#answer-text').fill('Уточнение исполнителю');
       assert.equal(await replyAccess.getAttribute('aria-label'),'Доступ на ПК-1');
-      assert.equal(await replyAccess.getAttribute('title'),'Уровень защиты следующего запуска · Доступ на ПК-1');
+      assert.equal(await replyAccess.getAttribute('title'),'Уровень защиты следующего запуска: Доступ на ПК-1');
       await replyAccess.click();
       const keepAccess=draftPage.getByRole('menuitemradio',{name:'Оставить текущую настройку'});
       assert.equal(await keepAccess.locator('.am-menu-option-detail').textContent(),'Доступ задаётся на ПК-1');
@@ -1624,11 +1627,13 @@ if (require.main === module) (async()=>{
         };
       });
       assert.deepEqual(await archiveGeometry(),{
-        matchesWorkspace:[0,0,0],headerEdges:[0,0],fields:[28,16,16,16],controls:[28,28],toolbar:[0,0,4],rowAlignment:[0,8],
+        matchesWorkspace:[0,0,0],headerEdges:[0,0],fields:[28,12,16,16],controls:[28,28],toolbar:[0,0,4],rowAlignment:[0,8],
       });
       assert.equal(await archive.locator('#task-list-heading').textContent(),'Архив');
       const trashBounds=await archive.locator('#archive-clear').boundingBox();
       const filterBounds=await archive.locator('#agent-filter + button').boundingBox();
+      const drawerBounds=await drawer.boundingBox();
+      assert.equal(filterBounds.x+filterBounds.width,drawerBounds.x+drawerBounds.width);
       assert(trashBounds.x+trashBounds.width<filterBounds.x);
       for(const theme of ['light','dark']){
         const styles=await draftPage.evaluate(async theme=>{
@@ -1669,7 +1674,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await archive.locator('.am-queue-header').evaluate(n=>{
         const s=getComputedStyle(n);
         return [s.borderBottomWidth,s.backgroundColor,s.paddingBlockStart,s.paddingBlockEnd,s.paddingInlineStart,s.paddingInlineEnd];
-      }),['0px','rgba(0, 0, 0, 0)','8px','4px','16px','16px']);
+      }),['0px','rgba(0, 0, 0, 0)','8px','4px','16px','12px']);
       const hides=()=>seen.filter(req=>['/api/task-hide','/api/task-hide-history'].includes(req.path)).length;
       const initialHides=hides();
       let chromeStyle;
@@ -1920,11 +1925,12 @@ if (require.main === module) (async()=>{
       const message=await mac.locator('#thread .am-message').first().boundingBox();
       const topGap=start.y-box.y-box.height, messageGap=message.y-start.y-start.height;
       assert(messageGap>0&&Math.abs(topGap-messageGap)<1,'the date has equal spacing above and below');
-      const scrolled=await mac.locator('#thread').evaluate(n=>{
-        n.scrollTop=40;
+      const scrollPastDate=Math.ceil(start.y+start.height-box.y-box.height)+1;
+      const scrolled=await mac.locator('#thread').evaluate((n,offset)=>{
+        n.scrollTop=offset;
         return n.scrollTop;
-      });
-      assert.equal(scrolled,40);
+      },scrollPastDate);
+      assert.equal(scrolled,scrollPastDate);
       assert.equal((await date.boundingBox()).y,start.y-scrolled);
       assert.equal(await date.evaluate(n=>{
         const {x,y,width,height}=n.getBoundingClientRect();

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Fade in arriving text without delaying it
+
+Codex kept new worker text in the existing paragraph and applies a brief fade to the appended plain-text span with no animation delay. The browser fixture observes the full text, retained paragraph, and exact animated suffix. Updated old assertions to match the approved archive alignment, date gap and tooltip punctuation. PR #274 tracks this release.
+
 ## 2026-11-29 — T-401 — Enable downloadable voices in the signed release
 
 The public Mac app fetches the pinned speech runtime once, verifies the archive, and extracts only the executable before fetching the voice. The project-split fixture now expects the active phase after command or reasoning completion and preserves the initial waiting assertion. Release tracking is in PR #274.

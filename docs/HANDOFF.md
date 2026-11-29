@@ -10,6 +10,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
 
+T-397 displays each arriving text fragment immediately and fades in new plain-text suffixes in the existing paragraph. The history does not animate on open. The same update carries the revised browser assertions for live phases, tooltips, archive alignment, and opening date clipping.
+
 T-401 makes downloadable speech available in the public Mac app. The first voice download also gets the architecture-specific runtime from its publisher, verifies its pinned size and SHA-256, and installs only the executable. Additional voices reuse it. The progress row includes both downloads.
 
 T-372 hides pane expansion when only one chat is visible, including with the archive open. T-398 reserves Escape for an open file menu instead of stopping the task. The full split-pane fixture passed in Chromium and WebKit, including sending a dictated reply after dismissing the file menu.

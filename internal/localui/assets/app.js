@@ -4661,6 +4661,22 @@
       previous.className=next.className;
       updateFeedChildren(previous,[...next.children],(old,child)=>{
         if(window.taskFiles?.sameHTMLPreviewContent(old,child))return true;
+        if(old.matches('p')&&child.matches('p')&&!old.attributes.length&&!child.attributes.length&&
+           [...old.childNodes].every(node=>node.nodeType===Node.TEXT_NODE||node.classList?.contains('am-live-text'))&&
+           child.childNodes.length===1&&child.firstChild.nodeType===Node.TEXT_NODE){
+          const prior=old.textContent,text=child.textContent;
+          if(prior===text)return true;
+          if(prior&&text.startsWith(prior)&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&old.animate){
+            const suffix=el('span',text.slice(prior.length),'am-live-text');
+            old.append(suffix);
+            suffix.animate([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'}).finished.then(()=>{
+              if(suffix.parentNode!==old)return;
+              suffix.replaceWith(document.createTextNode(suffix.textContent));
+              old.normalize();
+            },()=>{});
+          }else old.textContent=text;
+          return true;
+        }
         if(old.tagName!==child.tagName||old.attributes.length||child.attributes.length||
            old.childNodes.length!==1||child.childNodes.length!==1||
            old.firstChild.nodeType!==Node.TEXT_NODE||child.firstChild.nodeType!==Node.TEXT_NODE)return false;
@@ -4882,10 +4898,11 @@
       out.push(g);group=lastWorkerContent=content;return content;
     };
     const workerStatusHost=at=>lastWorkerContent||workerGroup(at);
-    const workerMessages=new Map();
+    const workerMessages=new Map(),arrivingText=[];
     function appendWorkerText(it,cls,text=it.text,key){
       const content=workerGroup(it.at),block=richText(text,cls,reportFiles);
       if(key!=null)block.dataset.feedKey='worker-text-'+key;
+      if(!fresh&&activeStates.includes(t.state)&&(it.kind==='text'||it.kind==='report'))arrivingText.push(block);
       content.append(block);
       if(taskSidebarPreview&&it.text){
         const article=content.closest('article');
@@ -5059,6 +5076,9 @@
         (keepOutgoingDelivery(previous,next)||window.taskFiles?.sameHTMLPreviewContent(previous,next));
     });
     if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
+      for(const block of arrivingText){
+        if(block.isConnected)block.animate?.([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'});
+      }
       for(const message of incomingOwnerMessages){
         message.animate?.([{opacity:.45},{opacity:1}],{duration:160,easing:'ease-out'});
       }
