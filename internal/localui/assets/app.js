@@ -6740,7 +6740,8 @@
         button.onclick=()=>void send([id]);
         outcome.append(button);
       }
-      row.append(el('span',name),el('span',versionName(installed)||'—','am-muted'),outcome);
+      const installedLabel=installed&&installed!=='dev'?'v'+installed.replace(/^v/,''):'—';
+      row.append(el('span',name),el('span',installedLabel,'am-muted'),outcome);
       rows.append(row);
     }
     $('network-update-note').textContent=note;

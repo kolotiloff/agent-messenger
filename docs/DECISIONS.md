@@ -1048,6 +1048,8 @@ Keep the title and computer filter in the fixed header, leave a section inset be
 
 Expose a manual check in General settings, the window menu and a computer’s context menu. A selected computer’s menu displays its version without repeating its name. Review the list of eligible connected computers before requesting a network update. Each target verifies that its own signed artifact is compatible. Keep update feedback in the window’s notification area across navigation. See T-391.
 
+Show the full installed build in each row of the network review. Keep the available release in the status logic, and refresh the installed build when the computer confirms installation.
+
 ## D-278 — Sleep modes
 
 Expose system sleep, awake while a local agent runs, and always awake next to Settings. Persist the selected mode locally and release the operating system assertion when its condition ends. See T-392.
