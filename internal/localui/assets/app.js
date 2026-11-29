@@ -4192,7 +4192,7 @@
   function quietLine(t){
     const q=t.quiet;if(!q||t.state!=='running')return null;
     if(q.final_at){
-      const p=el('p',undefined,'am-small');
+      const p=chatStatus();
       const at=Date.parse(q.final_at);
       if(!Number.isFinite(at))return null;
       p.dataset.showAfter=at+60000;
@@ -4204,7 +4204,7 @@
     }
     const at=Date.parse(q.output_at||'');if(!at)return null;
     const minutes=Math.floor((Date.now()-at)/60000);if(minutes<10)return null;
-    return el('p',tr('Исполнитель ничего не пишет уже ')+minutes+tr(' мин.'),'am-small am-muted');
+    return chatStatus(tr('Исполнитель ничего не пишет уже ')+minutes+tr(' мин.'));
   }
   function taskFeedHeader(t,displayModel,quiet){
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
@@ -4304,7 +4304,7 @@
     if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
     const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.items,online]);if(signature===feedSignature)return;
-    const items=visibleFeedItems(feed.items||[]);
+    const raw=feed.items||[],items=visibleFeedItems(raw);
     const count=items.filter(it=>it.kind!=='command_end').length,fresh=feedShown!==t.id,atBottom=fresh||feedStick||feedPinned,grew=!fresh&&!atBottom&&count>feedCount;feedShown=t.id;feedStick=false;feedCount=count;feedSignature=signature;
     const displayModel=taskModelLabel(t),quiet=quietLine(t);
     const header=taskSidebarPreview?conversationTitle(t.title):taskFeedHeader(t,displayModel,quiet);
@@ -4471,7 +4471,7 @@
       }
       return content;
     }
-    const delivery=(text,cls)=>el('div',text,'am-delivery '+cls);
+    let waitingQuestion=false;
     for(const [index,it] of items.entries()){
       if(it.kind==='command_end')continue;
       if(it.kind==='command_start'){
@@ -4487,12 +4487,12 @@
       }
       if(it.kind!=='tool')flushTools();
       if(it.kind==='task'){if(it.author==='owner')outgoingOwner(it);else outgoingCoordinator(it);continue;}
-      if(it.kind==='note'){if(it.author==='coordinator')outgoingCoordinator(it);else outgoingOwner(it);const c=out[out.length-1].querySelector('.am-message-content');c.append(delivery(...({pending:[tr('Исполнитель прочитает, только когда закончит текущий ход'),'am-status-wait'],delivered:[tr('Передано исполнителю'),'am-status-good'],sent:[it.author==='owner'?tr('Поставлено в очередь для исполнителя'):tr('Отправлено на компьютер исполнителя'),'am-status-wait'],undelivered:[tr('Не передано исполнителю'),'am-status-bad']}[it.state]||[it.state,'am-muted'])));continue;}
+      if(it.kind==='note'){if(it.author==='coordinator')outgoingCoordinator(it);else outgoingOwner(it);const c=out[out.length-1].querySelector('.am-message-content');c.append(chatStatus(...({pending:[tr('Исполнитель прочитает, только когда закончит текущий ход'),'am-status-wait'],delivered:[tr('Передано исполнителю'),'am-status-good'],sent:[it.author==='owner'?tr('Поставлено в очередь для исполнителя'):tr('Отправлено на компьютер исполнителя'),'am-status-wait'],undelivered:[tr('Не передано исполнителю'),'am-status-bad']}[it.state]||[it.state,'am-muted'])));continue;}
       if(it.kind==='answer'){if(it.author==='owner'){outgoingOwner(it);
         // A hint about this answer lives under it while the worker has not
         // gone on yet, so it never stays in another task (owner, 2026-11-09).
-        if(items.slice(index+1).every(n=>n.kind==='answer'||n.kind==='note')&&activeStates.includes(t.state))out[out.length-1].querySelector('.am-message-content').append(delivery(tr('Ответ записан. Исполнитель продолжит в той же сессии.'),'am-delivery-hint'));}else outgoingCoordinator(it);continue;}
-      if(it.kind==='accepted'){const c=out[out.length-1]?.querySelector('.am-message-content');if(c)c.append(delivery(tr('Принято на компьютере {computer}').replace('{computer}',()=>it.text),'am-status-good'));group=null;continue;}
+        if(items.slice(index+1).every(n=>n.kind==='answer'||n.kind==='note')&&activeStates.includes(t.state))out[out.length-1].querySelector('.am-message-content').append(chatStatus(tr('Ответ записан. Исполнитель продолжит в той же сессии.')));}else outgoingCoordinator(it);continue;}
+      if(it.kind==='accepted'){const c=out[out.length-1]?.querySelector('.am-message-content');if(c)c.append(chatStatus(tr('Принято на компьютере {computer}').replace('{computer}',()=>it.text),'am-status-good'));group=null;continue;}
       if(it.kind==='text'){
         const progress=replyProgress.get(it.run);
         if(progress)progress.push(it.text);
@@ -4540,14 +4540,17 @@
         if(listed?.files.size)c.append(fileChangeCard(listed.files,'report-'+fileKey,reportFiles,true));
         let note;
         if(!it.verified&&it.kind==='report'&&it.state==='running'){group=null;continue;}
-        if(!it.verified)note=delivery(it.kind==='report'?tr('Отчёт сохранён без подтверждения запуска'):tr('Не опубликовано: запуск не прошёл проверку'),'am-status-bad');
-        else if(it.kind==='report'&&it.audience==='held')note=delivery(tr('Промежуточный отчёт: исполнитель продолжает с вашим сообщением'),'am-status-wait');
+        if(!it.verified)note=chatStatus(it.kind==='report'?tr('Отчёт сохранён без подтверждения запуска'):tr('Не опубликовано: запуск не прошёл проверку'),'am-status-bad');
+        else if(it.kind==='report'&&it.audience==='held')note=chatStatus(tr('Промежуточный отчёт: исполнитель продолжает с вашим сообщением'),'am-status-wait');
         else if(it.kind==='report'){
           if(direct){group=null;continue;}
-          note=delivery(tr('Отчёт отправлен координатору'),'am-delivery-close');
+          note=chatStatus(tr('Отчёт отправлен координатору'));
         }
-        else if(it.audience==='owner')note=delivery(direct?tr('Вопрос вам'):tr('Вопрос вам, координатор его не видит'),'am-status-wait');
-        else note=delivery(tr('Вопрос координатору'),'am-status-wait');
+        else if(it.audience==='owner')note=chatStatus(direct?tr('Вопрос вам'):tr('Вопрос вам, координатор его не видит'),'am-status-wait');
+        else note=chatStatus(tr('Вопрос координатору'),'am-status-wait');
+        if(it.verified&&it.kind==='question'&&index===items.length-1){
+          waitingQuestion=t.state===(it.audience==='owner'?'waiting_owner':'waiting_coordinator');
+        }
         if(it.verified){
           if(taskSidebarPreview)note.title=relativeWhen(it.at,true);
           else appendEventTime(note,it.at,t.remote&&!t.remote.from);
@@ -4561,11 +4564,12 @@
         const failedTitle=overloaded?tr('Завершение запуска не подтверждено'):t.remote&&!t.remote.from?tr('Задача не выполнена'):tr('Запуск завершился с ошибкой');
         const text={failed:failedTitle,blocked:t.remote&&!t.remote.from?tr('Задача заблокирована: результат на другом компьютере неизвестен'):tr('Задача заблокирована: процесс не завершился полностью'),interrupted:restartLabel(),continue_refused:tr('Не удалось продолжить сессию')}[it.state]||it.state;
         if(it.state==='cancelled'){out.push(stoppedNote(it,t));continue;}
-        const note=el('div',undefined,'am-outcome am-status-bad'),line=el('p',text);
+        const note=el('article',undefined,'am-message-group am-status-outcome');
+        const line=chatStatus(text,'am-status-bad');
         appendEventTime(line,it.at,t.remote&&!t.remote.from);note.append(line);
         const why=t.remote&&!t.remote.from?refusalText(it.text,t.remote.name)||failureText(it.text):failureText(it.text);if(why)note.append(el('p',why));
         if(it.text&&it.text!==restartOutcome)note.append(el('p',it.text,'am-small am-muted'));
-        const g=el('article',undefined,'am-message-group');g.append(note);out.push(g);
+        out.push(note);
       }
     }
     flushTools();
@@ -4573,8 +4577,14 @@
       for(const [article,message] of workerMessages)appendMessageTime(article,null,message.at,message.parts.join('\n\n'));
       if(quiet)out.push(quiet);
     }
-    const progress=turnProgress(t,feed.items?.at(-1)?.kind,live.size>0,quiet);
-    if(progress)out.push(progress);
+    const turnItems=raw.slice(raw.findLastIndex(it=>it.kind==='task'||it.kind==='answer')+1);
+    const awaitingFirstOutput=!turnItems.some(it=>['text','text_delta','tool','command_start','report','question','outcome'].includes(it.kind));
+    const progress=turnProgress(t,turnItems.at(-1)?.kind,live.size>0,quiet,awaitingFirstOutput,waitingQuestion);
+    if(progress){
+      if(awaitingFirstOutput&&t.agent)workerGroup(t.started_at||t.created_at).append(progress);
+      else if(group)group.append(progress);
+      else out.push(progress);
+    }
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
     else head.replaceChildren(header);
     const date=conversationDate(t,feed);
@@ -4625,9 +4635,12 @@
     else if(grew)$('to-bottom').classList.add('am-has-new');
     toBottomState();
   }
-  function turnProgress(t,lastKind,commandVisible,quiet){
+  function chatStatus(text,cls=''){
+    return el('div',text,'am-chat-status '+cls);
+  }
+  function turnProgress(t,lastKind,commandVisible,quiet,awaitingFirstOutput,waitingQuestion){
     const sending=answering===t.id;
-    if(!sending&&(!activeStates.includes(t.state)||taskUnreachable(t)||commandVisible))return null;
+    if(!sending&&(!activeStates.includes(t.state)||taskUnreachable(t)||commandVisible||(waitingQuestion&&!stopProgress(t))))return null;
     let text,working=false;
     if(sending)text=tr('Отправляем сообщение…');
     else if(!online)text=tr('Клиент недоступен');
@@ -4639,10 +4652,10 @@
       working=true;
       if(lastKind==='thinking_start')text=tr('Размышляет');
       else if(lastKind==='text_delta')text=tr('Пишет ответ');
-      else if(['task','accepted','answer','note'].includes(lastKind))text=tr('Ожидаем ответ');
+      else if(awaitingFirstOutput)text=tr('Ожидаем ответ');
       else return null;
     }
-    const progress=el('div',text,'am-turn-progress am-small am-muted');
+    const progress=chatStatus(text,'am-turn-progress');
     progress.classList.toggle('am-tool-running-label',working);
     progress.setAttribute('role','status');
     if(t.quiet?.final_at&&quiet?.dataset.showAfter&&!sending)progress.dataset.hideAfter=quiet.dataset.showAfter;
@@ -4703,7 +4716,7 @@
     return t.state==='running'&&!t.remote.from&&!t.remote.lost&&!t.remote.silent;
   }
   function stoppedNote(item,task){
-    const note=el('p',tr('Работа остановлена'),'am-delivery am-delivery-close am-system-event');
+    const note=chatStatus(tr('Работа остановлена'));
     if(taskSidebarPreview)note.title=connectionTimestamp(item.at);
     else appendEventTime(note,item.at,task.remote&&!task.remote.from);
     return note;

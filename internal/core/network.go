@@ -941,6 +941,30 @@ func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, questio
 
 // ---- sending ----
 
+// HasRunningNetworkTasks reports whether the mailbox may be carrying live output.
+func (s *Store) HasRunningNetworkTasks(ctx context.Context) bool {
+	active := func(db *sql.DB) bool {
+		var running bool
+		err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tasks
+ WHERE state='running' AND (remote_peer IS NOT NULL OR origin_peer IS NOT NULL))`).Scan(&running)
+		return err == nil && running
+	}
+	if s.split == nil {
+		return active(s.db)
+	}
+	files, err := splitProjectFiles(ctx, s.db)
+	if err != nil {
+		return false
+	}
+	for _, file := range files {
+		db, err := s.split.open(file)
+		if err == nil && active(db) {
+			return true
+		}
+	}
+	return false
+}
+
 // NetPending lists the messages waiting to be sent in the network, oldest
 // first.
 func (s *Store) NetPending(broker string, limit int) ([]NetOutgoing, error) {

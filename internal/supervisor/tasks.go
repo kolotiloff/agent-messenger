@@ -170,7 +170,8 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		s.runNotStarted(runID, task.ID, "messenger executable not found")
 		return
 	}
-	taskDB, err := s.store.WorkerTaskDatabase(filepath.Join(s.root, dbName), task.ID)
+	machineDB := filepath.Join(s.root, dbName)
+	taskDB, err := s.store.WorkerTaskDatabase(machineDB, task.ID)
 	if err != nil {
 		s.runNotStarted(runID, task.ID, "worker database not available: "+err.Error())
 		return
@@ -178,6 +179,16 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	spec := adapters.TaskRunSpec{
 		Provider: task.Provider, CLI: task.CLI, Messenger: exe, DB: taskDB,
 		RunID: run.ID, Receipt: run.Receipt, Session: task.SessionID, Resume: run.Kind == "answer" || run.Kind == "continue" || run.Kind == "note", Profile: task.Profile, Model: task.Model, FullAccess: task.FullAccess,
+	}
+	if task.SenderAgent == core.AudienceOwner && !task.FromNetwork {
+		granted, err := s.store.ChatCoordinatorRun(run.ID, run.Receipt, false)
+		if err != nil {
+			s.runNotStarted(runID, task.ID, "coordinator chat grant: "+err.Error())
+			return
+		}
+		if granted.ID != "" {
+			spec.CoordinatorDB = machineDB
+		}
 	}
 	args, err := adapters.TaskArgs(spec)
 	if err != nil {

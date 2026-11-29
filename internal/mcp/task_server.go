@@ -3,6 +3,7 @@ package mcp
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,12 +54,65 @@ func taskTools() []map[string]any {
 
 // ServeTask runs the worker tool server for one run until in closes.
 func ServeTask(dbPath, run, receipt string, in io.Reader, out io.Writer) error {
+	return serveTaskRun(dbPath, run, receipt, "", in, out)
+}
+
+func serveTaskRun(dbPath, run, receipt, coordinatorDB string, in io.Reader, out io.Writer) error {
 	store, err := core.OpenTaskRunStore(context.Background(), dbPath, run)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
+	if coordinatorDB != "" {
+		return serveChatCoordinator(store, dbPath, run, receipt, coordinatorDB, in, out)
+	}
 	return serveTask(store, run, receipt, in, out)
+}
+
+type chatCoordinatorTask struct {
+	store   *core.Store
+	run     string
+	receipt string
+}
+
+func (t *chatCoordinatorTask) active() error {
+	task, err := t.store.ChatCoordinatorRun(t.run, t.receipt, true)
+	if err != nil {
+		return err
+	}
+	if task.ID == "" {
+		return fmt.Errorf("%w: this run's coordinator tools are closed", core.ErrRejected)
+	}
+	return nil
+}
+
+func serveChatCoordinator(worker *core.Store, workerDB, run, receipt, coordinatorDB string, in io.Reader, out io.Writer) error {
+	task, err := worker.ChatCoordinatorRun(run, receipt, false)
+	if err != nil {
+		return err
+	}
+	if task.ID == "" {
+		return serveTask(worker, run, receipt, in, out)
+	}
+	store, err := core.Open(coordinatorDB)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	expectedDB, err := store.WorkerTaskDatabase(coordinatorDB, task.ID)
+	if err != nil {
+		return err
+	}
+	if filepath.Clean(expectedDB) != filepath.Clean(workerDB) {
+		return fmt.Errorf("%w: coordinator database does not own this run", core.ErrRejected)
+	}
+	key := sha256.Sum256([]byte(task.ID))
+	c := &coordinator{
+		store: store, project: task.Project, chat: fmt.Sprintf("%x", key[:16]),
+		clientName: task.Provider, self: selfProcess(), w: out, pending: map[string]context.CancelFunc{},
+		task: &chatCoordinatorTask{store: worker, run: run, receipt: receipt},
+	}
+	return c.serve(in)
 }
 
 // serveTask answers MCP requests. Without a store it is the idle server of a
@@ -223,26 +277,34 @@ const TaskEnvVariable = adapters.TaskEnvVariable
 // TaskFromEnv reads the run from the environment value. Anything else, an
 // unset variable or a placeholder Cursor did not fill in, is not a run.
 func TaskFromEnv(value string) (db, run, receipt string, ok bool) {
-	var v struct {
-		DB      string `json:"db"`
-		Run     string `json:"run"`
-		Receipt string `json:"receipt"`
-	}
+	v, ok := parseTaskEnvironment(value)
+	return v.DB, v.Run, v.Receipt, ok
+}
+
+type taskEnvironment struct {
+	DB            string `json:"db"`
+	Run           string `json:"run"`
+	Receipt       string `json:"receipt"`
+	CoordinatorDB string `json:"coordinator_db"`
+}
+
+func parseTaskEnvironment(value string) (taskEnvironment, bool) {
+	var v taskEnvironment
 	if json.Unmarshal([]byte(value), &v) != nil || v.DB == "" || v.Run == "" || v.Receipt == "" {
-		return "", "", "", false
+		return taskEnvironment{}, false
 	}
-	return v.DB, v.Run, v.Receipt, true
+	return v, true
 }
 
 // TaskMain is the entry for `messenger task-mcp --db DB --run RUN --receipt R`
 // and for `messenger task-mcp --from-env` (Cursor, D-049).
 func TaskMain(args []string) error {
 	if len(args) == 1 && args[0] == "--from-env" {
-		db, run, receipt, ok := TaskFromEnv(os.Getenv(TaskEnvVariable))
+		v, ok := parseTaskEnvironment(os.Getenv(TaskEnvVariable))
 		if !ok {
 			return serveTask(nil, "", "", os.Stdin, os.Stdout)
 		}
-		return ServeTask(db, run, receipt, os.Stdin, os.Stdout)
+		return serveTaskRun(v.DB, v.Run, v.Receipt, v.CoordinatorDB, os.Stdin, os.Stdout)
 	}
 	values := map[string]string{}
 	for i := 0; i+1 < len(args); i += 2 {
@@ -252,7 +314,7 @@ func TaskMain(args []string) error {
 	if db == "" || run == "" || receipt == "" {
 		return errors.New("task-mcp requires --db, --run and --receipt")
 	}
-	return ServeTask(db, run, receipt, os.Stdin, os.Stdout)
+	return serveTaskRun(db, run, receipt, values["--coordinator-db"], os.Stdin, os.Stdout)
 }
 
 // taskImageArgs reads the pictures a worker names (T-175). Relative paths

@@ -15,7 +15,9 @@ import (
 
 // networkInterval is how often the client sends its task messages and reads
 // the messages of other computers (T-037).
-var networkInterval = 3 * time.Second
+const networkInterval = 3 * time.Second
+
+const networkStreamInterval = 600 * time.Millisecond
 
 // peersEvery is how many rounds pass between updates of the list of the
 // network's computers that the coordinator reads.
@@ -77,24 +79,51 @@ func (s *Supervisor) peerName(id string) string {
 }
 
 // runNetwork exchanges task messages with the network until ctx ends.
-func (s *Supervisor) runNetwork(ctx context.Context) {
-	ticker := time.NewTicker(networkInterval)
-	defer ticker.Stop()
-	for {
+func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
+	regular := time.NewTicker(interval)
+	defer regular.Stop()
+	stream := time.NewTicker(networkStreamInterval)
+	defer stream.Stop()
+
+	fullRound := func() bool {
 		s.networkRound(ctx)
-		// Row 30: a task the other computer has not accepted in time is
-		// reported to the coordinator once; nothing is retried.
+		// Operations that track contact and acceptance keep their normal cadence.
 		_, _ = s.store.NoteUnaccepted(time.Now())
-		// T-177: one event when contact with every other computer is
-		// lost, and one when it is back.
 		if kind, err := s.store.NoteNetworkContact(time.Now()); err == nil && kind != "" {
 			journal.Printf("network: %s", kind)
 		}
+		if s.server == nil || s.networkProblem() != "" {
+			return false
+		}
+		if _, ok := s.server.Network(); !ok {
+			return false
+		}
+		return s.store.HasRunningNetworkTasks(ctx)
+	}
+	streaming := fullRound()
+	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-regular.C:
+			streaming = fullRound()
 		case <-s.networkWake:
+			streaming = fullRound()
+		case <-stream.C:
+			if !streaming {
+				continue
+			}
+			n, ok := s.server.Network()
+			s.net.mu.Lock()
+			currentBroker := s.net.broker
+			s.net.mu.Unlock()
+			if !ok || n.BrokerID != currentBroker {
+				streaming = false
+				continue
+			}
+			problem := s.exchangeNetworkMessages(ctx, n)
+			s.setNetworkProblem(problem)
+			streaming = problem == ""
 		}
 	}
 }
@@ -169,8 +198,17 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 			return
 		}
 	}
-	// Send, read, then send what the read messages caused (an acceptance,
-	// a refusal), so a reply does not wait for the next round.
+	problem := s.exchangeNetworkMessages(ctx, n)
+	if refresh {
+		if p := s.shareTasks(ctx, n); problem == "" {
+			problem = p
+		}
+	}
+	s.setNetworkProblem(problem)
+}
+
+func (s *Supervisor) exchangeNetworkMessages(ctx context.Context, n broker.Network) string {
+	// Send, read, then send any replies produced by the incoming messages.
 	problem := s.sendOutbox(ctx, n)
 	if p := s.readInbox(ctx, n); problem == "" {
 		problem = p
@@ -184,12 +222,7 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 	if problem == "" {
 		problem = s.sendOutbox(ctx, n)
 	}
-	if refresh {
-		if p := s.shareTasks(ctx, n); problem == "" {
-			problem = p
-		}
-	}
-	s.setNetworkProblem(problem)
+	return problem
 }
 
 // sharedDays is how far back a computer shares the tasks it started.

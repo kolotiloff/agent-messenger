@@ -1084,3 +1084,13 @@ Open pictures in the main window and update wheel zoom once per frame around the
 ## D-284 — Keep the conversation date below its tab
 
 Each conversation starts below its own tab. Its centered date is the first item in the thread and scrolls with the messages. Panes without a dated conversation omit the date. The sidebar limits ring uses one neutral color. An accent arc represents measured context usage in the reply footer.
+
+## D-286 — Enable coordination through the owner's chat message
+
+T-396 records a project-local grant when an owner message in a chat running on this computer explicitly begins with the coordinator directive. The grant follows the same saved conversation across turns. Only the current run may use the project task tools, after Kotel verifies the run receipt and conversation identity. An assigned task cannot grant itself coordinator tools. The standalone worker guard and the executor's access policy stay in force.
+
+The existing claim still selects one active coordinator per project on each computer. Assignments use the ordinary network route, so questions and reports go to the computer that assigned them. A direct chat reads them through the project's replayable event stream. A stopped turn can read them again when the owner resumes it. The sidebar reflects the local claim.
+
+## D-287 — Keep live progress in the conversation
+
+Use the shared chat status style for delivery, wait and outcome messages. Keep the worker row visible while waiting for its first output, including after a reasoning phase ends. Once output starts, show live labels only for an observed phase or an outstanding wait. Render partial replies from provider events and replace the preview with the completed text when available. Use a shorter mailbox interval while a remote run can produce output, preserving the ordinary cadence for presence, acceptance checks and shared lists.

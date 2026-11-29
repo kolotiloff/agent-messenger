@@ -279,7 +279,8 @@ if (require.main === module) (async()=>{
     const personalThread=personalPage.locator('#thread');
     const status=personalThread.locator('.am-turn-progress');
     await status.getByText('Ждёт запуска',{exact:true}).waitFor();
-    assert.equal(await status.evaluate(node=>node.parentElement.id),'thread');
+    assert.equal(await status.evaluate(node=>node.parentElement.className),'am-message-content');
+    assert.match(await status.locator('xpath=ancestor::article').locator('.am-meta').textContent(),/Claude/);
     assert.equal(await personalPage.locator('.am-chat-footer .am-turn-progress').count(),0);
     const outgoing=personalThread.locator('.am-outgoing');
     assert.equal(await outgoing.filter({hasText:'Личный чат'}).locator('.am-meta').count(),0);
@@ -291,7 +292,7 @@ if (require.main === module) (async()=>{
     replyItems.push({kind:'thinking_start',title:'fixture',at:iso(0)});
     await status.getByText('Размышляет',{exact:true}).waitFor();
     replyItems.push({kind:'thinking_end',title:'fixture',at:iso(0)});
-    await status.waitFor({state:'detached'});
+    await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
     replyItems.push(
       {kind:'tool',title:'Команда',text:'go version',at:iso(0)},
       {kind:'command_end',title:'version',at:iso(0)},
@@ -392,7 +393,7 @@ if (require.main === module) (async()=>{
     await preview.locator('#task-head').getByRole('button',{name:'Закрыть вкладку Параллельная задача',exact:true}).waitFor();
     assert.equal(await chatDate.evaluate(node=>getComputedStyle(node).alignSelf),'center');
     assert.equal(await thread.locator('.am-outgoing .am-message-content').first().evaluate(node=>getComputedStyle(node).padding),'12px');
-    const reportStatus=thread.locator('.am-delivery-close');
+    const reportStatus=thread.locator('.am-chat-status').filter({hasText:'Отчёт отправлен координатору'});
     await reportStatus.waitFor();
     assert.equal(await reportStatus.locator('time').count(),0);
     assert.match(await reportStatus.getAttribute('title'),/\d{2}:\d{2}/);

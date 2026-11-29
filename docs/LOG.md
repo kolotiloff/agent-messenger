@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Conversation statuses and remote partial output
+
+Apply one style to service captions in the conversation, and retain the worker header while awaiting first output. Use real provider chunks and shorten the mailbox interval while network runs are active. A simulated standalone coordinator verified report delivery and unchanged executor permissions. Browser and loopback fixtures used fictional tasks. Queued for the next release.
+
+## 2026-11-29 — T-396 — Coordinate through a direct chat
+
+Added an explicit owner-message opt-in and exposed the existing project task tools in the saved conversation. Fake two-computer fixtures covered delegation and delivery of a worker's report in the original chat on both storage layouts. Store tests verified receipt checks and preserved session identity across continuation. Queued for the next release.
+
 ## 2026-11-29 — T-391 — Display the installed build in network updates
 
 Keep the complete installed version in the review column, including the build number. Verify the same-release update case, the version during installation, and the replacement after the device confirms the update.
