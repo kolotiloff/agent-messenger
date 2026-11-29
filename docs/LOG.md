@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-398 and T-399 — File availability and separate agent history
+
+Mark confirmed missing paths in report cards and keep the existing file viewer for available paths. Add an explicit per-agent profile choice for future tasks and retain the saved profile of existing tasks. Use browser fixtures and offline tests for the file rows, profile selection and saved task binding. Queued for the next release.
+
 ## 2026-11-29 — T-397 — Conversation statuses and remote partial output
 
 Apply one style to service captions in the conversation, and retain the worker header while awaiting first output. Use real provider chunks and shorten the mailbox interval while network runs are active. A simulated standalone coordinator verified report delivery and unchanged executor permissions. Browser and loopback fixtures used fictional tasks. Queued for the next release.

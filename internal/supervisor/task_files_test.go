@@ -7,6 +7,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,6 +95,27 @@ func TestReadTaskFileScopesAndBounds(t *testing.T) {
 		if _, err := readTaskFile(ctx, root, path, "preview"); err == nil {
 			t.Errorf("file escaped its project: %q", path)
 		}
+	}
+}
+
+func TestMissingTaskFilesUsesRegisteredLocalCopy(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("local"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	missing := `d:\projects\game\Docs\Notes.md`
+	paths := []string{missing, "README.md", `D:\Projects\Other\README.md`, "../not-in-project.md"}
+	if err := os.Symlink(t.TempDir(), filepath.Join(root, "elsewhere")); err == nil {
+		paths = append(paths, "elsewhere/outside.md")
+	}
+	if got := MissingTaskFiles(`D:\Projects\Game`, root, true, paths); !slices.Equal(got, []string{missing}) {
+		t.Fatalf("missing files = %q", got)
+	}
+	if got := MissingTaskFiles(root, root, false, []string{"README.md", "missing.md"}); !slices.Equal(got, []string{"missing.md"}) {
+		t.Fatalf("missing local files = %q", got)
+	}
+	if got := MissingTaskFiles(`D:\Projects\Game`, filepath.Join(root, "unknown"), true, paths); len(got) != 0 {
+		t.Fatalf("unknown folder reported as missing files = %q", got)
 	}
 }
 

@@ -1094,3 +1094,11 @@ The existing claim still selects one active coordinator per project on each comp
 ## D-287 — Keep live progress in the conversation
 
 Use the shared chat status style for delivery, wait and outcome messages. Keep the worker row visible while waiting for its first output, including after a reasoning phase ends. Once output starts, show live labels only for an observed phase or an outstanding wait. Render partial replies from provider events and replace the preview with the completed text when available. Use a shorter mailbox interval while a remote run can produce output, preserving the ordinary cadence for presence, acceptance checks and shared lists.
+
+## D-288 — Confirm local file availability in conversation cards
+
+Check report and change-card paths inside the registered local copy of the task project. Show a muted caption and plain text for confirmed missing files. Leave existing links available when local project state or path availability cannot be established. Use the same path scope as the file viewer.
+
+## D-289 — Separate the history of future tasks by profile
+
+Agent settings can prepare and select a profile under the computer's Kotel data directory. Tasks retain their saved profile for all subsequent runs. The action leaves existing histories and credentials in place. Cursor needs separate overrides for configuration and history, and still uses shared sign-in. A marker limits the extra history override to managed profiles so earlier custom profiles keep their original history location.

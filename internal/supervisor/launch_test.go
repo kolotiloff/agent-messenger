@@ -6,6 +6,35 @@ import (
 	"testing"
 )
 
+func TestManagedAgentProfileSelectsSeparateHistory(t *testing.T) {
+	root := t.TempDir()
+	for provider, key := range map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "cursor": "CURSOR_CONFIG_DIR"} {
+		t.Run(provider, func(t *testing.T) {
+			dir, err := PrepareAgentProfile(root, provider)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again, err := PrepareAgentProfile(root, provider); err != nil || again != dir {
+				t.Fatalf("profile changed on reopen: %q %v", again, err)
+			}
+			parent := []string{key + "=shared-config", "CURSOR_DATA_DIR=shared-data"}
+			env := ProfileEnvironment(parent, provider, dir)
+			if got := envValue(env, key); got != dir {
+				t.Fatalf("profile override = %q", got)
+			}
+			if provider == "cursor" {
+				if got := envValue(env, "CURSOR_DATA_DIR"); got != dir {
+					t.Fatalf("new history directory = %q", got)
+				}
+				legacy := ProfileEnvironment(parent, provider, t.TempDir())
+				if got := envValue(legacy, "CURSOR_DATA_DIR"); got != "shared-data" {
+					t.Fatalf("previous history directory = %q", got)
+				}
+			}
+		})
+	}
+}
+
 func TestProfileEnvReplacesInheritedProfile(t *testing.T) {
 	parent := []string{"HOME=/users/me", "CODEX_HOME=/wrong", "CLAUDE_CONFIG_DIR=/also-wrong", "PATH=/bin"}
 	env := profileEnv(parent, "codex", "/profiles/codex-a")

@@ -1508,7 +1508,9 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 .am-compose[data-context-only]>:not(#answer-context):not(#answer-token-menu){display:none}
 
 #am-concept .am-file-change-row { display:flex; align-items:baseline; justify-content:space-between; gap:var(--am-gap-control); overflow-wrap:anywhere; }
-#am-concept .am-file-change-row > button.am-file-link { min-block-size:0; }
+#am-concept .am-file-change-name { display:flex; flex:1; flex-wrap:wrap; align-items:baseline; column-gap:var(--am-gap-control); min-inline-size:0; }
+#am-concept .am-file-change-name > button.am-file-link { min-block-size:0; }
+#am-concept .am-file-unavailable { margin-inline-start:auto; }
 #am-concept .am-file-counts { display:inline-flex; flex:none; gap:var(--am-space-1); font-variant-numeric:tabular-nums; }
 #am-concept .am-file-changes-more[open] { display:flex; flex-direction:column; }
 #am-concept .am-file-changes-more > summary { align-self:flex-start; order:1; margin-block-start:var(--am-gap-control); color:var(--am-muted); font-size:var(--am-text-s); }

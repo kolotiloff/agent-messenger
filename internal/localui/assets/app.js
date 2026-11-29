@@ -4227,6 +4227,38 @@
     else file.counted=false;
     files.set(path,file);
   }
+  const fileAvailability=new Map();
+  function markMissingFiles(source,links){
+    const now=Date.now();
+    const unchecked=new Set();
+    const fileKey=path=>JSON.stringify([source.scope,path]);
+    for(const link of links){
+      const path=link.title;
+      if(!path||path.length>4096)continue;
+      const cached=fileAvailability.get(fileKey(path));
+      if(cached?.until>now)continue;
+      unchecked.add(path);
+    }
+    const paths=[...unchecked];
+    for(let start=0;start<paths.length;start+=32){
+      const batch=paths.slice(start,start+32);
+      const result=postAPI('/api/task-file-status',{task:source.scope,paths:batch})
+        .then(result=>new Set(result.missing),()=>new Set());
+      for(const path of batch){
+        fileAvailability.set(fileKey(path),{until:now+10000,missing:result.then(missing=>missing.has(path))});
+      }
+    }
+    for(const link of links){
+      fileAvailability.get(fileKey(link.title))?.missing.then(missing=>{
+        if(!missing||!link.isConnected)return;
+        const text=el('span',link.textContent);
+        text.title=link.title;
+        const note=el('span',tr('(нет на этом компьютере)'),'am-muted am-file-unavailable');
+        link.replaceWith(text,note);
+      });
+    }
+    while(fileAvailability.size>1024)fileAvailability.delete(fileAvailability.keys().next().value);
+  }
   function fileChangeCard(files,key,fileSource,reported=false){
     const card=el('section',undefined,'am-card am-card-compact am-file-changes');
     const header=el('div',undefined,'am-card-head');
@@ -4249,14 +4281,20 @@
       el('span',tr('Свернуть список'),'am-file-less-label'));
     more.append(disclosure);
     let index=0;
+    const links=[];
     for(const [path,file] of files){
       const row=el('div',undefined,'am-file-change-row am-small');
       const label=file.raw||path;
-      row.append(fileSource&&window.taskFiles?window.taskFiles.link(label,label,fileSource):el('span',label));
+      const link=fileSource&&window.taskFiles?window.taskFiles.link(label,label,fileSource):el('span',label);
+      if(link.tagName==='BUTTON')links.push(link);
+      const name=el('div',undefined,'am-file-change-name');
+      name.append(link);
+      row.append(name);
       if(file.counted)row.append(counts(file.added,file.removed));
       (index++<3?rows:more).append(row);
     }
     if(files.size>3)rows.append(more);
+    if(links.length)markMissingFiles(fileSource,links);
     return card;
   }
   // A provider snapshot replaces the preview of the same text. Keep an
@@ -6307,10 +6345,26 @@
     if(previous)previous.replaceWith(steps);
     else $('agent-models-open').closest('.am-agent-settings-rows').append(steps);
   }
+  async function selectManagedAgentProfile(){
+    const provider=setupProvider, button=$('agent-profile-managed');
+    if(button.disabled||!$('agent-cli').value.trim())return;
+    button.disabled=true;
+    try{
+      const result=await postAPI('/api/agent-profile',{provider});
+      if(setupProvider!==provider||!$('agent-setup').open)return;
+      $('agent-profile').value=result.environment;
+      await saveAgentPaths();
+    }catch(error){
+      if(setupProvider===provider)setStatus('agent-save-status',error.message);
+    }finally{button.disabled=false;}
+  }
   function openAgentSetup(provider){
     setupProvider=provider;const a=(view?.agents||[]).find(x=>x.agent===provider),found=discovery.find(d=>d.provider===provider);
     $('agent-setup-title').textContent=tr('Настройки: ')+names[provider];
     $('agent-setup-note').hidden=provider!=='cursor';
+    $('agent-profile-description').textContent=provider==='cursor'
+      ?tr('Новые задачи Kotel получат отдельную историю. Вход в Cursor остаётся общим.')
+      :tr('Новые задачи Kotel получат отдельную историю. Войдите в аккаунт в новом профиле.');
     $('agent-cli').value=a?.cli||found?.cli||'';$('agent-profile').value=a?.environment||found?.environment||'';
     $('agent-models-open').disabled=!view;
     setStatus('agent-save-status','');
@@ -6326,7 +6380,7 @@
       const response=await fetch('/api/check-cli',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(selection),cache:'no-store',signal:AbortSignal.timeout(22000)});
       if(!response.ok)throw Error(response.status===409?tr('Проверка уже выполняется.'):response.status===422?tr('Проверьте путь к программе и профилю.'):tr('Проверка не выполнена.'));
       const result=await response.json();if(result.ok!==true)throw Error(tr('Ответ проверки не подтверждён.'));
-      agentChecks.set(selection.provider,result.check);return result.check;
+      return result.check;
     });
     checkQueue=run.catch(()=>{});return run;
   }
@@ -6341,8 +6395,16 @@
     const selection=agentPaths(provider);if(!selection.cli)return;
     rowNote.delete(provider+':auth');
     checking.add(provider);renderAgents();
-    try{await runCheck(selection);}catch(error){agentChecks.set(provider,{authentication:{state:'unknown'}});if(!quiet)showError(error);}
-    finally{checking.delete(provider);renderAgents();}
+    const current=()=>{
+      const paths=agentPaths(provider);
+      return paths.cli===selection.cli&&paths.environment===selection.environment;
+    };
+    try{const result=await runCheck(selection);if(current())agentChecks.set(provider,result);}
+    catch(error){if(current()){agentChecks.set(provider,{authentication:{state:'unknown'}});if(!quiet)showError(error);}}
+    finally{
+      checking.delete(provider);renderAgents();
+      if(!current())checkCard(provider,true);
+    }
   }
   // The window checks the agents by itself once it knows them, so the cards
   // show the version and login without a click.
@@ -6372,7 +6434,8 @@
     if(a&&a.cli===cli&&(a.environment||'')===environment)return;
     setStatus('agent-save-status','');
     try{await postAPI('/api/agent-set',{provider,cli,environment});
-      viewSignature='';await refresh();if(setupProvider===provider)openAgentSetup(provider);checkCard(provider);}
+      agentChecks.delete(provider);
+      viewSignature='';await refresh();if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);checkCard(provider);}
     catch(error){setStatus('agent-save-status',error.message);}
   }
   const modelPicker=$('agent-model-picker');
@@ -7252,6 +7315,7 @@
   macTitlebar();
   $('agent-cli-find').addEventListener('click',()=>installAgent(setupProvider,'find'));
   $('agent-cli-pick').addEventListener('click',()=>pick('agent-cli','file','agent-save-status'));
+  $('agent-profile-managed').addEventListener('click',selectManagedAgentProfile);
   $('agent-profile-pick').addEventListener('click',()=>pick('agent-profile','folder','agent-save-status'));
   $('restart-dialog').addEventListener('cancel',event=>{
     event.preventDefault();if(restart.wait){restartWaitDetails=false;renderRestart();}

@@ -24,6 +24,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       let cursorServerName = 'kotel';
       let machineOrder = null, machinePeers = undefined, peerLasting = true;
       let setupStates = [], installed = false;
+      let codexProfile = '';
       let updates = [];
       let autoUpdate = false, autoSupported = false, autoRefuse = false;
       const writes = [];
@@ -67,6 +68,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             if(state.action==='find')setupStates.filter(s=>s.provider===state.provider&&s.action==='install').forEach(s=>s.state='recovered');
             return route.fulfill({json:state});
           }
+          if (pathname === '/api/agent-profile') return route.fulfill({json:{ok:true,environment:'/fictional/data/agent-profiles/codex'}});
+          if (pathname === '/api/agent-set') codexProfile=route.request().postDataJSON().environment;
           if (pathname === '/api/agent-trust') trusted=true;
           if (pathname === '/api/agent-login') {
             if(route.request().postDataJSON().provider==='cursor')return route.fulfill({status:400,json:{ok:false,detail:'Каталог профиля агента недоступен: /fictional/missing-profile. Проверьте путь к профилю в настройках агента.'}});
@@ -80,7 +83,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         const fixtures = {
           '/api/window': {projects: created ? [{name: 'Welcome test'}] : [], project: created ? 'Welcome test' : '',
             folder: created ? '/fictional/project' : '', messenger: '/fictional/messenger', data_root: '/fictional/data',
-            agents: [...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted'}}] : [])], tasks: [],
+            agents: [...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted'}}] : [])], tasks: [],
             coordinator: {connected, client: 'cursor-vscode', active: coordinatorActive},
             cursor_link: {state: connected ? 'connected' : created ? 'missing' : 'no_folder', ...(connected ? {server_name: cursorServerName} : {})},
             computer_name: 'Theme test', tasks_enabled: true},
@@ -500,6 +503,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#agent-cli-find').click();
       await agentSetup.getByText('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.',{exact:true}).waitFor();
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-find').map(w=>w.body),[{provider:'codex',action:'find'},{provider:'codex',action:'find'}]);
+      const managedProfile = '/fictional/data/agent-profiles/codex';
+      await agentSetup.getByRole('button',{name:'Отдельный профиль Kotel'}).click();
+      await page.waitForFunction(value=>document.querySelector('#agent-profile').value===value,managedProfile);
+      await agentSetup.getByRole('button',{name:'Войти',exact:true}).click();
+      assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-set').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
+      assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
+      await page.locator('#toasts .am-toast-close').click();
       // T-182: the internet scope asks for the external address and sends it.
       await page.locator('#agent-setup-close').click();
       await page.locator('[data-tab=server]').click();

@@ -632,6 +632,7 @@ if (require.main === module) (async()=>{
       if(url.pathname==='/api/self-update')return {json:{installed_version:'1.0.9',version:'1.0.10',state:'available'}};
       if(url.pathname==='/api/task-start')return {json:{ok:true,result:directTask.id}};
       if(url.pathname==='/api/task-note')return {json:{ok:true}};
+      if(url.pathname==='/api/task-file-status')return {json:{ok:true,missing:['b.md','d.md']}};
       if(url.pathname==='/api/pick')return {json:{ok:true,path:'/fictional/project/notes.txt',attachments:[{path:'notes.txt',data:'AAH/'}]}};
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===directTask.id){
         const at=iso(24*60+5);
@@ -1310,9 +1311,15 @@ if (require.main === module) (async()=>{
       await conversation.getByText('Проверяю настройки',{exact:true}).waitFor();
       const changed=conversation.locator('.am-file-changes');
       await changed.getByText('+8',{exact:true}).waitFor();
+      await changed.getByText('(нет на этом компьютере)',{exact:true}).first().waitFor();
+      assert.equal(await changed.getByRole('button',{name:'a.md',exact:true}).count(),1);
+      assert.equal(await changed.getByRole('button',{name:'b.md',exact:true}).count(),0);
+      assert.equal(await changed.getByText('b.md',{exact:true}).isVisible(),true);
+      assert.equal(await changed.getByRole('button',{name:'c.md',exact:true}).count(),1);
       assert.equal(await changed.getByText('d.md',{exact:true}).isVisible(),false);
       await changed.locator('summary').click();
       await changed.getByText('d.md',{exact:true}).waitFor();
+      assert.equal(await changed.getByRole('button',{name:'d.md',exact:true}).count(),0);
       assert(await conversation.locator('details[data-key="progress-1"]').evaluate(node=>
         Boolean(node.compareDocumentPosition(node.parentNode.querySelector('.am-disposition')) & Node.DOCUMENT_POSITION_FOLLOWING)));
       await ownerBubble.waitFor();

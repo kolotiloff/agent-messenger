@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -65,24 +66,72 @@ func (s *Supervisor) TaskFile(ctx context.Context, id, path, action string) (any
 
 // ReadTaskFileForProject uses project roots already resolved from trusted task state.
 func ReadTaskFileForProject(ctx context.Context, executorFolder, localFolder string, remote bool, path, action string) (taskFileView, error) {
-	root, err := filepath.EvalSymlinks(localFolder)
+	root, err := taskFileRoot(executorFolder, localFolder, remote)
 	if err != nil {
+		return taskFileView{}, err
+	}
+	relative, ok := taskFilePath(root, executorFolder, path, remote)
+	if !ok {
 		return taskFileView{}, core.ErrRejected
+	}
+	view, err := readTaskFile(ctx, root, relative, action)
+	view.LocalCopy = remote
+	return view, err
+}
+
+// MissingTaskFiles reports only files confirmed absent inside the local project.
+func MissingTaskFiles(executorFolder, localFolder string, remote bool, paths []string) []string {
+	missing := make([]string, 0)
+	root, err := taskFileRoot(executorFolder, localFolder, remote)
+	if err != nil {
+		return missing
+	}
+	for _, path := range paths {
+		relative, ok := taskFilePath(root, executorFolder, path, remote)
+		if !ok {
+			continue
+		}
+		file, err := openTaskFile(root, relative)
+		if err == nil {
+			file.Close()
+		} else if errors.Is(err, os.ErrNotExist) {
+			missing = append(missing, path)
+		}
+	}
+	return missing
+}
+
+func taskFileRoot(executorFolder, localFolder string, remote bool) (string, error) {
+	root, err := filepath.EvalSymlinks(localFolder)
+	if err != nil || !filepath.IsAbs(root) {
+		return "", core.ErrRejected
+	}
+	if !remote {
+		taskRoot, err := filepath.EvalSymlinks(executorFolder)
+		if err != nil || taskRoot != root {
+			return "", core.ErrRejected
+		}
+	}
+	return root, nil
+}
+
+func taskFilePath(root, executorFolder, path string, remote bool) (string, bool) {
+	if path == "" || len(path) > 4096 || strings.ContainsAny(path, "\x00\r\n") {
+		return "", false
 	}
 	if remote {
-		relative, ok := localCopyPath(executorFolder, path)
-		if !ok {
-			return taskFileView{}, core.ErrRejected
+		path, ok := localCopyPath(executorFolder, path)
+		return filepath.FromSlash(path), ok
+	}
+	if filepath.IsAbs(path) {
+		var err error
+		path, err = filepath.Rel(root, path)
+		if err != nil {
+			return "", false
 		}
-		view, err := readTaskFile(ctx, root, relative, action)
-		view.LocalCopy = true
-		return view, err
 	}
-	taskRoot, err := filepath.EvalSymlinks(executorFolder)
-	if err != nil || taskRoot != root {
-		return taskFileView{}, core.ErrRejected
-	}
-	return readTaskFile(ctx, root, path, action)
+	path = filepath.FromSlash(path)
+	return path, filepath.IsLocal(path) && path != "." && !strings.Contains(path, ":")
 }
 
 // An absolute reference must belong to the executor's recorded folder.
@@ -117,15 +166,8 @@ func localCopyPath(executorFolder, reference string) (string, bool) {
 }
 
 func readTaskFile(ctx context.Context, root, path, action string) (taskFileView, error) {
-	if filepath.IsAbs(path) {
-		var err error
-		path, err = filepath.Rel(root, path)
-		if err != nil {
-			return taskFileView{}, core.ErrRejected
-		}
-	}
-	path = filepath.FromSlash(path)
-	if !filepath.IsLocal(path) || path == "." || strings.Contains(path, ":") {
+	path, ok := taskFilePath(root, root, path, false)
+	if !ok {
 		return taskFileView{}, core.ErrRejected
 	}
 	full := filepath.Join(root, path)
