@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-371 T-384 — Prepare preview 204 for device acceptance
+
+The owner requested publication of the integrated changes for morning device checks. The onboarding and dictation fixtures now answer the read-only task receipt poll separately from mutations. The existing assertions still reject unexpected writes. T-344 remains blocked and the current note queue stays active.
+
 ## 2026-11-29 — T-371 T-374 T-384 T-388 T-389 T-397 T-402 — Integrate the next preview candidate
 
 Codex integrated seven follow-ups into draft PR #279 and repeated the targeted browser checks. Two independent audits on the first candidate found HTML menu geometry and focus, voice selection and installation, repeated speech reads and stalled playback, command row ordering and delayed scroll issues. The integrated fixes retain the feature behavior and add regression coverage. The report for T-389 records the local broker attachment validation. Repeat audits checked the integrated tree in both browser engines. The follow-up covers the HTML toggle and Tab and wheel dismissal, delayed scroll after more than two paint frames, and unchanged speech snapshots. It also updates the browser selectors for the menu and archive. A delayed Codex usage response could take focus from a newer composer command. The affected fixture reproduced the issue on the previous head and passed after the focus guard in both browser engines. The remote metadata follow-up restores unread receipts across window ports. Both browser engines and a Go fixture with the local HTTP server, control socket and SQLite exercised recovery after an unconfirmed response without resubmission. The live two-computer checks, durable Codex steering and publication remain open.

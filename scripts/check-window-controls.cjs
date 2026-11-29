@@ -43,6 +43,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       });
       await context.route('**/*', async route => {
         const pathname = new URL(route.request().url()).pathname;
+        if (pathname === '/api/task-metadata-notices') return route.fulfill({json: {ok: true, result: []}});
         if (route.request().method() === 'POST') {
           writes.push({path: pathname, body: route.request().postDataJSON()});
           if (pathname === '/api/onboarding') {
