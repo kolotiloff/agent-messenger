@@ -92,3 +92,21 @@ func TestReadTaskFileScopesAndBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalCopyPath(t *testing.T) {
+	for _, test := range []struct{ folder, input, want string }{
+		{`D:\Dev\Game`, `d:\dev\GAME\Docs\Plan.md`, "Docs/Plan.md"},
+		{`D:\Dev\Game`, `Docs\Plan.md`, "Docs/Plan.md"},
+		{"/srv/game", "/srv/game/Docs/Plan.md", "Docs/Plan.md"},
+		{"/srv/game", "/srv/game-copy/Plan.md", ""},
+		{"/srv/game", "../Plan.md", ""},
+		{`D:\Dev\Game`, `D:\Dev\Game\..\Plan.md`, ""},
+		{`D:\Dev\Game`, `D:\..\Plan.md`, ""},
+		{"", "/Plan.md", ""},
+	} {
+		got, ok := localCopyPath(test.folder, test.input)
+		if ok != (test.want != "") || (ok && got != test.want) {
+			t.Errorf("localCopyPath(%q, %q) = %q, %t; want %q", test.folder, test.input, got, ok, test.want)
+		}
+	}
+}

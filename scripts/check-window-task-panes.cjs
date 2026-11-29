@@ -360,19 +360,26 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const reader=await fileView.boundingBox();
     const chatBoard=await board.boundingBox();
     assert(Math.abs(chatBoard.x+chatBoard.width-reader.x)<1,'reader is next to the chats');
+    const dockControl=page.getByRole('button',{name:'Открыть файл вкладкой чата',exact:true});
     if(macTitlebar){
-      const titlebarControl=page.getByRole('button',{name:'Развернуть файл',exact:true});
-      const expandBox=await titlebarControl.boundingBox();
+      const dockBox=await dockControl.boundingBox();
       await page.waitForFunction(box=>window.titlebarAreas?.holes.some(([x,y,w,h])=>
-        Math.abs(x-box.x)<1&&Math.abs(y-box.y)<1&&Math.abs(w-box.width)<1&&Math.abs(h-box.height)<1),expandBox);
-      const sidebar=page.locator('#computer-sidebar-toggle');
-      await sidebar.click();
-      await titlebarControl.click();
-      const nav=await sidebar.boundingBox(),fileTabBox=await fileTab.boundingBox();
-      assert(nav.x+nav.width<=fileTabBox.x);
-      await page.getByRole('button',{name:'Вернуть файл в колонку',exact:true}).click();
-      await sidebar.click();
+        Math.abs(x-box.x)<1&&Math.abs(y-box.y)<1&&Math.abs(w-box.width)<1&&Math.abs(h-box.height)<1),dockBox);
     }
+    await dockControl.click();
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    assert.equal(await fileTab.evaluate(node=>!!node.closest('.am-file-header[data-docked]')),true);
+    const ownerCell=fileView.locator('xpath=ancestor::*[@data-task-pane]');
+    const ownerTitle=await ownerCell.locator('.am-pane-header > .am-pane-tab > button[role=tab]').first().textContent();
+    await tab(ownerTitle).click();
+    await fileView.waitFor({state:'hidden'});
+    await fileTab.click();
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Вернуть файл в правую колонку',exact:true}).click();
+    const targetTab=tab(first);
+    await fileTab.dragTo(targetTab);
+    assert.equal(await fileView.locator('xpath=ancestor::*[@data-task-pane]').getAttribute('data-task-pane'),'game-1');
+    await page.getByRole('button',{name:'Вернуть файл в правую колонку',exact:true}).click();
     assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
     await tab(first).click();
     await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();

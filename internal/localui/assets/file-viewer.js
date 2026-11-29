@@ -213,10 +213,10 @@ window.taskFiles = (() => {
     return target;
   }
 
-  let layout, panel, tabs, body, status, actions, actionButton, expandButton, linkMenu;
+  let layout, panel, header, tabs, body, status, actions, actionButton, expandButton, linkMenu;
   const documents = [];
   const nativeSaves = new Map();
-  let active;
+  let active, dockAnchor, covered, dragged;
 
   function setup() {
     layout = document.getElementById('task-layout') || document.getElementById('am-concept');
@@ -227,7 +227,7 @@ window.taskFiles = (() => {
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', tr('Открытые файлы'));
     tabs.hidden = true;
-    const header = make('div', undefined, 'am-pane-header am-file-header');
+    header = make('div', undefined, 'am-pane-header am-file-header');
     actionButton = make('button', '⋯', 'am-icon-btn am-chrome-icon am-file-menu-button');
     actionButton.type = 'button';
     actionButton.title = tr('Действия с файлом');
@@ -238,8 +238,8 @@ window.taskFiles = (() => {
     actionButton.hidden = true;
     expandButton = make('button', undefined, 'am-icon-btn am-chrome-icon');
     expandButton.type = 'button';
-    expandButton.onclick = () => expand(!layout.hasAttribute('data-file-expanded'));
-    expand(false);
+    expandButton.onclick = () => dock(dockAnchor ? null : window.messengerFileTab?.());
+    updateDockButton();
     header.append(tabs, expandButton, actionButton);
     actions = make('div', undefined, 'am-select-menu am-context-menu am-file-actions');
     actions.id = 'am-file-actions';
@@ -272,39 +272,84 @@ window.taskFiles = (() => {
     body.setAttribute('role', 'tabpanel');
     panel.append(header, body);
     panel.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && layout.hasAttribute('data-file-expanded')) {
+      if (event.key === 'Escape' && dockAnchor) {
         event.preventDefault();
-        expand(false);
+        dock(null);
       }
+    });
+    layout.addEventListener('dragover', event => {
+      if (!dragged) return;
+      const anchor = window.messengerFileTab?.(event.target);
+      if (!anchor) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      anchor.classList.add('am-pane-drop');
+    });
+    layout.addEventListener('dragleave', event => {
+      const target = event.target.closest('.am-pane-drop');
+      if (target && !target.contains(event.relatedTarget)) target.classList.remove('am-pane-drop');
+    });
+    layout.addEventListener('drop', event => {
+      if (!dragged) return;
+      const anchor = window.messengerFileTab?.(event.target);
+      if (!anchor) return;
+      event.preventDefault();
+      show(dragged);
+      dock(anchor);
+      anchor.classList.remove('am-pane-drop');
+      dragged = null;
     });
     layout.append(panel);
   }
 
-  function expand(expanded) {
-    layout.toggleAttribute('data-file-expanded', expanded);
-    expandButton.title = tr(expanded ? 'Вернуть файл в колонку' : 'Развернуть файл');
-    expandButton.setAttribute('aria-label', expandButton.title);
-    expandButton.innerHTML = expanded
-      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6m0-6-6 6m16-10h-6V4m0 6 6-6"/></svg>'
-      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>';
+  function updateDockButton() {
+    const label = tr(dockAnchor ? 'Вернуть файл в правую колонку' : 'Открыть файл вкладкой чата');
+    expandButton.title = label;
+    expandButton.setAttribute('aria-label', label);
+    expandButton.innerHTML = dockAnchor
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zm0 5h16M9 5v5"/></svg>';
   }
 
-  function setActiveFile(shown) {
-    layout.toggleAttribute('data-file-active', shown);
-    panel.hidden = !shown;
-    actionButton.hidden = !shown;
-    if (!shown) expand(false);
+  function dock(anchor) {
+    if (!anchor && !dockAnchor) return;
+    dockAnchor = anchor || null;
+    if (!active && !dockAnchor && documents.length) show(documents.at(-1));
+    syncDock();
+    active?.button.focus({preventScroll:true});
+  }
+
+  function syncDock() {
+    if (!panel) return;
+    const content = dockAnchor && window.messengerFileContent?.(dockAnchor);
+    if (!content) dockAnchor = null;
+    if (covered && covered !== content) covered.removeAttribute('data-covered-by-file');
+    covered = content || null;
+    if (covered) {
+      if (dockAnchor.nextElementSibling !== header) dockAnchor.after(header);
+      if (covered.nextElementSibling !== panel) covered.after(panel);
+      covered.toggleAttribute('data-covered-by-file', !!active);
+    } else {
+      if (header.parentElement !== panel) panel.prepend(header);
+      if (panel.parentElement !== layout) layout.append(panel);
+    }
+    header.toggleAttribute('data-docked', !!dockAnchor);
+    header.hidden = !documents.length;
+    panel.hidden = !active;
+    actionButton.hidden = !active;
     tabs.hidden = !documents.length;
+    layout.toggleAttribute('data-file-active', !!active && !dockAnchor);
+    updateDockButton();
   }
 
-  function returnToChat() {
-    if (!active) return;
+  function showChat(anchor) {
+    if (!active || anchor !== dockAnchor) return;
     active.scroll = body.scrollTop;
     active.tab.removeAttribute('data-active');
     active.button.setAttribute('aria-selected', 'false');
     active = null;
     if (actions.matches(':popover-open')) actions.hidePopover();
-    setActiveFile(false);
+    syncDock();
   }
 
   function closeTab(doc) {
@@ -315,7 +360,10 @@ window.taskFiles = (() => {
     if (doc !== active) return;
     const next = documents[index] || documents[index - 1];
     if (next) { show(next); next.button.focus(); return; }
-    returnToChat();
+    active = null;
+    dockAnchor = null;
+    if (actions.matches(':popover-open')) actions.hidePopover();
+    syncDock();
     body.replaceChildren();
     actions.replaceChildren();
     const opener = doc.opener?.isConnected ? doc.opener : layout.querySelector('[role=tab][aria-selected=true], #thread');
@@ -338,6 +386,16 @@ window.taskFiles = (() => {
     close.title = tr('Закрыть') + ' ' + ref.name;
     close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     const doc = {ref, source, key, tab, button, opener:document.activeElement, scroll:0};
+    tab.draggable = true;
+    tab.ondragstart = event => {
+      dragged = doc;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', doc.ref.name);
+    };
+    tab.ondragend = () => {
+      dragged = null;
+      layout.querySelectorAll('.am-pane-drop').forEach(node => node.classList.remove('am-pane-drop'));
+    };
     button.onclick = () => show(doc);
     button.onkeydown = event => {
       if (event.key === 'Delete') { event.preventDefault(); closeTab(doc); return; }
@@ -372,8 +430,7 @@ window.taskFiles = (() => {
     };
     linkMenu.replaceChildren(
       item('Открыть файл', () => open(ref, source)),
-      ...(!source.remote
-        ? [item('Открыть в отдельном окне', () => open(ref, source, true))] : []),
+      item('Открыть в отдельном окне', () => open(ref, source, true)),
       item('Копировать путь', () => { void navigator.clipboard.writeText(ref.path).catch(() => {}); }),
     );
     linkMenu.showPopover();
@@ -449,7 +506,7 @@ window.taskFiles = (() => {
     if (location.pathname === '/task-pane' && window.parent !== window) {
       return window.parent.taskFiles.open(ref, source, separate, window.frameElement);
     }
-    if (separate && !source.remote) {
+    if (separate) {
       const popup = nativeWindow.webkit?.messageHandlers?.reportFileWindow ? undefined : createPreviewWindow();
       let shown = false;
       try {
@@ -459,7 +516,7 @@ window.taskFiles = (() => {
           return openTab(ref, source, opener, file);
         }
       } catch (error) {
-        return openTab(ref, source, opener, undefined, error.message);
+        return openTab(ref, source, opener, undefined, error);
       } finally {
         // A populated preview must stay open after the file request returns.
         if (popup && !shown) popup.close();
@@ -478,24 +535,26 @@ window.taskFiles = (() => {
       doc.ref = ref;
       doc.scroll = 0;
     }
-    if (!existing) doc.message = source.remote
-      ? tr('Откройте файл в Kotel на компьютере «{computer}».').replace('{computer}', () => source.remote)
-      : tr('Открываем файл…');
+    if (!existing) doc.message = tr('Открываем файл…');
     show(doc);
     doc.button.focus({preventScroll:true});
-    if (existing || source.remote) return;
+    if (existing) return;
     try {
-      if (failure) throw Error(failure);
+      if (failure) throw failure;
       doc.file = loaded || await source.request(ref, 'preview');
       doc.message = !doc.file.format ? tr(doc.file.can_save ? 'Этот формат нельзя прочитать в окне.' : 'Файл слишком большой для просмотра.') : '';
-    } catch (error) { doc.message = error.message; }
+    } catch (error) {
+      doc.message = source.remote && error.fileMissing
+        ? tr('Файла нет в локальной папке проекта. Он может быть на компьютере «{computer}».').replace('{computer}', () => source.remote)
+        : error.message;
+    }
     if (doc === active) render(doc, true);
   }
 
   function show(doc) {
     if (active && active !== doc) active.scroll = body.scrollTop;
     active = doc;
-    setActiveFile(true);
+    syncDock();
     for (const item of documents) {
       item.tab.toggleAttribute('data-active', item === doc);
       item.button.setAttribute('aria-selected', String(item === doc));
@@ -549,7 +608,7 @@ window.taskFiles = (() => {
     const {ref, source, file} = doc;
     const path = file?.path || ref.path;
     doc.button.title = path;
-    status.textContent = doc.message || '';
+    status.textContent = doc.message || (file?.local_copy ? tr('Локальная копия проекта') : '');
     body.replaceChildren(status);
     actions.replaceChildren();
     action('Копировать путь', 'copyPath', copy(doc, path));
@@ -589,5 +648,5 @@ window.taskFiles = (() => {
     const name = path.split(slash).pop();
     return name ? fileButton(label, reference(path) || {path, name, line:0}, source) : document.createTextNode(label);
   }
-  return {paragraph, link, open, saved, reportFileList};
+  return {paragraph, link, open, showChat, syncDock, saved, reportFileList};
 })();

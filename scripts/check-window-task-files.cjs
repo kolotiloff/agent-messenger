@@ -38,7 +38,10 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
       const report = document.querySelector('#report');
       report.append(
         window.taskFiles.paragraph(document.createElement('p'), 'See [Roadmap]\n(Docs/PLAN.md#L3).\nFiles: Docs/PLAN.md,\nDocs/Sub/More.txt', source, true),
-        window.taskFiles.paragraph(document.createElement('p'), '[Remote](Docs/PLAN.md)', {...source,remote:'Remote fixture'}, true),
+        window.taskFiles.paragraph(document.createElement('p'), '[Remote](Docs/PLAN.md)', {...source,remote:'Remote fixture',
+          request:async (ref, action) => ({...await source.request(ref, action),local_copy:true})}, true),
+        window.taskFiles.paragraph(document.createElement('p'), '[Missing](Missing.md)', {...source,remote:'Remote fixture',
+          request:async () => { throw Object.assign(Error('Missing'),{fileMissing:true}); }}, true),
       );
     });
     assert.equal(await page.getByRole('button',{name:'Docs/PLAN.md'}).count(),1);
@@ -58,14 +61,7 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
     const chat = await page.locator('.am-chat').boundingBox();
     const reader = await viewer.boundingBox();
     assert(Math.abs(chat.x + chat.width - reader.x) < 1);
-    assert(Math.abs(reader.width / (chat.width + reader.width) - 2 / 3) < .01);
-    await page.getByRole('button',{name:'Развернуть файл',exact:true}).click();
-    assert.equal(await page.locator('#report').isVisible(),false);
-    assert.equal((await viewer.boundingBox()).width,(await page.locator('#task-layout').boundingBox()).width);
-    await page.getByRole('button',{name:'Вернуть файл в колонку',exact:true}).press('Escape');
-    assert.equal(await page.locator('#report').isVisible(),true);
-    assert.deepEqual(await viewer.boundingBox(),reader);
-    assert(Math.abs(chat.y + chat.height - reader.y - reader.height) < 1);
+    assert(Math.abs(reader.width / (chat.width + reader.width) - 1 / 3) < .01);
     const fileActions = page.getByRole('button',{name:'Действия с файлом',exact:true});
     const menu = page.getByRole('menu');
     const action = async label => {
@@ -127,13 +123,19 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
     assert.equal(await viewer.isVisible(),false);
     assert.equal(await page.locator('#report').isVisible(),true);
     await page.getByRole('button',{name:'Remote',exact:true}).click();
-    await viewer.getByText('Откройте файл в Kotel на компьютере «Remote fixture».').waitFor();
+    await viewer.getByText('Локальная копия проекта').waitFor();
+    await viewer.getByRole('heading',{name:'Plan',exact:true}).waitFor();
+    await fileActions.click();
+    await menu.getByRole('menuitem',{name:'Открыть в текстовом редакторе'}).waitFor();
+    await fileActions.click();
+    await page.getByRole('button',{name:'Missing',exact:true}).click();
+    await viewer.getByText('Файла нет в локальной папке проекта. Он может быть на компьютере «Remote fixture».').waitFor();
     await fileActions.click();
     await menu.getByRole('menuitem',{name:'Копировать путь'}).waitFor();
     assert.equal(await menu.getByRole('menuitem').count(),1);
     assert.equal(await page.locator('#report').isVisible(),true);
     assert.deepEqual(await page.evaluate(() => window.fileRequests),[
-      ['Docs/PLAN.md','preview'],['Docs/PLAN.md','download'],['Docs/PLAN.md','download'],['Docs/Sub/More.txt','preview'],
+      ['Docs/PLAN.md','preview'],['Docs/PLAN.md','download'],['Docs/PLAN.md','download'],['Docs/Sub/More.txt','preview'],['Docs/PLAN.md','preview'],
     ]);
     console.log('Task file viewer passed ('+engine+')');
   } finally { await browser.close(); }

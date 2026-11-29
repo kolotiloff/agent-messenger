@@ -70,7 +70,7 @@ func TestTaskTravelsBetweenComputers(t *testing.T) {
 	journalDir := t.TempDir()
 	journal.Open(journalDir)
 	t.Cleanup(journal.Close)
-	a, _ := netComputer(t, ctx, "a")
+	a, folderA := netComputer(t, ctx, "a")
 	b, folderB := netComputer(t, ctx, "b")
 	if err := a.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
 		t.Fatal(err)
@@ -110,6 +110,20 @@ func TestTaskTravelsBetweenComputers(t *testing.T) {
 	if task.Folder != folderB || task.State != "running" {
 		t.Fatalf("a's task %+v", task)
 	}
+	if err := os.WriteFile(filepath.Join(folderA, "Plan.md"), []byte("# Local plan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"Plan.md", filepath.Join(folderB, "Plan.md")} {
+		value, err := a.TaskFile(ctx, id, path, "preview")
+		view, ok := value.(taskFileView)
+		if err != nil || !ok || !view.LocalCopy || view.Text != "# Local plan" {
+			t.Fatalf("local copy for %q: %+v, %v", path, view, err)
+		}
+	}
+	if _, err := a.TaskFile(ctx, id, filepath.Join(folderA, "Plan.md"), "preview"); err == nil {
+		t.Fatal("absolute reference outside the remote project was accepted")
+	}
+
 	raw, _ := os.ReadFile(filepath.Join(journalDir, journal.File))
 	for _, want := range []string{"sent to «Ноутбук»: start " + id, "received from", ": start " + id, ": accepted " + id} {
 		if !strings.Contains(string(raw), want) {

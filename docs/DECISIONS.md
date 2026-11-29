@@ -997,7 +997,7 @@ The owner or coordinator can send another message in the same saved worker conve
 
 ## D-267 — Project reference tabs
 
-A project file link opens a named tab in a dedicated reader column to the right of the visible chats. The reader takes two thirds of the space shared with the chats and can expand across it without changing the chat layout. The tab menu holds the available file operations and the Markdown source toggle. Switching chats leaves that column open. Explicit separate windows display a read-only text preview. File resolution continues to use the executor task and its registered local workspace. Relative references inside a document use that document's folder. A remote reference shows which computer holds the file.
+A project file link opens a named tab in a dedicated reader column to the right of the visible chats. The reader takes one third of the space shared with the chats. The header action docks its tabs after the active task tab, and dragging a file tab to another chat strip docks there. The conversation stays available from its original tab. The tab menu holds the available file operations and the Markdown source toggle. Switching chats leaves that column open. Explicit separate windows display a read-only text preview. Local tasks use the recorded workspace only while it matches the registered local folder. Remote references use the same project's registered local folder when the file exists there. Absolute remote paths must belong to the recorded executor workspace. Relative references inside a document use that document's folder. Local copies are labelled, and files that exist only on the executor are not transferred.
 
 ## D-268 — Keep permission details beside the model in an existing conversation
 

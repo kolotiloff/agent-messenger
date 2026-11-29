@@ -209,7 +209,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			return
 		}
 		if r.URL.Path == taskFileRoute {
-			serveTaskFile(w, r, call)
+			serveTaskFile(w, r, call, desktop.setupRoot)
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/api/model-catalog" {

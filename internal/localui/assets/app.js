@@ -657,7 +657,7 @@
     }
   }
   function syncTaskPanes(){
-    if(!paneBoard)return;
+    if(!paneBoard){window.taskFiles.syncDock();return;}
     const primary=$('task-primary-pane');
     const current=taskPanes.get(selectedTask);
     const usePrimary=!!current&&current.project===project;
@@ -705,12 +705,14 @@
     if(!visible){paneGrid.style.gridTemplateColumns='';paneGrid.style.gridTemplateRows='';}
     preservePaneFocus(()=>placePaneCaption(positions));
     paneBoard.toggleAttribute('data-single',visible<=1);
+    window.taskFiles.syncDock();
   }
   function activatePane(pane){
     // A regular tab can already be visible beside a split pane. Keep it
     // in that split when focus moves to another visible tab.
     if(paneActive&&paneActive!==pane&&!paneActive.cell.hidden&&!pane.cell.hidden)paneActive.placement='alongside';
     paneActive=pane;
+    window.taskFiles.showChat(pane.tab);
     taskWorkspaceCleared=false;
     if(draftOpen){closeTaskDraft();renderThread();}
     syncTaskPanes();renderMachines();
@@ -773,7 +775,7 @@
       tab.setAttribute('data-active','');label.setAttribute('aria-selected','true');
       strip.append(tab);
       const dismiss=()=>{clearTaskWorkspace();renderMachines();focusEmptyWorkspace();};
-      label.onclick=()=>$('thread').focus();
+      label.onclick=()=>{window.taskFiles.showChat(tab);$('thread').focus();};
       close.onclick=dismiss;
       label.onkeydown=event=>{
         if(event.key==='Delete'){event.preventDefault();dismiss();}
@@ -784,6 +786,23 @@
     primaryTab.tab.draggable=draggable;
     primaryTab.tab.ondragstart=draggable?event=>startPaneDrag(event,task,project,true):null;
     if(primaryTab.strip.parentNode!==head)head.replaceChildren(primaryTab.strip);
+  }
+  if(!paneHost){
+    window.messengerFileTab=target=>{
+      if(!target)return paneActive?.tab||(primaryTab?.tab.isConnected?primaryTab.tab:null);
+      const tab=target.closest('.am-pane-tab');
+      if(tab&&!tab.closest('.am-file-header')&&window.messengerFileContent(tab))return tab;
+      const cell=target.closest('.am-pane-header')?.closest('.am-pane-cell');
+      if(cell)return taskPanes.get(cell.dataset.taskPane)?.tab;
+      if(target.closest('.am-task-toolbar')&&!target.closest('.am-file-header,#list-toggle'))return window.messengerFileTab();
+    };
+    window.messengerFileContent=anchor=>{
+      if(!anchor.isConnected)return null;
+      if(anchor===primaryTab?.tab)return $('task-layout').querySelector('.am-chat > .am-chat-body');
+      const pane=[...taskPanes.values()].find(item=>item.tab===anchor);
+      if(!pane||pane.cell.hidden)return null;
+      return [...pane.cell.children].find(child=>child.matches('.am-chat,.am-pane-conversation')&&!child.hidden);
+    };
   }
   function openTaskPane(task,name,placement='tab',restore=false,layout=null,target=''){
     if(!paneBoard){
@@ -3676,7 +3695,11 @@
           body:JSON.stringify({task:t.id,path:ref.path,action}),cache:'no-store',signal:AbortSignal.timeout(4500),
         });
         if(response.status===502)throw outdatedMessage();
-        if(!response.ok)throw Error(tr('Файл недоступен в локальной папке этой задачи.'));
+        if(!response.ok){
+          const error=Error(tr('Файл недоступен в локальной папке этой задачи.'));
+          error.fileMissing=response.status===404;
+          throw error;
+        }
         return response.json();
       },
     };
@@ -6431,7 +6454,7 @@
     new ResizeObserver(later).observe(document.documentElement);
     if(toolbar)new ResizeObserver(later).observe(toolbar);
     const layout=$('task-layout');
-    new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-file-expanded']});
+    new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-covered-by-file']});
     new MutationObserver(later).observe($('task-draft'),{attributeFilter:['hidden']});
     $('task-draft-computer').addEventListener('change',later);
     if(navToggle)new MutationObserver(later).observe(navToggle,{attributeFilter:['aria-expanded']});

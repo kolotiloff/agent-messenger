@@ -17,10 +17,10 @@
 #am-concept .am-file-tabs .am-pane-tab,
 #am-concept .am-file-tabs .am-pane-tab > [role=tab] { cursor:pointer; }
 #am-concept .am-chat-layout[data-file-active] {
-  grid-template-columns:minmax(0,1fr) minmax(0,2fr) min(var(--am-queue,290px),35%);
+  grid-template-columns:minmax(0,2fr) minmax(0,1fr) min(var(--am-queue,290px),35%);
 }
 #am-concept .am-chat-layout.am-queue-collapsed[data-file-active] {
-  grid-template-columns:minmax(0,1fr) minmax(0,2fr);
+  grid-template-columns:minmax(0,2fr) minmax(0,1fr);
 }
 #am-concept .am-chat-layout[data-file-active] > .am-queue-panel { grid-column:3; }
 #am-concept [data-file-active] > .am-task-toolbar { grid-column:1; min-block-size:var(--am-caption-height); }
@@ -30,8 +30,10 @@
   background:var(--am-bg);
   border-inline-start:1px solid var(--am-line);
 }
-#am-concept #task-layout[data-file-expanded] > .am-file-viewer { grid-column:1/3; z-index:5; border-inline-start:0; }
-#am-concept [data-file-expanded] > :is(.am-chat,.am-pane-board) { visibility:hidden; }
+#am-concept [data-covered-by-file] { display:none; }
+#am-concept :is(.am-pane-cell,.am-chat) > .am-file-viewer { flex:1; }
+#am-concept .am-file-header[data-docked] { flex:1; min-block-size:0; border:0; }
+#am-concept .am-file-header[data-docked] .am-pane-tab { cursor:grab; }
 #am-concept .am-file-header { align-items:stretch; min-block-size:var(--am-caption-height); }
 #am-concept .am-file-header > .am-chrome-icon { align-self:center; flex:none; margin-inline:var(--am-gap-control); }
 #am-concept [data-file-active] > .am-task-toolbar > #list-toggle {
@@ -45,14 +47,6 @@
   padding-inline-end:var(--am-control-compact);
 }
 #am-concept [data-file-active] .am-pane-header[data-caption-end] { padding-inline-end:0; }
-@media (min-width:621px) {
-  body.am-mac-titlebar #am-concept.am-nav-collapsed #task-layout[data-file-expanded] .am-file-header {
-    padding-inline-start:calc(var(--am-mac-caption-reserve) + var(--am-control-compact) + var(--am-gap-content));
-  }
-  body.am-mac-titlebar #am-concept.am-nav-collapsed:has(#task-layout[data-file-expanded]) #computer-sidebar-toggle {
-    z-index:7;
-  }
-}
 body.am-frameless #am-concept .am-chat-layout.am-queue-collapsed[data-file-active] .am-file-header {
   padding-inline-end:calc(3 * var(--am-window-button-width) + var(--am-control-compact));
 }

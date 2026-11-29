@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -19,6 +20,7 @@ const maxTaskFileBytes = 1 << 20
 
 type taskFileView struct {
 	Name      string `json:"name"`
+	LocalCopy bool   `json:"local_copy,omitempty"`
 	Path      string `json:"path"`
 	Format    string `json:"format,omitempty"`
 	Text      string `json:"text,omitempty"`
@@ -28,8 +30,8 @@ type taskFileView struct {
 	CanEdit   bool   `json:"can_edit,omitempty"`
 }
 
-// TaskFile reads files from the executor's registered project on this computer.
-// A remote task's report never resolves against a same-named local checkout.
+// TaskFile resolves a report reference within this computer's registered
+// folder for the task's project. Remote reports can open a local copy.
 func (s *Supervisor) TaskFile(ctx context.Context, id, path, action string) (any, error) {
 	if id == "" || len(id) > 128 || path == "" || len(path) > 4096 || strings.ContainsAny(path, "\x00\r\n") {
 		return nil, core.ErrRejected
@@ -38,31 +40,81 @@ func (s *Supervisor) TaskFile(ctx context.Context, id, path, action string) (any
 		return nil, core.ErrRejected
 	}
 	t, err := s.store.TaskByID(id)
-	if err != nil || t.Folder == "" {
+	if err != nil {
 		return nil, core.ErrRejected
 	}
 	computer, err := s.store.LocalComputer()
-	if err != nil || t.Computer != computer {
-		return nil, core.ErrRejected
-	}
-	root, err := filepath.EvalSymlinks(t.Folder)
 	if err != nil {
-		return nil, core.ErrRejected
+		return nil, err
 	}
 	projects, err := s.store.Projects()
 	if err != nil {
 		return nil, err
 	}
 	for _, project := range projects {
-		if project.Name == t.Project && project.Folder != "" {
-			current, err := filepath.EvalSymlinks(project.Folder)
-			if err == nil && current == root {
-				return readTaskFile(ctx, root, path, action)
-			}
-			break
+		if project.Name != t.Project || project.Folder == "" {
+			continue
 		}
+		if t.Computer != computer {
+			return ReadLocalTaskFileCopy(ctx, t.Folder, project.Folder, path, action)
+		}
+		root, err := filepath.EvalSymlinks(project.Folder)
+		if err != nil {
+			return nil, core.ErrRejected
+		}
+		taskRoot, err := filepath.EvalSymlinks(t.Folder)
+		if err != nil || taskRoot != root {
+			return nil, core.ErrRejected
+		}
+		return readTaskFile(ctx, root, path, action)
 	}
 	return nil, core.ErrRejected
+}
+
+// ReadLocalTaskFileCopy uses project roots already resolved from trusted task state.
+func ReadLocalTaskFileCopy(ctx context.Context, executorFolder, localFolder, path, action string) (taskFileView, error) {
+	root, err := filepath.EvalSymlinks(localFolder)
+	if err != nil {
+		return taskFileView{}, core.ErrRejected
+	}
+	relative, ok := localCopyPath(executorFolder, path)
+	if !ok {
+		return taskFileView{}, core.ErrRejected
+	}
+	view, err := readTaskFile(ctx, root, relative, action)
+	view.LocalCopy = true
+	return view, err
+}
+
+// An absolute reference must belong to the executor's recorded folder.
+// Compare Windows components case-insensitively even on other hosts.
+func localCopyPath(executorFolder, reference string) (string, bool) {
+	normalize := func(value string) string {
+		return path.Clean(strings.ReplaceAll(value, "\\", "/"))
+	}
+	windowsDrive := func(value string) bool {
+		return len(value) >= 2 && value[1] == ':'
+	}
+	root, file := normalize(executorFolder), normalize(reference)
+	if path.IsAbs(file) || windowsDrive(reference) {
+		if !path.IsAbs(root) && (!windowsDrive(root) || len(root) < 3 || root[2] != '/') {
+			return "", false
+		}
+		if windowsDrive(reference) && (!windowsDrive(file) || len(file) < 3 || file[2] != '/') {
+			return "", false
+		}
+		parts, base := strings.Split(file, "/"), strings.Split(strings.TrimSuffix(root, "/"), "/")
+		if len(parts) <= len(base) {
+			return "", false
+		}
+		for i, component := range base {
+			if component != parts[i] && !(windowsDrive(root) && strings.EqualFold(component, parts[i])) {
+				return "", false
+			}
+		}
+		file = strings.Join(parts[len(base):], "/")
+	}
+	return file, filepath.IsLocal(filepath.FromSlash(file)) && file != "." && !strings.Contains(file, ":")
 }
 
 func readTaskFile(ctx context.Context, root, path, action string) (taskFileView, error) {
