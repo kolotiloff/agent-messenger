@@ -41,6 +41,7 @@ jobs:
             BROWSER_ENGINE="$engine" node scripts/check-window-task-files.cjs
             BROWSER_ENGINE="$engine" node scripts/check-window-dictation.cjs
             BROWSER_ENGINE="$engine" node scripts/check-window-task-panes.cjs
+            BROWSER_ENGINE="$engine" node scripts/check-window-task-metadata.cjs
           done
 
   native:

@@ -435,10 +435,11 @@
     let response;
     // No answer means the result is unknown, not that nothing happened.
     try{response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeout),keepalive});}
-    catch(_){throw Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));}
+    catch(_){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
     let result={};try{result=await response.json();}catch(_){}
     if(response.ok&&result.ok===true)return result;
     if(result.state==='client_outdated')throw outdatedMessage();
+    if(path==='/api/task-metadata'&&result.state==='unconfirmed'){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
     if(path==='/api/task-start'&&result.detail?.endsWith('update the selected computer to start a coordinator chat there')){
       throw Error(tr('Обновите Kotel на выбранном компьютере, чтобы запустить там чат координатора.'));
     }
@@ -1238,13 +1239,20 @@
       if(!current)return;
       t=current;
     }
+    if(p){
+      const snapshot=taskListView(name)?.shared?.find(peer=>peer.peer===p.peer);
+      const current=snapshot?.tasks.find(task=>task.id===t.id);
+      if(!current)return;
+      p=snapshot;t=current;
+    }
+    const target=taskEditTarget(t,p,name);
     const entries=[];
     if(taskSidebarPreview&&!p){
       entries.push({text:tr('Открыть во вкладке'),pick:()=>openTaskPane(t,name)},
         {text:tr('Открыть рядом'),pick:()=>openTaskPane(t,name,'alongside')});
     }
-    if(!p&&!t.remote?.from){
-      entries.push({text:tr('Переименовать задачу'),pick:()=>renameTask(t)});
+    if(target||(!p&&!t.remote?.from)){
+      entries.push({text:tr('Переименовать задачу'),pick:()=>renameTask(t,target)});
     }
     if(!p&&canStopTask(t)){
       const progress=stopProgress(t);
@@ -1261,23 +1269,100 @@
     if(p&&interrupted){
       entries.push({text:tr('Скрыть на этом компьютере'),pick:()=>askRemoveTask(t,p,name)});
     }
-    if(!p&&!t.remote?.from&&finishedStates.includes(t.state)){
+    if((target||(!p&&!t.remote?.from))&&finishedStates.includes(t.state)&&(!target||target.finishedAt)){
       if(t.archived){
-        entries.push({text:tr('Восстановить из архива'),pick:()=>changeTaskArchive(t,name,'restore')});
-        if(inArchive)entries.push({text:tr('Убрать из архива навсегда'),pick:()=>{
+        entries.push({text:tr('Восстановить из архива'),pick:()=>changeTaskArchive(t,name,'restore',target)});
+        if(!target&&inArchive)entries.push({text:tr('Убрать из архива навсегда'),pick:()=>{
           askConfirm(tr('Убрать задачу из архива?'),tr('Карточка исчезнет из списков после синхронизации. Переписка, файлы и статистика сохранятся.'),tr('Убрать из архива'),()=>changeTaskArchive(t,name,'remove'));
         }});
-      }else entries.push({text:tr('Отправить в архив'),pick:()=>changeTaskArchive(t,name,'archive')});
+      }else entries.push({text:tr('Отправить в архив'),pick:()=>changeTaskArchive(t,name,'archive',target)});
     }else if(!t.archived&&(finishedStates.includes(t.state)||(p&&!interrupted&&sharedLost(t,p)))){
       entries.push({text:tr('Удалить из списка'),pick:()=>askRemoveTask(t,p,name)});
     }
     popMenu(event.clientX,event.clientY,entries);
   }
-  function renameTask(task){
+  const taskEditsKey='kotel-pending-task-edits';
+  let pendingTaskEdits=[];
+  try{const saved=JSON.parse(recall(taskEditsKey)||'[]');if(Array.isArray(saved))pendingTaskEdits=saved;}catch(_){}
+  let readingTaskEdits=false;
+  const taskEditPendingMessage=()=>tr('Ожидаем подтверждения изменения от компьютера-источника.');
+
+  function taskEditTarget(task,peer,name){
+    if(peer)return task.edit?{peer:peer.peer,task:task.id,edit:task.edit,finishedAt:task.finished_at}:null;
+    const mirror=taskListView(name)?.mirror_edits?.[task.id];
+    return mirror?{peer:mirror.peer,task:mirror.task,edit:mirror.edit,finishedAt:mirror.finished_at}:null;
+  }
+
+  function savePendingTaskEdits(){
+    remember(taskEditsKey,JSON.stringify(pendingTaskEdits));
+  }
+
+  async function submitRemoteTaskEdit(target,change){
+    if(pendingTaskEdits.some(p=>p.peer===target.peer&&p.task===target.task)){
+      throw Error(taskEditPendingMessage());
+    }
+    const {peer,task}=target,id=crypto.randomUUID();
+    const pending={id,peer,task,at:Date.now()};
+    pendingTaskEdits.push(pending);savePendingTaskEdits();
+    try{
+      const {result}=await postAPI('/api/task-metadata',{id,peer,task,...change});
+      if(pendingTaskEdits.includes(pending))handleTaskEditStatus(pending,result);
+    }catch(error){
+      if(error.state==='unconfirmed')return showError(error);
+      forgetTaskEdit(pending);
+      throw error;
+    }
+  }
+
+  function forgetTaskEdit(pending){
+    pendingTaskEdits=pendingTaskEdits.filter(p=>p!==pending);
+    savePendingTaskEdits();
+  }
+
+  function handleTaskEditStatus(pending,result){
+    switch(result?.state){
+      case 'pending':
+        if(!pending.announced){
+          pending.announced=true;
+          showError(Error(taskEditPendingMessage()));
+        }
+        break;
+      case 'committed':
+        forgetTaskEdit(pending);
+        if(actionError?.text===taskEditPendingMessage())showError(null);
+        viewSignature='';void refresh();void loadProjectActivity();
+        break;
+      case 'missing':
+        if(Date.now()-pending.at<15000)break;
+        forgetTaskEdit(pending);
+        showError(Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.')));
+        break;
+      case 'refused':
+      case 'unknown':
+        forgetTaskEdit(pending);
+        showError(Error(result.reason||tr('Действие не подтверждено. Проверьте состояние и повторите.')));
+        break;
+    }
+  }
+
+  async function readTaskEditStatuses(){
+    if(readingTaskEdits||!pendingTaskEdits.length||document.hidden)return;
+    readingTaskEdits=true;
+    try{
+      await Promise.allSettled(pendingTaskEdits.map(async pending=>{
+        const {result}=await postAPI('/api/task-metadata-status',{id:pending.id});
+        if(pendingTaskEdits.includes(pending))handleTaskEditStatus(pending,result);
+      }));
+    }finally{readingTaskEdits=false;}
+  }
+  if(!paneHost)setInterval(readTaskEditStatuses,3000);
+
+  function renameTask(task,target){
     const field=el('input');
     field.type='text';field.value=task.title;field.maxLength=120;
     field.setAttribute('aria-label',tr('Название задачи'));
     askConfirm(tr('Переименовать задачу'),'',tr('Сохранить'),async()=>{
+      if(target)return submitRemoteTaskEdit(target,{action:'rename',previous:task.title,title:field.value,version:target.edit.title});
       await postAPI('/api/task-rename',{task:task.id,previous:task.title,title:field.value});
       viewSignature='';await refresh();loadProjectActivity();
     },true);
@@ -1299,8 +1384,9 @@
       viewSignature='';await refresh();loadProjectActivity();
     });
   }
-  async function changeTaskArchive(task,name,action){
+  async function changeTaskArchive(task,name,action,target){
     try{
+      if(target)return await submitRemoteTaskEdit(target,{action,finished_at:target.finishedAt,version:target.edit.archive});
       await postAPI('/api/task-archive',{task:task.id,action,version:task.archive_version||0});
       taskHistories.delete(name);
       if(action==='remove'&&selectedTask===task.id){selectedTask='';feed=null;feedSignature='';}
@@ -3020,7 +3106,7 @@
       return row;
     };
     const sharedRow=(t,p,name)=>{
-      const row=el('button',undefined,'am-task am-task-shared');row.type='button';row.title=tr('Задачу дал компьютер «')+p.name+tr('». Здесь её можно только посмотреть');
+      const row=el('button',undefined,'am-task am-task-shared');row.type='button';row.title=tr('Задачу дал компьютер «')+p.name+'»';
       row.setAttribute('aria-pressed',String(!draftOpen&&name===project&&selectedShared?.peer===p.peer&&selectedShared?.id===t.id));
       // T-111: another computer's task opens as a read-only card.
       row.addEventListener('click',()=>{
@@ -3960,7 +4046,7 @@
     const box=el('div',undefined,'am-settings');
     if(t.report){box.append(el('h3',tr('Начало отчёта')),el('p',t.report,'am-shared-report'));}
     else box.append(el('p',tr('Отчёта пока нет.'),'am-muted'));
-    box.append(el('p',tr('Полная история задачи — в окне компьютера «')+p.name+tr('». Здесь её можно только посмотреть.'),'am-small am-muted'));
+    box.append(el('p',tr('Полная история задачи — в окне компьютера «')+p.name+'».','am-small am-muted'));
     const date=conversationDate(t);
     thread.replaceChildren(...(date?[date,box]:[box]));
     $('compose').hidden=true;$('lost-bar').hidden=true;

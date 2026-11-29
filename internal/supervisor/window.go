@@ -339,6 +339,21 @@ func (s *Supervisor) RemoveAgent(provider string) error {
 	return s.store.RemoveComputerAgent(provider)
 }
 
+func (s *Supervisor) RequestTaskEdit(r core.TaskEdit) (core.TaskEditStatus, error) {
+	status, err := s.store.RequestTaskEdit(r)
+	if err == nil && status.State == "pending" {
+		select {
+		case s.networkWake <- struct{}{}:
+		default:
+		}
+	}
+	return status, err
+}
+
+func (s *Supervisor) TaskEditStatus(id string) (core.TaskEditStatus, error) {
+	return s.store.TaskEditStatus(id)
+}
+
 func (s *Supervisor) RenameTask(id, previous, title string) error {
 	return s.store.RenameTask(id, previous, title)
 }

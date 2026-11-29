@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-371 adds remote rename, archive and restore for tasks published by a paired computer. The source commits the change and queues its result together, then publishes the updated task through the shared list and sends the normal updates to its executor. The loopback broker fixture uses separate clients and a fake CLI in both SQLite layouts. Chromium and WebKit cover the window actions. Acceptance on two physical devices is open.
+
 The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
 
 T-397 displays each arriving text fragment immediately and fades in new plain-text suffixes in the existing paragraph. The history does not animate on open. The same update carries the revised browser assertions for live phases, tooltips, archive alignment, and opening date clipping.

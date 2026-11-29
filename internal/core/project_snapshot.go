@@ -139,6 +139,13 @@ func writeProjectSnapshot(ctx context.Context, db *sql.DB, project string, withD
 			"net_outbox", "seq IN (SELECT seq FROM (" + migrationOutboxRoutes + ") WHERE project=?)",
 		})
 		tables = append(tables, struct{ name, where string }{"net_applied", "0"})
+		var editReceipts bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='net_task_edit_receipts')`).Scan(&editReceipts); err != nil {
+			return err
+		}
+		if editReceipts {
+			tables = append(tables, struct{ name, where string }{"net_task_edit_receipts", "task_id IN (SELECT id FROM snapshot.tasks)"})
+		}
 		// The feedback journal belongs to the computer. Keep its empty
 		// schema for the same revision triggers on all live files.
 		tables = append(tables, struct{ name, where string }{"feedback", "0"})

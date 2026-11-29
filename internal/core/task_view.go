@@ -428,7 +428,8 @@ type WindowView struct {
 	HistoryUnchanged bool   `json:"history_unchanged,omitempty"`
 	HistoryPaged     bool   `json:"history_paged,omitempty"`
 	// Shared are the other computers' tasks of this project (T-047).
-	Shared []NetPeerTasks `json:"shared"`
+	Shared      []NetPeerTasks            `json:"shared"`
+	MirrorEdits map[string]MirrorTaskEdit `json:"mirror_edits,omitempty"`
 	// Pending counts this project's runs that are recorded but not launched.
 	Pending int `json:"pending_launch"`
 }
@@ -549,7 +550,7 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 		if v.Coordinator, err = readWindowCoordinator(tx, project); err != nil {
 			return err
 		}
-		v.Shared, err = projectNetTasks(tx, project, s.split != nil)
+		v.Shared, err = projectNetTasks(tx, project, s.split != nil, &v.MirrorEdits)
 		return err
 	})
 	if err != nil || !found {

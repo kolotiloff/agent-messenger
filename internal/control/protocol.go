@@ -31,6 +31,7 @@ const MaxRequestBytes = 4 << 20
 type Request struct {
 	Attachments  []core.TaskAttachment `json:"attachments,omitempty"`
 	Access       string                `json:"access,omitempty"`
+	TaskEdit     *core.TaskEdit        `json:"task_edit,omitempty"`
 	Cmd          string                `json:"cmd"`
 	Alias        string                `json:"alias,omitempty"`
 	MessageID    string                `json:"message_id,omitempty"`
@@ -605,6 +606,28 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "task-metadata", "task-metadata-status":
+		h, ok := handler.(interface {
+			RequestTaskEdit(core.TaskEdit) (core.TaskEditStatus, error)
+			TaskEditStatus(string) (core.TaskEditStatus, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		var status core.TaskEditStatus
+		var err error
+		if request.Cmd == "task-metadata-status" {
+			status, err = h.TaskEditStatus(request.MessageID)
+		} else if request.TaskEdit != nil {
+			status, err = h.RequestTaskEdit(*request.TaskEdit)
+		} else {
+			return Response{Error: "нужны параметры изменения задачи"}
+		}
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, _ := json.Marshal(status)
+		return Response{OK: true, Overview: raw}
 	case "task-rename":
 		h, ok := handler.(interface {
 			RenameTask(string, string, string) error

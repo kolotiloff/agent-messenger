@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-371 — Request task metadata changes from another computer
+
+Codex added rename, archive and restore requests through the broker mailbox. The source owns the write and publishes the committed metadata. The local TLS broker fixture uses both SQLite layouts and a fake CLI. Chromium and WebKit cover the window actions. The four macOS background startup test failures reproduced on unmodified main on this host. Acceptance on two physical devices remains open.
+
 ## 2026-11-29 — T-397 — Fade in arriving text without delaying it
 
 Codex kept new worker text in the existing paragraph and applies a brief fade to the appended plain-text span with no animation delay. The browser fixture observes the full text, retained paragraph, and exact animated suffix. Updated old assertions to match the approved archive alignment, date gap and tooltip punctuation. PR #274 tracks this release.

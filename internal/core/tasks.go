@@ -719,33 +719,46 @@ func (s *Store) RenameTask(id, previous, title string) error {
 		return fmt.Errorf("%w: название задачи должно занимать одну строку до %d символов", ErrRejected, MaxTaskTitle)
 	}
 	return s.taskTx(id, func(_ *sql.Tx, tx *sql.Tx) error {
-		var current, project string
-		var version int64
-		if err := tx.QueryRow(`SELECT title,version,project FROM tasks WHERE id=? AND origin_peer IS NULL`, id).Scan(&current, &version, &project); errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: название можно изменить на компьютере, который создал задачу", ErrRejected)
-		} else if err != nil {
-			return err
-		}
-		if current == title {
-			return nil
-		}
-		if current != previous {
-			return fmt.Errorf("%w: название задачи уже изменилось", ErrRejected)
-		}
-		if _, err := tx.Exec(`UPDATE tasks SET title=?,version=version+1 WHERE id=?`, title, id); err != nil {
-			return err
-		}
-		if err := advanceTaskHistoryEdit(tx, project); err != nil {
-			return err
-		}
-		links, err := taskLink(tx, id)
-		if err != nil || links.remote == nil {
-			return err
-		}
-		remote := links.remote
-		return enqueueNet(tx, remote.broker, remote.peer, fmt.Sprintf("rename.%s.%d", id, version+1), id,
-			netBody{Kind: "rename_task", Task: id, Title: title, TitleVersion: version + 1})
+		return renameTaskTx(tx, id, previous, title, nil)
 	})
+}
+
+// A remote request compares a title revision as well as the displayed
+// title, so a change away from and back to the same title is still a conflict.
+func renameTaskTx(tx *sql.Tx, id, previous, title string, expected *int64) error {
+	var current, project string
+	var version, titleVersion int64
+	err := tx.QueryRow(`SELECT title,version,origin_title_version,project FROM tasks
+ WHERE id=? AND origin_peer IS NULL AND (? OR hidden_at IS NULL)`, id, expected == nil).
+		Scan(&current, &version, &titleVersion, &project)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: название можно изменить на компьютере, который создал задачу", ErrRejected)
+	}
+	if err != nil {
+		return err
+	}
+	if expected != nil && (titleVersion != *expected || current != previous) {
+		return fmt.Errorf("%w: название задачи уже изменилось", ErrRejected)
+	}
+	if current == title {
+		return nil
+	}
+	if current != previous {
+		return fmt.Errorf("%w: название задачи уже изменилось", ErrRejected)
+	}
+	if _, err := tx.Exec(`UPDATE tasks SET title=?,origin_title_version=?,version=version+1 WHERE id=?`, title, version+1, id); err != nil {
+		return err
+	}
+	if err := advanceTaskHistoryEdit(tx, project); err != nil {
+		return err
+	}
+	links, err := taskLink(tx, id)
+	if err != nil || links.remote == nil {
+		return err
+	}
+	remote := links.remote
+	return enqueueNet(tx, remote.broker, remote.peer, fmt.Sprintf("rename.%s.%d", id, version+1), id,
+		netBody{Kind: "rename_task", Task: id, Title: title, TitleVersion: version + 1})
 }
 
 func validTaskTitle(title string) bool {
@@ -2930,7 +2943,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 		}); err != nil {
 			return err
 		}
-		shared, err := projectNetTasks(tx, project, s.split != nil)
+		shared, err := projectNetTasks(tx, project, s.split != nil, nil)
 		if err != nil {
 			return err
 		}
