@@ -508,7 +508,10 @@
   function sharedDisplayTask(t){
     return sharedWorkerRunning(t)?{...t,pending_launch:false,worker_observed:true}:t;
   }
-  const taskPanes=new Map();
+  const taskPanes=new Map(),filePanes=new Map();
+  const workspacePane=id=>taskPanes.get(id)||filePanes.get(id);
+  const workspacePanes=()=>[...taskPanes.values(),...filePanes.values()];
+  const savePaneTree=()=>remember('kotel-pane-layout',JSON.stringify(trimPaneTree(paneTree,new Set(taskPanes.keys()))));
   const restartOutcome='the client restarted during this run; the outcome is unknown and nothing is retried';
   const restartLabel=()=>tr('Клиент перезапустился во время работы; результат неизвестен');
   let paneBoard=null,paneStrip=null,paneToolbar=null,paneGrid=null,paneActive=null,paneDragging=null;
@@ -547,8 +550,8 @@
     if(pane.header.contains(paneStrip))placePaneCaption([]);
     pane.chat.contentWindow?.messengerCancelDictation?.();
     taskPanes.delete(pane.id);
-    paneTree=trimPaneTree(paneTree,new Set(taskPanes.keys()));
-    remember('kotel-pane-layout',JSON.stringify(paneTree));
+    paneTree=trimPaneTree(paneTree,new Set([...taskPanes.keys(),...filePanes.keys()]));
+    savePaneTree();
     if(primary.parentNode===pane.cell)paneGrid.append(primary);
     pane.tab.remove();pane.cell.remove();
     if(paneActive===pane)paneActive=before[index+1]||before[index-1]||null;
@@ -558,6 +561,8 @@
       $('task-head').hidden=false;paneToolbar.remove();
       preservePaneFocus(()=>paneBoard.replaceWith(primary));
       taskPanes.clear();
+      window.taskFiles.restoreReader();
+      filePanes.clear();
       paneBoard=paneStrip=paneToolbar=paneGrid=null;
       clearTaskWorkspace();
     }else if(closedDraft)renderThread();
@@ -601,7 +606,7 @@
     }
     if(visible.length>1&&JSON.stringify(tree)!==JSON.stringify(paneTree)){
       paneTree=tree;
-      remember('kotel-pane-layout',JSON.stringify(tree));
+      savePaneTree();
     }
     const positions=[];
     function place(node,left,top,right,bottom){
@@ -621,7 +626,7 @@
     paneGrid.style.gridTemplateColumns=tracks(xs);
     paneGrid.style.gridTemplateRows=tracks(ys);
     for(const [i,{node,left,top,right,bottom}] of positions.entries()){
-      const cell=taskPanes.get(node).cell;
+      const cell=workspacePane(node).cell;
       cell.style.setProperty('--pane-row',String(i+1));
       cell.style.gridArea=[ys.indexOf(top)+1,xs.indexOf(left)+1,ys.indexOf(bottom)+1,xs.indexOf(right)+1].join(' / ');
     }
@@ -630,13 +635,13 @@
   function placePaneCaption(positions){
     const layout=$('task-layout');
     const top=positions.length<=1?[]:narrowPaneLayout.matches?positions.slice(0,1):positions.filter(position=>position.top===0);
-    const first=taskPanes.get(top[0]?.node)?.header;
-    const last=taskPanes.get(top.at(-1)?.node)?.header;
+    const first=workspacePane(top[0]?.node)?.header;
+    const last=workspacePane(top.at(-1)?.node)?.header;
     const destination=last||paneToolbar;
     layout.toggleAttribute('data-split-caption',!!last);
     paneToolbar.hidden=!!last||(draftOpen&&!paneActive);
-    for(const {header} of taskPanes.values()){
-      header.toggleAttribute('data-caption',top.some(position=>taskPanes.get(position.node).header===header));
+    for(const {header} of workspacePanes()){
+      header.toggleAttribute('data-caption',top.some(position=>workspacePane(position.node).header===header));
       header.toggleAttribute('data-caption-start',header===first);
       header.toggleAttribute('data-caption-end',header===last);
     }
@@ -671,7 +676,7 @@
     $('task-head').hidden=!!paneActive||!draftOpen;
     const shown=pane=>!!paneActive&&(pane===paneActive||pane.placement==='alongside');
     const ordered=[...taskPanes.values()];
-    const visibleIDs=ordered.filter(shown).map(pane=>pane.id),visible=visibleIDs.length;
+    const visibleIDs=[...ordered.filter(shown),...filePanes.values()].map(pane=>pane.id),visible=visibleIDs.length;
     const primaryParent=primaryPane?.cell||paneGrid;
     preservePaneFocus(()=>{
       if(primary.parentNode!==primaryParent)primaryParent.append(primary);
@@ -729,7 +734,7 @@
     if(previous){
       // Keep the displaced document for its draft without adding a tab.
       previous.placement='parked';
-      const visible=new Set([...taskPanes.values()].filter(item=>!item.cell.hidden).map(item=>item.id));
+      const visible=new Set(workspacePanes().filter(item=>!item.cell.hidden).map(item=>item.id));
       const tree=trimPaneTree(paneTree,visible);
       if(tree)layout=mapPaneTree(tree,previous.id,task.id);
     }
@@ -796,6 +801,18 @@
       if(cell)return taskPanes.get(cell.dataset.taskPane)?.tab;
       if(target.closest('.am-task-toolbar')&&!target.closest('.am-file-header,#list-toggle'))return window.messengerFileTab();
     };
+    window.messengerFileSelection=(anchor,fileSelected)=>{
+      const pane=[...taskPanes.values()].find(item=>item.tab===anchor);
+      const active=!fileSelected&&(!pane||pane===paneActive);
+      anchor.toggleAttribute('data-active',active);
+      anchor.querySelector('[role=tab]').setAttribute('aria-selected',String(!fileSelected&&(!pane||active||!pane.header.hidden)));
+    };
+    window.messengerCloseFilePane=cell=>{
+      const id=cell.dataset.taskPane;
+      if(!filePanes.delete(id))return;
+      cell.remove();
+      syncTaskPanes();
+    };
     window.messengerFileContent=anchor=>{
       if(!anchor.isConnected)return null;
       if(anchor===primaryTab?.tab)return $('task-layout').querySelector('.am-chat > .am-chat-body');
@@ -826,18 +843,18 @@
     if(layout){
       paneTree=layout;
       paneLegacy='';
-      remember('kotel-pane-layout',JSON.stringify(paneTree));
+      savePaneTree();
     }
     if(placement==='alongside'&&!restore){
       const reference=taskPanes.get(target)||paneActive;
       if(reference)reference.placement='alongside';
       if(!layout&&!paneLegacy&&reference&&reference.id!==task.id){
-        const shown=new Set([...taskPanes.values()].filter(pane=>!pane.cell.hidden&&pane.id!==task.id).map(pane=>pane.id));
+        const shown=new Set(workspacePanes().filter(pane=>!pane.cell.hidden&&pane.id!==task.id).map(pane=>pane.id));
         shown.add(reference.id);
         const existing=trimPaneTree(paneTree,shown);
         const current=paneGroup('x',[existing,...shown].filter(Boolean));
         paneTree=mapPaneTree(current,reference.id,paneGroup('x',[reference.id,task.id]));
-        remember('kotel-pane-layout',JSON.stringify(paneTree));
+        savePaneTree();
       }
     }
     if(taskPanes.has(task.id)){
@@ -927,13 +944,13 @@
     paneDropPreview=el('div',undefined,'am-pane-preview');
     paneDropPreview.hidden=true;paneDropPreview.setAttribute('aria-hidden','true');
     layout.append(paneDropPreview);
-    function dropEdge(event){
-      if(!paneDragging||draftOpen)return;
+    function dropEdge(event,file){
+      if((!paneDragging&&!file)||draftOpen)return;
       const onToolbar=event.target.closest('.am-task-toolbar')&&!event.target.closest('#list-toggle');
       const cell=event.target.closest('.am-pane-cell')||(onToolbar&&!paneActive?.cell.hidden?paneActive?.cell:null);
       const chat=cell||event.target.closest('.am-chat')||(onToolbar?layout.querySelector('.am-chat'):null);
       const id=cell?.dataset.taskPane||selectedTask;
-      if(!chat||!id||id===paneDragging.task.id||(!cell&&(selectedShared||!selectedTaskRow())))return;
+      if(!chat||!id||id===paneDragging?.task.id||cell===file?.group.cell||(!cell&&(selectedShared||!selectedTaskRow())))return;
       const body=chat.getBoundingClientRect();
       const header=cell?.querySelector('.am-pane-header:not([hidden])')||layout.querySelector('.am-task-toolbar');
       const top=header.getBoundingClientRect().top;
@@ -948,12 +965,33 @@
       }
       return {edge,id,rect};
     }
+    function fileTabTarget(event){
+      const tab=event.target.closest('.am-pane-tab');
+      return tab&&window.messengerFileContent?.(tab)?tab:null;
+    }
+    window.messengerFinishFileDrag=()=>{
+      paneDropPreview.hidden=true;
+      layout.querySelectorAll('.am-pane-drop').forEach(node=>node.classList.remove('am-pane-drop'));
+    };
+    function splitWorkspace(id,edge,added){
+      const keep=new Set(workspacePanes().filter(pane=>!pane.cell.hidden&&pane.id!==added).map(pane=>pane.id));
+      keep.add(id);
+      const existing=trimPaneTree(paneTree,keep);
+      const base=paneGroup('x',[existing,...keep].filter(Boolean));
+      const split=paneGroup(edge==='left'||edge==='right'?'x':'y',
+        edge==='left'||edge==='top'?[added,id]:[id,added]);
+      return mapPaneTree(base,id,split);
+    }
     layout.addEventListener('dragover',event=>{
-      if(!paneDragging)return;
-      const drop=dropEdge(event);
+      const file=window.taskFiles.dragged();
+      if(!paneDragging&&!file)return;
+      if(file)window.messengerFinishFileDrag();
+      const anchor=file&&fileTabTarget(event);
+      const drop=!anchor&&dropEdge(event,file);
       paneDropPreview.hidden=!drop;
-      if(!drop)return;
+      if(!drop&&!anchor)return;
       event.preventDefault();event.dataTransfer.dropEffect='move';
+      if(anchor){anchor.classList.add('am-pane-drop');return;}
       const {rect,edge}=drop,bounds=layout.getBoundingClientRect();
       const inline=edge==='left'||edge==='right';
       const width=inline?rect.width/2:rect.width,height=inline?rect.height:rect.height/2;
@@ -962,23 +1000,39 @@
       paneDropPreview.style.width=width+'px';paneDropPreview.style.height=height+'px';
     });
     layout.addEventListener('dragleave',event=>{
+      if(window.taskFiles.dragged()&&!layout.contains(event.relatedTarget))window.messengerFinishFileDrag();
       if(paneDragging&&!layout.contains(event.relatedTarget))paneDropPreview.hidden=true;
     });
     layout.addEventListener('drop',event=>{
-      const drop=dropEdge(event);
-      if(!paneDragging)return;
+      const file=window.taskFiles.dragged();
+      if(!paneDragging&&!file)return;
+      const anchor=file&&fileTabTarget(event);
+      const drop=!anchor&&dropEdge(event,file);
+      if(file){
+        window.taskFiles.finishDrag();
+        if(anchor){event.preventDefault();window.taskFiles.dropOnTab(file,anchor);return;}
+        if(!drop)return;
+        event.preventDefault();
+        if(!paneBoard)openTaskPane(selectedTaskRow(),project);
+        const {id,edge}=drop;
+        const fileId='file-'+crypto.randomUUID();
+        const position=splitWorkspace(id,edge,fileId);
+        const cell=el('div',undefined,'am-pane-cell'),header=el('div',undefined,'am-pane-header');
+        cell.dataset.taskPane=fileId;
+        cell.append(header);
+        filePanes.set(fileId,{id:fileId,cell,header});
+        paneGrid.append(cell);
+        window.taskFiles.dropInPane(file,cell,header);
+        paneTree=position;
+        syncTaskPanes();
+        return;
+      }
       const {task,project:name}=paneDragging;
       finishPaneDrag();
       if(!drop)return;
       event.preventDefault();
       const {id,edge}=drop;
-      const keep=new Set([...taskPanes.values()].filter(pane=>!pane.cell.hidden&&pane.id!==task.id).map(pane=>pane.id));
-      keep.add(id);
-      const existing=trimPaneTree(paneTree,keep);
-      const base=paneGroup('x',[existing,...keep].filter(Boolean));
-      const split=paneGroup(edge==='left'||edge==='right'?'x':'y',
-        edge==='left'||edge==='top'?[task.id,id]:[id,task.id]);
-      openTaskPane(task,name,'alongside',false,mapPaneTree(base,id,split),id);
+      openTaskPane(task,name,'alongside',false,splitWorkspace(id,edge,task.id),id);
     });
   }
   function taskMenu(event,t,p,name,inArchive=false){

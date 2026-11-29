@@ -46,7 +46,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           writes.push({path:url.pathname, body:request.postDataJSON()});
           if(url.pathname==='/api/restart-client'&&updateBlocked)
             return route.fulfill({status:409,json:{ok:false,state:'confirm',running:1,known:true,tasks:[]}});
-          if(url.pathname==='/api/task-file')return route.fulfill({json:{name:'Guide.md',path:'/fixture/Docs/Guide.md',format:'markdown',text:'# Guide'}});
+          if(url.pathname==='/api/task-file'){
+            const file=request.postDataJSON().path;
+            const markdown=file.endsWith('.md');
+            return route.fulfill({json:{name:path.basename(file),path:'/fixture/'+file,format:markdown?'markdown':'text',text:markdown?'# Guide':'console.log("script");'}});
+          }
           if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:[{path:'photo.png',data:'AAH/'}]}});
           if(url.pathname==='/api/task-start'){
             const payload=request.postDataJSON();
@@ -88,7 +92,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if(json.task.id==='game-2'){
             delete json.task.remote;
             json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
-            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md).'});
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md) and [Script](Docs/script.js).'});
           }
         }
         return route.fulfill({json});
@@ -352,7 +356,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await sidebarTask.getAttribute('aria-pressed'),'true');
     await content(second).getByRole('button',{name:'Guide',exact:true}).click();
     const fileTab=page.getByRole('tab',{name:'Guide.md',exact:true});
-    const fileView=page.locator('.am-file-viewer');
+    const fileView=page.locator('.am-file-viewer:visible');
     await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
     assert.equal(await fileTab.getAttribute('aria-selected'),'true');
     assert.equal(await content(second).locator('.am-file-viewer').count(),0);
@@ -371,8 +375,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await fileTab.evaluate(node=>!!node.closest('.am-file-header[data-docked]')),true);
     const ownerCell=fileView.locator('xpath=ancestor::*[@data-task-pane]');
     const ownerTitle=await ownerCell.locator('.am-pane-header > .am-pane-tab > button[role=tab]').first().textContent();
+    assert.equal(await tab(ownerTitle).getAttribute('aria-selected'),'false');
+    assert.equal(await tabChip(ownerTitle).getAttribute('data-active'),null);
     await tab(ownerTitle).click();
     await fileView.waitFor({state:'hidden'});
+    assert.equal(await tab(ownerTitle).getAttribute('aria-selected'),'true');
     await fileTab.click();
     await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
     await page.getByRole('button',{name:'Вернуть файл в правую колонку',exact:true}).click();
@@ -387,6 +394,34 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
     await fileView.waitFor({state:'hidden'});
     assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
+    await content(second).getByRole('button',{name:'Guide',exact:true}).click();
+    await content(second).getByRole('button',{name:'Script',exact:true}).click();
+    const scriptTab=page.getByRole('tab',{name:'script.js',exact:true});
+    const sideReader=page.locator('#task-layout > .am-file-viewer');
+    const targetCell=await cell(first).boundingBox();
+    await startDrag(scriptTab);
+    await dragTo(targetCell.x+targetCell.width/2,targetCell.y+targetCell.height*.9);
+    await preview.waitFor();
+    const fileDrop=await preview.boundingBox();
+    assert(Math.abs(fileDrop.y-targetCell.y-targetCell.height/2)<2,'highlight covers the lower half');
+    await page.mouse.up();
+    await preview.waitFor({state:'hidden'});
+    const scriptPane=scriptTab.locator('xpath=ancestor::*[@data-task-pane]');
+    await scriptPane.getByText('console.log("script");',{exact:true}).waitFor();
+    assert((await scriptPane.boundingBox()).y>(await cell(first).boundingBox()).y,'script opens below the target chat');
+    await sideReader.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    assert.equal(await sideReader.getByRole('tab',{name:'script.js'}).count(),0);
+    const nextTarget=await cell(second).boundingBox();
+    await startDrag(fileTab);
+    await dragTo(nextTarget.x+nextTarget.width*.1,nextTarget.y+nextTarget.height*.5);
+    await preview.waitFor();
+    await page.mouse.up();
+    await preview.waitFor({state:'hidden'});
+    const guidePane=fileTab.locator('xpath=ancestor::*[@data-task-pane]');
+    assert((await guidePane.boundingBox()).x<(await cell(second).boundingBox()).x,'markdown opens to the left of that chat');
+    assert.equal(await scriptPane.getByText('console.log("script");',{exact:true}).isVisible(),true);
+    await page.getByTitle('Закрыть script.js',{exact:true}).click();
+    await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
     assert.notEqual(await page.evaluate(()=>window.taskUsedMachineDragImage),true);
     assert.equal(writes.some(write=>write.path==='/api/machine-order'),false);
     async function verifySplit(){
@@ -670,6 +705,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await newTask.waitFor();
     assert.equal(await tabs.count(),0);
     assert.equal(await mainTitle.textContent(),'Новая задача');
+    await page.locator('#machines .am-sidebar-task').filter({hasText:second}).click();
+    await page.locator('#thread').getByRole('button',{name:'Guide',exact:true}).click();
+    const singleChatDrop=await page.locator('#task-layout > .am-chat').boundingBox();
+    await startDrag(fileTab);
+    await dragTo(singleChatDrop.x+singleChatDrop.width*.9,singleChatDrop.y+singleChatDrop.height/2);
+    await preview.waitFor();
+    await page.mouse.up();
+    await preview.waitFor({state:'hidden'});
+    assert((await fileTab.locator('xpath=ancestor::*[@data-task-pane]').boundingBox()).x>(await cell(second).boundingBox()).x);
+    await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
+    await tabChip(second).locator('.am-close-x').click();
+    await newTask.waitFor();
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({engine,result:'passed'}));
   } finally {
