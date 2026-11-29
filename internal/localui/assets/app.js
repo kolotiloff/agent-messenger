@@ -5557,6 +5557,7 @@
     });
   }
   function renderAgents(){
+    if($('window-setup-dialog')?.open)renderSetupAgent();
     if($('agent-setup').open)renderAgentSetupActions(setupProvider);
     const live=$('agents'),cards=live.cloneNode(false);
     const computer=taskSidebarPreview?'':computerFilter;
@@ -5792,7 +5793,7 @@
     notice(null);
   }
   function render(){
-    renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();renderNotice();autoCheck();
+    renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();renderNotice();autoCheck();updateSetupWorkspace();
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
   let feedRequest=0,feedInFlight=0;
@@ -5929,6 +5930,7 @@
         const row=view?.tasks?.find(t=>t.id===selectedTask),current=feed?.task;
         if(current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at))await loadFeed();
       }
+      if(!paneHost&&!setupLoaded)loadWindowSetup();
       startWindowWatch();
     }catch(error){notice(el('p',tr('Окно не смогло показать данные: ')+error.message));}
     finally{refreshing=false;if(refreshQueued||requestScope!==taskWindowQuery()){refreshQueued=false;refresh();}}
@@ -6655,7 +6657,7 @@
       setProject(name);remember('messenger-project',name);
       const fromDraft=$('project-dialog').hasAttribute('data-from-draft');
       $('project-dialog').close();viewSignature='';await refresh();
-      if($('window-setup-dialog')?.open){setupChoice='';renderWindowSetup();}
+      updateSetupWorkspace();
       if(fromDraft&&draftOpen){renderTaskDraft(name);$('task-draft-text').focus();}
       // Connect the coordinator right away; the result is shown, not retried.
       if(view?.project===name)await connectReadyCoordinators();
@@ -8455,12 +8457,14 @@
         send('notification-test',{caption:tr('Тестовое уведомление от Kotel')});
       });
       window.kotelNotificationResult=result=>{
-        testStatus.textContent={
+        const caption={
           sent:tr('Уведомление передано macOS'),
           denied:tr('Разрешите уведомления Kotel в Системных настройках macOS'),
           'alerts-off':tr('Включите баннеры Kotel в Системных настройках macOS'),
           error:tr('Не удалось отправить уведомление'),
         }[result]||'';
+        testStatus.textContent=caption;
+        if($('window-setup-notification-status'))$('window-setup-notification-status').textContent=caption;
       };
       window.kotelCheckBackgroundNotifications=()=>{
         if(!preferences.questions&&!preferences.finished&&!preferences.coordinatorMessages)return;
@@ -8686,155 +8690,233 @@
   window.addEventListener('resize',()=>{if(sleepMenu.matches(':popover-open'))positionPopover(sleepMenu,sleepButton,234,false,true);});
   sleepSelect.addEventListener('change',()=>saveSleep(sleepSelect.value));
 
-  // T-384: keep the wizard out of the window until its flow is ready for review.
-  const windowSetupEnabled=false;
   const setupDialog=el('dialog',undefined,'am-session-dialog am-window-setup');
   setupDialog.id='window-setup-dialog';
   const setupTitle=el('h3');setupTitle.id='window-setup-title';setupTitle.tabIndex=-1;
   setupDialog.setAttribute('aria-labelledby',setupTitle.id);
   const setupHeader=el('div',undefined,'am-dialog-header');
-  const setupClose=iconButton(tr('Закрыть'),closeIconPaths,false,()=>finishWindowSetup(false));
-  setupHeader.append(setupTitle,setupClose);
+  setupHeader.append(setupTitle,iconButton(tr('Закрыть'),closeIconPaths,false,()=>finishWindowSetup()));
   const setupBody=el('div',undefined,'am-dialog-body');
-  setupDialog.append(setupHeader,setupBody);
+  const setupCount=el('p',undefined,'am-small am-muted');
+  const setupStatus=el('p',undefined,'am-small am-muted');setupStatus.id='window-setup-status';
+  setupStatus.setAttribute('role','status');
+  const setupNav=el('div',undefined,'am-window-setup-nav');
   function setupButton(label,action,primary=false){
     const button=el('button',label,primary?'am-primary':undefined);button.type='button';
     button.addEventListener('click',action);return button;
   }
+  const setupSkip=setupButton(tr('Настроить позже'),()=>finishWindowSetup());
+  const setupBack=setupButton(tr('Назад'),()=>changeWindowSetupPage(setupPage-1));
+  const setupNext=setupButton(tr('Далее'),()=>setupPage===setupPages.length-1?finishWindowSetup(true):changeWindowSetupPage(setupPage+1),true);
+  const setupNavActions=el('div',undefined,'am-actions');
+  setupNavActions.append(setupBack,setupNext);setupNav.append(setupSkip,setupNavActions);
   const setupSetting=el('div',undefined,'am-theme-setting');
-  const openSetup=setupButton(tr('Открыть'),()=>showWindowSetup(setupPage));
+  const openSetup=setupButton(tr('Открыть'),()=>showWindowSetup(setupPage,true));
+  openSetup.id='window-setup-open';
   openSetup.classList.add('am-settings-action');
   setupSetting.append(el('span',tr('Первоначальная настройка')),openSetup);
-  if(windowSetupEnabled){
-    root.append(setupDialog);
-    preferencesPanel.append(setupSetting);
+  if(!paneHost){root.append(setupDialog);preferencesPanel.append(setupSetting);}
+
+  let setupPage=0,setupBusy=false,setupFromSettings=false,setupProviderChoice='',defaultTaskModel='';
+  let setupOpenedProject='',setupLoaded=false,setupOpened=false;
+  const setupSections=[];
+  function setupSection(copy){
+    const section=el('section',undefined,'am-card am-window-setup-step');
+    section.hidden=true;
+    if(copy)section.append(el('p',copy,'am-muted'));
+    setupSections.push(section);
+    return section;
   }
-  let setupPage=0,setupBusy=false,setupChoice='',defaultTaskModel='';
-  function setupSelect(label,values,selected,pick){
-    const wrapper=el('label',label,'am-theme-setting');
-    const control=el('select');
-    for(const [value,title] of values){const option=el('option',title);option.value=value;control.append(option);}
-    control.value=selected;
-    control.addEventListener('change',()=>pick(control.value,control));
-    wrapper.append(control);return wrapper;
+  function setupSelect(id,label,change,searchable=false){
+    const row=el('div',undefined,'am-theme-setting'), caption=el('label',label), select=el('select');
+    select.id=id;caption.htmlFor=id;row.append(caption,select);
+    select.addEventListener('change',()=>change(select.value));
+    // Attach the row before enhancing it so its popover lives in this dialog.
+    return {row,select,enhance:()=>enhanceSelect(select,searchable)};
   }
+  function mirrorSetupSelect(id,source,change){
+    const original=$(source);
+    const field=setupSelect(id,original.labels[0].textContent,value=>{
+      change?.();
+      original.value=value;
+      original.dispatchEvent(new Event('change'));
+    });
+    const sync=()=>projectOptions(field.select,Array.from(original.options,option=>[option.value,option.textContent]),original.value);
+    sync();original.addEventListener('change',sync);
+    return field;
+  }
+  function setupActions(section,...buttons){
+    const row=el('div',undefined,'am-actions');
+    row.append(...buttons);section.append(row);
+    return row;
+  }
+  const appearanceStep=setupSection();
+  const setupLang=mirrorSetupSelect('window-setup-language','lang-select',()=>{
+    if(setupFromSettings)try{sessionStorage.setItem('kotel-window-setup-resume','settings');}catch(_){}
+  });
+  const setupTheme=mirrorSetupSelect('window-setup-theme','theme-select');
+  const appearancePrefs=el('div',undefined,'am-prefs');
+  appearancePrefs.append(setupLang.row,setupTheme.row);appearanceStep.append(appearancePrefs);
+
+  const agentStep=setupSection();
+  const setupAgent=setupSelect('window-setup-agent',tr('Агент'),provider=>{
+    setupProviderChoice=provider;
+    setupStatus.textContent='';
+    renderSetupAgent();
+  });
+  const setupModel=setupSelect('window-setup-model',tr('Модель по умолчанию'),async model=>{
+    if(!model||setupBusy)return;
+    setupBusy=true;renderSetupAgent();
+    try{await saveDefaultTaskModel(model);setupStatus.textContent='';}
+    catch(error){setupStatus.textContent=error.message;}
+    finally{setupBusy=false;renderSetupAgent();}
+  },true);
+  const agentPrefs=el('div',undefined,'am-prefs');
+  agentPrefs.append(setupAgent.row,setupModel.row);agentStep.append(agentPrefs);
+  const setupAuth=el('p',undefined,'am-small am-muted');setupAuth.setAttribute('role','status');
+  agentStep.append(setupAuth);
+  const setupCheck=setupButton(tr('Проверить агента'),()=>{if(!checking.has(setupProviderChoice))checkCard(setupProviderChoice,true);});
+  const setupManageAgents=setupButton(tr('Настроить агентов'),()=>pauseWindowSetup('agents'));
+  setupActions(agentStep,setupCheck,setupManageAgents,setupButton(tr('Открыть чат'),()=>finishWindowSetup(true)));
+  function renderSetupAgent(){
+    if(!setupDialog.open||setupPage!==1)return;
+    const agents=(view?.agents||[]).filter(agent=>names[agent.agent]&&agent.cli&&!agent.paused);
+    const providers=agents.map(agent=>[agent.agent,names[agent.agent]]);
+    const savedProvider=defaultTaskModel.split(':',1)[0];
+    if(!providers.some(([id])=>id===setupProviderChoice)){
+      setupProviderChoice=providers.some(([id])=>id===savedProvider)?savedProvider:providers[0]?.[0]||'';
+    }
+    projectOptions(setupAgent.select,providers,setupProviderChoice,setupBusy||!providers.length);
+    agentPrefs.hidden=!providers.length;
+    const agent=agents.find(agent=>agent.agent===setupProviderChoice);
+    const models=taskDraftModels({id:'',agents:agent?[agent]:[]});
+    const model=models.some(([id])=>id===defaultTaskModel)?defaultTaskModel:'';
+    projectOptions(setupModel.select,[['',tr('Выберите модель')],...models],setupBusy?setupModel.select.value:model,!models.length);
+    if(!setupModel.select.options[0].disabled)setupModel.select.options[0].disabled=true;
+    const checkingAgent=checking.has(setupProviderChoice);
+    setupCheck.hidden=!agent;
+    setupCheck.setAttribute('aria-disabled',String(checkingAgent));
+    const state=agentChecks.get(setupProviderChoice)?.authentication?.state;
+    const status=checkingAgent?tr('Проверяем'):({
+      authenticated:tr('Вход выполнен'),not_authenticated:tr('Вход не выполнен'),unknown:tr('Не удалось проверить')
+    }[state]||'');
+    const message=[status,!agent?tr('Подключите установленного агента или установите его в разделе «Агенты».'):
+      !models.length?tr('Включите модель в настройках агента.'):''].filter(Boolean).join('. ');
+    if(setupAuth.textContent!==message)setupAuth.textContent=message;
+    syncSelects();
+  }
+
+  const workspaceStep=setupSection(tr('Выберите папку проекта или откройте личный чат.'));
+  const setupWorkspace=el('p',undefined,'am-small am-muted');
+  workspaceStep.append(setupWorkspace);
+  setupActions(workspaceStep,setupButton(tr('Открыть папку…'),()=>openProjectDialog()),
+    setupButton(tr('Начать без проекта'),()=>finishWindowSetup(true,true)));
+  const networkStep=setupSection(tr('По желанию подключите другие компьютеры через сервер.'));
+  const setupCoordinator=setupButton(tr('Настроить координатора'),()=>pauseWindowSetup('project'));
+  setupActions(networkStep,setupButton(tr('Настроить подключение'),()=>pauseWindowSetup('server')),setupCoordinator);
+  const notificationsStep=setupSection();
+  const setupNotice=mirrorSetupSelect('window-setup-notices','notice-dismissal');
+  notificationsStep.append(setupNotice.row);
+  const setupNotificationStatus=el('p',undefined,'am-small am-muted');
+  setupNotificationStatus.id='window-setup-notification-status';
+  setupNotificationStatus.setAttribute('role','status');
+  notificationsStep.append(setupNotificationStatus);
+  const setupNotificationSettings=setupButton(tr('Настроить уведомления'),()=>pauseWindowSetup('notifications'));
+  setupNotificationSettings.hidden=!conversationAudio;
+  setupActions(notificationsStep,setupNotificationSettings,setupButton(tr('Проверить уведомление'),()=>{
+    if(conversationAudio){
+      setupNotificationStatus.textContent='';
+      $('notification-test').click();
+    }else addNotice('window-setup-test-'+Date.now(),'info',tr('Тестовое уведомление Kotel'),'');
+  }));
+
+  const setupPages=[tr('Язык и оформление'),tr('Агент и модель'),tr('Рабочая папка'),tr('Сеть и координатор'),tr('Уведомления')];
+  setupBody.append(setupCount,...setupSections,setupStatus);
+  setupDialog.append(setupHeader,setupBody,setupNav);
+  if(!paneHost)for(const field of [setupLang,setupTheme,setupAgent,setupModel,setupNotice])field.enhance();
   function pauseWindowSetup(screen){
+    if(setupBusy)return;
     setupDialog.close();
-    if($('settings-dialog').open)$('settings-dialog').close();
+    if(!taskSidebarPreview&&$('settings-dialog').open)$('settings-dialog').close();
     show(screen);
     addNotice('window-setup-resume','info',tr('Первоначальная настройка'),tr('Продолжить можно в общих настройках.'));
   }
-  async function openPersonalChat(){
+  async function preparePersonalChat(){
     const response=await postAPI('/api/onboarding',{action:'direct-chat'});
-    setProject(response.project,'');remember('messenger-project',response.project);
-    await refresh();
+    return response.project;
+  }
+  async function openPersonalChat(){
+    await openSetupChat(await preparePersonalChat());
+  }
+  async function openSetupChat(name){
     if($('settings-dialog').open)$('settings-dialog').close();
-    show('tasks');openTaskDraft(!setupDialog.open,response.project,'');
+    setProject(name,'');remember('messenger-project',name);
+    show('tasks');await refresh();openTaskDraft(true,name,'');
   }
   async function saveDefaultTaskModel(model){
     await postAPI('/api/onboarding',{action:'default-model',model});
     defaultTaskModel=model;
     if(!draftOpen)$('task-draft-model').selectedIndex=-1;
   }
-  function renderWindowSetup(){
-    const pages=[tr('Язык и оформление'),tr('Агент и модель'),tr('Рабочая папка'),tr('Сеть и координатор'),tr('Уведомления')];
-    setupTitle.textContent=pages[setupPage];
-    const count=el('p',tr('Шаг {current} из {total}').replace('{current}',setupPage+1).replace('{total}',pages.length),'am-small am-muted');
-    const choices=el('div',undefined,'am-window-setup-actions');
-    const content=el('div',undefined,'am-prefs');
-    switch(setupPage){
-      case 0:
-        content.append(setupSelect(tr('Язык'),[['ru',tr('Русский')],['en','English']],amLang,language=>{
-          try{sessionStorage.setItem('kotel-setup-resume','0');}catch(_){}
-          $('lang-select').value=language;$('lang-select').dispatchEvent(new Event('change'));
-        }),setupSelect(tr('Тема'),[['system',tr('Как в системе')],['light',tr('Светлая')],['dark',tr('Тёмная')]],$('theme-select').value,theme=>applyTheme(theme,true)));
-        break;
-      case 1:{
-        const models=taskDraftModels({id:'',agents:view?.agents||[]});
-        if(models.length){
-          const selected=models.some(([key])=>key===defaultTaskModel)?defaultTaskModel:models[0][0];
-          content.append(setupSelect(tr('Модель по умолчанию'),models,selected,async(model,control)=>{
-            control.disabled=true;
-            try{await saveDefaultTaskModel(model);feedback.textContent='';}
-            catch(error){control.value=defaultTaskModel||selected;feedback.textContent=error.message;}
-            finally{control.disabled=false;}
-          }));
-          choices.append(setupButton(tr('Проверить агента'),async event=>{
-            const button=event.currentTarget;button.disabled=true;
-            const provider=(models.some(([key])=>key===defaultTaskModel)?defaultTaskModel:selected).split(':',1)[0];
-            if(checking.has(provider)){feedback.textContent=tr('Проверяем');button.disabled=false;return;}
-            await checkCard(provider,true);
-            const state=agentChecks.get(provider)?.authentication?.state;
-            feedback.textContent=state==='authenticated'?tr('Вход выполнен'):state==='not_authenticated'?tr('Вход не выполнен'):tr('Не удалось проверить');
-            button.disabled=false;
-          }));
-        }else content.append(el('p',tr('Настройте агента и включите хотя бы одну модель.'),'am-muted'));
-        choices.append(setupButton(tr('Настроить агентов'),()=>pauseWindowSetup('agents')));
-        break;
-      }
-      case 2:
-        if(view?.project)content.append(el('p',projectTitle(view.project),'am-muted'));
-        choices.append(setupButton(tr('Открыть папку…'),()=>openProjectDialog()),
-          setupButton(tr('Начать без проекта'),()=>{setupChoice='direct-chat';feedback.textContent=tr('Откроется личный чат.');}));
-        break;
-      case 3:
-        content.append(el('p',tr('По желанию подключите другие компьютеры через сервер.'),'am-muted'));
-        choices.append(setupButton(tr('Настроить подключение'),()=>pauseWindowSetup('server')));
-        if(view?.project)choices.append(setupButton(tr('Настроить координатора'),()=>pauseWindowSetup('project')));
-        break;
-      case 4:
-        content.append(setupSelect(tr('Всплывающие уведомления'),[['manual',tr('Закрывать вручную')],['automatic',tr('Закрывать автоматически')],['off',tr('Выключены')]],$('notice-dismissal').value,value=>{
-          $('notice-dismissal').value=value;$('notice-dismissal').dispatchEvent(new Event('change'));
-        }));
-        choices.append(setupButton(tr('Отправить тестовое уведомление'),()=>{
-          addNotice('window-setup-test-'+Date.now(),'info',tr('Тестовое уведомление Kotel'),'');
-        }));
-        break;
-    }
-    const feedback=el('p','','am-small am-muted');
-    feedback.setAttribute('role','status');feedback.id='window-setup-status';
-    const navigation=el('div',undefined,'am-window-setup-nav');
-    const actions=el('div',undefined,'am-actions');
-    if(setupPage>0)actions.append(setupButton(tr('Назад'),()=>changeWindowSetupPage(setupPage-1)));
-    actions.append(setupButton(setupPage===4?tr('Завершить'):tr('Продолжить'),()=>{
-      if(setupPage===4)finishWindowSetup(true);
-      else changeWindowSetupPage(setupPage+1);
-    },true));
-    navigation.append(setupButton(tr('Настроить позже'),()=>finishWindowSetup(false)),actions);
-    setupBody.replaceChildren(count,content,choices,feedback,navigation);
+  function updateSetupWorkspace(){
+    if(!setupDialog.open)return;
+    setupWorkspace.textContent=view?.project?projectTitle(view.project):'';
+    setupCoordinator.hidden=!view?.project;
   }
   function changeWindowSetupPage(page){
-    setupPage=page;renderWindowSetup();setupTitle.focus();
+    setupPage=page;
+    setupTitle.textContent=setupPages[page];
+    setupCount.textContent=tr('Шаг {current} из {total}').replace('{current}',page+1).replace('{total}',setupPages.length);
+    setupSections.forEach((section,index)=>section.hidden=index!==page);
+    setupBack.hidden=page===0;
+    setupNext.textContent=page===setupPages.length-1?tr('Открыть чат'):tr('Далее');
+    setupStatus.textContent='';
+    updateSetupWorkspace();
+    renderSetupAgent();
+    setupBody.scrollTop=0;
+    setupTitle.focus();
   }
-  function showWindowSetup(page){
-    setupPage=page;renderWindowSetup();setupDialog.showModal();setupTitle.focus();renderNotices();
+  function showWindowSetup(page,fromSettings=false){
+    if(setupDialog.open)return;
+    setupOpened=true;setupFromSettings=fromSettings;
+    setupTheme.select.value=$('theme-select').value;
+    syncSelects();
+    setupDialog.showModal();
+    changeWindowSetupPage(page);
+    renderNotices();
   }
-  async function finishWindowSetup(start){
+  async function finishWindowSetup(start=false,personal=false){
     if(setupBusy)return;
     setupBusy=true;
+    setupStatus.textContent=tr('Сохраняем…');
     try{
-      const personal=start&&(setupChoice==='direct-chat'||!view?.project);
-      if(personal)await openPersonalChat();
+      let name=start?(personal?'':view?.project):'';
+      if(start&&!name){
+        if(!setupOpenedProject)setupOpenedProject=await preparePersonalChat();
+        name=setupOpenedProject;
+      }
       await postAPI('/api/onboarding',{action:'dismiss'});
       setupDialog.close();
-      setupPage=0;setupChoice='';
-      if(personal)$('task-draft-text').focus();
-      if(start&&!personal&&view?.project){
-        if($('settings-dialog').open)$('settings-dialog').close();
-        show('tasks');openTaskDraft(true,view.project,'');
-      }
-    }catch(error){$('window-setup-status').textContent=error.message;}
+      setupPage=0;setupProviderChoice='';setupOpenedProject='';
+      if(start)await openSetupChat(name);
+      else (setupFromSettings?openSetup:$('settings-open')).focus();
+    }catch(error){setupStatus.textContent=error.message;}
     finally{setupBusy=false;}
   }
-  setupDialog.addEventListener('cancel',event=>{event.preventDefault();finishWindowSetup(false);});
+  setupDialog.addEventListener('cancel',event=>{event.preventDefault();finishWindowSetup();});
   setupDialog.addEventListener('close',renderNotices);
-  $('project-dialog').addEventListener('close',()=>{if(setupDialog.open)renderWindowSetup();});
   function loadWindowSetup(){
+    setupLoaded=true;
     let resume=null;
-    try{resume=sessionStorage.getItem('kotel-setup-resume');sessionStorage.removeItem('kotel-setup-resume');}catch(_){}
+    try{resume=sessionStorage.getItem('kotel-window-setup-resume');sessionStorage.removeItem('kotel-window-setup-resume');}catch(_){}
     api('/api/onboarding').then(state=>{
-      if(typeof state?.model==='string'){defaultTaskModel=state.model;if(draftOpen)renderTaskDraft();}
-      if(windowSetupEnabled&&(state?.pending||resume==='0')&&!setupDialog.open)showWindowSetup(0);
+      if(!defaultTaskModel&&typeof state?.model==='string'){defaultTaskModel=state.model;if(draftOpen)renderTaskDraft();}
+      if(setupOpened)return;
+      if(resume==='settings'){
+        if(taskSidebarPreview)show('settings');
+        else if(!$('settings-dialog').open)$('settings-dialog').showModal();
+      }
+      if(state?.pending||resume==='settings')showWindowSetup(0,resume==='settings');
     }).catch(()=>{});
   }
   if(paneHost){
@@ -8870,7 +8952,7 @@
   }
   window.messengerPaneServer=()=>server;
   loadSleep();setInterval(loadSleep,5000);
-  show('tasks');loadMachineOrder();refresh().then(loadWindowSetup);loadDiscovery();pollSetup();setInterval(()=>{if(setupPending)pollSetup();},2000);
+  show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();setInterval(()=>{if(setupPending)pollSetup();},2000);
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
   setInterval(()=>{if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();},2000);

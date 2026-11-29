@@ -27,4 +27,10 @@ func TestWindowSetupFreshDismissedAndExisting(t *testing.T) {
 	if err := MarkFreshWindowSetup(root, db); err != nil || WindowSetupPending(root) {
 		t.Fatalf("an existing database must skip setup, error: %v", err)
 	}
+	if err := os.WriteFile(filepath.Join(root, windowSetupFile), []byte("pending"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkFreshWindowSetup(root, db); err != nil || WindowSetupPending(root) {
+		t.Fatalf("an upgrade from the paused wizard must skip setup, error: %v", err)
+	}
 }

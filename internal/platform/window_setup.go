@@ -7,6 +7,10 @@ import (
 )
 
 const windowSetupFile = "window-setup"
+
+// Builds with the wizard disabled wrote "pending". Those installations
+// already have a profile and must not be prompted when they upgrade.
+const windowSetupAvailable = "available-v1"
 const windowDefaultModelFile = "window-default-model"
 
 // MarkFreshWindowSetup records that this data root did not have an installed
@@ -23,13 +27,13 @@ func MarkFreshWindowSetup(root, queue string) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString("pending")
+	_, err = f.WriteString(windowSetupAvailable)
 	return errors.Join(err, f.Close())
 }
 
 func WindowSetupPending(root string) bool {
 	raw, err := ReadFile(filepath.Join(root, windowSetupFile))
-	return err == nil && string(raw) == "pending"
+	return err == nil && string(raw) == windowSetupAvailable
 }
 
 // DismissWindowSetup records a lasting opt-out without altering project data.

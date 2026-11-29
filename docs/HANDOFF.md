@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-384 re-enables optional first-run setup. General reopens it after any dismissal, and existing profiles with the legacy pending marker stay out of the wizard on upgrade. The redesigned agent step checks the chosen local agent and saves an enabled model as the draft default. The wizard opens the first draft before network or notification setup is needed. Chromium and WebKit checked clean startup, dismissal, reopening, keyboard, language, both themes and compact layout with fictional data. An isolated macOS app bundle checked startup, Escape, reopening, both themes, and sizing against a fake client. Signed installer upgrades and live agents were outside this review. The change is queued for the next release.
+
 The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
 
 T-397 displays each arriving text fragment immediately and fades in new plain-text suffixes in the existing paragraph. The history does not animate on open. The same update carries the revised browser assertions for live phases, tooltips, archive alignment, and opening date clipping.

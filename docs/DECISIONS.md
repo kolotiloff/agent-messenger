@@ -1022,7 +1022,11 @@ The task owner can draft the next message while a stop is pending and after the 
 
 ## D-273 — Optional first-run setup
 
-Offer a short setup on a new installation and let users close or skip it at any step. Use the same settings for language and appearance, agent and model, optional workspace, network and coordinator, and notifications. Direct chat is available after skipping. Keep the dismissal on that installation and reopen setup from Settings. Upgrades and migrated installations retain their existing configuration and do not trigger setup. See T-384. The owner paused the wizard after native review. Hide both entry points until the step layout and the agent selection flow have been reviewed again. Leave saved preferences and direct chat available.
+Offer optional first-run setup to new installations. Each step has a close control and a “Set up later” action, which persist dismissal for the installation. Settings → General can reopen setup. After reviewing the layout and the agent step, the owner requested both entry points be enabled.
+
+Use the shared appearance controls, agent checks, model lists, project picker, network and coordinator settings, and notification preferences. The agent step selects one configured local agent and shows the models enabled for it. Choosing a model saves the default for new drafts. The agent step can open a draft immediately, and the workspace step can open a personal chat without a project folder. Both actions leave sending the first message to the owner.
+
+Only the new first-run marker triggers automatic setup. Existing databases, migrated profiles, and profiles with the earlier pending marker from builds where the wizard was paused keep their existing preferences. See T-384.
 
 ## D-274 — Keep personal chats open after a reply
 
