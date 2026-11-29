@@ -1,13 +1,17 @@
 package supervisor
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/kolotiloff/agent-messenger/internal/control"
+	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
 func TestTaskFilesUseExecutorProject(t *testing.T) {
@@ -89,6 +93,63 @@ func TestReadTaskFileScopesAndBounds(t *testing.T) {
 	for _, path := range blocked {
 		if _, err := readTaskFile(ctx, root, path, "preview"); err == nil {
 			t.Errorf("file escaped its project: %q", path)
+		}
+	}
+}
+
+func TestTaskFileImagePreview(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	var jpegData bytes.Buffer
+	if err := jpeg.Encode(&jpegData, image.NewRGBA(image.Rect(0, 0, 2, 2)), nil); err != nil {
+		t.Fatal(err)
+	}
+	name := "Preview.JPG"
+	full := filepath.Join(root, name)
+	for _, size := range []int{jpegData.Len(), maxTaskFileBytes + 1, core.MaxTaskImage + 1} {
+		data := make([]byte, size)
+		copy(data, jpegData.Bytes())
+		if err := os.WriteFile(full, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		view, err := ReadTaskFileForProject(ctx, root, root, false, name, "preview")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if size > core.MaxTaskImage {
+			if view.Format != "" || len(view.Data) != 0 {
+				t.Fatal("oversized image was read")
+			}
+			continue
+		}
+		if view.Format != "image" || view.MediaType != "image/jpeg" || !bytes.Equal(view.Data, data) ||
+			view.CanSave != (size <= maxTaskFileBytes) || view.CanEdit || view.LocalCopy {
+			t.Fatalf("unexpected preview for %d bytes", size)
+		}
+	}
+	if err := os.WriteFile(full, []byte{1, 0, 255}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	view, err := ReadTaskFileForProject(ctx, root, root, false, name, "preview")
+	if err != nil || view.Format != "" || len(view.Data) != 0 {
+		t.Fatal("image extension was accepted without image content")
+	}
+}
+
+func TestLocalCopyPath(t *testing.T) {
+	for _, test := range []struct{ folder, input, want string }{
+		{`D:\Dev\Game`, `d:\dev\GAME\Docs\Plan.md`, "Docs/Plan.md"},
+		{`D:\Dev\Game`, `Docs\Plan.md`, "Docs/Plan.md"},
+		{"/srv/game", "/srv/game/Docs/Plan.md", "Docs/Plan.md"},
+		{"/srv/game", "/srv/game-copy/Plan.md", ""},
+		{"/srv/game", "../Plan.md", ""},
+		{`D:\Dev\Game`, `D:\Dev\Game\..\Plan.md`, ""},
+		{`D:\Dev\Game`, `D:\..\Plan.md`, ""},
+		{"", "/Plan.md", ""},
+	} {
+		got, ok := localCopyPath(test.folder, test.input)
+		if ok != (test.want != "") || (ok && got != test.want) {
+			t.Errorf("localCopyPath(%q, %q) = %q, %t; want %q", test.folder, test.input, got, ok, test.want)
 		}
 	}
 }

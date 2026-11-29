@@ -8,12 +8,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
+	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 )
 
 const taskFileRoute = "/api/task-file"
 
-func serveTaskFile(w http.ResponseWriter, r *http.Request, call caller) {
+func serveTaskFile(w http.ResponseWriter, r *http.Request, call caller, root string) {
 	var input struct {
 		Task   string `json:"task"`
 		Path   string `json:"path"`
@@ -29,6 +32,20 @@ func serveTaskFile(w http.ResponseWriter, r *http.Request, call caller) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
+	// Preview windows can use the registered local copy while an older client
+	// owns the running tasks. This path never starts or changes that client.
+	if buildinfo.LocalDesktopPreview == "1" && root != "" {
+		executor, local, remote, err := core.TaskFileLocation(ctx, root, input.Task)
+		if err == nil && (remote || input.Action == "preview") {
+			view, err := supervisor.ReadTaskFileForProject(ctx, executor, local, remote, input.Path, input.Action)
+			if err != nil {
+				http.Error(w, "file unavailable", http.StatusNotFound)
+				return
+			}
+			writeJSON(w, view)
+			return
+		}
+	}
 	response, err := call(ctx, control.Request{Cmd: "task-file", MessageID: input.Task, Workspace: input.Path, Action: input.Action})
 	if err != nil {
 		http.Error(w, "local client unavailable", http.StatusServiceUnavailable)

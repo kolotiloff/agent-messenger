@@ -13,11 +13,17 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
   try {
     const page = await browser.newPage({viewport:{width:1450,height:900},colorScheme:'dark'});
     page.setDefaultTimeout(6500);
+    const jpeg=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=2;
+      return canvas.toDataURL('image/jpeg').split(',')[1];
+    });
     const output=process.env.SCREENSHOT_DIR;
     if(output)await fs.mkdir(output,{recursive:true});
     const reads = [], writes = [], errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    let stoppedPrimary=false;
+    let stoppedPrimary=false,reportRevision=0,originalSecondDate;
+    const reportAt=new Date().toISOString();
     let startedTask=null;
     let updateBlocked=true;
     let showFirstFrame;
@@ -45,6 +51,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           writes.push({path:url.pathname, body:request.postDataJSON()});
           if(url.pathname==='/api/restart-client'&&updateBlocked)
             return route.fulfill({status:409,json:{ok:false,state:'confirm',running:1,known:true,tasks:[]}});
+          if(url.pathname==='/api/task-file'){
+            const file=request.postDataJSON().path;
+            if(file.endsWith('.jpg'))return route.fulfill({json:{name:path.basename(file),format:'image',media_type:'image/jpeg',data:jpeg}});
+            const markdown=file.endsWith('.md');
+            return route.fulfill({json:{name:path.basename(file),path:'/fixture/'+file,format:markdown?'markdown':'text',text:markdown?'# Guide':'console.log("script");'}});
+          }
           if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:[{path:'photo.png',data:'AAH/'}]}});
           if(url.pathname==='/api/task-start'){
             const payload=request.postDataJSON();
@@ -56,6 +68,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         }
         if(url.pathname==='/api/task'&&startedTask&&url.searchParams.get('id')===startedTask.id)
           return route.fulfill({json:{task:startedTask,items:[{kind:'task',author:'owner',at:startedTask.created_at,text:startedTask.title}]}});
+        if(url.pathname==='/api/task-image')return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBC4AAAAASUVORK5CYII=','base64')});
         const json=reply(url,url.searchParams.get('project') || 'game',projects);
         if(url.pathname==='/api/window'&&startedTask?.project===json.project)json.tasks=[...json.tasks,startedTask];
         if(url.pathname==='/api/usage-stats')json.recent.push({
@@ -63,7 +76,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         });
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
           if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
-          if(request.frame().parentFrame()&&task.id==='game-2')return {...task,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
+          if(task.id==='game-2')return {...task,remote:undefined,created_at:'',started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:'cancelled',can_continue:true};
           return task;
         });
@@ -75,14 +88,22 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             json.task.state='interrupted';
             json.task.can_continue=true;
             json.task.remote={id:'pc1',name:'Проверочный компьютер'};
-            json.items.push({kind:'report',verified:true,at:new Date().toISOString(),text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли.\n[Messenger] Tokens of this task so far: new input 100, output 10.'});
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли. '+reportRevision+'\n[Messenger] Tokens of this task so far: new input 100, output 10.', images:[{id:'fixture-image',name:'check.png'}]});
           }
           if(json.task.id==='game-4'&&stoppedPrimary){
             json.task.state='cancelled';
             json.task.can_continue=true;
             json.items.push({kind:'outcome',state:'cancelled',at:new Date().toISOString(),text:'the task was cancelled; its report, if any, was not published'});
           }
-          if(json.task.id==='game-2')json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
+          if(json.task.id==='game-2'){
+            delete json.task.remote;
+            delete json.task.created_at;
+            delete json.task.started_at;
+            originalSecondDate=json.items[0].at;
+            json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md), [Script](Docs/script.js) and [Photo](Art/Fit.jpg).',
+              file_changes:['One','Two','Three','Four','Five'].map(name=>({path:'D:\\Project\\Source\\'+name+'.cs',counts:'+2 −1'}))});
+          }
         }
         return route.fulfill({json});
       }
@@ -178,9 +199,127 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await reportedFiles.getByText('Файлы из отчёта (4)',{exact:true}).waitFor();
     assert.equal(await reportedFiles.getByRole('button').count(),3);
     assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
-    await reportedFiles.getByText('Показать ещё (1)',{exact:true}).click();
-    await reportedFiles.getByRole('button',{name:'Src/Four.cs',exact:true}).waitFor();
-    await content(first).getByText(/Тесты прошли/).waitFor();
+    async function checkFileSpacing(card){
+      const measure=()=>card.evaluate(card=>{
+        if(!card.isConnected)return null;
+        const css=node=>card.ownerDocument.defaultView.getComputedStyle(node);
+        const px=value=>parseFloat(value);
+        const token=name=>px(css(card).getPropertyValue(name));
+        const rows=[...card.querySelectorAll('.am-file-change-list > .am-file-change-row, details[open] > .am-file-change-row')];
+        const header=card.querySelector('.am-card-head').getBoundingClientRect();
+        const summary=card.querySelector('summary');
+        const bounds=card.getBoundingClientRect();
+        const lastRow=rows.at(-1).getBoundingClientRect();
+        return {
+          gapToCard:bounds.top-card.previousElementSibling.getBoundingClientRect().bottom,
+          sectionGap:token('--am-space-4'),
+          controlGap:token('--am-space-2'),
+          contentGap:token('--am-space-3'),
+          rowGaps:rows.slice(1).map((row,i)=>row.getBoundingClientRect().top-rows[i].getBoundingClientRect().bottom),
+          rowsAreCompact:rows.every(row=>px(css(row).paddingBlockStart)===0&&px(css(row).paddingBlockEnd)===0),
+          headerGap:rows[0].getBoundingClientRect().top-header.bottom,
+          disclosureGap:summary?summary.getBoundingClientRect().top-lastRow.bottom:null,
+          topInset:header.top-bounds.top-px(css(card).borderTopWidth),
+          bottomInset:bounds.bottom-(summary?.getBoundingClientRect()||lastRow).bottom-px(css(card).borderBottomWidth),
+          marker:summary?css(summary).listStyleType:null,
+        };
+      });
+      // A feed refresh can replace the card between locator lookup and measurement.
+      let spacing=await measure();
+      if(!spacing)spacing=await measure();
+      assert(spacing,'a rendered file card is available');
+      const align=(actual,expected)=>assert(Math.abs(actual-expected)<.1,JSON.stringify(spacing));
+      align(spacing.gapToCard,spacing.sectionGap);
+      spacing.rowGaps.forEach(gap=>align(gap,0));
+      assert(spacing.rowsAreCompact);
+      align(spacing.headerGap,spacing.contentGap);
+      align(spacing.topInset,spacing.contentGap);
+      align(spacing.bottomInset,spacing.contentGap);
+      if(spacing.marker!==null){
+        assert.equal(spacing.marker,'none');
+        align(spacing.disclosureGap,spacing.controlGap);
+      }
+    }
+    await checkFileSpacing(reportedFiles);
+    const moreFiles=reportedFiles.getByText('Показать ещё (1)',{exact:true});
+    await moreFiles.hover();
+    await page.mouse.down();
+    reportRevision=1;
+    await page.waitForResponse(response=>new URL(response.url()).searchParams.get('id')==='game-1');
+    await page.mouse.up();
+    const finalFile=reportedFiles.getByRole('button',{name:'Src/Four.cs',exact:true});
+    await finalFile.waitFor();
+    const collapseFiles=reportedFiles.getByText('Свернуть список',{exact:true});
+    await collapseFiles.waitFor();
+    assert.equal(await moreFiles.isVisible(),false);
+    assert((await collapseFiles.boundingBox()).y>(await finalFile.boundingBox()).y);
+    await checkFileSpacing(reportedFiles);
+    await collapseFiles.click();
+    await moreFiles.waitFor();
+    assert.equal(await finalFile.isVisible(),false);
+    await content(first).getByText('Тесты прошли. 1',{exact:false}).waitFor();
+    await content(first).getByRole('img',{name:'check.png'}).click();
+    const photo=page.getByRole('dialog',{name:'check.png'});
+    await photo.waitFor();
+    assert.ok((await photo.boundingBox()).width>1300);
+    assert.equal(await content(first).locator('#picture-dialog[open]').count(),0);
+    await photo.locator('img').hover();
+    await page.mouse.wheel(0,-280);
+    await photo.locator('#picture-zoom-reset').getByText(/^(?:1[1-9]\d|[2-8]\d\d)%$/).waitFor();
+    await page.keyboard.press('Escape');
+    await photo.waitFor({state:'hidden'});
+    // The date scrolls with the messages, and a short chat stays at the top through a refresh.
+    const firstThread=content(first).locator('#thread');
+    const fade=await firstThread.evaluate(thread=>{
+      const footer=thread.parentElement.querySelector('.am-chat-footer');
+      const field=footer.querySelector('#compose .am-compose-field');
+      const threadBox=thread.getBoundingClientRect();
+      const {left,right}=field.getBoundingClientRect();
+      const {paddingLeft,paddingRight,rowGap}=getComputedStyle(thread);
+      const style=getComputedStyle(footer,'::before');
+      return {
+        leftAligned:Math.abs(left-threadBox.left-parseFloat(paddingLeft))<1,
+        rightAligned:Math.abs(right-threadBox.left-thread.clientWidth+parseFloat(paddingRight))<1,
+        fadeWidth:parseFloat(style.width),
+        fieldWidth:right-left,
+        height:style.height,
+        gap:rowGap,
+        background:style.backgroundImage,
+        pointerEvents:style.pointerEvents,
+      };
+    });
+    assert(fade.leftAligned&&fade.rightAligned,'the reply field and messages share their column edges');
+    assert(Math.abs(fade.fadeWidth-fade.fieldWidth)<1,'the fade covers the full message column');
+    assert.equal(fade.height,fade.gap);
+    assert.match(fade.background,/linear-gradient/);
+    assert.equal(fade.pointerEvents,'none');
+
+    const date=content(first).locator('#conversation-date');
+    const viewport=page.viewportSize();
+    const compact={width:viewport.width,height:360};
+    await page.setViewportSize(compact);
+    const overflow=await firstThread.evaluate(node=>node.scrollHeight-node.clientHeight);
+    await page.setViewportSize({...compact,height:compact.height+overflow-24});
+    await firstThread.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+    const dateTopAtEnd=await date.evaluate(node=>node.getBoundingClientRect().top);
+    const scrollRange=await firstThread.evaluate(async node=>{
+      const pause=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const range=node.scrollHeight-node.clientHeight;
+      node.scrollTop=0;
+      await pause();
+      return range;
+    });
+    assert(scrollRange>12&&scrollRange<40,'fixture scroll range: '+scrollRange);
+    const dateAtStart=await date.boundingBox();
+    const dateTopAtStart=await date.evaluate(node=>node.getBoundingClientRect().top);
+    assert(Math.abs(dateTopAtStart-dateTopAtEnd-scrollRange)<1);
+    const bar=await page.locator('.am-task-toolbar').boundingBox();
+    assert(dateAtStart.y>=bar.y+bar.height,'the date starts below the tab bar');
+    reportRevision=2;
+    await content(first).getByText('Тесты прошли. 2',{exact:false}).waitFor();
+    assert.equal(await firstThread.evaluate(node=>node.scrollTop),0,'a live refresh keeps the chat at its start');
+    assert.deepEqual(await date.boundingBox(),dateAtStart);
+    await page.setViewportSize(viewport);
     assert.equal(await content(first).getByText(/Tokens of this task so far/).count(),0);
     assert.equal(await content(first).locator('.am-disposition .am-file-link').count(),0);
     assert.equal(await mainTitle.isVisible(),false);
@@ -303,6 +442,133 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await primary.inputValue(),'Основной черновик');
     assert.equal(await strip.isVisible(),false);
     assert.equal(await sidebarTask.getAttribute('aria-pressed'),'true');
+    async function checkDateBelowTab(title){
+      const feed=content(title).locator('#thread');
+      const header=await cell(title).locator(':scope > .am-pane-header').boundingBox();
+      const scrollBox=await feed.boundingBox();
+      assert(Math.abs(scrollBox.y-header.y-header.height)<1,'the thread starts below its own tab');
+      const dateLayout=await feed.evaluate(async node=>{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        node.scrollTop=0;
+        const date=node.firstElementChild;
+        const {x,y,width,height}=date.getBoundingClientRect();
+        return {
+          first:date.id,
+          top:y-node.getBoundingClientRect().top,
+          inset:parseFloat(getComputedStyle(node).paddingBlockStart),
+          messageGap:node.querySelector('.am-message').getBoundingClientRect().top-y-height,
+          visible:document.elementFromPoint(x+width/2,y+height/2)===date,
+        };
+      });
+      assert.equal(dateLayout.first,'conversation-date');
+      assert(Math.abs(dateLayout.top-dateLayout.inset)<1,'the date follows the thread inset');
+      assert(dateLayout.messageGap>0&&Math.abs(dateLayout.messageGap-dateLayout.top)<1,'the top inset matches the gap before the first message');
+      assert(dateLayout.visible,'the date is fully visible');
+    }
+    await checkDateBelowTab(second);
+    await checkDateBelowTab(first);
+    assert.equal(await content(second).locator('#conversation-date').getAttribute('datetime'),originalSecondDate);
+    const changedFiles=content(second).locator('.am-file-changes');
+    await changedFiles.getByText('Изменённые файлы (5)',{exact:true}).waitFor();
+    await checkFileSpacing(changedFiles);
+    await content(second).getByRole('button',{name:'Guide',exact:true}).click();
+    const fileTab=page.getByRole('tab',{name:'Guide.md',exact:true});
+    const fileView=page.locator('.am-file-viewer:visible');
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    assert.equal(await fileTab.getAttribute('aria-selected'),'true');
+    assert.equal(await content(second).locator('.am-file-viewer').count(),0);
+    assert.equal(await fileTab.evaluate(node=>!!node.closest('.am-file-header')),true);
+    const reader=await fileView.boundingBox();
+    const chatBoard=await board.boundingBox();
+    assert(Math.abs(chatBoard.x+chatBoard.width-reader.x)<1,'reader is next to the chats');
+    await checkDateBelowTab(second);
+    async function checkArchiveWithReader(){
+      await archive.hover();
+      const readerArchive=await archive.boundingBox();
+      assert.equal(readerArchive.height,singleArchiveBox.height,'archive hover uses the compact button');
+      assert.equal(readerArchive.width,singleArchiveBox.width);
+      assert(Math.abs(readerArchive.x-singleArchiveBox.x)<1&&Math.abs(readerArchive.y-singleArchiveBox.y)<1);
+      await archive.click();
+      const archivePanel=page.locator('#task-panel');
+      await archivePanel.waitFor();
+      assert.deepEqual(await archive.boundingBox(),readerArchive);
+      assert.deepEqual(await page.locator('#task-layout').evaluate(node=>{
+        const line=getComputedStyle(node,'::before');
+        return [line.gridColumnStart,line.gridRowStart,line.borderBlockEndWidth,line.borderBlockEndStyle];
+      }),['3','1','1px','solid']);
+      const fileHeaderBox=await fileView.locator('.am-file-header').boundingBox();
+      assert(Math.abs((await archivePanel.boundingBox()).y-fileHeaderBox.y-fileHeaderBox.height)<1);
+      await archive.click();
+      await archivePanel.waitFor({state:'hidden'});
+    }
+    await checkArchiveWithReader();
+    const photoLink=content(second).getByRole('button',{name:'Photo',exact:true});
+    await photoLink.click();
+    const filePicture=page.getByRole('dialog',{name:'Fit.jpg'});
+    await filePicture.waitFor();
+    await page.waitForFunction(()=>document.querySelector('#picture-image').naturalWidth===2);
+    assert.equal(await page.getByRole('tab',{name:'Fit.jpg',exact:true}).count(),0);
+    await page.keyboard.press('Escape');
+    await filePicture.waitFor({state:'hidden'});
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    const dockControl=page.getByRole('button',{name:'Открыть файл вкладкой чата',exact:true});
+    if(macTitlebar){
+      const dockBox=await dockControl.boundingBox();
+      await page.waitForFunction(box=>window.titlebarAreas?.holes.some(([x,y,w,h])=>
+        Math.abs(x-box.x)<1&&Math.abs(y-box.y)<1&&Math.abs(w-box.width)<1&&Math.abs(h-box.height)<1),dockBox);
+    }
+    await dockControl.click();
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    assert.equal(await fileTab.evaluate(node=>!!node.closest('.am-file-header[data-docked]')),true);
+    const ownerCell=fileView.locator('xpath=ancestor::*[@data-task-pane]');
+    const ownerTitle=await ownerCell.locator('.am-pane-header > .am-pane-tab > button[role=tab]').first().textContent();
+    assert.equal(await tab(ownerTitle).getAttribute('aria-selected'),'false');
+    assert.equal(await tabChip(ownerTitle).getAttribute('data-active'),null);
+    await tab(ownerTitle).click();
+    await fileView.waitFor({state:'hidden'});
+    assert.equal(await tab(ownerTitle).getAttribute('aria-selected'),'true');
+    await fileTab.click();
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Вернуть файл в правую колонку',exact:true}).click();
+    const targetTab=tab(first);
+    await fileTab.dragTo(targetTab);
+    assert.equal(await fileView.locator('xpath=ancestor::*[@data-task-pane]').getAttribute('data-task-pane'),'game-1');
+    await page.getByRole('button',{name:'Вернуть файл в правую колонку',exact:true}).click();
+    assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
+    await tab(first).click();
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
+    await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
+    await fileView.waitFor({state:'hidden'});
+    assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
+    await content(second).getByRole('button',{name:'Guide',exact:true}).click();
+    await content(second).getByRole('button',{name:'Script',exact:true}).click();
+    const scriptTab=page.getByRole('tab',{name:'script.js',exact:true});
+    const sideReader=page.locator('#task-layout > .am-file-viewer');
+    const targetCell=await cell(first).boundingBox();
+    await startDrag(scriptTab);
+    await dragTo(targetCell.x+targetCell.width/2,targetCell.y+targetCell.height*.9);
+    await preview.waitFor();
+    const fileDrop=await preview.boundingBox();
+    assert(Math.abs(fileDrop.y-targetCell.y-targetCell.height/2)<2,'highlight covers the lower half');
+    await page.mouse.up();
+    await preview.waitFor({state:'hidden'});
+    const scriptPane=scriptTab.locator('xpath=ancestor::*[@data-task-pane]');
+    await scriptPane.getByText('console.log("script");',{exact:true}).waitFor();
+    assert((await scriptPane.boundingBox()).y>(await cell(first).boundingBox()).y,'script opens below the target chat');
+    await sideReader.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    assert.equal(await sideReader.getByRole('tab',{name:'script.js'}).count(),0);
+    const nextTarget=await cell(second).boundingBox();
+    await startDrag(fileTab);
+    await dragTo(nextTarget.x+nextTarget.width*.1,nextTarget.y+nextTarget.height*.5);
+    await preview.waitFor();
+    await page.mouse.up();
+    await preview.waitFor({state:'hidden'});
+    const guidePane=fileTab.locator('xpath=ancestor::*[@data-task-pane]');
+    assert((await guidePane.boundingBox()).x<(await cell(second).boundingBox()).x,'markdown opens to the left of that chat');
+    assert.equal(await scriptPane.getByText('console.log("script");',{exact:true}).isVisible(),true);
+    await page.getByTitle('Закрыть script.js',{exact:true}).click();
+    await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
     assert.notEqual(await page.evaluate(()=>window.taskUsedMachineDragImage),true);
     assert.equal(writes.some(write=>write.path==='/api/machine-order'),false);
     async function verifySplit(){
@@ -565,6 +831,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await tabs.count(),2);
     const draftFoot=page.locator('#task-draft .am-composer-context');
     const replyFoot=panel('Звуки меню').frameLocator('iframe').locator('#answer-context');
+    await replyFoot.waitFor();
     assert.equal((await draftFoot.boundingBox()).y,(await replyFoot.boundingBox()).y);
     assert.equal((await draftFoot.boundingBox()).height,(await replyFoot.boundingBox()).height);
     const newTitle='Задача из активной панели';
@@ -586,6 +853,54 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await newTask.waitFor();
     assert.equal(await tabs.count(),0);
     assert.equal(await mainTitle.textContent(),'Новая задача');
+    await page.locator('#machines .am-sidebar-task').filter({hasText:second}).click();
+    await page.locator('#thread').getByRole('button',{name:'Guide',exact:true}).click();
+    await fileView.getByRole('heading',{name:'Guide',exact:true}).waitFor();
+    await checkArchiveWithReader();
+    const singleChatDrop=await page.locator('#task-layout > .am-chat').boundingBox();
+    await startDrag(fileTab);
+    await dragTo(singleChatDrop.x+singleChatDrop.width*.9,singleChatDrop.y+singleChatDrop.height/2);
+    await preview.waitFor();
+    await page.mouse.up();
+    await preview.waitFor({state:'hidden'});
+    assert((await fileTab.locator('xpath=ancestor::*[@data-task-pane]').boundingBox()).x>(await cell(second).boundingBox()).x);
+    await page.getByTitle('Закрыть Guide.md',{exact:true}).click();
+    // Move a file out of its own split, then follow the same report link again.
+    // This runs with a single chat and with another file left in the reader.
+    const singleChatThread=page.locator('#thread');
+    await singleChatThread.getByRole('button',{name:'Script',exact:true}).click();
+    await singleChatThread.getByRole('button',{name:'Guide',exact:true}).click();
+    for(const [file,link,text] of [
+      [fileTab,'Guide','Guide'],
+      [scriptTab,'Script','console.log("script");'],
+    ]){
+      const chat=await cell(second).boundingBox();
+      await startDrag(file);
+      await dragTo(chat.x+chat.width/2,chat.y+chat.height*.9);
+      await preview.waitFor();
+      await page.mouse.up();
+      const split=file.locator('xpath=ancestor::*[@data-task-pane]');
+      await split.getByText(text,{exact:true}).waitFor();
+      const top=await cell(second).boundingBox();
+      assert((await split.boundingBox()).y>top.y,'file opens below the chat');
+      await startDrag(file);
+      await dragTo(top.x+top.width*.9,top.y+top.height/2);
+      await preview.waitFor();
+      await page.mouse.up();
+      await split.getByText(text,{exact:true}).waitFor();
+      const moved=await split.boundingBox(),left=await cell(second).boundingBox();
+      assert(moved.x>left.x&&moved.y===left.y,'the same file moves beside the chat');
+      assert.equal(await page.locator('.am-pane-cell:not([hidden])').count(),2);
+      await singleChatThread.getByRole('button',{name:link,exact:true}).click();
+      await split.getByText(text,{exact:true}).waitFor();
+      assert.equal(await file.count(),1);
+      await file.locator('..').getByRole('button',{name:'Закрыть',exact:true}).click();
+      await singleChatThread.getByRole('button',{name:link,exact:true}).click();
+      await sideReader.getByText(text,{exact:true}).waitFor();
+      await file.locator('..').getByRole('button',{name:'Закрыть',exact:true}).click();
+    }
+    await tabChip(second).locator('.am-close-x').click();
+    await newTask.waitFor();
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({engine,result:'passed'}));
   } finally {

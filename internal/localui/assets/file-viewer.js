@@ -10,6 +10,7 @@ window.taskFiles = (() => {
   const markdownLink = /\[([^\]\n]+)\][ \t]*(?:\r?\n[ \t]*)?\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)/g;
   const legacyHeading = /^\s*(?:\*\*)?(?:файлы|files|changed files|modified files)(?:\*\*)?\s*:(?:\*\*)?/i;
   const filename = /(?:\.[\p{L}\p{N}][\p{L}\p{N}_-]{0,19}|^(?:Dockerfile|Makefile|LICENSE|NOTICE|README|CHANGELOG|AGENTS))$/iu;
+  const pictureName = /\.(?:jpe?g|png|gif|webp)$/i;
 
   function reference(value) {
     const wrapped = value.trim();
@@ -197,93 +198,310 @@ window.taskFiles = (() => {
     return target;
   }
 
-  function plain(parent, text, targetLine) {
+  const codeKeywords = /\b(?:abstract|as|async|await|base|bool|boolean|break|byte|case|catch|char|class|const|continue|def|defer|default|del|do|double|dynamic|else|elseif|enum|except|export|extends|extern|false|final|finally|float|for|foreach|from|func|function|global|go|if|implements|import|in|int|interface|internal|is|let|long|namespace|new|nil|None|null|override|package|param|pass|private|protected|public|raise|readonly|ref|return|sealed|select|short|static|string|struct|super|switch|this|throw|throws|trait|true|try|type|typeof|undefined|unsafe|using|var|virtual|void|when|where|while|with|yield)\b/;
+  const slashComments = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/;
+  const hashComments = /#[^\n]*/;
+  const codeSyntax = [
+    {files:/\.(?:cs|js|jsx|mjs|cjs|ts|tsx|go|c|h|cc|cpp|hpp|java|kt|swift|rs)$/, comments:slashComments, strings:/@"(?:""|[^"])*"|\x60(?:\\[\s\S]|[^\\\x60])*\x60/},
+    {files:/\.(?:py|pyw)$/, comments:hashComments, strings:/"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)/},
+    {files:/\.(?:sh|bash|zsh)$/, comments:hashComments, variables:/\$\{[^}\n]*\}|\$[\w?#!@*]+/},
+    {files:/\.(?:ps1|psm1|psd1)$/, comments:/<#[\s\S]*?(?:#>|$)|#[^\n]*/, variables:/\$\{[^}\n]*\}|\$[\w:]+/, strings:/"(?:\x60[\s\S]|[^"\x60])*"|'(?:''|[^'])*'/, ignoreCase:true},
+    {files:/\.jsonc?$/, comments:slashComments, keywords:/\b(?:true|false|null)\b/},
+  ];
+  const codeString = /"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'/;
+  const codeNumber = /\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b/;
+
+  function appendCode(text, name, append) {
+    const syntax = codeSyntax.find(item => item.files.test(name.toLowerCase()));
+    if (!syntax) { append(text, 0); return; }
+    const rules = [
+      ['comment', syntax.comments], ['literal', syntax.strings], ['literal', codeString],
+      ['variable', syntax.variables], ['number', codeNumber], ['name', syntax.keywords || codeKeywords],
+    ].filter(([,pattern]) => pattern);
+    const tokens = new RegExp(rules.map(([,pattern]) => '(' + pattern.source + ')').join('|'), syntax.ignoreCase ? 'gi' : 'g');
+    let offset = 0;
+    for (const match of text.matchAll(tokens)) {
+      if (offset < match.index) append(text.slice(offset, match.index), offset);
+      const index = match.slice(1).findIndex(value => value !== undefined);
+      append(match[0], match.index, rules[index][0]);
+      offset = match.index + match[0].length;
+    }
+    if (offset < text.length) append(text.slice(offset), offset);
+  }
+
+  function plain(parent, text, targetLine, name) {
     const pre = make('pre', undefined, 'am-file-plain');
-    let target = null;
+    let start, end, target;
     if (targetLine > 0) {
       const lines = text.split('\n');
       if (targetLine <= lines.length) {
-        target = make('span', lines[targetLine - 1]);
-        pre.append(lines.slice(0, targetLine - 1).join('\n') + (targetLine > 1 ? '\n' : ''), target,
-          targetLine < lines.length ? '\n' + lines.slice(targetLine).join('\n') : '');
+        start = lines.slice(0, targetLine - 1).reduce((length, line) => length + line.length + 1, 0);
+        end = start + lines[targetLine - 1].length;
+        target = make('span');
       }
     }
-    if (!target) pre.textContent = text;
+    const append = (node, value, style) => {
+      if (value) node.append(style ? make('span', value, 'am-syntax-' + style) : value);
+    };
+    appendCode(text, name, (value, offset, style) => {
+      if (!target || offset + value.length <= start) { append(pre, value, style); return; }
+      if (offset >= end) {
+        if (!target.parentNode) pre.append(target);
+        append(pre, value, style);
+        return;
+      }
+      const from = Math.max(0, start - offset), to = end - offset;
+      append(pre, value.slice(0, from), style);
+      if (!target.parentNode) pre.append(target);
+      append(target, value.slice(from, to), style);
+      append(pre, value.slice(to), style);
+    });
+    if (target && !target.parentNode) pre.append(target);
     parent.append(pre);
     return target;
   }
 
-  let panel, tabs, pathLabel, body, status, actions, linkMenu;
+  let layout, reader, actions, linkMenu, dragged, menuButton;
+  const groups = new Set();
   const documents = [];
   const nativeSaves = new Map();
-  let active;
 
   function setup() {
-    const layout = document.getElementById('task-layout') || document.getElementById('am-concept');
-    panel = make('section', undefined, 'am-file-viewer');
-    panel.hidden = true;
+    layout = document.getElementById('task-layout') || document.getElementById('am-concept');
+    actions = make('div', undefined, 'am-select-menu am-context-menu am-file-actions');
+    actions.id = 'am-file-actions';
+    actions.setAttribute('role', 'menu');
+    actions.setAttribute('popover', 'auto');
+    document.getElementById('am-concept').append(actions);
+    actions.addEventListener('beforetoggle', event => {
+      const open = event.newState === 'open';
+      menuButton?.setAttribute('aria-expanded', String(open));
+      if (open) requestAnimationFrame(() => {
+        if (!actions.matches(':popover-open') || !menuButton) return;
+        const anchor = menuButton.getBoundingClientRect();
+        actions.style.left = Math.max(0, anchor.right - actions.offsetWidth) + 'px';
+        actions.style.top = anchor.bottom + 'px';
+        actions.firstElementChild?.focus({preventScroll:true});
+      });
+    });
+    actions.addEventListener('keydown', event => {
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      const items = [...actions.querySelectorAll('button:enabled')];
+      const at = items.indexOf(document.activeElement);
+      items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    });
+    reader = createGroup();
+    reader.panel.prepend(reader.header);
+    layout.append(reader.panel);
+  }
+
+  function createGroup(anchor, cell) {
+    const panel = make('section', undefined, 'am-file-viewer');
     panel.setAttribute('aria-label', tr('Содержимое файла'));
-    tabs = make('div', undefined, 'am-pane-strip am-file-tabs');
+    const tabs = make('div', undefined, 'am-pane-strip am-file-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', tr('Открытые файлы'));
-    tabs.hidden = true;
-    const toolbar = layout.querySelector('.am-task-toolbar');
-    if (toolbar) toolbar.insertBefore(tabs, toolbar.lastElementChild);
-    else panel.append(tabs);
-    pathLabel = make('div', undefined, 'am-file-path am-muted');
-    actions = make('div', undefined, 'am-file-actions');
-    status = make('p', undefined, 'am-file-status am-muted');
-    status.setAttribute('role', 'status');
-    body = make('div', undefined, 'am-dialog-body am-file-content');
-    body.id = 'am-file-content';
-    body.tabIndex = 0;
-    body.setAttribute('role', 'tabpanel');
-    panel.append(pathLabel, actions, status, body);
-    layout.append(panel);
+    const header = make('div', undefined, 'am-pane-header am-file-header');
+    const group = {anchor, cell, header, panel, tabs, files:[], active:null};
+    const actionButton = make('button', '⋯', 'am-icon-btn am-chrome-icon am-file-menu-button');
+    actionButton.type = 'button';
+    actionButton.title = tr('Действия с файлом');
+    actionButton.setAttribute('aria-label', actionButton.title);
+    actionButton.setAttribute('aria-expanded', 'false');
+    actionButton.setAttribute('aria-haspopup', 'menu');
+    actionButton.setAttribute('popovertarget', actions.id);
+    actionButton.onclick = () => {
+      if (actions.matches(':popover-open') && menuButton !== actionButton) actions.hidePopover();
+      menuButton = actionButton;
+      renderActions(group.active);
+    };
+    const expandButton = make('button', undefined, 'am-icon-btn am-chrome-icon');
+    expandButton.type = 'button';
+    const label = tr(anchor || cell ? 'Вернуть файл в правую колонку' : 'Открыть файл вкладкой чата');
+    expandButton.title = label;
+    expandButton.setAttribute('aria-label', label);
+    expandButton.innerHTML = anchor || cell
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zm0 5h16M9 5v5"/></svg>';
+    expandButton.onclick = () => {
+      if (group === reader) {
+        const target = window.messengerFileTab?.();
+        if (target) dropOnTab(group.active, target);
+      } else move(group.active, reader);
+    };
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && group !== reader && group.active) {
+        event.preventDefault();
+        move(group.active, reader);
+      }
+    });
+    group.actionButton = actionButton;
+    group.expandButton = expandButton;
+    header.append(tabs, expandButton, actionButton);
+    groups.add(group);
+    return group;
+  }
+
+  function syncGroup(group) {
+    const {anchor, cell, header, panel, active, files} = group;
+    const content = anchor && window.messengerFileContent?.(anchor);
+    if (group.covered && group.covered !== content) group.covered.removeAttribute('data-covered-by-file');
+    group.covered = content || null;
+    if (anchor && !content) {
+      if (!anchor.isConnected) for (const doc of [...files]) move(doc, reader);
+      else { header.hidden = true; panel.hidden = true; }
+      return;
+    }
+    if (content) {
+      if (anchor.nextElementSibling !== header) anchor.after(header);
+      if (content.nextElementSibling !== panel) content.after(panel);
+      content.toggleAttribute('data-covered-by-file', !!active);
+      window.messengerFileSelection?.(anchor, !!active);
+    }
+    header.toggleAttribute('data-docked', !!anchor);
+    header.hidden = !files.length;
+    panel.hidden = !active;
+    group.actionButton.hidden = !active;
+    group.expandButton.hidden = !active;
+    if (group === reader) layout.toggleAttribute('data-file-active', !!active);
+    if (!files.length && group !== reader) {
+      header.remove();
+      panel.remove();
+      groups.delete(group);
+      if (cell) window.messengerCloseFilePane?.(cell);
+    }
+  }
+
+  function syncDock() {
+    for (const group of [...groups]) syncGroup(group);
+  }
+
+  function setActive(group, doc) {
+    group.active = doc;
+    for (const file of group.files) {
+      file.tab.toggleAttribute('data-active', file === doc);
+      file.button.setAttribute('aria-selected', String(file === doc));
+      file.body.hidden = file !== doc;
+    }
+    if (actions.matches(':popover-open')) actions.hidePopover();
+    syncGroup(group);
+  }
+
+  function restoreReader() {
+    for (const group of [...groups]) {
+      if (group.cell) for (const doc of [...group.files]) move(doc, reader);
+    }
+  }
+
+  function showChat(anchor) {
+    const group = [...groups].find(item => item.anchor === anchor);
+    if (group?.active) setActive(group, null);
+  }
+
+  function detach(doc) {
+    const group = doc.group;
+    const index = group.files.indexOf(doc);
+    group.files.splice(index, 1);
+    doc.tab.remove();
+    doc.body.remove();
+    return group.active === doc ? group.files[index] || group.files[index - 1] || null : group.active;
+  }
+
+  function move(doc, group) {
+    if (doc.group !== group) {
+      const scroll = doc.body.scrollTop;
+      const previous = doc.group;
+      const next = previous && detach(doc);
+      group.files.push(doc);
+      doc.group = group;
+      group.tabs.append(doc.tab);
+      group.panel.append(doc.body);
+      setActive(group, doc);
+      // Closing the empty source can synchronously lay out all file groups.
+      // The destination must already contain the file when that happens.
+      if (previous) setActive(previous, next);
+      doc.body.scrollTop = scroll;
+    } else setActive(group, doc);
+    doc.button.focus({preventScroll:true});
+  }
+
+  function dropOnTab(doc, anchor) {
+    const group = [...groups].find(item => item.anchor === anchor) || createGroup(anchor);
+    move(doc, group);
+  }
+
+  function dropInPane(doc, cell, header) {
+    const group = createGroup(null, cell);
+    header.append(group.header);
+    cell.append(group.panel);
+    move(doc, group);
   }
 
   function closeTab(doc) {
-    const index = documents.indexOf(doc);
-    documents.splice(index, 1);
-    doc.tab.remove();
-    if (doc !== active) { active?.button.focus(); return; }
-    const next = documents[index] || documents[index - 1];
-    if (next) { show(next); next.button.focus(); return; }
-    active = null;
-    panel.hidden = tabs.hidden = true;
-    body.replaceChildren();
-    actions.replaceChildren();
-    (doc.opener?.isConnected ? doc.opener : document.getElementById('thread'))?.focus({preventScroll:true});
+    documents.splice(documents.indexOf(doc), 1);
+    const group = doc.group;
+    const wasActive = group.active === doc;
+    const next = detach(doc);
+    setActive(group, next);
+    if (!wasActive) return;
+    const opener = doc.opener?.isConnected ? doc.opener : layout.querySelector('[role=tab][aria-selected=true], #thread');
+    (next?.button || opener)?.focus({preventScroll:true});
   }
 
   function addTab(ref, source, key) {
     const tab = make('div', undefined, 'am-pane-tab');
+    tab.setAttribute('role', 'presentation');
     const button = make('button', ref.name, 'am-quiet-button');
     button.type = 'button';
     button.id = 'am-file-tab-' + crypto.randomUUID();
     button.title = ref.path;
+    button.setAttribute('aria-selected', 'false');
     button.setAttribute('role', 'tab');
+    const body = make('div', undefined, 'am-dialog-body am-file-content');
+    body.id = 'am-file-content-' + crypto.randomUUID();
+    body.tabIndex = 0;
+    body.setAttribute('role', 'tabpanel');
+    body.setAttribute('aria-labelledby', button.id);
     button.setAttribute('aria-controls', body.id);
+    const status = make('p', undefined, 'am-file-status am-muted');
+    status.setAttribute('role', 'status');
     const close = make('button', undefined, 'am-icon-btn am-close-x');
     close.type = 'button';
     close.setAttribute('aria-label', tr('Закрыть'));
     close.title = tr('Закрыть') + ' ' + ref.name;
     close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-    const doc = {ref, source, key, tab, button, opener:document.activeElement, scroll:0};
-    button.onclick = () => show(doc);
+    const doc = {ref, source, key, tab, button, body, status, opener:document.activeElement};
+    tab.draggable = true;
+    tab.ondragstart = event => {
+      dragged = doc;
+      layout.classList.add('am-pane-dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', doc.ref.name);
+    };
+    tab.ondragend = finishDrag;
+    button.onclick = () => setActive(doc.group, doc);
     button.onkeydown = event => {
+      if (event.key === 'Delete') { event.preventDefault(); closeTab(doc); return; }
       const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
       if (!offset) return;
       event.preventDefault();
-      const next = documents[(documents.indexOf(doc) + offset + documents.length) % documents.length];
-      show(next);
+      const {group} = doc;
+      const next = group.files[(group.files.indexOf(doc) + offset + group.files.length) % group.files.length];
+      setActive(group, next);
       next.button.focus();
     };
     close.onclick = () => closeTab(doc);
     tab.append(button, close);
-    tabs.append(tab);
     documents.push(doc);
     return doc;
+  }
+
+  function finishDrag() {
+    if (!dragged) return;
+    dragged = null;
+    layout.classList.remove('am-pane-dragging');
+    window.messengerFinishFileDrag?.();
   }
 
   function showLinkMenu(ref, source, target, x, y) {
@@ -303,6 +521,7 @@ window.taskFiles = (() => {
     };
     linkMenu.replaceChildren(
       item('Открыть файл', () => open(ref, source)),
+      item('Открыть в отдельном окне', () => open(ref, source, true)),
       item('Копировать путь', () => { void navigator.clipboard.writeText(ref.path).catch(() => {}); }),
     );
     linkMenu.showPopover();
@@ -311,16 +530,38 @@ window.taskFiles = (() => {
     linkMenu.firstElementChild.focus({preventScroll:true});
   }
 
-  function action(label, listener) {
-    const button = make('button', tr(label), 'am-inline-action');
+  const actionIcons = {
+    source:'m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18',
+    copyPath:'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
+    window:'M14 4h6v6M20 4l-9 9M11 5H5v14h14v-6',
+    copy:'M8 8h12v12H8zM16 8V4H4v12h4',
+    download:'M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4',
+    edit:'M4 20l5-1 11-11-4-4L5 15zM13 7l4 4',
+    folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+  };
+
+  function action(label, icon, listener) {
+    const button = make('button', tr(label), 'am-select-option');
     button.type = 'button';
-    button.addEventListener('click', listener);
+    button.setAttribute('role', 'menuitem');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', actionIcons[icon]);
+    svg.append(path);
+    button.prepend(svg);
+    button.addEventListener('click', () => {
+      actions.hidePopover();
+      menuButton?.focus({preventScroll:true});
+      listener();
+    });
     actions.append(button);
     return button;
   }
   function setStatus(doc, message) {
     doc.message = message;
-    if (active === doc) status.textContent = message;
+    doc.status.textContent = message;
   }
   function copy(doc, value) {
     return async () => {
@@ -340,7 +581,7 @@ window.taskFiles = (() => {
     }
     const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data || ''), ch => ch.charCodeAt(0))], {type:'application/octet-stream'}));
     const a = make('a'); a.download = name; a.href = url;
-    panel.append(a);
+    doc.group.panel.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -352,50 +593,93 @@ window.taskFiles = (() => {
     setStatus(doc, tr(result === 'saved' ? 'Файл сохранён' : 'Не удалось сохранить файл'));
   }
 
-  async function open(ref, source) {
-    if (!panel) setup();
+  function showPicture(file, ref) {
+    const bytes = Uint8Array.from(atob(file.data), ch => ch.charCodeAt(0));
+    const blob = new Blob([bytes], {type:file.media_type});
+    window.messengerOpenPicture([{name:file.name || ref.name, blob}], 0);
+  }
+
+  async function open(ref, source, separate = false, opener) {
+    if (location.pathname === '/task-pane' && window.parent !== window) {
+      return window.parent.taskFiles.open(ref, source, separate, window.frameElement);
+    }
+    if (pictureName.test(ref.name)) {
+      let file;
+      try {
+        file = await source.request(ref, 'preview');
+        if (file.format === 'image') { showPicture(file, ref); return; }
+      } catch (error) {
+        return openTab(ref, source, opener, undefined, error);
+      }
+      return openTab(ref, source, opener, file);
+    }
+    if (separate) {
+      const popup = nativeWindow.webkit?.messageHandlers?.reportFileWindow ? undefined : createPreviewWindow();
+      let shown = false;
+      try {
+        if (popup !== null) {
+          const file = await source.request(ref, 'preview');
+          if (file.format === 'image') { showPicture(file, ref); return; }
+          if (file.format && !popup?.closed) { openSeparate({ref, file}, popup); shown = true; return; }
+          return openTab(ref, source, opener, file);
+        }
+      } catch (error) {
+        return openTab(ref, source, opener, undefined, error);
+      } finally {
+        // A populated preview must stay open after the file request returns.
+        if (popup && !shown) popup.close();
+      }
+    }
+    return openTab(ref, source, opener);
+  }
+
+  async function openTab(ref, source, opener, loaded, failure) {
+    if (!reader) setup();
     const key = JSON.stringify([source.scope, source.remote, ref.path]);
     const existing = documents.find(doc => doc.key === key);
     const doc = existing || addTab(ref, source, key);
+    if (opener) doc.opener = opener;
     if (ref.line && ref.line !== doc.ref.line) {
       doc.ref = ref;
-      doc.scroll = 0;
+      doc.body.scrollTop = 0;
     }
-    if (!existing) doc.message = source.remote
-      ? tr('Файл находится на компьютере «{computer}».').replace('{computer}', () => source.remote)
-      : tr('Открываем файл…');
-    show(doc);
-    doc.button.focus({preventScroll:true});
-    if (existing || source.remote) return;
+    if (!existing) doc.message = tr('Открываем файл…');
+    move(doc, doc.group || reader);
+    if (existing) { render(doc, !!ref.line); return; }
+    render(doc, false);
     try {
-      doc.file = await source.request(ref, 'preview');
+      if (failure) throw failure;
+      doc.file = loaded || await source.request(ref, 'preview');
+      if (!documents.includes(doc)) return;
+      if (doc.file.format === 'image') {
+        showPicture(doc.file, ref);
+        closeTab(doc);
+        return;
+      }
       doc.message = !doc.file.format ? tr(doc.file.can_save ? 'Этот формат нельзя прочитать в окне.' : 'Файл слишком большой для просмотра.') : '';
-    } catch (error) { doc.message = error.message; }
-    if (doc === active) render(doc, true);
-  }
-
-  function show(doc) {
-    if (active && active !== doc) active.scroll = body.scrollTop;
-    active = doc;
-    panel.hidden = tabs.hidden = false;
-    for (const item of documents) {
-      item.button.tabIndex = item === doc ? 0 : -1;
-      item.button.setAttribute('aria-selected', String(item === doc));
+    } catch (error) {
+      doc.message = source.remote && error.fileMissing
+        ? tr('Файла нет в локальной папке проекта. Он может быть на компьютере «{computer}».').replace('{computer}', () => source.remote)
+        : error.message;
     }
-    body.setAttribute('aria-labelledby', doc.button.id);
-    render(doc, !doc.scroll);
+    render(doc, true);
   }
 
-  function openSeparate(doc) {
+  function createPreviewWindow() {
+    const popup = window.open('', '_blank', 'popup,resizable,width=860,height=680');
+    if (popup) popup.opener = null;
+    return popup;
+  }
+
+  function openSeparate(doc, previewWindow) {
     const {file, ref} = doc;
     const handler = nativeWindow.webkit?.messageHandlers?.reportFileWindow;
     if (handler) {
       handler.postMessage({name:file.name || ref.name, text:file.text || '', line:ref.line});
       return;
     }
-    const popup = window.open('', '_blank', 'popup,resizable,width=860,height=680');
+    const popup = previewWindow === undefined ? createPreviewWindow() : previewWindow;
     if (!popup) { setStatus(doc, tr('Не удалось открыть отдельное окно')); return; }
-    popup.opener = null;
     const preview = popup.document;
     preview.title = file.name || ref.name;
     const theme = getComputedStyle(document.getElementById('am-concept'));
@@ -422,21 +706,25 @@ window.taskFiles = (() => {
     }
   }
 
-  function render(doc, revealLine) {
+  function renderActions(doc) {
     const {ref, source, file} = doc;
     const path = file?.path || ref.path;
-    pathLabel.textContent = path;
-    status.textContent = doc.message || '';
-    body.replaceChildren();
     actions.replaceChildren();
-    action('Копировать путь', copy(doc, path));
+    action('Копировать путь', 'copyPath', copy(doc, path));
     if (!file) return;
-    if (file.format) {
-      action('Открыть в отдельном окне', () => openSeparate(doc));
-      action('Копировать содержимое файла', copy(doc, file.text || ''));
+    if (file.format === 'markdown') {
+      action(doc.raw ? 'Показать Markdown' : 'Показать исходный текст', 'source', () => {
+        doc.raw = !doc.raw;
+        doc.body.scrollTop = 0;
+        render(doc, true);
+      });
     }
-    const run = (verb, label, then) => {
-      const button = action(label, async () => {
+    if (file.format) {
+      action('Открыть в отдельном окне', 'window', () => openSeparate(doc));
+      action('Копировать содержимое файла', 'copy', copy(doc, file.text || ''));
+    }
+    const run = (verb, label, icon, then) => {
+      const button = action(label, icon, async () => {
         button.disabled = true;
         try {
           const result = await source.request(ref, verb);
@@ -445,19 +733,28 @@ window.taskFiles = (() => {
         finally { button.disabled = false; }
       });
     };
-    if (file.can_save) run('download', 'Сохранить как…', value => save(doc, value.data, value.name));
-    if (file.can_edit) run('edit', 'Открыть в текстовом редакторе');
-    if (file.can_reveal) run('reveal', 'Показать в папке');
+    if (file.can_save) run('download', 'Сохранить как…', 'download', value => save(doc, value.data, value.name));
+    if (file.can_edit) run('edit', 'Открыть в текстовом редакторе', 'edit');
+    if (file.can_reveal) run('reveal', 'Показать в папке', 'folder');
+  }
+
+  function render(doc, revealLine) {
+    const {ref, source, file, body, status} = doc;
+    const scroll = body.scrollTop;
+    doc.button.title = file?.path || ref.path;
+    status.textContent = doc.message || (file?.local_copy ? tr('Локальная копия проекта') : '');
+    body.replaceChildren(status);
+    if (!file) return;
     const directory = ref.path.slice(0, Math.max(ref.path.lastIndexOf('/'), ref.path.lastIndexOf('\\')) + 1);
-    const target = file.format === 'markdown' ? markdown(body, file.text || '', {...source, directory}, ref.line)
-      : file.format === 'text' ? plain(body, file.text || '', ref.line) : null;
+    const target = file.format === 'markdown' && !doc.raw ? markdown(body, file.text || '', {...source, directory}, ref.line)
+      : file.format ? plain(body, file.text || '', ref.line, file.name || ref.name) : null;
     if (target) target.classList.add('am-file-target');
-    body.scrollTop = doc.scroll;
+    body.scrollTop = scroll;
     if (target && revealLine) body.scrollTop = target.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 2;
   }
   function link(label, path, source) {
     const name = path.split(slash).pop();
     return name ? fileButton(label, reference(path) || {path, name, line:0}, source) : document.createTextNode(label);
   }
-  return {paragraph, link, saved, reportFileList};
+  return {paragraph, link, open, showChat, syncDock, saved, reportFileList, dropInPane, dropOnTab, finishDrag, restoreReader, dragged:() => dragged};
 })();

@@ -589,7 +589,7 @@ On Windows, the update relaunch and the installer's handoff to the installed app
 
 ## D-172 — Attribute each coordinator message separately (T-248)
 
-2026-11-22, owner asked for the same sender name and icon on subsequent coordinator messages. The messaging tools record the calling chat's provider and its optional explicit model on each answer, continuation and note. Send this metadata with the existing remote messages, reuse the message header from D-168, and show the origin's recorded continuation in its task history. Older records and unrecognized clients keep the coordinator role label. The worker's conversation and the owner's own message attribution follow the existing rules.
+2026-11-22, owner asked for the same sender name and icon on subsequent coordinator messages. The messaging tools record the calling chat's provider and its optional explicit model on each answer, continuation and note. Send this metadata with the existing remote messages, reuse the message header from D-168, and show the origin's recorded continuation in its task history. Older records and unrecognized clients retain their stored attribution. The main chat shows no author label on owner messages or on outgoing messages without a known provider.
 
 ## D-173 — Notify the coordinator when Codex is slow to exit (T-249)
 
@@ -997,7 +997,7 @@ The owner or coordinator can send another message in the same saved worker conve
 
 ## D-267 — Project reference tabs
 
-A project file link opens a tab in the existing task toolbar and a reader alongside the conversation. Explicit separate windows display a read-only text preview. File resolution continues to use the executor task and its registered local workspace. Relative references inside a document use that document's folder. A remote reference shows which computer holds the file.
+A project file link opens a named tab in a dedicated reader column to the right of the visible chats. The reader takes one third of the space shared with the chats. The header action docks the current file beside the active task tab. Dropping a file on a task tab joins its strip, and dropping over a pane body opens a split on the highlighted side. Moving a file leaves other file tabs in place. The conversation stays available from its original tab, which loses selection while a docked file is active. The tab menu holds the available file operations and the Markdown source toggle. Switching chats leaves that column open. Explicit separate windows display a read-only text preview. Local tasks use the recorded workspace only while it matches the registered local folder. Remote references use the same project's registered local folder when the file exists there. Absolute remote paths must belong to the recorded executor workspace. Relative references inside a document use that document's folder. Local copies are labelled, and files that exist only on the executor are not transferred.
 
 ## D-268 — Keep permission details beside the model in an existing conversation
 
@@ -1070,3 +1070,15 @@ Show the recording and recognition states inside the composer without resizing i
 ## D-281 — Model and access for a saved conversation
 
 The chat composer can select the model and access for the next launch of an existing session. The provider, project and executor stay attached to the session. The owner can make selections during a working run and use Stop before sending the next turn. Selected settings are committed together with the continuation. The executor still applies its access policy at launch, including the separate network-access limit.
+
+## D-282 — Put live activity in the conversation
+
+T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed. When the provider has ended an activity and has provided no new phase, leave the last completed action or message visible without a second progress label.
+
+## D-283 — Use the workspace for report previews
+
+Open pictures in the main window and update wheel zoom once per frame around the pointer. Open local Markdown files in the task toolbar with the file name and a single action menu. Retain the chat layout and draft behind the file view. A script opens as read-only text in a separate window. Keep the registered executor workspace check for file reads. Indent agents in usage limits and use divider lines between computers.
+
+## D-284 — Keep the conversation date below its tab
+
+Each conversation starts below its own tab. Its centered date is the first item in the thread and scrolls with the messages. Panes without a dated conversation omit the date. The sidebar limits ring uses one neutral color. An accent arc represents measured context usage in the reply footer.

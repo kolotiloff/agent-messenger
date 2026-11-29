@@ -523,11 +523,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         text:'fixture refusal '+i+' '+'long reason '.repeat(80), updated_at:new Date().toISOString()}));
       await page.locator('[data-tab=server]').click();
       await page.locator('[data-tab=tasks]').click();
-      await page.locator('#notices .am-notice').nth(2).waitFor({timeout:10000});
+      const noticeCards = page.locator('#notice-cards .am-notice');
+      await noticeCards.nth(2).waitFor({timeout:10000});
+      assert(await page.locator('#restart-wait-status').isHidden());
       assert.equal(await page.locator('.am-chat-footer #notices').count(),0);
       assert.equal(await page.locator('.am-window > #notices').count(),1,'update messages belong to the window');
-      assert.equal(await page.locator('#notices .am-notice').count(), 3);
-      assert.deepEqual(await page.locator('#notices .am-notice').evaluateAll(n => n.map(c => c.dataset.key)),
+      assert.equal(await noticeCards.count(), 3);
+      assert.deepEqual(await noticeCards.evaluateAll(n => n.map(c => c.dataset.key)),
         ['update-fixture-update-3-refused','update-fixture-update-4-refused','update-fixture-update-5-refused']);
       assert.equal(await page.locator('.am-chat-footer').evaluate(n => getComputedStyle(n).overflowY), 'visible');
       assert.equal(await page.locator('#notices').evaluate(n => n.scrollHeight <= n.clientHeight), true);
@@ -536,7 +538,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await clippedReason.getAttribute('title'),await clippedReason.textContent(),'a clipped reason still exposes its full text');
       if(process.env.SCREENSHOT_DIR&&!native) await page.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,'notices.png')});
       await page.locator('#notices').getByRole('button',{name:'Закрыть',exact:true}).first().click();
-      assert.equal(await page.locator('#notices .am-notice').count(), 2);
+      assert.equal(await noticeCards.count(), 2);
       updates = [];
       assert.deepEqual(errors, []);
       console.log(JSON.stringify({engine, nativeBridgeFixture: native, themes: ['light','dark','system'], widths: [1100,600], result: 'passed'}));

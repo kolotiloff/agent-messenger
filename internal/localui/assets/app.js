@@ -271,7 +271,7 @@
   // T-133: the task shown last, and whether the feed should go to its end on
   // the next render (a new task opened, or the owner just wrote).
   let feedShown='',feedStick=false,feedPinned=true,feedCount=0;
-  let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false,answering=false;
+  let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false,answering='';
   const agentChecks=new Map(),checking=new Set(),rowNote=new Map();let autoChecked=false,discoveryLoaded=false;
   let clientInfo=null,clientInfoAt=0,restart={busy:false,ask:null,error:'',wait:false},autoRestarted=false,restartWaitDetails=false;
   // The start screen covers the window until the client first answers, for
@@ -508,7 +508,10 @@
   function sharedDisplayTask(t){
     return sharedWorkerRunning(t)?{...t,pending_launch:false,worker_observed:true}:t;
   }
-  const taskPanes=new Map();
+  const taskPanes=new Map(),filePanes=new Map();
+  const workspacePane=id=>taskPanes.get(id)||filePanes.get(id);
+  const workspacePanes=()=>[...taskPanes.values(),...filePanes.values()];
+  const savePaneTree=()=>remember('kotel-pane-layout',JSON.stringify(trimPaneTree(paneTree,new Set(taskPanes.keys()))));
   const restartOutcome='the client restarted during this run; the outcome is unknown and nothing is retried';
   const restartLabel=()=>tr('Клиент перезапустился во время работы; результат неизвестен');
   let paneBoard=null,paneStrip=null,paneToolbar=null,paneGrid=null,paneActive=null,paneDragging=null;
@@ -547,8 +550,8 @@
     if(pane.header.contains(paneStrip))placePaneCaption([]);
     pane.chat.contentWindow?.messengerCancelDictation?.();
     taskPanes.delete(pane.id);
-    paneTree=trimPaneTree(paneTree,new Set(taskPanes.keys()));
-    remember('kotel-pane-layout',JSON.stringify(paneTree));
+    paneTree=trimPaneTree(paneTree,new Set([...taskPanes.keys(),...filePanes.keys()]));
+    savePaneTree();
     if(primary.parentNode===pane.cell)paneGrid.append(primary);
     pane.tab.remove();pane.cell.remove();
     if(paneActive===pane)paneActive=before[index+1]||before[index-1]||null;
@@ -558,6 +561,8 @@
       $('task-head').hidden=false;paneToolbar.remove();
       preservePaneFocus(()=>paneBoard.replaceWith(primary));
       taskPanes.clear();
+      window.taskFiles.restoreReader();
+      filePanes.clear();
       paneBoard=paneStrip=paneToolbar=paneGrid=null;
       clearTaskWorkspace();
     }else if(closedDraft)renderThread();
@@ -601,7 +606,7 @@
     }
     if(visible.length>1&&JSON.stringify(tree)!==JSON.stringify(paneTree)){
       paneTree=tree;
-      remember('kotel-pane-layout',JSON.stringify(tree));
+      savePaneTree();
     }
     const positions=[];
     function place(node,left,top,right,bottom){
@@ -621,7 +626,7 @@
     paneGrid.style.gridTemplateColumns=tracks(xs);
     paneGrid.style.gridTemplateRows=tracks(ys);
     for(const [i,{node,left,top,right,bottom}] of positions.entries()){
-      const cell=taskPanes.get(node).cell;
+      const cell=workspacePane(node).cell;
       cell.style.setProperty('--pane-row',String(i+1));
       cell.style.gridArea=[ys.indexOf(top)+1,xs.indexOf(left)+1,ys.indexOf(bottom)+1,xs.indexOf(right)+1].join(' / ');
     }
@@ -630,13 +635,13 @@
   function placePaneCaption(positions){
     const layout=$('task-layout');
     const top=positions.length<=1?[]:narrowPaneLayout.matches?positions.slice(0,1):positions.filter(position=>position.top===0);
-    const first=taskPanes.get(top[0]?.node)?.header;
-    const last=taskPanes.get(top.at(-1)?.node)?.header;
+    const first=workspacePane(top[0]?.node)?.header;
+    const last=workspacePane(top.at(-1)?.node)?.header;
     const destination=last||paneToolbar;
     layout.toggleAttribute('data-split-caption',!!last);
     paneToolbar.hidden=!!last||(draftOpen&&!paneActive);
-    for(const {header} of taskPanes.values()){
-      header.toggleAttribute('data-caption',top.some(position=>taskPanes.get(position.node).header===header));
+    for(const {header} of workspacePanes()){
+      header.toggleAttribute('data-caption',top.some(position=>workspacePane(position.node).header===header));
       header.toggleAttribute('data-caption-start',header===first);
       header.toggleAttribute('data-caption-end',header===last);
     }
@@ -657,7 +662,7 @@
     }
   }
   function syncTaskPanes(){
-    if(!paneBoard)return;
+    if(!paneBoard){window.taskFiles.syncDock();return;}
     const primary=$('task-primary-pane');
     const current=taskPanes.get(selectedTask);
     const usePrimary=!!current&&current.project===project;
@@ -671,7 +676,7 @@
     $('task-head').hidden=!!paneActive||!draftOpen;
     const shown=pane=>!!paneActive&&(pane===paneActive||pane.placement==='alongside');
     const ordered=[...taskPanes.values()];
-    const visibleIDs=ordered.filter(shown).map(pane=>pane.id),visible=visibleIDs.length;
+    const visibleIDs=[...ordered.filter(shown),...filePanes.values()].map(pane=>pane.id),visible=visibleIDs.length;
     const primaryParent=primaryPane?.cell||paneGrid;
     preservePaneFocus(()=>{
       if(primary.parentNode!==primaryParent)primaryParent.append(primary);
@@ -705,12 +710,14 @@
     if(!visible){paneGrid.style.gridTemplateColumns='';paneGrid.style.gridTemplateRows='';}
     preservePaneFocus(()=>placePaneCaption(positions));
     paneBoard.toggleAttribute('data-single',visible<=1);
+    window.taskFiles.syncDock();
   }
   function activatePane(pane){
     // A regular tab can already be visible beside a split pane. Keep it
     // in that split when focus moves to another visible tab.
     if(paneActive&&paneActive!==pane&&!paneActive.cell.hidden&&!pane.cell.hidden)paneActive.placement='alongside';
     paneActive=pane;
+    window.taskFiles.showChat(pane.tab);
     taskWorkspaceCleared=false;
     if(draftOpen){closeTaskDraft();renderThread();}
     syncTaskPanes();renderMachines();
@@ -727,7 +734,7 @@
     if(previous){
       // Keep the displaced document for its draft without adding a tab.
       previous.placement='parked';
-      const visible=new Set([...taskPanes.values()].filter(item=>!item.cell.hidden).map(item=>item.id));
+      const visible=new Set(workspacePanes().filter(item=>!item.cell.hidden).map(item=>item.id));
       const tree=trimPaneTree(paneTree,visible);
       if(tree)layout=mapPaneTree(tree,previous.id,task.id);
     }
@@ -773,6 +780,7 @@
       tab.setAttribute('data-active','');label.setAttribute('aria-selected','true');
       strip.append(tab);
       const dismiss=()=>{clearTaskWorkspace();renderMachines();focusEmptyWorkspace();};
+      label.onclick=()=>{window.taskFiles.showChat(tab);$('thread').focus();};
       close.onclick=dismiss;
       label.onkeydown=event=>{
         if(event.key==='Delete'){event.preventDefault();dismiss();}
@@ -783,6 +791,35 @@
     primaryTab.tab.draggable=draggable;
     primaryTab.tab.ondragstart=draggable?event=>startPaneDrag(event,task,project,true):null;
     if(primaryTab.strip.parentNode!==head)head.replaceChildren(primaryTab.strip);
+  }
+  if(!paneHost){
+    window.messengerFileTab=target=>{
+      if(!target)return paneActive?.tab||(primaryTab?.tab.isConnected?primaryTab.tab:null);
+      const tab=target.closest('.am-pane-tab');
+      if(tab&&!tab.closest('.am-file-header')&&window.messengerFileContent(tab))return tab;
+      const cell=target.closest('.am-pane-header')?.closest('.am-pane-cell');
+      if(cell)return taskPanes.get(cell.dataset.taskPane)?.tab;
+      if(target.closest('.am-task-toolbar')&&!target.closest('.am-file-header,#list-toggle'))return window.messengerFileTab();
+    };
+    window.messengerFileSelection=(anchor,fileSelected)=>{
+      const pane=[...taskPanes.values()].find(item=>item.tab===anchor);
+      const active=!fileSelected&&(!pane||pane===paneActive);
+      anchor.toggleAttribute('data-active',active);
+      anchor.querySelector('[role=tab]').setAttribute('aria-selected',String(!fileSelected&&(!pane||active||!pane.header.hidden)));
+    };
+    window.messengerCloseFilePane=cell=>{
+      const id=cell.dataset.taskPane;
+      if(!filePanes.delete(id))return;
+      cell.remove();
+      syncTaskPanes();
+    };
+    window.messengerFileContent=anchor=>{
+      if(!anchor.isConnected)return null;
+      if(anchor===primaryTab?.tab)return $('task-layout').querySelector('.am-chat > .am-chat-body');
+      const pane=[...taskPanes.values()].find(item=>item.tab===anchor);
+      if(!pane||pane.cell.hidden)return null;
+      return [...pane.cell.children].find(child=>child.matches('.am-chat,.am-pane-conversation')&&!child.hidden);
+    };
   }
   function openTaskPane(task,name,placement='tab',restore=false,layout=null,target=''){
     if(!paneBoard){
@@ -806,18 +843,18 @@
     if(layout){
       paneTree=layout;
       paneLegacy='';
-      remember('kotel-pane-layout',JSON.stringify(paneTree));
+      savePaneTree();
     }
     if(placement==='alongside'&&!restore){
       const reference=taskPanes.get(target)||paneActive;
       if(reference)reference.placement='alongside';
       if(!layout&&!paneLegacy&&reference&&reference.id!==task.id){
-        const shown=new Set([...taskPanes.values()].filter(pane=>!pane.cell.hidden&&pane.id!==task.id).map(pane=>pane.id));
+        const shown=new Set(workspacePanes().filter(pane=>!pane.cell.hidden&&pane.id!==task.id).map(pane=>pane.id));
         shown.add(reference.id);
         const existing=trimPaneTree(paneTree,shown);
         const current=paneGroup('x',[existing,...shown].filter(Boolean));
         paneTree=mapPaneTree(current,reference.id,paneGroup('x',[reference.id,task.id]));
-        remember('kotel-pane-layout',JSON.stringify(paneTree));
+        savePaneTree();
       }
     }
     if(taskPanes.has(task.id)){
@@ -907,13 +944,13 @@
     paneDropPreview=el('div',undefined,'am-pane-preview');
     paneDropPreview.hidden=true;paneDropPreview.setAttribute('aria-hidden','true');
     layout.append(paneDropPreview);
-    function dropEdge(event){
-      if(!paneDragging||draftOpen)return;
+    function dropEdge(event,file){
+      if((!paneDragging&&!file)||draftOpen)return;
       const onToolbar=event.target.closest('.am-task-toolbar')&&!event.target.closest('#list-toggle');
       const cell=event.target.closest('.am-pane-cell')||(onToolbar&&!paneActive?.cell.hidden?paneActive?.cell:null);
       const chat=cell||event.target.closest('.am-chat')||(onToolbar?layout.querySelector('.am-chat'):null);
       const id=cell?.dataset.taskPane||selectedTask;
-      if(!chat||!id||id===paneDragging.task.id||(!cell&&(selectedShared||!selectedTaskRow())))return;
+      if(!chat||!id||id===paneDragging?.task.id||cell===file?.group.cell||(!cell&&(selectedShared||!selectedTaskRow())))return;
       const body=chat.getBoundingClientRect();
       const header=cell?.querySelector('.am-pane-header:not([hidden])')||layout.querySelector('.am-task-toolbar');
       const top=header.getBoundingClientRect().top;
@@ -928,12 +965,33 @@
       }
       return {edge,id,rect};
     }
+    function fileTabTarget(event){
+      const tab=event.target.closest('.am-pane-tab');
+      return tab&&window.messengerFileContent?.(tab)?tab:null;
+    }
+    window.messengerFinishFileDrag=()=>{
+      paneDropPreview.hidden=true;
+      layout.querySelectorAll('.am-pane-drop').forEach(node=>node.classList.remove('am-pane-drop'));
+    };
+    function splitWorkspace(id,edge,added){
+      const keep=new Set(workspacePanes().filter(pane=>!pane.cell.hidden&&pane.id!==added).map(pane=>pane.id));
+      keep.add(id);
+      const existing=trimPaneTree(paneTree,keep);
+      const base=paneGroup('x',[existing,...keep].filter(Boolean));
+      const split=paneGroup(edge==='left'||edge==='right'?'x':'y',
+        edge==='left'||edge==='top'?[added,id]:[id,added]);
+      return mapPaneTree(base,id,split);
+    }
     layout.addEventListener('dragover',event=>{
-      if(!paneDragging)return;
-      const drop=dropEdge(event);
+      const file=window.taskFiles.dragged();
+      if(!paneDragging&&!file)return;
+      if(file)window.messengerFinishFileDrag();
+      const anchor=file&&fileTabTarget(event);
+      const drop=!anchor&&dropEdge(event,file);
       paneDropPreview.hidden=!drop;
-      if(!drop)return;
+      if(!drop&&!anchor)return;
       event.preventDefault();event.dataTransfer.dropEffect='move';
+      if(anchor){anchor.classList.add('am-pane-drop');return;}
       const {rect,edge}=drop,bounds=layout.getBoundingClientRect();
       const inline=edge==='left'||edge==='right';
       const width=inline?rect.width/2:rect.width,height=inline?rect.height:rect.height/2;
@@ -942,23 +1000,38 @@
       paneDropPreview.style.width=width+'px';paneDropPreview.style.height=height+'px';
     });
     layout.addEventListener('dragleave',event=>{
+      if(window.taskFiles.dragged()&&!layout.contains(event.relatedTarget))window.messengerFinishFileDrag();
       if(paneDragging&&!layout.contains(event.relatedTarget))paneDropPreview.hidden=true;
     });
     layout.addEventListener('drop',event=>{
-      const drop=dropEdge(event);
-      if(!paneDragging)return;
+      const file=window.taskFiles.dragged();
+      if(!paneDragging&&!file)return;
+      const anchor=file&&fileTabTarget(event);
+      const drop=!anchor&&dropEdge(event,file);
+      if(file){
+        window.taskFiles.finishDrag();
+        if(anchor){event.preventDefault();window.taskFiles.dropOnTab(file,anchor);return;}
+        if(!drop)return;
+        event.preventDefault();
+        if(!paneBoard)openTaskPane(selectedTaskRow(),project);
+        const {id,edge}=drop;
+        const fileId='file-'+crypto.randomUUID();
+        paneTree=splitWorkspace(id,edge,fileId);
+        const cell=el('div',undefined,'am-pane-cell'),header=el('div',undefined,'am-pane-header');
+        cell.dataset.taskPane=fileId;
+        cell.append(header);
+        filePanes.set(fileId,{id:fileId,cell,header});
+        paneGrid.append(cell);
+        window.taskFiles.dropInPane(file,cell,header);
+        syncTaskPanes();
+        return;
+      }
       const {task,project:name}=paneDragging;
       finishPaneDrag();
       if(!drop)return;
       event.preventDefault();
       const {id,edge}=drop;
-      const keep=new Set([...taskPanes.values()].filter(pane=>!pane.cell.hidden&&pane.id!==task.id).map(pane=>pane.id));
-      keep.add(id);
-      const existing=trimPaneTree(paneTree,keep);
-      const base=paneGroup('x',[existing,...keep].filter(Boolean));
-      const split=paneGroup(edge==='left'||edge==='right'?'x':'y',
-        edge==='left'||edge==='top'?[task.id,id]:[id,task.id]);
-      openTaskPane(task,name,'alongside',false,mapPaneTree(base,id,split),id);
+      openTaskPane(task,name,'alongside',false,splitWorkspace(id,edge,task.id),id);
     });
   }
   function taskMenu(event,t,p,name,inArchive=false){
@@ -1200,7 +1273,9 @@
         const detail=el('span',it.detail,'am-small am-muted am-menu-option-detail');
         detail.id='device-menu-detail-'+items.length;
         const copy=el('span',undefined,'am-menu-option-copy');
-        copy.append(el('span',it.text),detail);
+        const label=el('span',it.text);
+        if(it.accessMode)label.dataset.accessMode=it.accessMode;
+        copy.append(label,detail);
         item.replaceChildren(copy);
         item.setAttribute('aria-label',it.text);
         item.setAttribute('aria-describedby',detail.id);
@@ -2978,13 +3053,15 @@
       default:return tr('Применяются ограничения агента.');
     }
   }
-  function showComposerAccess(node,enabled,remote='',compact=false,provider='',requestedFull=false){
-    node.hidden=enabled==null&&!remote;
+  function showComposerAccess(node,enabled,remote='',compact=false,provider='',requestedFull=false,executorDefault=false){
+    node.hidden=enabled==null&&!remote&&!executorDefault;
     const remoteDetail=tr('Доступ задаётся на {computer}').replace('{computer}',()=>remote);
-    const label=requestedFull?tr('Запрошен полный доступ'):remote?(compact?tr('Доступ на {computer}').replace('{computer}',()=>remote):remoteDetail):enabled?tr('Полный доступ'):tr('С ограничениями');
+    const label=requestedFull?tr('Запрошен полный доступ'):executorDefault?tr('Как на компьютере исполнителя'):remote?(compact?tr('Доступ на {computer}').replace('{computer}',()=>remote):remoteDetail):enabled?tr('Полный доступ'):tr('С ограничениями');
     const detail=requestedFull?tr('Полный доступ действует, только если его разрешил компьютер исполнителя.'):
-      remote?remoteDetail:enabled?tr('Доступ к сети и файлам за пределами проекта без подтверждения.'):restrictedAccessDetail(provider);
-    node.classList.toggle('am-full-access',!requestedFull&&!remote&&enabled===true);
+      executorDefault?tr('Использовать доступ, заданный для этого агента.'):remote?remoteDetail:enabled?tr('Доступ к сети и файлам за пределами проекта без подтверждения.'):restrictedAccessDetail(provider);
+    if(requestedFull||!executorDefault&&!remote&&enabled===true)node.dataset.accessMode='full';
+    else if(!executorDefault&&!remote&&enabled===false)node.dataset.accessMode='standard';
+    else delete node.dataset.accessMode;
     node.title=node.hidden?'':detail;
     node.setAttribute('aria-label',label);
     node.replaceChildren();
@@ -3089,7 +3166,7 @@
     const provider=$('task-draft-model').value.split(':')[0];
     const remote=!!$('task-draft-computer').value;
     const choices=composerAccessChoices(provider,remote);
-    popMenu(rect.left,rect.bottom,choices.map(([value,text,detail])=>({text,detail,selected:value===button.value,pick:()=>{button.value=value;renderTaskDraft();button.focus();}})),null,'',button);
+    popMenu(rect.left,rect.bottom,choices.map(([value,text,detail])=>({text,detail,accessMode:value,selected:value===button.value,pick:()=>{button.value=value;renderTaskDraft();button.focus();}})),null,'',button);
   });
   function composerAccessChoices(provider,remote){
     const choices=[
@@ -3609,10 +3686,14 @@
     heading.title=title;
     return heading;
   }
-  function conversationDate(t){
-    let at=Date.parse(t.created_at);
-    if(!Number.isFinite(at))at=Date.parse(t.started_at);
-    if(!Number.isFinite(at))return null;
+  function conversationDate(task,snapshot){
+    if(!taskSidebarPreview)return null;
+    const at=[
+      task?.created_at,snapshot?.task?.created_at,
+      snapshot?.items?.find(item=>item.kind==='task')?.at,
+      task?.started_at,snapshot?.task?.started_at
+    ].map(value=>Date.parse(value)).find(Number.isFinite);
+    if(at===undefined)return null;
     const date=el('time',undefined,'am-chat-date am-small am-muted');
     date.id='conversation-date';
     const day=new Date(at);
@@ -3645,8 +3726,8 @@
     if(t.report){box.append(el('h3',tr('Начало отчёта')),el('p',t.report,'am-shared-report'));}
     else box.append(el('p',tr('Отчёта пока нет.'),'am-muted'));
     box.append(el('p',tr('Полная история задачи — в окне компьютера «')+p.name+tr('». Здесь её можно только посмотреть.'),'am-small am-muted'));
-    thread.replaceChildren(box);
-    if(taskSidebarPreview){const date=conversationDate(t);if(date)thread.prepend(date); }
+    const date=conversationDate(t);
+    thread.replaceChildren(...(date?[date,box]:[box]));
     $('compose').hidden=true;$('lost-bar').hidden=true;
   }
   function roleTag(text){return el('span',text,'am-role');}
@@ -3671,7 +3752,11 @@
           body:JSON.stringify({task:t.id,path:ref.path,action}),cache:'no-store',signal:AbortSignal.timeout(4500),
         });
         if(response.status===502)throw outdatedMessage();
-        if(!response.ok)throw Error(tr('Файл недоступен в локальной папке этой задачи.'));
+        if(!response.ok){
+          const error=Error(tr('Файл недоступен в локальной папке этой задачи.'));
+          error.fileMissing=response.status===404;
+          throw error;
+        }
         return response.json();
       },
     };
@@ -3805,7 +3890,7 @@
         else if(/^-[\w-]/.test(value))style='literal';
         if(!/^[A-Za-z_]\w*=/.test(value))commandStart=false;
       }
-      pre.append(style?el('span',value,'am-shell-'+style):value);
+      pre.append(style?el('span',value,'am-syntax-'+style):value);
     }
   }
   function toolLine(it,action){
@@ -3862,7 +3947,10 @@
     for(const notice of root.querySelectorAll('[data-show-after][hidden]')){
       if(now>=Number(notice.dataset.showAfter))notice.hidden=false;
     }
-    for(const timer of thread.querySelectorAll('[data-command-start]')){
+    for(const status of thread.querySelectorAll('[data-hide-after]:not([hidden])')){
+      if(now>=Number(status.dataset.hideAfter))status.hidden=true;
+    }
+    for(const timer of root.querySelectorAll('[data-command-start]')){
       timer.textContent=commandElapsed(Number(timer.dataset.commandStart));
     }
     const minute=Math.floor(now/60000);
@@ -3979,14 +4067,18 @@
     $('picture-name').textContent=p.name||tr('Картинка');
     $('picture-count').textContent=n>1?tr('{n} из {total}').replace('{n}',viewer.at+1).replace('{total}',n):'';
     $('picture-prev').hidden=$('picture-next').hidden=n<2;
-    const known=pictureURLs.get(p.id);
+    if(viewer.fileURL)URL.revokeObjectURL(viewer.fileURL);
+    viewer.fileURL=p.blob?URL.createObjectURL(p.blob):'';
+    const known=viewer.fileURL||pictureURLs.get(p.id);
     if(known)img.src=known;else loadPicture(p.id).then(url=>{if(url&&viewer.list[viewer.at]===p)img.src=url;});
     viewerApply();
   }
   function openPicture(list,at){
+    if(paneHost){paneHost.messengerOpenPicture?.(list,at);return;}
     viewer.list=list;viewerShow(at);
     const d=$('picture-dialog');if(!d.open)d.showModal();
   }
+  if(!paneHost)window.messengerOpenPicture=openPicture;
   async function copyPicture(){
     const img=$('picture-image'),button=$('picture-copy'),status=$('picture-copy-status');
     if(pictureCopyPending||!img.complete||!img.naturalWidth)return;
@@ -4021,12 +4113,19 @@
     $('picture-close').addEventListener('click',()=>d.close());
     $('picture-copy').addEventListener('click',copyPicture);
     img.addEventListener('load',()=>{$('picture-copy').disabled=pictureCopyPending;});
+    img.addEventListener('error',()=>{
+      if(d.open&&img.hasAttribute('src'))$('picture-copy-status').textContent=tr('Не удалось открыть картинку.');
+    });
     $('picture-prev').addEventListener('click',()=>viewerShow(viewer.at-1));
     $('picture-next').addEventListener('click',()=>viewerShow(viewer.at+1));
     $('picture-zoom-in').addEventListener('click',()=>viewerZoom(viewer.scale*1.5));
     $('picture-zoom-out').addEventListener('click',()=>viewerZoom(viewer.scale/1.5));
     $('picture-zoom-reset').addEventListener('click',()=>viewerZoom(1));
-    d.addEventListener('close',()=>{viewer.list=[];img.removeAttribute('src');});
+    d.addEventListener('close',()=>{
+      viewer.list=[];img.removeAttribute('src');
+      if(viewer.fileURL)URL.revokeObjectURL(viewer.fileURL);
+      viewer.fileURL='';
+    });
     d.addEventListener('keydown',e=>{
       if(e.key==='ArrowLeft'){e.preventDefault();viewerShow(viewer.at-1);}
       else if(e.key==='ArrowRight'){e.preventDefault();viewerShow(viewer.at+1);}
@@ -4036,7 +4135,22 @@
     });
     // A click on the dimmed area outside the window closes it.
     d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});
-    stage.addEventListener('wheel',e=>{e.preventDefault();viewerZoom(viewer.scale*Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.002)),e.clientX,e.clientY);},{passive:false});
+    let wheelFrame=0,wheelZoom=0,wheelX=0,wheelY=0;
+    stage.addEventListener('wheel',event=>{
+      event.preventDefault();
+      const unit=event.deltaMode===1?16:event.deltaMode===2?stage.clientHeight:1;
+      wheelZoom-=event.deltaY*unit*(event.ctrlKey?0.01:0.002);
+      wheelX=event.clientX;wheelY=event.clientY;
+      if(wheelFrame)return;
+      wheelFrame=requestAnimationFrame(()=>{
+        if(d.open)viewerZoom(viewer.scale*Math.exp(wheelZoom),wheelX,wheelY);
+        wheelFrame=wheelZoom=0;
+      });
+    },{passive:false});
+    d.addEventListener('close',()=>{
+      cancelAnimationFrame(wheelFrame);
+      wheelFrame=wheelZoom=0;
+    });
     let drag=null;
     stage.addEventListener('pointerdown',e=>{
       if(e.button!==0||e.target.closest('button'))return;
@@ -4114,8 +4228,9 @@
     files.set(path,file);
   }
   function fileChangeCard(files,key,fileSource,reported=false){
-    const card=el('section',undefined,'am-file-changes');
-    const header=el('div',(reported?tr('Файлы из отчёта'):tr('Изменённые файлы'))+' ('+files.size+')','am-file-change-row');
+    const card=el('section',undefined,'am-card am-card-compact am-file-changes');
+    const header=el('div',undefined,'am-card-head');
+    header.append(el('span',(reported?tr('Файлы из отчёта'):tr('Изменённые файлы'))+' ('+files.size+')'));
     const counts=(added,removed)=>{
       const pair=el('span',undefined,'am-file-counts');
       pair.append(el('span','+'+added,'am-status-good'),el('span','−'+removed,'am-status-bad'));
@@ -4125,19 +4240,23 @@
     if(values.every(file=>file.counted)){
       header.append(counts(values.reduce((n,file)=>n+file.added,0),values.reduce((n,file)=>n+file.removed,0)));
     }
-    card.append(header);
-    const more=el('details');
+    const rows=el('div',undefined,'am-file-change-list');
+    card.append(header,rows);
+    const more=el('details',undefined,'am-file-changes-more');
     more.dataset.key='changes-'+key;
-    more.append(el('summary',tr('Показать ещё')+' ('+(files.size-3)+')'));
+    const disclosure=el('summary');
+    disclosure.append(el('span',tr('Показать ещё')+' ('+(files.size-3)+')','am-file-more-label'),
+      el('span',tr('Свернуть список'),'am-file-less-label'));
+    more.append(disclosure);
     let index=0;
     for(const [path,file] of files){
       const row=el('div',undefined,'am-file-change-row am-small');
       const label=file.raw||path;
       row.append(fileSource&&window.taskFiles?window.taskFiles.link(label,label,fileSource):el('span',label));
       if(file.counted)row.append(counts(file.added,file.removed));
-      (index++<3?card:more).append(row);
+      (index++<3?rows:more).append(row);
     }
-    if(files.size>3)card.append(more);
+    if(files.size>3)rows.append(more);
     return card;
   }
   // A provider snapshot replaces the preview of the same text. Keep an
@@ -4146,6 +4265,7 @@
     const items=[];
     let preview=null;
     for(const item of raw){
+      if(item.kind==='thinking_start'||item.kind==='thinking_end')continue;
       if(item.kind==='text_delta'){
         if(!preview)preview={...item,kind:'text',text:''};
         preview.text+=item.text;
@@ -4164,9 +4284,26 @@
     if(preview)items.push(preview);
     return items;
   }
+  let filePress=null;
+  const taskThread=$('thread');
+  taskThread.addEventListener('pointerdown',event=>{
+    if(event.button===0&&event.target.closest('.am-file-changes-more > summary,.am-file-link'))filePress=event.pointerId;
+  });
+  function releaseFilePress(event){
+    if(event.type!=='blur'&&filePress!==event.pointerId)return;
+    const pressed=filePress;
+    if(pressed===null)return;
+    setTimeout(()=>{
+      if(filePress!==pressed)return;
+      filePress=null;
+      renderThread();
+    },0);
+  }
+  for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,releaseFilePress);
   function renderFeed(t){
+    if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
-    const signature=JSON.stringify([t,feed.items,online]);if(signature===feedSignature)return;
+    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.items,online]);if(signature===feedSignature)return;
     const items=visibleFeedItems(feed.items||[]);
     const count=items.filter(it=>it.kind!=='command_end').length,fresh=feedShown!==t.id,atBottom=fresh||feedStick||feedPinned,grew=!fresh&&!atBottom&&count>feedCount;feedShown=t.id;feedStick=false;feedCount=count;feedSignature=signature;
     const displayModel=taskModelLabel(t),quiet=quietLine(t);
@@ -4191,7 +4328,7 @@
       if(it.kind==='command_end'){unfinished.delete(pending.get(it.title));pending.delete(it.title);}
       if(['task','answer','report','question','outcome'].includes(it.kind))pending.clear();
     }
-    const running=t.state==='running'&&!t.pending_launch&&!t.remote?.lost&&!t.remote?.silent&&online;
+    const running=t.state==='running'&&!t.pending_launch&&!t.remote?.unaccepted&&!taskUnreachable(t)&&!stopProgress(t)&&!t.quiet?.final_at&&online;
     // Only the latest worker action group can show a timer. Keep matching
     // late command ends so an earlier group can still show its finished count.
     let liveFrom=items.length;
@@ -4214,6 +4351,9 @@
         const host=workerGroup(tools.at);
         if(!start&&lines.length===1){host.append(lines[0]);}
         else{
+          const command=tools.command;
+          const liveCommand=start&&command?{title:'Bash',text:command}:null;
+          if(liveCommand)lines.push(toolLine(liveCommand,toolAction(liveCommand)));
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
           const summary=el(lines.length?'summary':'div');
@@ -4221,7 +4361,9 @@
             ?tr('Выполнено {commands}').replace('{commands}',actionCount(lines.length,[tr('команда'),tr('команды'),tr('команд')]))
             :actionCount(lines.length,[tr('действие'),tr('действия'),tr('действий')]);
           const heading=el('span',undefined,'am-tool-group-title');
-          heading.append(el('span',label,start?'am-tool-running-label':''));
+          const caption=el('span',label,start?'am-tool-running-label':'');
+          if(start)caption.setAttribute('role','status');
+          heading.append(caption);
           if(start){
             const timer=el('span',commandElapsed(start),'am-tool-timer');
             timer.dataset.commandStart=start;
@@ -4303,7 +4445,7 @@
     const outgoingOwner=it=>outgoing(taskSidebarPreview?'':tr('Вы'),'',it.text,it.at);
     const outgoingCoordinator=it=>{
       const sender=shortNames[it.sender_agent];
-      outgoing(sender||tr('Координатор'),sender?tr('координатор'):'',it.text,it.at,sender?it.sender_model:'',sender?it.sender_agent:'');
+      outgoing(sender||(taskSidebarPreview?'':tr('Координатор')),sender?tr('координатор'):'',it.text,it.at,sender?it.sender_model:'',sender?it.sender_agent:'');
     };
     const workerGroup=at=>{
       if(group)return group;
@@ -4339,6 +4481,7 @@
         if(live.has(index)&&start){
           batch.start=batch.start?Math.min(batch.start,start):start;
           batch.at??=it.at;
+          batch.command=it.text||batch.command;
         }
         continue;
       }
@@ -4389,11 +4532,12 @@
             c.querySelector('.am-disposition')?.before(details);
           }
         }
+        const fileKey=it.run||it.at||index;
         if(changes){
-          c.append(fileChangeCard(changes,index,reportFiles));
+          c.append(fileChangeCard(changes,fileKey,reportFiles));
           appliedFiles.delete(it.run);
         }
-        if(listed?.files.size)c.append(fileChangeCard(listed.files,'report-'+index,reportFiles,true));
+        if(listed?.files.size)c.append(fileChangeCard(listed.files,'report-'+fileKey,reportFiles,true));
         let note;
         if(!it.verified&&it.kind==='report'&&it.state==='running'){group=null;continue;}
         if(!it.verified)note=delivery(it.kind==='report'?tr('Отчёт сохранён без подтверждения запуска'):tr('Не опубликовано: запуск не прошёл проверку'),'am-status-bad');
@@ -4425,22 +4569,16 @@
       }
     }
     flushTools();
-    const stopping=stopProgress(t);
-    if(online&&t.state==='running'&&!taskUnreachable(t)&&!t.quiet?.final_at&&!stopping){
-      const label=t.remote?.unaccepted?taskStatus(t)[0]:t.waits_for_lock||t.pending_launch?tr('В очереди')
-        :feed.items?.at(-1)?.kind==='text_delta'?tr('Исполнитель пишет ответ'):tr('Исполнитель работает');
-      const live=el('div',label, 'am-turn-progress am-small am-muted am-tool-running-label');
-      live.setAttribute('role','status');
-      workerGroup(items.at(-1)?.at||t.created_at).append(live);
-    }
     if(taskSidebarPreview){
       for(const [article,message] of workerMessages)appendMessageTime(article,null,message.at,message.parts.join('\n\n'));
-      const date=conversationDate(t);
-      if(date)out.unshift(date);
       if(quiet)out.push(quiet);
     }
+    const progress=turnProgress(t,feed.items?.at(-1)?.kind,live.size>0,quiet);
+    if(progress)out.push(progress);
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
     else head.replaceChildren(header);
+    const date=conversationDate(t,feed);
+    if(date)out.unshift(date);
     thread.replaceChildren(...out);
     for(const d of thread.querySelectorAll('details[data-key]'))if(opened.has(d.dataset.key))d.open=true;
     // T-131: a task sent to another computer can be closed here also when
@@ -4487,7 +4625,35 @@
     else if(grew)$('to-bottom').classList.add('am-has-new');
     toBottomState();
   }
-  function nearBottom(thread){return thread.scrollHeight-thread.clientHeight-thread.scrollTop<40;}
+  function turnProgress(t,lastKind,commandVisible,quiet){
+    const sending=answering===t.id;
+    if(!sending&&(!activeStates.includes(t.state)||taskUnreachable(t)||commandVisible))return null;
+    let text,working=false;
+    if(sending)text=tr('Отправляем сообщение…');
+    else if(!online)text=tr('Клиент недоступен');
+    else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch)text=taskStatus(t)[0];
+    else if(t.quiet?.final_at){
+      if(quiet&&!quiet.hidden)return null;
+      text=tr('Завершает работу');
+    }else{
+      working=true;
+      if(lastKind==='thinking_start')text=tr('Размышляет');
+      else if(lastKind==='text_delta')text=tr('Пишет ответ');
+      else if(['task','accepted','answer','note'].includes(lastKind))text=tr('Ожидаем ответ');
+      else return null;
+    }
+    const progress=el('div',text,'am-turn-progress am-small am-muted');
+    progress.classList.toggle('am-tool-running-label',working);
+    progress.setAttribute('role','status');
+    if(t.quiet?.final_at&&quiet?.dataset.showAfter&&!sending)progress.dataset.hideAfter=quiet.dataset.showAfter;
+    return progress;
+  }
+  function nearBottom(thread){
+    const range=thread.scrollHeight-thread.clientHeight;
+    // The beginning remains reachable even when the whole scroll range is
+    // smaller than the tolerance used for following the end of the feed.
+    return range<=0||(thread.scrollTop>0&&range-thread.scrollTop<40);
+  }
   // The down button shows while the owner reads higher up in a task.
   function toBottomState(){
     const thread=$('thread'),b=$('to-bottom');feedPinned=nearBottom(thread);const show=!!feed&&!!selectedTask&&!feedPinned;
@@ -4582,7 +4748,7 @@
     access.disabled=!editable;
     const remote=t.remote&&!t.remote.from?(t.remote.name||tr('компьютере исполнителя')):'';
     const inherits=!pending.access||pending.access==='default';
-    showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent,pending.access==='full'&&!!remote);
+    showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent,pending.access==='full'&&!!remote,pending.access==='default');
     if(!access.disabled)access.title=tr('Уровень защиты следующего запуска')+' · '+access.getAttribute('aria-label');
   }
   function setContinuationSetting(task,key,value){
@@ -4604,8 +4770,10 @@
     if(!canSelectContinuationSettings(task))return;
     const pending=continuationSettings.get(task.id);
     const choices=composerAccessChoices(task.agent,!!task.remote).map(([value,...labels])=>[value||'default',...labels]);
-    const entries=[['',tr('Оставить текущую настройку'),''],...choices].map(([value,text,detail])=>({
-      text,detail,selected:(pending?.access||'')===value,pick:()=>{
+    const currentAccess=task.remote&&!task.remote.from?tr('Доступ задаётся на {computer}').replace('{computer}',()=>task.remote.name||tr('компьютере исполнителя')):
+      task.full_access?tr('Полный доступ'):tr('С ограничениями');
+    const entries=[['',tr('Оставить текущую настройку'),currentAccess],...choices].map(([value,text,detail])=>({
+      text,detail,accessMode:value,selected:(pending?.access||'')===value,pick:()=>{
         setContinuationSetting(task,'access',value);
         button.focus();
       }
@@ -4667,8 +4835,8 @@
       payload.op_id=recall(storageKey)||'window-'+(question||task.id)+'-'+crypto.randomUUID();
       remember(storageKey,payload.op_id);
     }
-    answering=true;answerControls();
-    $('answer-status').textContent=question?tr('Отправляем ответ…'):tr('Отправляем сообщение…');
+    answering=task.id;
+    feedSignature='';feedStick=true;renderThread();
     try{
       await postAPI(question?'/api/task-answer':'/api/task-note',payload);
       if(settings)continuationSettings.delete(task.id);
@@ -4682,7 +4850,7 @@
       const message=attachments.length?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');
       showError({message,command:error.command,hint:error.hint});
     }
-    finally{answering=false;answerControls();}
+    finally{answering='';feedSignature='';renderThread();}
   }
   // Agent cards (T-061, D-070): the agent's name with a check, settings and
   // an on/off switch; four steps of the same height (program, sign-in, work
@@ -4728,14 +4896,17 @@
         ?plan.replace(/[_-]+/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase()):'';
     }catch(_){return '';}
   }
-  function limitTime(minutes){
-    const units=[['day',1440],['hour',60],['minute',1]],parts=[];
-    for(const [unit,size] of units){
-      const count=Math.floor(minutes/size);
-      if(count)parts.push(new Intl.NumberFormat(amLocale,{style:'unit',unit,unitDisplay:'short'}).format(count));
-      minutes%=size;
-    }
-    return parts.slice(0,2).join(' ');
+  function limitResetLabel(reset,now){
+    const date=new Date(reset),today=new Date(now);
+    const time=date.toLocaleTimeString(amLocale,{hour:'2-digit',minute:'2-digit'});
+    if(sameDay(date,today))return tr('Сброс в {time}').replace('{time}',time);
+    const nextWeek=new Date(today);
+    nextWeek.setDate(today.getDate()+7);
+    nextWeek.setHours(0,0,0,0);
+    const day=date<nextWeek
+      ?date.toLocaleDateString(amLocale,{weekday:'short'})
+      :date.toLocaleDateString(amLocale,{day:'numeric',month:'short'});
+    return tr('Сброс {day} в {time}').replace('{day}',day).replace('{time}',time);
   }
   const limitsTrigger=$('limits-open'),limitsMenu=$('agent-limits'),limitsComputer=$('limits-computer'),limitsBody=$('agent-limits-body');
   const limitsFilter=enhanceSelect(limitsComputer,false,computerFilterIcon);
@@ -4751,11 +4922,11 @@
     const groups=[];
     for(const {id,name,agents,stale} of computers){
       if(selected&&id!==selected)continue;
-      const measured=(agents||[]).filter(agent=>agent.limit);
-      if(!measured.length)continue;
+      const reported=agents||[];
+      if(!reported.length)continue;
       const group=el('section',undefined,'am-agent-limits-group');
       group.append(el('span',name+(stale?' · '+tr('Устаревшие данные'):''),'am-small am-muted'));
-      for(const {agent,limit} of measured){
+      for(const {agent,limit={}} of reported){
         const provider=el('section',undefined,'am-agent-limits-provider');
         const head=el('header'),plan=limitPlan(limit);
         head.append(providerIcon(agent),el('span',names[agent]||agent));
@@ -4765,17 +4936,21 @@
           const row=el('div'),meta=el('div',undefined,'am-agent-limits-meta am-small');
           const name=limitWindow(window.window)||tr('Лимит использования');
           const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
-          const minutes=Math.max(1,Math.ceil((reset-now)/60000));
-          meta.append(el('span',name));
-          if(expired||Number.isFinite(reset)){
-            meta.append(el('span',expired?tr('Срок сброса прошёл'):tr('До сброса {time}').replace('{time}',limitTime(minutes)),'am-muted'));
+          const used=window.used_percent;
+          const known=Number.isFinite(used)||Number.isFinite(reset)||expired||limit.state==='exhausted';
+          meta.append(el('span',known?name:tr('Лимит не определён'),known?'':'am-muted'));
+          const detail=expired||Number.isFinite(reset)?el('span'):meta;
+          if(detail!==meta){
+            const resetLabel=expired?tr('Срок сброса прошёл'):limitResetLabel(reset,now);
+            detail.append(el('span',resetLabel,'am-muted'));
+            meta.append(detail);
           }
           row.append(meta);
-          const used=window.used_percent;
-          if(typeof used==='number'){
+          if(Number.isFinite(used)){
             const share=Math.min(100,Math.max(0,used));
             const percent=(used/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
-            meta.append(el('span',percent,'am-agent-limits-percent'));
+            if(detail!==meta)detail.append(el('span',', ','am-muted'));
+            detail.append(el('span',percent,'am-agent-limits-percent'));
             const track=el('div',undefined,'am-agent-limits-track'),fill=el('span',undefined,'am-agent-limits-fill');
             track.setAttribute('aria-hidden','true');
             fill.dataset.level=expired||stale?'stale':limitLevel(window);
@@ -6326,12 +6501,15 @@
       // A modal covers the title row, so its controls must receive clicks.
       if(!root.querySelector('dialog:modal')){
         const tabs=root.querySelector('.am-tabs'),side=root.querySelector('.am-sidebar');
-        const paneHeaders=[...root.querySelectorAll('.am-pane-header[data-caption]')];
+        const paneHeaders=[...root.querySelectorAll('.am-pane-header[data-caption],.am-file-header')]
+          .filter(header=>header.offsetWidth&&getComputedStyle(header).visibility==='visible');
         if(taskSidebarPreview&&tab==='tasks'){
           const main=root.querySelector('.am-main'),r=main.getBoundingClientRect();
           const height=parseFloat(getComputedStyle(main).paddingBlockStart);
           const bar=toolbar?.getBoundingClientRect();
           zones.push(bar?.width&&matchMedia('(min-width:621px)').matches?bar:new DOMRect(r.left,0,r.width,height));
+          const fileHeader=paneHeaders.find(header=>header.classList.contains('am-file-header'));
+          if(fileHeader)zones.push(fileHeader.getBoundingClientRect());
         }else if(tabs&&tabs.offsetParent){const r=tabs.getBoundingClientRect();zones.push(new DOMRect(r.left,0,r.width,r.bottom));}
         if(side){const r=side.getBoundingClientRect(),first=side.firstElementChild?.getBoundingClientRect();zones.push(new DOMRect(r.left,r.top,r.width,Math.max(16,(first?first.top:r.top+40)-r.top)));}
         if(navToggle?.offsetWidth)holes.push(navToggle.getBoundingClientRect());
@@ -6341,7 +6519,7 @@
         }
       }
       const fileDrop=tab==='tasks'&&!root.querySelector('dialog:modal')?
-        [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth).map(node=>node.getBoundingClientRect()):[];
+        [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth&&getComputedStyle(node).visibility==='visible').map(node=>node.getBoundingClientRect()):[];
       const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
     };
@@ -6349,7 +6527,7 @@
     new ResizeObserver(later).observe(document.documentElement);
     if(toolbar)new ResizeObserver(later).observe(toolbar);
     const layout=$('task-layout');
-    new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+    new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-covered-by-file']});
     new MutationObserver(later).observe($('task-draft'),{attributeFilter:['hidden']});
     $('task-draft-computer').addEventListener('change',later);
     if(navToggle)new MutationObserver(later).observe(navToggle,{attributeFilter:['aria-expanded']});
@@ -6483,7 +6661,7 @@
             if(updateNetwork()===network&&current&&networkUpdateStatus(current,published).available)confirmPeerUpdate(current,versionName(published));
             else updateNotice('info',tr('Пропущено: состояние изменилось'));
           }:null;
-          updateNotice('info',checked.status,peer.name,action);
+          updateNotice('info',checked.available?tr('Доступна версия ')+versionName(published):checked.status,peer.name,action);
         }
       }
       if(!knownUpdate||versionOlder(knownUpdate,published))knownUpdate=published;
@@ -6507,13 +6685,14 @@
     if(window.webkit?.messageHandlers?.updates)startMacUpdate(checkedLocalUpdate,true);
     else void startUpdate(checkedLocalUpdate,true);
   }
-  function networkUpdateStatus(peer,published){
+  function networkUpdateStatus(peer,published,checking=false){
     const installed=peerInstalledVersion(peer)||'';
     if(!peerFresh(peer)||peer.reconnecting)return {installed,status:tr('Не в сети')};
     if(updateInProgress(updateMark(peer)))return {installed,status:tr('Обновление уже идёт')};
+    if(checking)return {installed,status:tr('Проверка обновлений…')};
     if(!installed||installed==='dev')return {installed,status:tr('Версия неизвестна')};
     if(!published)return {installed,status:'—'};
-    if(versionOlder(installed,published))return {installed,status:tr('Опубликована ')+versionName(published),available:true};
+    if(versionOlder(installed,published))return {installed,status:tr('Доступно обновление'),available:true};
     return {installed,status:tr('Установлена последняя версия')};
   }
   function renderNetworkUpdateReview(){
@@ -6524,7 +6703,7 @@
     const connected=network&&network===updateNetwork();
     const peers=connected?[...(server?.peers||[])].sort((a,b)=>Number(!!a.host)-Number(!!b.host)):[];
     const entries=peers.map(peer=>{
-      const state=networkUpdateStatus(peer,published);
+      const state=networkUpdateStatus(peer,published,!published&&!review.error);
       const pending=feedback.get(peer.id);
       const mark=updateMark(peer);
       const reply=(server?.updates||[]).find(update=>update.computer===peer.id);
@@ -6543,7 +6722,7 @@
       return {id:peer.id,name:peer.name||tr('Компьютер'),host:!!peer.host,...state};
     });
     const targets=entries.filter(entry=>entry.available);
-    const note=review.error||(!connected?tr('Сеть недоступна.'):!published?tr('Проверка обновлений…'):!entries.length?tr('В сети нет других компьютеров.'):targets.length?
+    const note=review.error||(!connected?tr('Сеть недоступна.'):!entries.length?tr('В сети нет других компьютеров.'):targets.length?
       tr('Компьютеры проверят обновление перед установкой. Если есть выполняющиеся задачи, установка подождёт.')+(targets.some(entry=>entry.host)?' '+tr('Запрос серверу уйдёт последним. При перезапуске сервера связь временно пропадёт.'):''):'');
     const snapshot=JSON.stringify([entries,note,networkUpdatesSending]);
     if(snapshot===review.snapshot)return;
@@ -6565,6 +6744,7 @@
       rows.append(row);
     }
     $('network-update-note').textContent=note;
+    $('network-update-note').hidden=!note;
     submit.hidden=!targets.length;
     submit.disabled=networkUpdatesSending;
     submit.onclick=()=>void send(targets.map(entry=>entry.id));

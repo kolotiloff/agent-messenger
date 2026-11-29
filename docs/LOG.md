@@ -2,6 +2,64 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-391 — Check the notification stack independently of restart status
+
+Count the remote update cards in their own stack and verify that the local restart status is hidden in this fixture. The restart control shares the window overlay but is separate from the three-card queue. PR #267.
+
+## 2026-11-29 — T-133 — Match spacing above and below the opening date
+
+Dated chats use the same message spacing above the date and before the opening message. The date remains part of the scrollable thread. Scrolling text fades into the reply footer across the same width as the message column.
+
+## 2026-11-29 — T-133 — Scroll the opening date with the conversation
+
+Restored the centered date as the first item of the thread, with the standard gap before the opening message. Kept the scroll viewport below its own tab in single and split layouts.
+
+## 2026-11-29 — T-268 and T-361 — Open report image links in the picture viewer
+
+Read bounded raster previews from the registered project. Open them in the main window viewer without replacing the file tab. The window fixture opens a linked JPEG from a split chat while Markdown is visible. PR #267.
+
+## 2026-11-29 — T-361 — Keep the archive caption consistent
+
+Extend the caption divider above the archive when files are open beside the chat. Center the shared compact archive button in the caption. The pane fixture checks the divider and button with a Markdown file open in both single and split chat layouts. PR #267.
+
+## 2026-11-29 — T-133 and T-390 — Keep the date visible and simplify the limits ring
+
+The conversation date has a fixed row below each task tab, outside the scrolling message list. The sidebar limits button shares the context meter's outline in a single neutral color. PR #267.
+
+The date also falls back to the opening message when task records omit the date. An isolated native WebKit window with a fictional chat verified the centered date below the 44-point caption.
+
+## 2026-11-29 — T-390 — Share the limits ring style
+
+The sidebar limits icon uses the same ring dimensions, stroke and accent as the chat context indicator. Its arc is static. The window fixture compares both rendered rings and their measurements.
+
+## 2026-11-29 — T-133 — Keep the conversation date reachable
+
+A live feed refresh respects an explicit scroll to the beginning even in a short conversation. The pane fixture checks the date after a refresh with a 24-pixel scroll range, then checks the start of the feed under the split headers with and without the file reader.
+
+## 2026-11-29 — T-361 and T-391 — File preview and update menu
+
+Attach the tab and its content to the destination before closing an empty source pane. The window fixture moves Markdown and a script below a single chat, then beside it, follows the same report link, and closes and reopens each file. The file viewer uses the shared command palette for recognized source files. The fixture verifies light and dark colors, exact source text, and the marked line inside a multiline comment. The settings menu uses a single circular arrow for the update check.
+
+## 2026-11-28 — T-268, T-361, T-363 and T-390 — Pictures, file tabs and limits
+
+The main window opens images from any pane and coalesces wheel zoom updates. Markdown and text open in a one-third reader column with tabs, Markdown source view, and a file actions menu, keeping the existing conversations visible. Report disclosures retain their open state through feed refreshes. They use the shared compact card, show three files initially and place Collapse list below all remaining entries when expanded. The pane fixture measures the spacing around the card, its file rows and its disclosure in both states. The limits list indents agents and keeps dividers between computers. The reader header participates in native title bar hit testing. An individual file can dock beside the current task or be moved into a split by dragging over a pane body. The chat tab loses selection when a docked file is active. Chromium and WebKit exercised single-chat and multi-chat drops, independent file placement, and selection. Remote reports open existing copies from the registered local folder of the same project. The local preview supports this with an older running background client by reading committed project data without opening writable storage.
+
+## 2026-11-28 — T-385 — Activity in the conversation
+
+Live phase labels scroll with the messages. Running commands use the action group and show the current command alongside completed commands. The completed count stays visible between activity phases. Reasoning is shown from provider lifecycle events with no reasoning content in the feed.
+
+## 2026-11-28 — T-363, T-390 and T-393 — Report files, limits and access
+
+The file rows follow the text line height. The card starts one section gap below the report, and the expansion uses the existing action chevron. Computer groups in the limits popover have matching insets, with rules between agents. Full access uses the red status color in the composer and access menu.
+
+## 2026-11-28 — T-248, T-390 and T-391 — Chat footer and update review
+
+The chat footer follows observed turn activity, and the conversation keeps spacing beneath named senders. Network update checks report progress per device, and the review has a shared dialog header. Usage percent follows reset time after a comma.
+
+## 2026-11-28 — T-390 and T-393 — Limits and access cues
+
+Codex used a static ring for the sidebar limits button and switched the reset label to local calendar time. The limits popover identifies missing measurements. The composer shield distinguishes full, restricted, and executor-defined access, and the continuation menu identifies the known current setting.
+
 ## 2026-11-28 — T-088, T-380, T-393 — Chat controls after an upgrade
 
 Codex enabled dictation by default, clarified unavailable microphone hints, and hid the coordinator's token footer in the chat. Remote chats closed by an older build can be continued when a saved terminal report confirms the latest close. The executor still validates the requested continuation.

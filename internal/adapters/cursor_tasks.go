@@ -242,6 +242,13 @@ func parseCursorEvent(e map[string]any, kind string, r *TaskEventResult, note fu
 
 func cursorFeedEntries(e map[string]any) []FeedEntry {
 	switch e["type"] {
+	case "thinking":
+		switch e["subtype"] {
+		case "delta":
+			return []FeedEntry{{Kind: "thinking_start", Title: "thinking"}}
+		case "completed":
+			return []FeedEntry{{Kind: "thinking_end", Title: "thinking"}}
+		}
 	case "assistant":
 		var out []FeedEntry
 		message, _ := e["message"].(map[string]any)

@@ -194,6 +194,29 @@ func TestTaskFeedEntries(t *testing.T) {
 	}
 }
 
+func TestTaskFeedThinkingKeepsOnlyLifecycle(t *testing.T) {
+	for _, tc := range []struct{ provider, event, kind, id string }{
+		{"claude", `{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":"private"}}}`, "thinking_start", "1"},
+		{"claude", `{"type":"stream_event","event":{"type":"content_block_stop","index":1}}`, "thinking_end", "1"},
+		{"cursor", `{"type":"thinking","subtype":"delta","text":"private"}`, "thinking_start", "thinking"},
+		{"cursor", `{"type":"thinking","subtype":"completed"}`, "thinking_end", "thinking"},
+	} {
+		got := TaskFeedEntries(tc.provider, []byte(tc.event))
+		if len(got) != 1 || got[0] != (FeedEntry{Kind: tc.kind, Title: tc.id}) {
+			t.Errorf("%s %s: %+v", tc.provider, tc.kind, got)
+		}
+	}
+	var got []FeedEntry
+	stream := codexTaskStream{write: func(raw []byte) { got = append(got, TaskFeedEntries("codex", raw)...) }}
+	item := json.RawMessage(`{"type":"reasoning","id":"item-1","text":"private"}`)
+	stream.item("item/started", item)
+	stream.item("item/completed", item)
+	if len(got) != 2 || got[0] != (FeedEntry{Kind: "thinking_start", Title: "item-1"}) ||
+		got[1] != (FeedEntry{Kind: "thinking_end", Title: "item-1"}) {
+		t.Fatalf("reasoning markers: %+v", got)
+	}
+}
+
 func TestTaskModelIsPassedToTheCLI(t *testing.T) {
 	s := taskSpec("claude", ProfileWorker, testUUID, false)
 	s.Model = "opus"

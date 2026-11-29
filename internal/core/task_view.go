@@ -57,8 +57,12 @@ func clip(text string, n int) string {
 	return string([]rune(text)[:n-1]) + "…"
 }
 
-func isCommandActivity(kind string) bool {
-	return kind == "command_start" || kind == "command_end"
+func isRunActivity(kind string) bool {
+	switch kind {
+	case "command_start", "command_end", "thinking_start", "thinking_end":
+		return true
+	}
+	return false
 }
 
 // Give previews and command timing their own allowance so neither can
@@ -67,10 +71,11 @@ func runItemLimit(kind string, seq, visible, deltas, limit int) bool {
 	switch kind {
 	case "text_delta":
 		return deltas >= limit
-	case "command_start", "command_end":
-		return seq-visible-deltas >= 2*limit
 	default:
-		return visible >= limit
+		if !isRunActivity(kind) {
+			return visible >= limit
+		}
+		return seq-visible-deltas >= 2*limit
 	}
 }
 
@@ -85,7 +90,7 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		}
 		return project.AppendTaskRunItem(run, kind, title, text, description)
 	}
-	activity := isCommandActivity(kind)
+	activity := isRunActivity(kind)
 	if kind != "text" && kind != "tool" && kind != "text_delta" && !activity {
 		return fmt.Errorf("%w: unknown item kind", ErrRejected)
 	}
