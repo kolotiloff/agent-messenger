@@ -5813,6 +5813,7 @@
   let windowWatch=null,watchRetryAt=0;
   function pollActiveFeed(){
     if(feedInFlight||document.hidden||tab!=='tasks'||(paneHost&&!embeddedChatVisible))return;
+    if(windowWatch?.scope===windowWatchScope())return;
     if(feed?.task.id===selectedTask&&(feed.task.state==='running'||selectedTaskRow()?.state==='running'))loadFeed();
   }
   function windowWatchScope(){return new URLSearchParams({project,task:tab==='tasks'?selectedTask:''}).toString();}

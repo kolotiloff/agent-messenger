@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+The release candidate keeps one feed transport per visible chat. The fast fallback poll runs when the revision watch is unavailable. The release workflow will build preview 203 from main and publish only after exercising signed updates from the preceding public build on all five targets.
+
 T-372 hides pane expansion when only one chat is visible, including with the archive open. T-398 reserves Escape for an open file menu instead of stopping the task. The full split-pane fixture passed in Chromium and WebKit, including sending a dictated reply after dismissing the file menu.
 
 T-372 extends the archive divider through the caption row beside side-by-side chat panes. The archive toggle stays in place, and the divider disappears when the archive is closed or a pane is expanded.

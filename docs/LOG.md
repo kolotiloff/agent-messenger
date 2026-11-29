@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Remove duplicate transcript polling before release
+
+Codex made the active feed use the revision watch while it is connected, keeping the faster fallback for older clients and interrupted watches. The browser fixture compares both agent colors in one render so a refreshed sidebar cannot detach one of the measured rows. Release tracking is in PR #274.
+
 ## 2026-11-29 — T-374 — Show interactive HTML directly in chat
 
 Codex implemented the approved card with a source toggle and actions for copying HTML or opening it in a separate window. Chromium and WebKit fixtures verified compact sizing, interaction, retaining state during updates, copying the complete source, and separate-window rendering. Release work is tracked in PR #274.

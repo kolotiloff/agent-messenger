@@ -809,9 +809,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await page.locator('#machines .am-agent-run, #machines .am-agent-wait').count(),0);
       await page.waitForFunction(() => document.querySelector('#project-select').value==='Site');
       assert.equal(await runner.locator('.am-agent-idle').count(),3);
-      const emptyHost=page.locator('#machines [data-peer="host"] .am-machine-body .am-muted');
-      assert.equal(await runner.locator('.am-agent-idle').first().evaluate(node=>getComputedStyle(node).color),
-        await emptyHost.evaluate(node=>getComputedStyle(node).color));
+      const colors=await page.waitForFunction(()=>{
+        const idle=document.querySelector('#machines [data-peer="dev-1"] .am-agent-idle');
+        const empty=document.querySelector('#machines [data-peer="host"] .am-machine-body .am-muted');
+        if(idle&&empty)return [getComputedStyle(idle).color,getComputedStyle(empty).color];
+      });
+      const [idleColor,emptyColor]=await colors.jsonValue();
+      assert.equal(idleColor,emptyColor);
       await chooseProject('Frame');
       await runningLabel.waitFor();
       assert.equal(await runningLabel.evaluate(node=>getComputedStyle(node).animationName),'none');
