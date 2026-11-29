@@ -851,7 +851,7 @@
   'Выполняются команды':'Running commands',
   'Выполнено {commands}':'Ran {commands}',
   'Выполнена 1 команда':'Ran 1 command',
-  'Выполнено · {command}':'Ran · {command}',
+  'Выполнено {command}':'Ran {command}',
   'Ход работы':'Work progress',
   'Резюме рассуждения':'Reasoning summary',
   'Думал {duration}':'Thought for {duration}',

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Remove dots from chat statuses
+
+Removed the separator from completed command captions and the work history duration in both window languages. The browser fixture checks the exact rendered captions.
+
 ## 2026-11-29 — T-397 — Verify chat activity through report completion
 
 Codex recovered the local review changes and reproduced loss of streamed commentary immediately before a report. The window now preserves that progress in the disclosure and reconciles the live answer with the authoritative report. A command owns its active status and clock. The idle text after command completion is gone, and a completed single command has an identifying caption. Chromium and WebKit verified the phase transitions, revised text with emphasis and an image, and stable history on reopen.

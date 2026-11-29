@@ -370,7 +370,7 @@ if (require.main === module) (async()=>{
     assert.equal(await personalThread.getByText('Задача завершена',{exact:true}).count(),0);
     const history=personalThread.locator('details.am-work-history');
     const summary=history.locator(':scope > summary');
-    await summary.getByText('Ход работы · 12 с',{exact:true}).waitFor();
+    await summary.getByText('Ход работы 12 с',{exact:true}).waitFor();
     assert.equal(await history.getAttribute('open'),null);
     assert.equal(await personalThread.getByText('Итоговый ответ',{exact:true}).count(),1);
     assert.equal(await history.getByText('Запущу тесты интерфейса.').isVisible(),false);
@@ -380,7 +380,7 @@ if (require.main === module) (async()=>{
     await personalPage.keyboard.press('Enter');
     await history.getByText('Сверены входные данные.',{exact:true}).waitFor();
     assert.deepEqual(await history.locator('.am-work-history-steps > *').allTextContents(),[
-      'Первый фрагмент готов','Думал 3 сСверены входные данные.','Запущу тесты интерфейса.','Выполнено · go test ./internal/localuiЗапустить тестыgo test ./internal/localui',
+      'Первый фрагмент готов','Думал 3 сСверены входные данные.','Запущу тесты интерфейса.','Выполнено go test ./internal/localuiЗапустить тестыgo test ./internal/localui',
     ]);
     await history.locator('.am-tool-group > summary').click();
     await history.getByText('Запустить тесты',{exact:true}).click();
@@ -416,7 +416,7 @@ if (require.main === module) (async()=>{
     );
     personal={...personal,updated_at:atSecond(24),finished_at:atSecond(24)};
     await personalPage.evaluate(()=>window.messengerRefresh());
-    const secondSummary=history.locator(':scope > summary').getByText('Ход работы · 4 с',{exact:true});
+    const secondSummary=history.locator(':scope > summary').getByText('Ход работы 4 с',{exact:true});
     await secondSummary.waitFor();
     await personalThread.getByText('Повторная проверка готова.',{exact:true}).waitFor();
     assert.equal(await history.count(),2);
@@ -467,7 +467,7 @@ if (require.main === module) (async()=>{
     assert.equal(await codexThread.getByText('Проверить первый набор',{exact:true}).count(),0);
     assert.equal(await codexThread.locator('.am-tool-group .am-tool').count(),3);
     codexEvent('command_end',{title:'run-1/item-first'});
-    await firstGroup.getByText('Выполнено · go test ./internal/localui',{exact:true}).waitFor();
+    await firstGroup.getByText('Выполнено go test ./internal/localui',{exact:true}).waitFor();
     assert.equal(await codexGroups.count(),2);
     assert.equal(await codexThread.locator('.am-tool-group .am-tool').count(),3);
     assert.equal(await firstGroup.getByText('Проверить первый набор',{exact:true}).isVisible(),true);
@@ -603,7 +603,7 @@ if (require.main === module) (async()=>{
     await capture('cursor-02-command-running');
 
     cursorEvent('command_end',{title:'revision'});
-    await commandHeading.getByText('Выполнено · git log -1 --oneline',{exact:true}).waitFor();
+    await commandHeading.getByText('Выполнено git log -1 --oneline',{exact:true}).waitFor();
     await cursorPhase.getByText('Думаю',{exact:true}).waitFor();
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     assert.equal(await commands.getAttribute('open'),'');

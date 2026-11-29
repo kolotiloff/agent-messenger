@@ -5171,7 +5171,7 @@
           }else if(!unfinished&&count===1&&tools.command){
             const line=tools.command.split(/\r?\n/,1)[0];
             const short=line===tools.command&&line.length<=72?line:line.slice(0,71)+'…';
-            label=tr('Выполнено · {command}').replace('{command}',()=>short);
+            label=tr('Выполнено {command}').replace('{command}',()=>short);
           }else if(!unfinished&&reads+searches===count){
             label=[
               reads&&actionCount(reads,[tr('файл'),tr('файла'),tr('файлов')]),
@@ -5414,7 +5414,7 @@
         if(group?.childElementCount&&workHistory.has(it)){
           const {start,end}=workHistory.get(it);
           const label=end>=start
-            ?tr('Ход работы')+' · '+commandElapsed(start,end)
+            ?tr('Ход работы')+' '+commandElapsed(start,end)
             :tr('Ход работы');
           const details=el('details',undefined,'am-tool am-work-history');
           details.dataset.key='progress-'+(it.run||it.at);

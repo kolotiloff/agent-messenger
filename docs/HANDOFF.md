@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 now uses spaces between chat status labels and their command or duration.
+
 T-397 local Mac Preview 204 at `c9a4ddb4fd489754c918c5ac6b0d39f480fff917` shows one running command caption with its timer, preserves an open reasoning phase across command output and shows the individual shell command in a completed single-command heading. A saved report replaces its streamed reply in place. A separate local model task generated 13 text deltas, two commands and a revised report. The WebKit observer sampled 1,247 frames. The original answer element received the revision without a duplicate. The native app reopened the completed conversation and showed the two distinct commands in order. Public release remains at build 203.
 
 PR #279 is the candidate after public build 203. It combines the optional setup wizard, local Codex composer commands, paired-computer task rename and archive, the attachment warning fix, and the HTML preview, chat activity and downloadable speech changes. The interface audit reproduced menu clipping and keyboard focus problems. The code audit reproduced stale voice playback, cancellation at install publication, duplicate catalog requests, stalled playback, lost command disclosures and delayed scroll regression. The candidate includes fixes and focused regression coverage for those findings.
