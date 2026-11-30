@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Choose a chat work display
+
+Added Compact, Detailed and Stages to window settings. The setting applies to open chats and survives relaunch. Completed work can be opened in every mode, and the final response stays visible as its report is verified. The consolidated candidate includes T-403 and the local command activity and report fixes.
+
 ## 2026-11-29 — T-403 — Show the selected model at launch
 
 Codex updated the sidebar task row and executor chat to use the selected model until a reported model is available. Chromium and WebKit fixtures simulate a different reported model and check both labels in the open conversation.

@@ -1185,3 +1185,7 @@ A saved report takes over the terminal reply block while the worker exits. The w
 ## D-301 — Show the selected model on a new task
 
 Show the selected model in the task row and executor chat from launch. As soon as the worker reports a model, both labels use that model. The chat tooltip identifies the selected or reported value. This updates the task display behavior in T-281.
+
+## D-302 — Choose how chat work is displayed
+
+Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.

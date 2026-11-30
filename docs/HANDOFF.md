@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+The owner authorized publication of the consolidated preview after local review. The candidate includes T-403 and the local chat fixes. T-397 adds a saved chat-work display setting with Compact as the default, plus Detailed and Stages. All modes use the same transcript. Stages shows an explicit worker plan when available. Public build 203 remains current pending the signed workflow.
+
 T-403 shows the selected model immediately in the task row and executor chat. Both use the worker's reported model as soon as it arrives. Chromium and WebKit fixtures cover the transition with a different model while the same chat stays open. The patch targets the preview candidate in PR #279.
 
 T-397 now uses spaces between chat status labels and their command or duration.
@@ -18,7 +20,7 @@ PR #279 is the candidate after public build 203. It combines the optional setup 
 
 Repeat audits found that the HTML menu stayed open after another toggle, Tab and external wheel input, and that the chat could still regress after the first two paint frames. The follow-up uses the native popover trigger, preserves mouse clicks in WebKit, handles stale scroll events and keeps unchanged speech captions in place. The remote edit follow-up stores unread confirmations in the local client database. Chromium, WebKit and a fixture using the local HTTP server and control socket verified recovery after a lost response and on a different loopback port. Physical two-device acceptance remains open.
 
-The owner paused publication of preview 204 for local review. The existing PR checks continue. Build a separate macOS review app and collect the owner’s UI feedback before dispatching a signing workflow. T-344 remains open because the client cannot safely acknowledge a note delivered to a busy Codex turn after an ambiguous exit. The current queue remains the delivery path. Real Codex streaming and context changes on a separate Mac and peer, file and task changes across two physical devices, and native Windows and Linux audio output remain unverified. The production signing workflow and update from public build 203 have not run for the candidate.
+T-344 remains open because the client cannot safely acknowledge a note delivered to a busy Codex turn after an ambiguous exit. The current queue remains the delivery path. Real Codex streaming and context changes on a separate Mac and peer, file and task changes across two physical devices, and native Windows and Linux audio output remain unverified. The production signing workflow and update from public build 203 have not run for the candidate.
 
 T-389 now shows attachment previews in the composer for new tasks and replies. The image, text and folder cards stay above the existing input row. The attachment menu uses the shared option styling and separates actions with the standard small gap. Disabled file and folder options clear their hover fill immediately while the system picker is open. The local review also includes a browser recording of the real window rendering five simulated text deltas before the final report. The recording uses fictional responses.
 

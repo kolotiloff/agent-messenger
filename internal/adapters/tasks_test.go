@@ -47,11 +47,11 @@ func TestClaudeTaskArgs(t *testing.T) {
 	}
 }
 
-func TestOwnerChatTaskPromptUsesVisibleReplies(t *testing.T) {
+func TestOwnerChatTaskPromptRequestsOnePublicAnswer(t *testing.T) {
 	for _, spec := range []TaskRunSpec{{OwnerChat: true}, {OwnerChat: true, CoordinatorDB: "coordinator.db"}} {
 		prompt := taskPrompt(spec)
-		if !strings.Contains(prompt, "normal visible assistant message") || !strings.Contains(prompt, "same reply text in report") {
-			t.Fatalf("chat prompt lacks streamed reply instructions: %s", prompt)
+		if !strings.Contains(prompt, "normal visible assistant message") || !strings.Contains(prompt, "Copy that reply verbatim") || !strings.Contains(prompt, "end the turn silently") {
+			t.Fatalf("chat prompt lacks single-answer instructions: %s", prompt)
 		}
 	}
 	if got := taskPrompt(TaskRunSpec{Profile: ProfileMessengerOnly, OwnerChat: true}); got != TaskTestPrompt {
@@ -206,6 +206,33 @@ func TestTaskFeedEntries(t *testing.T) {
 	}
 	if got := TaskFeedEntries("codex", []byte(`{"type":"item.completed","item":{"type":"mcp_tool_call","server":"messenger_task","tool":"report"}}`)); len(got) != 0 {
 		t.Fatalf("worker tool shown %+v", got)
+	}
+}
+
+func TestTaskFeedWorkPlans(t *testing.T) {
+	var codex []FeedEntry
+	stream := codexTaskStream{thread: "thread", turn: "turn", write: func(raw []byte) {
+		codex = append(codex, TaskFeedEntries("codex", raw)...)
+	}}
+	stream.accept(codexFrame{Method: "turn/plan/updated", Params: json.RawMessage(
+		`{"threadId":"thread","turnId":"turn","plan":[{"step":" Check   output ","status":"inProgress"}]}`,
+	)})
+	claude := TaskFeedEntries("claude", []byte(
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"Check output","status":"in_progress"}]}}]}}`,
+	))
+	want := FeedEntry{Kind: "tool", Title: "work_plan", Text: `[{"text":"Check output","status":"in_progress"}]`}
+	for provider, entries := range map[string][]FeedEntry{"codex": codex, "claude": claude} {
+		if len(entries) != 1 || entries[0] != want {
+			t.Errorf("%s: got %+v, want %+v", provider, entries, want)
+		}
+	}
+	var large []any
+	for range 8 {
+		large = append(large, map[string]any{"step": strings.Repeat("✔", 200), "status": "pending"})
+	}
+	clipped := workPlanEntry(large, "step")
+	if len(clipped) != 1 || len(clipped[0].Text) > 950 || !json.Valid([]byte(clipped[0].Text)) {
+		t.Fatalf("invalid bounded plan: %+v", clipped)
 	}
 }
 

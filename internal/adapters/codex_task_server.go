@@ -135,7 +135,7 @@ func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version st
 
 func codexTaskNotification(method string) bool {
 	switch method {
-	case "item/agentMessage/delta", "item/started", "item/completed", "turn/completed", "thread/tokenUsage/updated", "error":
+	case "item/agentMessage/delta", "item/started", "item/completed", "turn/plan/updated", "turn/completed", "thread/tokenUsage/updated", "error":
 		return true
 	}
 	return false
@@ -215,7 +215,7 @@ func (s *codexTaskStream) accept(frame codexFrame) bool {
 	}
 	var event struct {
 		ThreadID, TurnID, ItemID, Delta string
-		Item                            json.RawMessage
+		Item, Plan                      json.RawMessage
 		Turn                            codexTaskTurn
 		Error                           struct{ Message string }
 		WillRetry                       bool
@@ -244,6 +244,8 @@ func (s *codexTaskStream) accept(frame codexFrame) bool {
 		}
 	case "item/started", "item/completed":
 		s.item(frame.Method, event.Item)
+	case "turn/plan/updated":
+		s.emit(map[string]any{"type": "turn.plan_updated", "plan": event.Plan})
 	case "error":
 		// A retry notification alone is no terminal failure. If the
 		// turn does fail, the terminal event supplies the final error.
@@ -272,6 +274,8 @@ func (s *codexTaskStream) accept(frame codexFrame) bool {
 func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 	var item struct {
 		Type, ID, Text, Command, Status, Server, Tool, Query, Phase string
+		CommandActions                                              []struct{ Type, Name, Query, Path string }
+		ExitCode                                                    *int
 		Summary                                                     []string
 		Changes                                                     []struct {
 			Path string `json:"path"`
@@ -292,7 +296,19 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 	case "agentMessage":
 		event["item"] = map[string]any{"type": "agent_message", "text": item.Text, "phase": item.Phase}
 	case "commandExecution":
-		event["item"] = map[string]any{"type": "command_execution", "id": item.ID, "command": item.Command}
+		command := map[string]any{"type": "command_execution", "id": item.ID, "command": item.Command, "status": item.Status, "exit_code": item.ExitCode}
+		if len(item.CommandActions) == 1 {
+			action := item.CommandActions[0]
+			switch action.Type {
+			case "read":
+				command["activity"] = "read:" + action.Name
+			case "search":
+				command["activity"] = "search:" + action.Query
+			case "listFiles":
+				command["activity"] = "list:" + action.Path
+			}
+		}
+		event["item"] = command
 	case "reasoning":
 		event["item"] = map[string]any{"type": "reasoning", "id": item.ID, "summary": item.Summary}
 	case "fileChange":

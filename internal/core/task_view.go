@@ -104,15 +104,20 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		if runItemLimit(kind, seq, n, deltas, maxRunItems) {
 			return nil
 		}
+		var task, disposition string
+		if err := tx.QueryRow(`SELECT task_id,COALESCE(disposition,'') FROM task_runs WHERE id=?`, run).Scan(&task, &disposition); err != nil {
+			return err
+		}
+		// Keep the provider transcript, including a closing message after its report.
+		// The window can now associate that text with the already recorded reply.
+		if disposition == DispositionReport && (kind == "text" || kind == "text_delta") {
+			description = "after_report"
+		}
 		if _, err := tx.Exec(`INSERT INTO task_run_items(run_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, run, seq+1, kind, clip(title, 200), clip(text, maxRunItemText), description, now()); err != nil {
 			return err
 		}
 		// A task another computer started shows its progress there too
 		// (D-055), in the same transaction.
-		var task string
-		if err := tx.QueryRow(`SELECT task_id FROM task_runs WHERE id=?`, run).Scan(&task); err != nil {
-			return err
-		}
 		if activity {
 			if _, err := tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=? AND provider='codex'`, task); err != nil {
 				return err

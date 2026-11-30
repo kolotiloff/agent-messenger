@@ -307,7 +307,7 @@ if (require.main === module) (async()=>{
     await status.waitFor({state:'hidden'});
     replyItems.push({kind:'command_start',title:'fixture',text:'go test ./...',at:iso(0.1)});
     const liveCommand=personalThread.locator('.am-tool-group').filter({has:personalPage.locator('.am-tool-timer')});
-    await liveCommand.getByRole('status').getByText('Выполняется 1 команда',{exact:true}).waitFor();
+    await liveCommand.getByRole('status').getByText('Выполняется go test ./...',{exact:true}).waitFor();
     await status.waitFor({state:'hidden'});
     assert.match(await liveCommand.locator('.am-tool-timer').textContent(),/\d/);
     assert.equal(await personalThread.locator('.am-activity-sweep[role="status"], .am-turn-progress').count(),1);
@@ -621,7 +621,7 @@ if (require.main === module) (async()=>{
     await cursorPhase.waitFor({state:'hidden'});
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     assert.equal(await commands.getAttribute('open'),'');
-    await commandHeading.getByText('Выполняется 1 команда',{exact:true}).waitFor();
+    await commandHeading.getByText('Выполняется git status --short --branch --untracked-files=all',{exact:true}).waitFor();
     await commands.getByText('Проверить рабочую копию',{exact:true}).click();
     await commands.getByText(longCommand,{exact:true}).waitFor();
     await cursorPage.waitForFunction(()=>window.fixtureCommandEnters.length===2);
@@ -739,7 +739,7 @@ if (require.main === module) (async()=>{
     lookupEvent('tool',{title:'Read',text:'navigation_test.go'});
     lookupEvent('command_start',{title:'lookup-command',text:'rg TestNavigation'});
     lookupEvent('tool',{title:'Команда',text:'rg TestNavigation'});
-    await lookupHeading.getByText('Выполняется 1 команда',{exact:true}).waitFor();
+    await lookupHeading.getByText('Выполняется rg TestNavigation',{exact:true}).waitFor();
     lookupEvent('command_end',{title:'lookup-command'});
     await lookupHeading.getByText('1 файл, 1 поиск',{exact:true}).waitFor();
     await lookupHeading.click();
@@ -1751,7 +1751,7 @@ if (require.main === module) (async()=>{
       await changed.locator('summary').click();
       await changed.getByText('d.md',{exact:true}).waitFor();
       assert.equal(await changed.getByRole('button',{name:'d.md',exact:true}).count(),0);
-      assert(await conversation.locator('details[data-key="progress-1"]').evaluate(node=>
+      assert(await conversation.locator('details.am-work-history').evaluate(node=>
         Boolean(node.compareDocumentPosition(node.parentNode.querySelector('.am-disposition')) & Node.DOCUMENT_POSITION_FOLLOWING)));
       await ownerBubble.waitFor();
       assert.equal(await ownerBubble.locator('.am-meta').count(),0);
