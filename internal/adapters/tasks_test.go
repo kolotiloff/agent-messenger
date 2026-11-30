@@ -48,17 +48,40 @@ func TestClaudeTaskArgs(t *testing.T) {
 }
 
 func TestOwnerChatTaskPromptRequestsOnePublicAnswer(t *testing.T) {
-	for _, spec := range []TaskRunSpec{{OwnerChat: true}, {OwnerChat: true, CoordinatorDB: "coordinator.db"}} {
-		prompt := taskPrompt(spec)
-		if !strings.Contains(prompt, "normal visible assistant message") || !strings.Contains(prompt, "Copy that reply verbatim") || !strings.Contains(prompt, "end the turn silently") {
-			t.Fatalf("chat prompt lacks single-answer instructions: %s", prompt)
-		}
+	prompt := taskPrompt(TaskRunSpec{OwnerChat: true})
+	if !strings.Contains(prompt, "normal final assistant message") || strings.Contains(prompt, "Copy that reply verbatim") {
+		t.Fatalf("direct chat prompt: %s", prompt)
+	}
+	coordinator := taskPrompt(TaskRunSpec{OwnerChat: true, CoordinatorDB: "coordinator.db"})
+	if !strings.Contains(coordinator, "Copy that reply verbatim") || !strings.Contains(coordinator, "end the turn silently") {
+		t.Fatalf("coordinator chat prompt: %s", coordinator)
 	}
 	if got := taskPrompt(TaskRunSpec{Profile: ProfileMessengerOnly, OwnerChat: true}); got != TaskTestPrompt {
 		t.Fatalf("test worker prompt changed: %s", got)
 	}
 	if got := taskPrompt(TaskRunSpec{}); got != TaskWorkerPrompt {
 		t.Fatalf("delegated worker prompt changed: %s", got)
+	}
+}
+
+func TestTaskReplyText(t *testing.T) {
+	var codex TaskEventResult
+	ParseTaskEvent("codex", []byte(`{"type":"item.text_delta","delta":"A partial reply"}`), &codex)
+	ParseTaskEvent("codex", []byte(`{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Looking."}}`), &codex)
+	if codex.ReplyText != "" || codex.LastText != "Looking." {
+		t.Fatalf("progress became a reply: %+v", codex)
+	}
+	ParseTaskEvent("codex", []byte(`{"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"What should I check?"}}`), &codex)
+	ParseTaskEvent("codex", []byte(`{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Done streaming."}}`), &codex)
+	if codex.ReplyText != "What should I check?" || codex.LastText != "Done streaming." {
+		t.Fatalf("lost the final reply: %+v", codex)
+	}
+	for _, provider := range []string{"claude", "cursor"} {
+		var result TaskEventResult
+		ParseTaskEvent(provider, []byte(`{"type":"result","subtype":"success","result":"What should I check?"}`), &result)
+		if !result.Completed || result.ReplyText != "What should I check?" {
+			t.Fatalf("%s reply: %+v", provider, result)
+		}
 	}
 }
 

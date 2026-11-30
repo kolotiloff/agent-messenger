@@ -145,6 +145,17 @@ func enableChatCoordinatorFromNotes(tx *sql.Tx, task, run string) error {
 	return enableChatCoordinator(tx, project, task, directive)
 }
 
+// plainOwnerChat identifies conversations that can finish with a normal reply.
+func plainOwnerChat(tx *sql.Tx, t Task) (bool, error) {
+	if t.SenderAgent != AudienceOwner || t.Profile != "worker" {
+		return false, nil
+	}
+	var coordinator bool
+	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM task_events WHERE task_id=? AND kind=?)`,
+		t.ID, chatCoordinatorEnabled).Scan(&coordinator)
+	return !coordinator, err
+}
+
 // ChatCoordinatorRun checks the owner's grant in the same database as the
 // run. Discovery is possible before identity binding, but using a tool is not.
 func (s *Store) ChatCoordinatorRun(run, receipt string, useTool bool) (Task, error) {

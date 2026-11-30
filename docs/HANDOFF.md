@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-397 uses the same 32 px gap above and below outgoing bubbles beside live activity or worker replies. Delivery captions and recall controls stay in flow. The Chromium and WebKit fixtures measured both states and verified that hover actions do not move them.
+Local Mac preview 219 adds compact 24 px message action buttons and displays the recorded sender model in coordinator captions. It includes the personal-chat replies and balanced spacing from build 218. Delivery captions and the recall action use the existing flow.
+
+Local Mac preview 218 adds T-405 completed replies in personal chats to T-156 shared transcripts and text routing, T-404 queued-note recall, T-401 coordinator marks and T-397 compact activity. T-397 uses the same 48 px gap above and below outgoing bubbles. Hover actions are inset by 8 px within that gap. Delivery captions and recall controls stay in flow. The preview continues to use the installed background client.
 
 Local Mac preview 216 combines the latest chat display with T-156 shared task transcripts and text routing, and T-404 queued owner-note recall. Shared messages retain their originating computer and delivery state. Owner-note recall uses the executor acknowledgement. The local preview uses the installed background client. Shared chat and remote recall require compatible clients on the participating computers.
 
@@ -35,6 +37,8 @@ T-397 is in review on `codex/t397-coordinator-chat-display`. The compact layout 
 The local 1.0.18 window preview build 206 uses source `5fef2c58793f0714c1303511e0c3efdb852b9eee` with T-401 at `e30b6bd4b7e5e202552f61ef680bf8b27a41cfa4` and T-404 at `05201153f64b03c3d6b6c1887785180180ea05da`. The app signature and archive checksum passed. The preview opened an existing remote coordinator chat through the installed background client and displayed the wait in a closed group. The isolated owner-note and coordinator-feed tests passed. Live message recall, coordinator detection in the installed background client and a first wait from the new worker stream remain unverified in the existing chat.
 
 T-403 shows the selected model immediately in the task row and executor chat. Both use the worker's reported model as soon as it arrives. Chromium and WebKit fixtures cover the transition with a different model while the same chat stays open. The change ships in build 204.
+
+T-405 accepts a verified final assistant reply in ordinary owner chats, including replies from another computer. The chat stays open for the next message in the same session. Coordinator assignments and owner chats with coordination enabled still require an explicit report or question. A fake Codex app-server and paired-client fixtures reproduce the report-free reply and check routing and continuation. Installed Mac-to-Windows acceptance and publication are pending.
 
 T-397 uses 12 window icons for 13 activity categories, including scripts, web search, page opening, subtasks and connected tools. The shared action renderer uses them in all three chat modes. Shell commands and scripts share the terminal icon. Script rows retain their own descriptions. Release workflows 120 through 123 stopped before publication during the activity icon review. The fixed web search title in the saved feed stays independent of the window language. The chat displays events already delivered by each worker adapter.
 

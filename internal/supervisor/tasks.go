@@ -520,7 +520,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		// process it left keeps the output open, which is no failure.
 		readErr = nil
 	}
-	ev := core.RunEvidence{ExitObserved: waitErr == nil, ExitCode: exitCode, Cancelled: cancelled, LastText: result.LastText, FinalText: result.FinalText}
+	ev := core.RunEvidence{ExitObserved: waitErr == nil, ExitCode: exitCode, Cancelled: cancelled, LastText: result.LastText, FinalText: result.FinalText, ReplyText: result.ReplyText}
 	if u := result.Usage; u != nil {
 		ev.Usage = &core.TaskUsage{InputTokens: u.Input, CachedTokens: u.Cached, OutputTokens: u.Output, CacheWriteTokens: u.CacheWrite}
 		if u.HasCost {

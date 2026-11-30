@@ -2,6 +2,17 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-397 — Compact message actions and identify the coordinator model
+
+Use adjacent 24 px buttons for actions under outgoing and worker messages. Display the model recorded on each coordinator message. Local Mac preview 219 keeps the existing delivery captions.
+
+## 2026-11-30 — T-397 T-405 — Review and combine the remaining chat commits
+
+Integrated the missing personal-chat reply commit. Shared-chat, queued-note recall, coordinator marks and compact activity were already present in build 217. Increased both gaps around outgoing bubbles to 48 px and inset adjacent timestamp and action rows by 8 px in local Mac preview 218. Uncommitted changes in another checkout were excluded from the commit audit.
+
+## 2026-11-30 — T-405 — Accept ordinary replies in personal chats
+
+Codex added completion with final assistant text for verified personal turns. The app-server fixture reproduces the screenshot's clarification and confirms that the same text alone cannot close a coordinator assignment. Paired-client fixtures cover remote delivery and replying in the saved session. The window shows the reply once and uses context-specific failure text. Physical two-device acceptance is pending.
 ## 2026-11-30 — T-397 — Equal gaps around outgoing messages
 
 Use the standard desktop message spacing on both sides of outgoing bubbles, including beside live activity. The window fixture passed in Chromium and WebKit for live activity and saved notes followed by worker text.

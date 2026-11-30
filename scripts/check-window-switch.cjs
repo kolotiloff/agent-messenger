@@ -385,6 +385,9 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.setViewportSize({width: 1100, height: 700});
       const workerMessage=thread.locator('.am-message-group').filter({hasText:'Работаю над задачей.'});
       const workerActions=workerMessage.locator('.am-message-actions');
+      const actionPositions=await workerActions.locator('button').evaluateAll(buttons=>buttons.map(button=>[button.offsetLeft,button.offsetWidth]));
+      assert.equal(actionPositions[1][0]-actionPositions[0][0],24,'message action buttons sit directly next to one another');
+      assert(actionPositions.every(([,width])=>width===24));
       await workerMessage.getByText('Работаю над задачей.').hover();
       assert.equal(await opacity(workerActions),'1','the worker message reveals its actions');
       const playback = workerMessage.getByRole('button', {name: 'Озвучить', exact: true});
@@ -409,9 +412,15 @@ const shots = process.env.SCREENSHOT_DIR;
         return [bounds.top - previous.getBoundingClientRect().bottom, next.getBoundingClientRect().top - bounds.bottom];
       });
       await page.mouse.move(1, 1);
-      assert.deepEqual(await turnSpacing(), [32, 32], 'a live tool row and a command leave the same gap around the reply');
+      assert.deepEqual(await turnSpacing(), [48, 48], 'a live tool row and a command leave the same gap around the reply');
       await bubble.hover();
-      assert.deepEqual(await turnSpacing(), [32, 32], 'showing message actions does not move either turn');
+      assert.deepEqual(await turnSpacing(), [48, 48], 'showing message actions does not move either turn');
+      const actionInsets = await bubble.evaluate(node => {
+        const group = node.closest('.am-message-group').previousElementSibling;
+        const action = group.querySelector('.am-message-actions > button').getBoundingClientRect();
+        return [action.top - group.getBoundingClientRect().bottom, node.closest('.am-outgoing').getBoundingClientRect().top - action.bottom];
+      });
+      assert.deepEqual(actionInsets, [8, 16], 'worker actions have space above and below the controls');
       if (shots) {
         await bubble.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
         await page.mouse.move(1, 1);
@@ -422,7 +431,7 @@ const shots = process.env.SCREENSHOT_DIR;
         {kind: 'note', state: 'sent', author: 'owner', text: bubbleText, at: chunkAt},
         {kind: 'text', text: plainReply, at: chunkAt, run: 1});
       await thread.getByText(plainReply, {exact: true}).waitFor();
-      assert.deepEqual(await turnSpacing(), [32, 32], 'a saved outgoing note has the same spacing before a text reply');
+      assert.deepEqual(await turnSpacing(), [48, 48], 'a saved outgoing note has the same spacing before a text reply');
       liveChunks.splice(-3);
       const noteDelivery = [
         ['pending', null],

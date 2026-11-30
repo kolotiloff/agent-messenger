@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -49,11 +50,23 @@ func saveTaskOutput(tx *sql.Tx, task string, ordinal int, text string) error {
 	if err != nil {
 		return err
 	}
-	return enqueueNet(tx, link.origin.broker, link.origin.peer, "output."+id, task, netBody{Kind: "output", Task: link.origin.task, Text: clipBytes(text, maxOutputBytes), Lines: ordinal})
+	return enqueueNet(tx, link.origin.broker, link.origin.peer, "output."+id, task, netBody{Kind: "output", Task: link.origin.task, Text: clipNetworkTaskText(text), Lines: ordinal})
 }
 
 // maxOutputBytes keeps an output message well under the broker's limit.
 const maxOutputBytes = 180000
+
+// clipNetworkTaskText leaves room for the event envelope and accounts for
+// JSON escaping, which can make long replies larger than the byte limit.
+func clipNetworkTaskText(text string) string {
+	text = clipBytes(text, maxOutputBytes)
+	encoded, _ := json.Marshal(text)
+	if len(encoded) > maxOutputBytes {
+		// Any input byte costs at most six bytes after JSON escaping.
+		return clipBytes(text, maxOutputBytes/6)
+	}
+	return text
+}
 
 // clipBytes shortens text to at most n bytes on a character boundary.
 func clipBytes(text string, n int) string {

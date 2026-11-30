@@ -4316,6 +4316,7 @@
       if(detail)label.title=detail;
       author.append(' ',label);
     }
+    if(role)author.append(el('span',', '+role,'am-muted am-inline-role'));
     return author;
   };
   function renderSharedChatMessages(chat){
@@ -5273,8 +5274,10 @@
       if(preview&&item.kind==='question')items[lastTextIndex]=null;
       preview=null;
       const previous=items[lastTextIndex];
+      const clippedCopy=previous?.kind==='text'&&previous.title!=='commentary'&&previous.text.length>=1000&&previous.text.endsWith('…')&&
+         text?.startsWith(previous.text.slice(0,-1));
       if(item.kind==='report'&&previous&&previous.run===item.run&&text?.trim()&&
-         (terminalStream||previous.title==='final_answer'||previous.text.trim()===text.trim())){
+         (terminalStream||previous.title==='final_answer'||previous.text.trim()===text.trim()||clippedCopy)){
         // The report is authoritative while the worker is still exiting.
         // The public reply preceding the report tool can itself be commentary.
         // Retain a distinct progress message inside the work disclosure.
@@ -5755,15 +5758,15 @@
       let meta;
       if(sender||it.sender_computer||coordinator&&!taskSidebarPreview){
         meta=el('div',undefined,'am-meta');
-        const author=el('span',sender||it.sender_computer||tr('Координатор'),'am-meta-author');
         if(sender){
           const role=coordinatorComputer
             ?tr('координатор с {computer}').replace('{computer}',()=>coordinatorComputer)
             :tr('координатор');
-          author.append(el('span',', '+role,'am-muted am-inline-role'));
-          meta.append(messageAvatar(it.sender_agent));
+          const model=it.sender_model?modelName(it.sender_model):'';
+          meta.append(messageAvatar(it.sender_agent),messageAuthor(sender,model,role,it.sender_model));
+        }else{
+          meta.append(el('span',it.sender_computer||tr('Координатор'),'am-meta-author'));
         }
-        meta.append(author);
         body.append(meta);
       }
       const content=el('div',undefined,'am-message-content');content.append(richText(it.text,undefined,reportFiles));body.append(content);row.append(body);g.append(row);
@@ -5966,7 +5969,7 @@
         group=null;
         const cancelled=it.state==='cancelled';
         const overloaded=it.state==='failed'&&capacityFailure(it.text);
-        const failedTitle=overloaded?tr('Завершение запуска не подтверждено'):t.remote&&!t.remote.from?tr('Задача не выполнена'):tr('Запуск завершился с ошибкой');
+        const failedTitle=overloaded?tr('Завершение запуска не подтверждено'):!direct&&t.remote&&!t.remote.from?tr('Задача не выполнена'):tr('Запуск завершился с ошибкой');
         const text={failed:failedTitle,blocked:t.remote&&!t.remote.from?tr('Задача заблокирована: результат на другом компьютере неизвестен'):tr('Задача заблокирована: процесс не завершился полностью'),interrupted:restartLabel(),continue_refused:tr('Не удалось продолжить сессию')}[it.state]||it.state;
         const line=cancelled?chatStatus(tr('Работа остановлена')):chatStatus(text,'am-status-bad');
         if(taskSidebarPreview)line.title=connectionTimestamp(it.at);
@@ -5974,7 +5977,7 @@
         if(cancelled){host.append(line);continue;}
         const note=chatStatus(undefined,'am-status-outcome');
         note.append(line);
-        const why=t.remote&&!t.remote.from?refusalText(it.text,t.remote.name)||failureText(it.text):failureText(it.text);if(why)note.append(el('p',why));
+        const why=(t.remote&&!t.remote.from&&refusalText(it.text,t.remote.name))||failureText(it.text,direct);if(why)note.append(el('p',why));
         if(it.text&&it.text!==restartOutcome)note.append(el('p',it.text,'am-small am-muted'));
         host.append(note);
       }
@@ -6126,7 +6129,7 @@
   function capacityFailure(text){
     return /the model provider was overloaded before confirming the worker's turn|Codex (?:error|turn\.failed):[^\n]*Selected model is at capacity/i.test((text||'').split('\nUnverified text from the worker:',1)[0]);
   }
-  function failureText(text){
+  function failureText(text,direct){
     text=text||'';const code=text.match(/stopped with an error \(exit code (\d+)\)/);
     if(capacityFailure(text))return tr('Модель перегружена. Провайдер не подтвердил завершение хода.');
     if(/not signed in/.test(text))return tr('Агент не вошёл в аккаунт на этом компьютере. Войдите на вкладке «Агенты».');
@@ -6134,7 +6137,8 @@
     if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
     if(/did not report a successful end/.test(text))return tr('Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.');
-    if(/ended without sending its report/.test(text))return tr('Исполнитель закончил, но не отправил отчёт через Kotel. Координатор может попросить его прислать отчёт в той же сессии.');
+    if(/the agent finished without a final reply/.test(text))return tr('Агент завершил ход без ответа.');
+    if(/ended without sending its report/.test(text))return direct?tr('Агент завершил ход, но Kotel не смог подтвердить ответ.'):tr('Исполнитель закончил, но не отправил отчёт через Kotel. Координатор может попросить его прислать отчёт в той же сессии.');
     return '';
   }
   // Known refusals of another computer, explained in the window's language.

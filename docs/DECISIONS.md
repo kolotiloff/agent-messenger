@@ -1198,13 +1198,15 @@ On 2026-11-30 the owner chose the compact display as the only chat activity layo
 
 Owner messages and worker replies start with their content. The task and reply controls already identify the worker and model. Keep the agent and role above notes sent by a recognized coordinator from another chat. Include the originating computer when known, taking it from the task origin for a remotely assigned task and the local computer for an owner-side task.
 
+Show the coordinator's model when it was recorded on the message. Use the same display format as other model labels. Older messages and clients may supply only the agent name.
+
 ## D-306 — Open conversations at the latest messages
 
 Position a newly displayed transcript at its end before the first visible frame. Apply the same rule to live, completed and archived tasks. A prefetched pane positions its transcript once its layout becomes available. Keep the reading position when the user scrolls up or switches back to a retained tab. Follow arriving messages when the reader is already at the end.
 
 ## D-307 — Share the gap between chat messages with hover actions
 
-On hover-capable desktop windows, use the space between messages for standalone timestamp and action rows. Separate adjacent groups by 32 px on both sides of outgoing bubbles. Activity at the edge of a turn shares the group spacing. Keep delivery captions and recall controls in flow.
+On hover-capable desktop windows, use the space between messages for standalone timestamp and action rows. Separate adjacent groups by 48 px on both sides of outgoing bubbles and by 32 px elsewhere. Activity at the edge of a turn shares the group spacing. Inset standalone actions by 8 px where they appear next to an outgoing bubble. Keep delivery captions and recall controls in flow.
 
 ## D-308 — Read shared task chat on demand
 
@@ -1225,3 +1227,7 @@ The composer keeps the draft after an unconfirmed response and uses the same ope
 Show the queue caption on an owner note while recall is available, including when the note waits in a paired computer's queue. Center the close icon on the first line and fill the button background on hover. The click starts recall without a confirmation dialog. The original text and attachments return to the input after successful recall, alongside any text already being composed. Claiming the note for a run and withdrawing it use the same task transaction. The recalled note disappears from the conversation and the queue clears its payload, keeping fingerprints for idempotent submission. The coordinator can already have received the original notice under D-096.
 
 On a paired computer, a queue acknowledgement enables the queue caption and close icon together. An outgoing owner note without an acknowledgement and a delivered note have no delivery caption. A recall request leaves the outgoing note visible and hides its action until the executor confirms removal. If the executor refuses or has yet to confirm, the note stays visible. Unexpected or late responses cannot create a second send from the input.
+
+## D-311 — Complete an ordinary owner chat turn with its final reply
+
+When the owner opened a personal chat and the worker did not record an explicit disposition, a completed public reply can finish the turn. Require the bound conversation, a successful provider turn, observed exit with code zero, and an empty process group. Revoke the receipt in the same transaction. Use the existing reply storage and delivery so the initiating window keeps the answer and can continue the same session. An explicit report or question takes precedence and carries its attachments and routing. Coordinator assignments and owner chats with coordination enabled require the existing explicit disposition. See T-405.

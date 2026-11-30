@@ -20,6 +20,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const item = (kind, seconds, fields) => ({kind, at:at(seconds), run:1, ...fields});
     const report = item('report',2,{text:'Earlier result.',verified:true});
     const items = [item('task',0,{author:'owner',text:'Check the commands.'})];
+    let chatFeed = {task,items};
     const openCommand = (title, text, description) => item('command_start',5,{title,text,description});
     const finish = (title, text, seconds) => item('command_end',seconds,{title,text});
     const plan = (status, seconds) => item('tool',seconds,{title:'work_plan',
@@ -35,10 +36,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const url = new URL(route.request().url());
       if (['/api/window','/api/project-activity'].includes(url.pathname)) return route.fulfill({json:{
         projects:[{name:'Fixture',folder:'/fictional'}], project:'Fixture', folder:'/fictional',
-        agents:[{agent:'codex'}], computer_name:'Fixture Mac', tasks_enabled:true, tasks:[task,other], shared:[],
+        agents:[{agent:'codex'}], computer_name:'Fixture Mac', tasks_enabled:true, tasks:[chatFeed.task,other], shared:[],
       }});
       if (url.pathname==='/api/task') return route.fulfill({json:url.searchParams.get('id')===task.id
-        ? {task,items} : {task:other,items:[item('task',0,{author:'owner',text:other.title}),item('tool',1,{title:'Read',text:'README.md'}),report]}});
+        ? chatFeed : {task:other,items:[item('task',0,{author:'owner',text:other.title}),item('tool',1,{title:'Read',text:'README.md'}),report]}});
       if (url.pathname==='/api/client-info') return route.fulfill({json:{client:'running'}});
       if (url.pathname==='/api/server') return route.fulfill({json:{host:{running:false},member:{connected:false},peers:[],updates:[]}});
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:{ok:true}});
@@ -49,8 +50,38 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (filename==='index.html') body=body.replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
       return route.fulfill({body,contentType:filename.endsWith('.js')?'text/javascript':filename.endsWith('.css')?'text/css':'text/html'});
     });
-    await page.goto('http://messenger.test/#fixture');
     const thread = page.locator('#thread');
+    // A normal reply to the owner can arrive over the network after a
+    // clipped, unlabelled preview. Reuse that bubble and keep the composer.
+    const clarification = 'Что именно проверить? ' + 'Подробности запроса. '.repeat(60).trim();
+    const clipped = Array.from(clarification).slice(0,999).join('') + '…';
+    const remoteChat = {...task,state:'done',keep_open:true,can_continue:true,remote:{name:'Ноутбук'},finished_at:at(17),updated_at:at(17)};
+    const remoteItems = [
+      {...items[0]},
+      {...item('text',16,{author:'worker',text:clipped}),run:0},
+      {...item('report',17,{author:'worker',text:clarification,verified:true}),run:0},
+    ];
+    chatFeed = {task:remoteChat,items:remoteItems};
+    await page.goto('http://messenger.test/#fixture');
+    await thread.getByText(clarification,{exact:true}).waitFor();
+    assert.equal(await thread.getByText(clipped,{exact:true}).count(),0);
+    assert.equal(await thread.getByText(clarification,{exact:true}).count(),1);
+    assert.equal(await thread.locator('.am-status-outcome').count(),0);
+    await page.locator('#answer-text').waitFor();
+
+    const noReport = 'the worker ended without sending its report or a question through Messenger';
+    remoteItems.splice(1,remoteItems.length,item('outcome',18,{state:'failed',text:noReport}));
+    Object.assign(remoteChat,{state:'failed',updated_at:at(18),finished_at:at(18)});
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText('Агент завершил ход, но Kotel не смог подтвердить ответ.',{exact:true}).waitFor();
+    assert.equal(await thread.getByText(/Координатор может попросить/).count(),0);
+    remoteItems[0].author='coordinator';
+    remoteChat.updated_at=at(19);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText(/Координатор может попросить/).waitFor();
+    chatFeed = {task,items};
+    await page.reload();
+    console.log('Direct replies and coordinator failures passed');
     const history = thread.locator('.am-work-history');
     const openSettings = async () => {
       await page.locator('#settings-open').click();
@@ -183,15 +214,22 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await history.evaluate(details=>details.open),false);
     assert.equal(await history.getByText('Проверить два шага',{exact:true}).count(),0);
     assert.equal(preferenceWrites.some(entry=>entry.key==='kotel-chat-work-display'),false);
-    items.push(item('note',16,{author:'coordinator',sender_agent:'codex',sender_model:'gpt-6.2-sol',state:'delivered',text:'Coordinator note.'}));
+    const model = 'gpt-6.2-sol[effort=high]';
+    items.push(item('note',16,{author:'coordinator',sender_agent:'codex',sender_model:model,state:'delivered',text:'Coordinator note.'}));
+    items.push(item('note',16,{author:'coordinator',sender_agent:'codex',state:'delivered',text:'Earlier coordinator message.'}));
+    task.updated_at=at(16);
     await page.evaluate(()=>window.messengerRefresh());
     const coordinator=thread.locator('.am-outgoing').filter({hasText:'Coordinator note.'}).locator('.am-meta-author');
     await coordinator.getByText('координатор с Fixture Mac',{exact:false}).waitFor();
-    assert.equal(await coordinator.textContent(),'Codex, координатор с Fixture Mac');
+    assert.equal(await coordinator.textContent(),'Codex Sol 6.2 High, координатор с Fixture Mac');
+    assert.equal(await coordinator.getByText('Sol 6.2 High',{exact:true}).getAttribute('title'),model);
+    const earlier = thread.locator('.am-outgoing').filter({hasText:'Earlier coordinator message.'}).locator('.am-meta-author');
+    assert.equal(await earlier.textContent(),'Codex, координатор с Fixture Mac');
     task.remote={from:true,id:'fixture-origin',name:'ПК-2'};
+    task.updated_at=at(17);
     await page.evaluate(()=>window.messengerRefresh());
     await coordinator.getByText('координатор с ПК-2',{exact:false}).waitFor();
-    assert.equal(await coordinator.textContent(),'Codex, координатор с ПК-2');
+    assert.equal(await coordinator.textContent(),'Codex Sol 6.2 High, координатор с ПК-2');
     assert.deepEqual(browserErrors,[]);
     console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {
