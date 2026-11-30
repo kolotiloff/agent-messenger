@@ -5192,10 +5192,16 @@
   function keepOutgoingDelivery(previous,next){
     const delivery=previous.querySelector('.am-message-delivery');
     const updated=next.querySelector('.am-message-delivery');
-    if(!delivery||!updated||!(previous.firstElementChild.isEqualNode(next.firstElementChild)||
+    if((!delivery&&!updated)||!(previous.firstElementChild.isEqualNode(next.firstElementChild)||
        window.taskFiles?.sameHTMLPreviewContent(previous.firstElementChild,next.firstElementChild))||
        previous.querySelector('time')?.dateTime!==next.querySelector('time')?.dateTime)return false;
-    if(!delivery.isEqualNode(updated))delivery.replaceWith(updated);
+    if(delivery&&updated){
+      if(!delivery.isEqualNode(updated))delivery.replaceWith(updated);
+    }else{
+      previous.firstElementChild.nextElementSibling?.remove();
+      if(next.firstElementChild.nextElementSibling)previous.append(next.firstElementChild.nextElementSibling);
+      previous.className=next.className;
+    }
     return true;
   }
   function renderFeed(t){
@@ -5347,10 +5353,11 @@
       }
       return author;
     };
-    const appendDelivery=(group,[caption,style],actions,note)=>{
+    const appendDelivery=(group,delivery,actions,note)=>{
+      const [caption,style]=delivery||['',''];
       const footer=el('div',undefined,'am-message-delivery-footer');
       const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
-      label.title=caption;
+      if(caption)label.title=caption;
       if(note&&online){
         const remove=el('button',undefined,'am-icon-btn am-close-x');remove.type='button';
         const title=tr('Вернуть в поле ввода');
@@ -5362,7 +5369,8 @@
           remove.style.visibility='hidden';
           recallQueuedNote(t.id,note);
         });
-        label.append(el('span',caption),remove);
+        if(caption)label.append(el('span',caption));
+        label.append(remove);
       }else{
         label.textContent=caption;
       }
@@ -5372,6 +5380,7 @@
       group.append(footer);
     };
     const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note)=>{
+      const hasFooter=delivery||note&&online;
       const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),taskSidebarPreview?'am-message-time':'');
       if(at)time.dateTime=at;
       if(taskSidebarPreview){
@@ -5404,11 +5413,11 @@
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(delivery)appendDelivery(group,delivery,actions,note);
+        if(hasFooter)appendDelivery(group,delivery,actions,note);
         else group.append(actions);
       }else{
         meta.append(time);
-        if(delivery)appendDelivery(group,delivery,null,note);
+        if(hasFooter)appendDelivery(group,delivery,null,note);
       }
     };
     const reportFiles=taskFileSource(t);
@@ -5564,16 +5573,16 @@
       }
       if(it.kind==='note'){
         const delivery={
-          pending:[tr('В очереди'),'am-status-wait'],
-          queued_remote:[tr('В очереди'),'am-status-wait'],
-          deleting:[tr('В очереди'),'am-status-wait'],
+          pending:it.deletable_note&&it.note_id&&online?[tr('В очереди'),'am-status-wait']:null,
+          queued_remote:null,
+          deleting:null,
           delete_refused:[tr('Сообщение уже нельзя вернуть'),'am-status-bad'],
           delete_unknown:[tr('Компьютер исполнителя не подтвердил отзыв сообщения'),'am-status-bad'],
-          delivered:[tr('Передано исполнителю'),'am-status-good'],
-          sent:[it.author==='owner'?tr('В очереди'):tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
+          delivered:null,
+          sent:it.author==='owner'?null:[tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
           undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
-        }[it.state]||[it.state,'am-muted'];
-        outgoingMessage(it,delivery);continue;
+        };
+        outgoingMessage(it,it.state in delivery?delivery[it.state]:[it.state,'am-muted']);continue;
       }
       if(it.kind==='answer'){
         latestPlan=null;

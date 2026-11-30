@@ -386,9 +386,9 @@ const shots = process.env.SCREENSHOT_DIR;
       await thread.getByRole('button', {name: 'Продолжить озвучку', exact: true}).click();
       assert.deepEqual(await page.evaluate(() => window.audioActions.slice(-2)), [{action: 'pause', id: message}, {action: 'resume', id: message}]);
       const noteDelivery = [
-        ['pending', 'В очереди'],
-        ['sent', 'В очереди'],
-        ['delivered', 'Передано исполнителю'],
+        ['pending', null],
+        ['sent', null],
+        ['delivered', null],
         ['undelivered', 'Не передано исполнителю'],
       ];
       for (const [state] of noteDelivery) {
@@ -396,7 +396,10 @@ const shots = process.env.SCREENSHOT_DIR;
       }
       for (const [state, caption] of noteDelivery) {
         const note = thread.locator('.am-message-group').filter({hasText: 'Сообщение ' + state});
-        await note.locator('.am-outgoing + .am-message-delivery-footer').getByText(caption, {exact: true}).waitFor();
+        await note.waitFor();
+        const footer = note.locator('.am-message-delivery-footer');
+        if (caption) await footer.getByText(caption, {exact: true}).waitFor();
+        else assert.equal(await footer.count(), 0, 'no queue caption for an old or delivered note');
       }
       const queuedText = 'Сообщение для возврата';
       const queued = {kind: 'note', state: 'sent', author: 'owner', text: queuedText, at: chunkAt, note_id: 'queued-note'};
@@ -406,10 +409,18 @@ const shots = process.env.SCREENSHOT_DIR;
       const deleteButton = queuedMessage.getByRole('button', {name: recallLabel, exact: true});
       await queuedMessage.waitFor();
       assert.equal(await deleteButton.count(), 0, 'no delete action before the remote queue acknowledges a note');
+      assert.equal(await queuedMessage.locator('.am-message-delivery-footer').count(), 0);
       queued.state = 'queued_remote';
       queued.deletable_note = 'queued-note';
       await deleteButton.waitFor();
-      const placement = await deleteButton.evaluate(button => {
+      assert.equal(await queuedMessage.locator('.am-message-delivery').innerText(), '', 'remote acceptance leaves only the recall icon');
+      const taking = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
+        text: 'Локальное сообщение в очереди', note_id: 'taking-note', deletable_note: 'taking-note'};
+      liveChunks.push(taking);
+      const takingMessage = thread.locator('.am-message-group').filter({hasText: taking.text});
+      const takingButton = takingMessage.getByRole('button', {name: recallLabel, exact: true});
+      await takingMessage.getByText('В очереди', {exact: true}).waitFor();
+      const placement = await takingButton.evaluate(button => {
         const caption = button.previousElementSibling;
         const range = document.createRange();
         range.selectNodeContents(caption);
@@ -430,6 +441,10 @@ const shots = process.env.SCREENSHOT_DIR;
       assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon is centered on the first line of the status: '+JSON.stringify(placement));
       assert(placement.footerGap === 4 && placement.buttonGap >= 0, 'the queued footer stays close to the bubble without overlapping it: '+JSON.stringify(placement));
       assert.equal(placement.glyph, 'M6 6l12 12M18 6L6 18', 'use the shared close icon');
+      taking.state = 'delivered';
+      delete taking.deletable_note;
+      await takingMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
+      assert.equal(await takingMessage.getByRole('button', {name: 'Скопировать сообщение', exact: true}).count(), 1);
       const buttonBackground = () => deleteButton.evaluate(button => getComputedStyle(button).backgroundColor);
       const clearBackground = await buttonBackground();
       assert.equal(clearBackground, 'rgba(0, 0, 0, 0)', 'the close button starts without a fill');
@@ -441,6 +456,14 @@ const shots = process.env.SCREENSHOT_DIR;
       await checkBackground(true);
       await page.mouse.move(0, 0);
       await checkBackground(false);
+      const accepted = {kind: 'note', state: 'queued_remote', author: 'owner', at: chunkAt,
+        text: 'Сообщение передано после ожидания', note_id: 'accepted-note', deletable_note: 'accepted-note'};
+      liveChunks.push(accepted);
+      const acceptedMessage = thread.locator('.am-message-group').filter({hasText: accepted.text});
+      await acceptedMessage.getByRole('button', {name: recallLabel, exact: true}).waitFor();
+      accepted.state = 'delivered';
+      delete accepted.deletable_note;
+      await acceptedMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
       const composer = page.locator('#answer-text');
       await composer.fill('Текущий черновик');
       await deleteButton.click();
