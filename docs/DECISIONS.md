@@ -1186,21 +1186,42 @@ A saved report takes over the terminal reply block while the worker exits. The w
 
 Show the selected model in the task row and executor chat from launch. As soon as the worker reports a model, both labels use that model. The chat tooltip identifies the selected or reported value. This updates the task display behavior in T-281.
 
-## D-302 — Choose how chat work is displayed
+## D-302 — Use one compact chat activity display
 
-Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
+On 2026-11-30 the owner chose the compact display as the only chat activity layout and removed the settings choice. Ignore saved display preferences from earlier versions. Keep live progress and context-compaction events in order, show the current action or command timer in the group heading, and keep completed work available in collapsed disclosures above the final reply. Command details remain available from their rows.
 
+## D-303 — Match the painted size of chat activity glyphs
 
-## D-303 — Read shared task chat on demand
+2026-11-29, the owner approved lighter activity glyphs and asked for equal visible width and height. Center the painted bounds in an 18 px chat activity box and keep 8 px before the caption. Give each expanded list one continuous leading rule. Show localized labels for built-in calls and retain the tool identifier in the row tooltip. Use three connected modules for connected tools, the terminal glyph for commands, scripts and unknown tools, and one solid rounded square for Stop. Keep the activity rows tied to the existing feed events.
+
+## D-305 — Identify the originating coordinator on cross-chat notes
+
+Owner messages and worker replies start with their content. The task and reply controls already identify the worker and model. Keep the agent and role above notes sent by a recognized coordinator from another chat. Include the originating computer when known, taking it from the task origin for a remotely assigned task and the local computer for an owner-side task.
+
+## D-306 — Open conversations at the latest messages
+
+Position a newly displayed transcript at its end before the first visible frame. Apply the same rule to live, completed and archived tasks. A prefetched pane positions its transcript once its layout becomes available. Keep the reading position when the user scrolls up or switches back to a retained tab. Follow arriving messages when the reader is already at the end.
+
+## D-307 — Share the gap between chat messages with hover actions
+
+On hover-capable desktop windows, use the space between messages for standalone timestamp and action rows. Separate adjacent groups by 32 px and use 40 px after an outgoing bubble before the next worker group. Activity at the edge of a turn shares the group spacing. Keep delivery captions and recall controls in flow.
+
+## D-308 — Read shared task chat on demand
 
 Serve the text from the computer that published the task. Accept reads from a current paired computer for a task in the origin's latest publication, while the task is still visible there. The project window opens its shared task at the latest messages. Pages are limited to 64 KiB with a cursor tied to the transcript prefix. An unchanged feed returns a small acknowledgement. A changed feed supplies the affected suffix when its cursor still matches.
 
 The relay carries requests and replies in the authenticated mailbox. The viewing computer holds its transcript only in the open window. Older brokers and sources keep the summary view. Inline file or HTML actions, attachments, work details, offline history and task control are outside this phase.
 
-## D-304 — Send ordinary text through the shared task origin
+## D-309 — Send ordinary text through the shared task origin
 
 A paired computer sends ordinary text to the computer that published the running task. The origin checks the paired sender and current publication. It records the outcome and queues the note in one project transaction. A retry from the same peer with the same task, operation ID and text receives the stored decision. The receiver supplies the author name from the authenticated peer record.
 
 The note follows the existing owner-note queue to the assigned worker. The origin confirms queue acceptance. The executor confirms delivery when the worker requests its brief with the note. If the task stops before handing over a queued note, the executor reports that outcome. An executor that supports notes but predates delivery confirmations treats the text as a coordinator note, so the same late message cannot resume a finished task. The chat keeps queue acceptance until there is evidence of another outcome.
 
 The composer keeps the draft after an unconfirmed response and uses the same operation ID for a retry of the same text. It sends only on user action. The shared-task list advertises write support separately from read support. A relay that understands only the first transcript protocol keeps read access. Replies to specific worker questions, attachments and task controls remain separate.
+
+## D-310 — Recall a queued owner message (T-404)
+
+Show the queue caption on an owner note while recall is available, including when the note waits in a paired computer's queue. Center the close icon on the first line and fill the button background on hover. The click starts recall without a confirmation dialog. The original text and attachments return to the input after successful recall, alongside any text already being composed. Claiming the note for a run and withdrawing it use the same task transaction. The recalled note disappears from the conversation and the queue clears its payload, keeping fingerprints for idempotent submission. The coordinator can already have received the original notice under D-096.
+
+On a paired computer, a queue acknowledgement enables the queue caption and close icon together. An outgoing owner note without an acknowledgement and a delivered note have no delivery caption. A recall request leaves the outgoing note visible and hides its action until the executor confirms removal. If the executor refuses or has yet to confirm, the note stays visible. Unexpected or late responses cannot create a second send from the input.

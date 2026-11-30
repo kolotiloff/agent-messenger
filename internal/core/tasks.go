@@ -1115,6 +1115,9 @@ func insertTaskRun(tx *sql.Tx, task string, ordinal int, kind, input string, sen
 	// T-085: what the owner wrote while the task worked goes with the next
 	// run of the same conversation, whatever started it.
 	if ordinal > 1 {
+		if err := notifyPendingOwnerNotes(tx, task, "delivered"); err != nil {
+			return err
+		}
 		notes, err := tx.Exec(`UPDATE task_owner_notes SET run_id=?, state=CASE
  WHEN EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id) THEN 'sent'
  ELSE 'delivered' END WHERE task_id=? AND state='pending'`, run, task)
@@ -1354,6 +1357,9 @@ func setTaskState(tx *sql.Tx, task, state, detail string) error {
 	// nothing sends them again by itself (T-085).
 	switch state {
 	case "done", "failed", "cancelled", "blocked", "interrupted":
+		if err := notifyPendingOwnerNotes(tx, task, "undelivered"); err != nil {
+			return err
+		}
 		if err := updateSharedNotes(tx, task, "", "undelivered"); err != nil {
 			return err
 		}

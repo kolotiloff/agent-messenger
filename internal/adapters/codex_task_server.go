@@ -148,6 +148,7 @@ type codexTaskStream struct {
 	liveUsage    bool
 	baseline     *codexTokenCounts
 	usage        *codexTokenCounts
+	waits        map[string]struct{}
 }
 
 type codexTokenCounts struct {
@@ -285,6 +286,26 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 	if json.Unmarshal(raw, &item) != nil {
 		return
 	}
+	// A coordinator wait can run for minutes. Publish it when it starts and
+	// keep the completion from duplicating the same action in the transcript.
+	wait := item.Type == "mcpToolCall" && isCoordinatorWait(item.Server, item.Tool)
+	if wait && item.ID != "" {
+		if _, seen := s.waits[item.ID]; seen {
+			if method == "item/completed" {
+				delete(s.waits, item.ID)
+			}
+			return
+		}
+		if method == "item/started" {
+			if s.waits == nil {
+				s.waits = make(map[string]struct{})
+			}
+			s.waits[item.ID] = struct{}{}
+			s.emit(map[string]any{"type": "coordinator.wait_started"})
+			return
+		}
+		item.Server = CoordinatorServerName
+	}
 	event := map[string]any{"type": "item.completed"}
 	if method == "item/started" {
 		if item.Type != "commandExecution" && item.Type != "reasoning" {
@@ -317,6 +338,8 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 		event["item"] = map[string]any{"type": "mcp_tool_call", "server": item.Server, "tool": item.Tool}
 	case "webSearch":
 		event["item"] = map[string]any{"type": "web_search", "query": item.Query}
+	case "contextCompaction":
+		event["item"] = map[string]any{"type": "context_compaction"}
 	default:
 		return
 	}

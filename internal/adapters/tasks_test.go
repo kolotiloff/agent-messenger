@@ -236,6 +236,25 @@ func TestTaskFeedWorkPlans(t *testing.T) {
 	}
 }
 
+func TestCodexTaskFeedShowsCoordinatorWaitOnceAtStart(t *testing.T) {
+	var got []FeedEntry
+	stream := codexTaskStream{write: func(raw []byte) { got = append(got, TaskFeedEntries("codex", raw)...) }}
+	wait := json.RawMessage(`{"type":"mcpToolCall","id":"wait-1","server":"kotel","tool":"wait"}`)
+	stream.item("item/started", wait)
+	want := FeedEntry{Kind: "tool", Title: "kotel.wait"}
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("wait start: %+v", got)
+	}
+	stream.item("item/completed", wait)
+	if len(got) != 1 {
+		t.Fatalf("duplicate wait: %+v", got)
+	}
+	stream.item("item/completed", json.RawMessage(`{"type":"mcpToolCall","id":"wait-2","server":"messenger","tool":"wait"}`))
+	if len(got) != 2 || got[1] != want {
+		t.Fatalf("wait completion without start: %+v", got)
+	}
+}
+
 func TestCodexTaskFeedMessagePhases(t *testing.T) {
 	for _, phase := range []string{"commentary", "final_answer", ""} {
 		var got []FeedEntry
@@ -457,5 +476,22 @@ func TestExplicitModelEffortArgs(t *testing.T) {
 	s.Model = "grok-4.7[effort=high]"
 	if _, err := TaskArgs(s); err == nil {
 		t.Fatal("Cursor accepted a Messenger effort suffix")
+	}
+}
+
+func TestBuiltInCoordinatorToolsAppearInTaskFeed(t *testing.T) {
+	for _, tc := range []struct {
+		provider, event, title string
+	}{
+		{"codex", `{"type":"item.completed","item":{"type":"mcp_tool_call","server":"messenger_task","tool":"start_task"}}`, "messenger_task.start_task"},
+		{"claude", `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__messenger_task__wait","input":{"after":12}}]}}`, "mcp__messenger_task__wait"},
+		{"cursor", `{"type":"tool_call","subtype":"started","tool_call":{"mcpToolCall":{"args":{"providerIdentifier":"messenger_task","toolName":"task_messages"}}}}`, "messenger_task.task_messages"},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			got := TaskFeedEntries(tc.provider, []byte(tc.event))
+			if len(got) != 1 || got[0].Kind != "tool" || got[0].Title != tc.title || got[0].Text != "" {
+				t.Fatalf("coordinator tool entry = %+v", got)
+			}
+		})
 	}
 }

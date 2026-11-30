@@ -37,8 +37,8 @@ func TestChatCoordinatorRequiresOwnerDirective(t *testing.T) {
 			}
 			if tc.peer != "" {
 				feed, err := pair.a.st.TaskFeed(id)
-				if err != nil || feed.Task.ChatCoordinator != tc.want {
-					t.Fatalf("origin coordinator badge = %v, %v", feed.Task.ChatCoordinator, err)
+				if err != nil || feed.Task.ChatCoordinator {
+					t.Fatalf("origin coordinator badge before activity = %v, %v", feed.Task.ChatCoordinator, err)
 				}
 				pair.carry(t, true)
 				id, f = pair.mirror(t, id).ID, pair.b
@@ -94,6 +94,85 @@ func TestChatCoordinatorGrantSurvivesContinuation(t *testing.T) {
 			got, err = f.st.ChatCoordinatorRun(run.ID, run.Receipt, true)
 			if err != nil || got.ID != "" {
 				t.Fatalf("finished run kept its grant: %q, %v", got.ID, err)
+			}
+		})
+	}
+}
+
+func TestWindowCoordinatorMarkFollowsChatActivity(t *testing.T) {
+	for _, tc := range []struct {
+		name, computer, opening, assignment, followUp string
+	}{
+		{"local", "", "Ты координатор проекта.", "messenger_task.start_task", "messenger_task.wait"},
+		{"remote", "dev-b", "Ты координатор проекта Game (Codex).", "kotel.start_task", "kotel.task_messages"},
+		{"legacy-Claude", "", "Проверь статус проекта.", "mcp__messenger__start_task", "mcp__messenger__wait"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pair := newNetPair(t)
+			id, _, err := pair.a.st.StartTask(StartTaskRequest{Project: "Game", OpID: "activity", Provider: "codex", ByOwner: true, Computer: tc.computer, Text: tc.opening})
+			if err != nil {
+				t.Fatal(err)
+			}
+			unrelated, _, err := pair.a.st.StartTask(StartTaskRequest{Project: "Game", OpID: "other", Provider: "codex", ByOwner: true, Text: "Another conversation"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			worker := pair.a
+			executionID := id
+			if tc.computer != "" {
+				pair.carry(t, true)
+				worker, executionID = pair.b, pair.mirror(t, id).ID
+			}
+			run := worker.launch(t, executionID, "coordinator-activity")
+			appendItem := func(kind, title, text string) {
+				t.Helper()
+				if err := worker.st.AppendTaskRunItem(run.ID, kind, title, text, ""); err != nil {
+					t.Fatal(err)
+				}
+				if tc.computer != "" {
+					pair.carry(t, false)
+				}
+			}
+			checkMark := func(want bool) {
+				t.Helper()
+				feed, err := pair.a.st.TaskFeed(id)
+				if err != nil || feed.Task.ChatCoordinator != want {
+					t.Fatalf("feed mark = %v, %v, want %v", feed.Task.ChatCoordinator, err, want)
+				}
+				view, err := pair.a.st.WindowView("Game", "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				marks := map[string]bool{}
+				for _, row := range view.Tasks {
+					marks[row.ID] = row.ChatCoordinator
+				}
+				got, exists := marks[id]
+				if !exists || got != want || marks[unrelated] {
+					t.Fatalf("sidebar marks = %v, want %v for active conversation only", marks, want)
+				}
+			}
+
+			checkMark(false)
+			appendItem("text", "", "I called kotel.start_task and kotel.wait.")
+			appendItem("tool", "other.start_task", "")
+			appendItem("tool", tc.followUp, "")
+			checkMark(false)
+			versionBefore, err := pair.a.st.TaskByID(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			appendItem("tool", tc.assignment, "")
+			checkMark(true)
+			versionAfter, err := pair.a.st.TaskByID(id)
+			if err != nil || versionAfter.Version <= versionBefore.Version {
+				t.Fatalf("sidebar revision did not advance: %d -> %d, %v", versionBefore.Version, versionAfter.Version, err)
+			}
+			if tc.computer != "" {
+				granted, err := worker.st.ChatCoordinatorRun(run.ID, run.Receipt, true)
+				if err != nil || granted.ID != "" {
+					t.Fatalf("activity changed the integrated tool grant: %q, %v", granted.ID, err)
+				}
 			}
 		})
 	}

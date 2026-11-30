@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -60,10 +61,13 @@ func addNoteTx(machine, tx *sql.Tx, task, project, opID, text, author string, vi
 		return fmt.Errorf("%w: a message needs an operation id and 1..%d characters", ErrRejected, MaxTaskText)
 	}
 	{
-		var oldTask, oldText string
-		err := tx.QueryRow(`SELECT task_id,text FROM task_owner_notes WHERE op_id=?`, opID).Scan(&oldTask, &oldText)
+		var oldTask, oldText, oldState, oldAuthor string
+		err := tx.QueryRow(`SELECT task_id,text,state,author FROM task_owner_notes WHERE op_id=?`, opID).Scan(&oldTask, &oldText, &oldState, &oldAuthor)
 		if err == nil {
-			if oldTask == task && oldText == text {
+			if oldState == "deleted" {
+				text = deletedNoteFingerprint(text)
+			}
+			if oldTask == task && oldAuthor == author && oldText == text {
 				return nil
 			}
 			return fmt.Errorf("%w: this operation id was used for another message", ErrRejected)
@@ -225,10 +229,11 @@ func ownerNotesOf(tx *sql.Tx, run string) (string, error) {
 }
 
 // ownerNoteItems are the task's notes for the window, in time order.
-func ownerNoteItems(tx *sql.Tx, task string) ([]FeedItem, error) {
-	rows, err := tx.Query(`SELECT n.text,n.state,n.created_at,n.author,n.sender_agent,n.sender_model,COALESCE(s.computer,'')
- FROM task_owner_notes n LEFT JOIN task_shared_notes s ON s.operation=n.op_id
- WHERE n.task_id=? ORDER BY n.created_at,n.rowid`, task)
+func ownerNoteItems(tx *sql.Tx, task string, canDelete bool) ([]FeedItem, error) {
+	rows, err := tx.Query(`SELECT n.id,n.text,n.state,n.created_at,n.author,n.sender_agent,n.sender_model,COALESCE(s.computer,''),
+ CASE WHEN ? AND s.operation IS NULL AND n.author=? AND n.state IN ('pending','queued_remote')
+ THEN (SELECT a.payload FROM message_attachments a WHERE a.task_id=n.task_id AND a.op_id=n.op_id) END
+ FROM task_owner_notes n LEFT JOIN task_shared_notes s ON s.operation=n.op_id WHERE n.task_id=? AND n.state<>'deleted' ORDER BY n.created_at,n.rowid`, canDelete, AudienceOwner, task)
 	if err != nil {
 		return nil, err
 	}
@@ -236,8 +241,21 @@ func ownerNoteItems(tx *sql.Tx, task string) ([]FeedItem, error) {
 	var out []FeedItem
 	for rows.Next() {
 		it := FeedItem{Kind: "note", Author: AudienceOwner, Verified: true}
-		if err := rows.Scan(&it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel, &it.SenderComputer); err != nil {
+		var id string
+		var files []byte
+		if err := rows.Scan(&id, &it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel, &it.SenderComputer, &files); err != nil {
 			return nil, err
+		}
+		if canDelete && it.Author == AudienceOwner && it.SenderComputer == "" {
+			it.NoteID = id
+			if it.State == "pending" || it.State == "queued_remote" {
+				it.DeletableNote = id
+			}
+			if len(files) != 0 {
+				if err := json.Unmarshal(files, &it.NoteFiles); err != nil {
+					return nil, err
+				}
+			}
 		}
 		out = append(out, it)
 	}

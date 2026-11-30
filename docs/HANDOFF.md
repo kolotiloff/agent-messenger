@@ -8,11 +8,29 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-156 adds on-demand task chat and ordinary text messages for a third paired computer (D-303, D-304, draft PR #299). The chat opens at the newest text and pages back on scroll. The origin records each send once and forwards through the existing worker queue. The chat shows the sending computer, queue acceptance, and delivery when the executor requests a brief containing the note. A missing confirmation leaves a draft that can be retried by hand. Loopback and browser fixtures cover the flow. Physical-device acceptance, answers to worker questions, attachments, and other third-computer task actions remain open.
+Local Mac preview 216 combines the latest chat display with T-156 shared task transcripts and text routing, and T-404 queued owner-note recall. Shared messages retain their originating computer and delivery state. Owner-note recall uses the executor acknowledgement. The local preview uses the installed background client. Shared chat and remote recall require compatible clients on the participating computers.
+
+T-397 uses a softer reply placeholder gray in the light and dark themes. The readable chat preset keeps its stronger contrast. Local Mac preview 215 contains this change.
+
+T-397 reduces the space around outgoing messages. Desktop hover actions use the existing gap, and activity at the boundary of a turn shares the message spacing. Local Mac preview 214 contains the change. The window fixture verified the measured gaps and stable layout on hover in Chromium and WebKit.
+
+T-397 opens newly displayed conversations at the latest messages, including active tasks and prefetched archive tabs. Live output follows the end while the reader is there and preserves the position when the reader scrolls up. Local Mac preview 213 contains the change. The window transition fixture passed in Chromium and WebKit.
+
+T-397 removes repeated author headings from worker replies and adds the originating computer to cross-chat coordinator notes. Local 1.0.18 preview build 212 includes this display change on top of build 211. Task chat replication is being developed separately and is outside this preview.
+
+T-397 uses the compact chat activity layout for every conversation. The Settings control and its native and split-pane preference wiring are gone. Older saved selections do not affect the transcript. Local 1.0.18 preview build 211 combines this with the changes from build 210.
+
+T-397 keeps command glyphs muted on hover and keyboard focus and improves the moving highlight on active chat captions. The focused fixture verifies stable icon strokes and animated text in Chromium and WebKit. Local 1.0.18 preview build 210 includes these changes with the updated connected-tool glyph and the T-404 queue-caption fix.
+
+T-397 refreshes the activity glyphs and the task Stop button. Chat glyphs use an 18 px box and an 8 px caption gap. Each expanded activity group has one continuous leading rule. Built-in coordinator tools use localized captions in new and saved transcripts. Other connected tools use a readable form of the tool name. Chromium and WebKit verified the activity box, group disclosure and labels. Local 1.0.18 preview build 207 includes these changes with T-401 and T-404.
+
+T-397 uses commas in command and action counts that include errors. Completed Stages summaries also separate the duration with a comma when the summary includes an action count. Unknown tools use the existing terminal icon. Chromium and WebKit verified the failure captions in all three modes and the fallback icon. Queued for the next release.
 
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.
 
-T-397 adds saved Compact, Detailed and Stages displays to chat settings. Compact is the default. All modes use the same transcript. Detailed shows the active command separately during parallel work and opens completed work on first display. Stages shows the worker's plan when available, with an animated ring on the active step.
+T-397 is in review on `codex/t397-coordinator-chat-display`. The compact layout shows the latest action in the running group's heading. An active shell command keeps its timer. A coordinator wait appears in the heading when the event arrives, and the worker app server sends one event when the wait begins. Older completed groups use activity summaries. A worker context-compaction event has its own status row.
+
+The local 1.0.18 window preview build 206 uses source `5fef2c58793f0714c1303511e0c3efdb852b9eee` with T-401 at `e30b6bd4b7e5e202552f61ef680bf8b27a41cfa4` and T-404 at `05201153f64b03c3d6b6c1887785180180ea05da`. The app signature and archive checksum passed. The preview opened an existing remote coordinator chat through the installed background client and displayed the wait in a closed group. The isolated owner-note and coordinator-feed tests passed. Live message recall, coordinator detection in the installed background client and a first wait from the new worker stream remain unverified in the existing chat.
 
 T-403 shows the selected model immediately in the task row and executor chat. Both use the worker's reported model as soon as it arrives. Chromium and WebKit fixtures cover the transition with a different model while the same chat stays open. The change ships in build 204.
 

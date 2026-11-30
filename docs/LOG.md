@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-156 T-404 — Combine shared task chat and queued-note recall
+
+Integrated shared task transcript paging and text delivery with queued owner-note recall in Mac preview 216. Kept shared-note delivery evidence separate from ordinary owner-note acknowledgements.
+
 ## 2026-11-30 — T-156 — Send text in a shared task chat
 
 Codex added the second phase to draft PR #299. A third paired computer sends via the task origin and reuses the executor's next-turn queue. Three loopback clients verified queueing, a lost confirmation and deduplicated retry, the sender name, and executor receipt with both storage layouts. Browser fixtures cover the composer, retained draft, retry, delivery labels and read-only fallback. No signed build or physical-device acceptance run was performed.
@@ -9,6 +13,66 @@ Codex added the second phase to draft PR #299. A third paired computer sends via
 ## 2026-11-29 — T-156 — Read task chats from a third computer
 
 Codex implemented read-only transcript pages through the task origin. Three loopback clients verified remote worker text, paging and unchanged or updated responses with both storage layouts. Chromium and WebKit verified opening at the newest message, scroll anchoring, retry and fallback to an older client's report summary. No signed build was produced.
+
+## 2026-11-30 — T-404 — Show the queue caption on paired computers
+
+Use the same queue caption and close button for follow-up messages waiting locally or acknowledged by a paired computer. The caption and button disappear when the executor takes the message. The Chromium and WebKit window-switch fixture verified the transition and recall on both routes.
+
+## 2026-11-29 — T-404 — Remove persistent queue captions
+
+Codex updated PR #295 so only recallable local notes show the queue caption. A remote queue acknowledgement exposes the close icon alone, and delivery removes the footer. Browser fixtures exercise existing records without acknowledgements and local and remote delivery transitions.
+
+## 2026-11-29 — T-404 — Recall a queued message to the input
+
+Codex updated PR #295 to replace the dialog with direct recall. The browser checks local and remote recall, keeping a draft in progress, returning attachments, and preserving a note that reached the executor first. The loopback preview showed the text in the input after clicking.
+
+## 2026-11-29 — T-404 — Shorten the queue caption and tighten its spacing
+
+Codex shortened the local and remote queue captions to “Queued” in PR #295. The footer with the close button now sits 4 px below the bubble. Checked the placement in a 1280-pixel preview and added a spacing assertion to the browser fixture.
+
+## 2026-11-29 — T-404 — Center the close icon on the first status line
+
+Codex centered the close icon on the first line of the caption in PR #295. The browser fixture measures the icon against the rendered text. Checked the wrapped caption in the 1280-pixel loopback preview.
+
+## 2026-11-30 — T-397 — Soften the reply placeholder
+
+Adjusted the reply placeholder for both themes. The standard composer surface retains at least 4.5:1 contrast, and the readable chat preset retains its stronger palette. Built local Mac preview 215.
+
+## 2026-11-30 — T-397 — Tighten message spacing
+
+Moved standalone hover actions into the gap between messages. Measured 32 px before an outgoing bubble and 40 px before the next worker group in the activity fixture. Built and checked local Mac preview 214.
+
+## 2026-11-30 — T-397 — Open chats at the end
+
+Active chats and prefetched archive panes open at the latest messages. Verified initial placement, streaming at the end and reading above the end in Chromium and WebKit. Built and checked Mac preview 213.
+
+## 2026-11-30 — T-397 — Simplify chat author labels
+
+Removed repeated worker headings and show the known originating computer on coordinator notes. The chat fixture passed in Chromium and WebKit for both task origins. Built and verified the local Mac 1.0.18 preview 212 signature and archive checksum.
+
+## 2026-11-30 — T-397 — Use one compact chat activity layout
+
+Removed the display selector and the two alternate render paths. Saved display preferences are ignored. The compact chat fixture covers live command and wait headings, expanded work history, and the final reply. The combined local package is 1.0.18 preview build 211.
+
+## 2026-11-29 — T-397 — Stabilize chat glyph colors and brighten the active caption
+
+Command and activity-group glyphs stay muted during hover and keyboard focus. Active text uses a wider moving highlight and respects reduced motion. Chromium and WebKit passed the chat fixture. The combined local package is 1.0.18 preview build 210.
+
+## 2026-11-29 — T-397 — Enlarge chat activity glyphs and clarify tool captions
+
+Use an 18 px chat activity slot and an 8 px caption gap. Draw one leading rule on an expanded list and retain the list during feed refreshes. Use localized captions for coordinator tools and preserve the original identifier in the row tooltip. Chromium and WebKit passed the focused window fixture and the translation check passed.
+
+## 2026-11-29 — T-397 — Refresh chat activity glyphs
+
+Replaced the activity glyphs and task Stop mark. The chat work fixture passed in Chromium and WebKit. Both engines measured every rendered activity glyph and the Stop mark at 13 × 13 px inside a 16 × 16 px box at 4× capture scale.
+
+## 2026-11-29 — T-397 — Group activity in a long-running chat
+
+Live progress text stays in place across display modes. The running Compact group shows the latest action and keeps previous actions in its disclosure. A coordinator wait appears when the worker app server observes its start, without a duplicate on completion. Detailed gives long parallel commands readable captions. Completed activity starts closed. Stages shows a worker plan when available and reveals action rows directly. Chromium and WebKit passed the mode and disclosure fixture. Local 1.0.18 preview build 206 includes T-401 and T-404. It opened an existing remote coordinator chat through the installed client and showed the wait in a closed group. The public release remains unchanged.
+
+## 2026-11-29 — T-397 — Separate chat status counts with commas
+
+Codex replaced the middle dot in command groups and Stages summaries with a comma. Completed Stages summaries separate duration from the counts with a comma. Unknown tools use the same icon as terminal commands. The window fixture passed in Chromium and WebKit and checked the icon and a failed command group in all three modes.
 
 ## 2026-11-29 — T-397 T-403 — Publish build 204
 

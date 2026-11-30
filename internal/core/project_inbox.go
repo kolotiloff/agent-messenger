@@ -13,7 +13,7 @@ import (
 func isProjectResponse(kind string) bool {
 	switch kind {
 	case "accepted", "refused", "event", "answer_refused", "continue_refused",
-		"note_refused", sharedNoteStatusKind, "progress", "ran_model", "output", "image", "run_usage":
+		"note_refused", noteStateResponse, sharedNoteStatusKind, "progress", "ran_model", "output", "image", "run_usage":
 		return true
 	default:
 		return false
@@ -22,7 +22,7 @@ func isProjectResponse(kind string) bool {
 
 func isProjectRequest(kind string) bool {
 	switch kind {
-	case "answer", "continue", continueWithSettingsKind, "note", "cancel", "rename_task", "archive_task":
+	case "answer", "continue", continueWithSettingsKind, "note", noteDeleteRequest, "cancel", "rename_task", "archive_task":
 		return true
 	default:
 		return false
@@ -50,6 +50,8 @@ func applyProjectRequestTx(machine, tx *sql.Tx, from netLink, m NetIncoming, bod
 		return applyContinue(machine, tx, from, body, gone)
 	case "note":
 		return applyNote(machine, tx, from, body)
+	case noteDeleteRequest:
+		return applyNoteDelete(tx, from, body)
 	case "cancel":
 		return applyCancel(machine, tx, from, gone)
 	case "rename_task", "archive_task":

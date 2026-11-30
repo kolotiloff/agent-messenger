@@ -1,4 +1,4 @@
-// Exercises the three chat-work presentations with a fictional worker feed.
+// Exercises compact chat work with a fictional worker feed.
 const {strict: assert} = require('node:assert');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -27,7 +27,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const preferenceWrites = [];
     await page.exposeFunction('saveWorkPreference', value => { preferenceWrites.push(value); });
     await page.addInitScript(() => {
-      window.messengerPreferences = {};
+      window.messengerPreferences = {'kotel-chat-work-display':'stages'};
+      localStorage.setItem('kotel-chat-work-display','detailed');
       window.webkit = {messageHandlers:{windowPreference:{postMessage:message=>window.saveWorkPreference(message)}}};
     });
     await context.route('**/*', async route => {
@@ -55,77 +56,118 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
     };
-    const choose = async label => {
-      await openSettings();
-      await page.locator('#settings-dialog').getByRole('button',{name:'Ход работы в чате'}).click();
-      await page.getByRole('option',{name:label,exact:true}).click();
-      await page.locator('#settings-close').click();
-    };
     await thread.getByText('Check the commands.',{exact:true}).waitFor();
-    assert.equal(await page.locator('#chat-work-select').inputValue(),'compact');
+    assert.equal(await thread.locator('.am-outgoing .am-meta').count(),0);
+    await openSettings();
+    await page.locator('#settings-dialog').waitFor();
+    assert.equal(await page.locator('#settings-dialog').getByText('Ход работы в чате',{exact:true}).count(),0);
+    await page.locator('#settings-close').click();
     items.push(plan('in_progress',2),
       openCommand('list','ls docs','list:docs'),finish('list','',6),
       openCommand('search','rg --files'),finish('search','',6),
       openCommand('read','head -20 README.md','read:README.md'),finish('read','',6),
       item('text',7,{title:'commentary',text:'Found the instructions.'}),
-      openCommand('first','sleep 4'),openCommand('second','go test ./internal/localui'));
+      openCommand('first','sleep 4'),openCommand('second','go test ./internal/localui','Проверка локального окна'),
+      item('thinking_start',7,{title:'wait-thought'}),
+      item('thinking_end',9,{title:'wait-thought'}));
     await thread.getByText('Выполняются 2 команды',{exact:true}).waitFor();
+    assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-meta').count(),0);
+    assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-message-body').evaluateAll(
+      bodies=>bodies.every(body=>body.firstElementChild.matches('.am-message-content'))),true);
     assert.equal(await thread.locator('[role=status].am-activity-sweep').count(),1);
-    assert.equal(await thread.locator('.am-work-plan').count(),0);
-
-    await choose('Подробно');
-    await thread.getByText('Запущено 2 команды',{exact:true}).waitFor();
-    await thread.getByText('Выполняется go test ./internal/localui',{exact:true}).waitFor();
-    assert.equal(await thread.locator('.am-tool-group .am-tool-timer').count(),0);
-    await choose('По этапам');
-    await thread.getByRole('list',{name:'План работы'}).waitFor();
-    await history.locator(':scope > summary').getByText('Выполняются 2 команды',{exact:true}).waitFor();
-    assert.equal(await thread.locator('[role=status].am-activity-sweep').count(),1);
-    const activePlan=thread.getByRole('img',{name:'В работе',exact:true});
-    await activePlan.waitFor();
-    assert.equal(await activePlan.evaluate(icon=>getComputedStyle(icon).animationName),'am-spin');
-    assert.notEqual(await activePlan.evaluate(icon=>getComputedStyle(icon).strokeDasharray),'none');
+    const sweep=thread.locator('[role=status].am-activity-sweep');
+    assert.deepEqual(await sweep.evaluate(label=>{
+      const animation=label.getAnimations()[0];
+      animation.pause();
+      animation.currentTime=0;
+      const start=getComputedStyle(label).backgroundPosition;
+      animation.currentTime=animation.effect.getTiming().duration/2;
+      const style=getComputedStyle(label);
+      const result=[start,style.backgroundPosition,style.backgroundClip,style.color];
+      animation.play();
+      return result;
+    }),['100% 0px','50% 0px','text','rgba(0, 0, 0, 0)']);
+    assert.equal(await thread.getByText('Проверить два шага',{exact:true}).count(),0);
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal(await activePlan.evaluate(icon=>getComputedStyle(icon).animationName),'none');
+    assert.equal(await sweep.evaluate(label=>getComputedStyle(label).animationName),'none');
     await page.emulateMedia({reducedMotion:'no-preference'});
+    items.push(item('tool',9,{title:'kotel.wait'}),item('tool',9,{title:'kotel.wait'}));
+    const waitHeading=thread.locator('.am-tool-group > summary').filter({hasText:/^Ожидание события$/});
+    await waitHeading.waitFor();
+    const waitGroup=waitHeading.locator('..');
+    assert.equal(await waitGroup.evaluate(group=>group.open),false);
+
     const summary=history.locator(':scope > summary');
-    await summary.click();
-    const groups=history.locator('.am-tool-group');
+    const groups=thread.locator('.am-tool-group');
     const commandGroup=groups.nth(1);
-    if (!(await commandGroup.evaluate(group=>group.open))) await commandGroup.locator(':scope > summary').click();
+    await waitHeading.click();
     await commandGroup.getByText('Выполнить команду sleep',{exact:true}).first().waitFor();
-    const terminal='M4 5h16v14H4zM7 9l3 3-3 3m5 0h5';
-    const icons=group=>group.locator('summary .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
-    assert.deepEqual(await icons(commandGroup),[terminal,terminal,'M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8']);
-    assert.deepEqual(await icons(groups.first()),[terminal,'M3 7h7l2 2h9v10H3z',
-      'M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
-      'M4 4h5a3 3 0 0 1 3 3v13a4 4 0 0 0-4-2H4zM20 4h-5a3 3 0 0 0-3 3v13a4 4 0 0 1 4-2h4z']);
+    const commandLabel=commandGroup.getByText('Выполнить команду sleep',{exact:true}).first().locator('..');
+    const stroke=label=>label.locator('.am-activity-glyph').evaluate(icon=>getComputedStyle(icon).stroke);
+    const groupLabel=commandGroup.locator(':scope > summary');
+    const restingCommandStroke=await stroke(commandLabel);
+    const restingGroupStroke=await stroke(groupLabel);
+    await commandLabel.hover();
+    assert.equal(await stroke(commandLabel),restingCommandStroke);
+    await groupLabel.hover();
+    assert.equal(await stroke(groupLabel),restingGroupStroke);
+    const terminal='M6.6 5h10.8a3.1 3.1 0 0 1 3.1 3.1v7.8a3.1 3.1 0 0 1 -3.1 3.1h-10.8a3.1 3.1 0 0 1 -3.1 -3.1v-7.8a3.1 3.1 0 0 1 3.1 -3.1Z M3.8 9h16.4 M7.8 12.5l2 1.9-2 1.9m5.4 0h3.1';
+    const icons=group=>group.locator('summary .am-activity-glyph path:first-child').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    const testIcon='M9 3.8h6m-4.6 0v6.1l-4.8 7.4c-.8 1.3.1 2.9 1.7 2.9h9.4c1.6 0 2.5-1.6 1.7-2.9l-4.8-7.4V3.8';
+    const readIcon='M12 6c-1.5-1.4-4.3-2-7.3-1.3-.7.2-1.2.8-1.2 1.5v10.4c0 .9.8 1.6 1.7 1.4 2.9-.5 5.1.2 6.8 1.6 1.7-1.4 3.9-2.1 6.8-1.6.9.2 1.7-.5 1.7-1.4V6.2c0-.7-.5-1.3-1.2-1.5-3-.7-5.8-.1-7.3 1.3Zm0 0v13 M6.7 8.5h2.2';
+    const [waitIcon,...commandIcons]=await icons(commandGroup);
+    assert.deepEqual(commandIcons,[terminal,testIcon]);
+    assert.deepEqual(await icons(groups.first()),[readIcon,'M3.5 8.2V7.1a2.2 2.2 0 0 1 2.2-2.2h3l2.2 2.5h6.9A2.2 2.2 0 0 1 20 9.6v7.2a2.3 2.3 0 0 1-2.3 2.3H6.5a3 3 0 0 1-3-3z M3.7 11.1h16.1',
+      'M4.4 10.2a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0Z M14.8 14.5l4.6 4.4',
+      readIcon]);
+    await commandGroup.getByText('Думал 2 с',{exact:true}).waitFor();
+    assert.equal(await commandGroup.locator('.am-tool-group-steps').getByText('Ожидание события',{exact:true}).count(),2);
     await commandGroup.locator(':scope > summary').click();
-    await summary.click();
+    assert.equal(await thread.getByText('Думал 2 с',{exact:true}).isVisible(),false);
     items.push(finish('first','',10),finish('second','failed',11),plan('completed',12),
       item('text',12,{title:'commentary',text:'Checking the remaining tools.'}),
       ...[
         ['Write','notes.md'],['Bash','python3 check.py'],['Поиск в интернете','build notes'],
         ['WebFetch','https://example.org/'],['Agent','Review the results'],['TodoWrite','[]'],
-        ['notes.read_note',''],['CustomTool',''],
+        ['notes.read_note',''],['CustomTool',''],['kotel.list_agents',''],['mcp__messenger__start_task',''],
       ].map(([title,text])=>item('tool',12,{title,text})),
+      item('tool',12,{title:'context_compaction'}),
       item('text',13,{title:'final_answer',text:'Both commands finished.'}));
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
     assert.equal(await history.count(),1);
-    assert.match(await summary.innerText(),/13 действий · 1 ошибка/);
+    assert.match(await summary.innerText(),/^Ход работы \d+ с$/);
+    assert.equal(await history.evaluate(details=>details.open),false);
     await summary.click();
-    assert.equal(await thread.getByRole('img',{name:'Выполнено',exact:true}).count(),1);
+    await history.getByText('Контекст сжат',{exact:true}).waitFor();
+    const failedGroupSummary=commandGroup.locator(':scope > summary');
+    assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
     await commandGroup.locator(':scope > summary').click();
     await history.getByText('Ошибка команды',{exact:true}).waitFor();
     const otherTools=groups.nth(2);
     await otherTools.locator(':scope > summary').click();
     await otherTools.getByText('Открыть страницу https://example.org/',{exact:true}).waitFor();
-    const toolIcons=await otherTools.locator('.am-tool .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
-    assert.equal(toolIcons.length,8);
-    const scriptIcon=otherTools.getByText('Запустить скрипт Python',{exact:true}).locator('..').locator('.am-action-icon path');
+    const toolIcons=otherTools.locator('.am-tool .am-activity-glyph');
+    const dimensions=await toolIcons.evaluateAll(icons=>icons.map(icon=>{
+      const {width,height}=icon.getBoundingClientRect();
+      return [width,height,getComputedStyle(icon).strokeWidth];
+    }));
+    assert.deepEqual(dimensions,Array.from({length:10},()=>[18,18,'1.75px']));
+    assert.deepEqual(await otherTools.locator('.am-tool-group-steps').evaluate(steps=>({
+      guide:getComputedStyle(steps).borderInlineStartWidth,
+      rowGuides:[...steps.children].filter(row=>getComputedStyle(row).borderInlineStartWidth!=='0px').length,
+      captionGap:getComputedStyle(steps.firstElementChild.firstElementChild).columnGap,
+    })),{guide:'1px',rowGuides:0,captionGap:'8px'});
+    assert.equal(await otherTools.getByText('Список агентов',{exact:true}).locator('..').getAttribute('title'),'kotel.list_agents');
+    await otherTools.getByText('Запустить задачу',{exact:true}).waitFor();
+    const scriptIcon=otherTools.getByText('Запустить скрипт Python',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
     assert.equal(await scriptIcon.getAttribute('d'),terminal);
-    const allActionIcons=await history.locator('.am-tool .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    const allActionIcons=await history.locator('.am-tool .am-activity-glyph path:first-child').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    const unknownToolIcon=otherTools.getByText('CustomTool',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
+    assert.equal(await unknownToolIcon.getAttribute('d'),terminal);
     assert.equal(new Set(allActionIcons).size,12);
+    const integrationIcon=otherTools.getByText('Read note',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
+    assert.equal(await integrationIcon.getAttribute('d'),waitIcon);
+    assert.equal(await integrationIcon.getAttribute('d'),'M15.2 6h-3.5v12H15.2m-3.5-6h-3.1 M19.35 3.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z M19.35 15.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z M7.35 9.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z');
     await summary.click();
     items.push(item('report',14,{text:'Both commands finished.',verified:true}));
     items.push(item('text',15,{text:'Both commands finished.',description:'after_report'}));
@@ -133,18 +175,25 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await thread.locator('.am-disposition').waitFor();
     assert.equal(await thread.getByText('Both commands finished.',{exact:true}).count(),1);
-    await choose('Подробно');
-    assert.equal(await history.evaluate(details=>details.open),true);
-    await choose('Компактно');
-    assert.match(await summary.innerText(),/^Ход работы/);
-    assert.equal(await history.locator('.am-work-plan').count(),0);
-    assert.deepEqual(preferenceWrites.filter(entry=>entry.key==='kotel-chat-work-display').map(entry=>entry.value),['detailed','stages','detailed','compact']);
-    await choose('По этапам');
+    assert.equal(await history.evaluate(details=>details.open),false);
+    assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
     await page.reload();
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
-    assert.equal(await page.locator('#chat-work-select').inputValue(),'stages');
+    assert.match(await summary.innerText(),/^Ход работы \d+ с$/);
+    assert.equal(await history.evaluate(details=>details.open),false);
+    assert.equal(await history.getByText('Проверить два шага',{exact:true}).count(),0);
+    assert.equal(preferenceWrites.some(entry=>entry.key==='kotel-chat-work-display'),false);
+    items.push(item('note',16,{author:'coordinator',sender_agent:'codex',sender_model:'gpt-6.2-sol',state:'delivered',text:'Coordinator note.'}));
+    await page.evaluate(()=>window.messengerRefresh());
+    const coordinator=thread.locator('.am-outgoing').filter({hasText:'Coordinator note.'}).locator('.am-meta-author');
+    await coordinator.getByText('координатор с Fixture Mac',{exact:false}).waitFor();
+    assert.equal(await coordinator.textContent(),'Codex, координатор с Fixture Mac');
+    task.remote={from:true,id:'fixture-origin',name:'ПК-2'};
+    await page.evaluate(()=>window.messengerRefresh());
+    await coordinator.getByText('координатор с ПК-2',{exact:false}).waitFor();
+    assert.equal(await coordinator.textContent(),'Codex, координатор с ПК-2');
     assert.deepEqual(browserErrors,[]);
-    console.log('Chat work modes, disclosures, plan updates, single reply, and preference persistence passed');
+    console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {
     await browser.close();
   }

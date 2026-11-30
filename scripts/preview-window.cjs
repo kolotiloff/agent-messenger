@@ -233,6 +233,18 @@ const server = http.createServer(async (request, response) => {
         .end(JSON.stringify({ ok: true, result: newTasks.get(body.op_id).task.id }));
       return;
     }
+    if (request.method === 'POST' && url.pathname === '/api/task-note-delete') {
+      const body = await json(request).catch(() => null);
+      const thread = notes.get(body?.task);
+      const note = thread?.get(body?.note);
+      if (!note?.ongoing || Date.now() >= Date.parse(note.item.at) + 10000) {
+        response.writeHead(409, {'Content-Type':'application/json'}).end(JSON.stringify({state:'rejected',detail:'rejected: Сообщение уже нельзя вернуть'}));
+      } else {
+        thread.delete(body.note);
+        response.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({ok:true}));
+      }
+      return;
+    }
     if (request.method === 'POST' && ['/api/task-note','/api/task-answer'].includes(url.pathname)) {
       const length=Number(request.headers['content-length']);
       const body=length>0&&length<=262144?await json(request).catch(()=>null):null;
@@ -252,7 +264,8 @@ const server = http.createServer(async (request, response) => {
         const ongoing=url.pathname==='/api/task-note'&&task?.state==='running';
         thread.set(body.op_id,{
           ongoing,
-          item:{kind:'note',author:'owner',text:body.text,at:new Date().toISOString()},
+          item:{kind:'note',author:'owner',text:body.text,at:new Date().toISOString(),note_id:body.op_id},
+          files:body.attachments,
         });
       }
       notes.set(body.task,thread);
@@ -373,9 +386,10 @@ const server = http.createServer(async (request, response) => {
         const followups=notes.get(fixture.task.id);
         if (followups) {
           const now=Date.now(), appended=[];
-          for (const {ongoing,item} of followups.values()) {
+          for (const [id,{ongoing,item,files}] of followups) {
             const sent=Date.parse(item.at);
-            appended.push({...item,state:ongoing&&now<sent+10000?'pending':'delivered'});
+            const pending=ongoing&&now<sent+10000;
+            appended.push({...item,state:pending?'pending':'delivered',...(pending&&{deletable_note:id,note_files:files})});
             if(!ongoing)continue;
             if(now>=sent+2000)appended.push({
               kind:'tool',title:'Команда',description:'Проверить изменения в макете',

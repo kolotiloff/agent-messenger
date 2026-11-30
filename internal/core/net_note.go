@@ -99,7 +99,7 @@ func applyNote(machine, tx *sql.Tx, from netLink, b netBody) error {
 		if shared && (t.State != "running" || t.CancelRequested || len(b.Attachments) != 0) {
 			return fmt.Errorf("%w: the task no longer accepts this message", ErrRejected)
 		}
-		op := "net:" + from.broker + ":" + from.peer + ":" + b.OpID
+		op := remoteNoteOp(from, b.OpID)
 		return withMessageAttachments(tx, t.ID, op, "note", b.Text, b.Attachments, func() error {
 			if err := addNoteTx(machine, tx, t.ID, "", op, b.Text, author, true, nil, MessageSender{Agent: b.SenderAgent, Model: b.SenderModel}); err != nil {
 				return err
@@ -115,7 +115,16 @@ func applyNote(machine, tx *sql.Tx, from netLink, b netBody) error {
 	if errors.Is(err, ErrRejected) {
 		return enqueueNet(tx, from.broker, from.peer, "note-refused."+b.OpID, t.ID, netBody{Kind: "note_refused", Task: from.task, OpID: b.OpID, Reason: refusalText(err)})
 	}
-	return err
+	if err != nil || shared || author != AudienceOwner {
+		return err
+	}
+	// Older clients ignore this acknowledgement. A sender offers deletion
+	// only once a receiver that supports it has confirmed a queued note.
+	var pending bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM task_owner_notes WHERE task_id=? AND op_id=? AND author=? AND state='pending')`, t.ID, remoteNoteOp(from, b.OpID), AudienceOwner).Scan(&pending); err != nil || !pending {
+		return err
+	}
+	return sendNoteState(tx, from, t.ID, b.OpID, "queued_remote")
 }
 
 // noteRefused marks the coordinator's note undelivered and tells it why.

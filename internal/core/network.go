@@ -1187,10 +1187,10 @@ func (s *Store) NetDeliveryRefused(message NetOutgoing) error {
 
 func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) error {
 	return s.tx(func(tx *sql.Tx) error {
-		var kind, task, to, msgBroker, storedOp string
-		err := tx.QueryRow(`SELECT kind,task_id,recipient,broker,op_id FROM net_outbox WHERE seq=?
+		var kind, task, to, msgBroker, body, storedOp string
+		err := tx.QueryRow(`SELECT kind,task_id,recipient,broker,body,op_id FROM net_outbox WHERE seq=?
  AND (?='' OR op_id=?) AND (?='' OR broker=?) AND (?='' OR recipient=?)`,
-			seq, opID, opID, broker, broker, recipient, recipient).Scan(&kind, &task, &to, &msgBroker, &storedOp)
+			seq, opID, opID, broker, broker, recipient, recipient).Scan(&kind, &task, &to, &msgBroker, &body, &storedOp)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -1206,6 +1206,14 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM net_outbox WHERE seq=?`, seq); err != nil {
+			return err
+		}
+		if kind == noteDeleteRequest {
+			var b netBody
+			if err := json.Unmarshal([]byte(body), &b); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`UPDATE task_owner_notes SET state='delete_unknown' WHERE task_id=? AND op_id=? AND state='deleting'`, task, b.OpID)
 			return err
 		}
 		if kind == taskEditResultKind || taskMetadataUpdate(kind) {
@@ -1657,10 +1665,10 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 			return nil
 		}
 		_, err := tx.Exec(`INSERT INTO remote_task_items(task_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, t.ID, seq+1, b.Event, clip(b.Title, 200), clip(b.Text, maxForwardedItemText), clip(strings.Join(strings.Fields(b.Description), " "), 200), now())
-		if err == nil && activity && t.Provider == "codex" {
-			_, err = tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=?`, t.ID)
+		if err != nil {
+			return err
 		}
-		return err
+		return refreshCoordinatorRow(tx, t.ID, b.Event, b.Title, activity)
 	case "accepted":
 		if _, err := tx.Exec(`UPDATE tasks SET folder=?,remote_task=?,detail=?,updated_at=?,version=version+1 WHERE id=?`, clip(b.Folder, 4096), clip(b.Mirror, 64), "accepted by "+name, now(), t.ID); err != nil {
 			return err
@@ -1682,6 +1690,8 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "failed", why, "")
 	case "continue_refused":
 		return continueNotRun(tx, t, name+" did not continue the task: "+clip(b.Reason, 2000))
+	case noteStateResponse:
+		return applyNoteState(tx, t.ID, b)
 	case sharedNoteStatusKind:
 		return applySharedNoteStatus(tx, t.ID, b.OpID, b.State)
 	case "note_refused":
@@ -1886,7 +1896,7 @@ func NetDescribe(body []byte) (desc string, progress bool) {
 // parkedKinds are the replies of the computer that runs another computer's
 // task. When their recipient is not in the network, they are parked, not
 // dropped (T-146).
-var parkedKinds = map[string]bool{"event": true, "accepted": true, "refused": true, "answer_refused": true, "continue_refused": true, "note_refused": true, sharedNoteStatusKind: true, "output": true, "ran_model": true, "run_usage": true, "rename_task": true, "archive_task": true}
+var parkedKinds = map[string]bool{"event": true, "accepted": true, "refused": true, "answer_refused": true, "continue_refused": true, "note_refused": true, noteStateResponse: true, sharedNoteStatusKind: true, "output": true, "ran_model": true, "run_usage": true, "rename_task": true, "archive_task": true}
 
 // parkedPrefix marks the broker of a parked message, so it is not sent
 // until its recipient is back.

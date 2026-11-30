@@ -219,6 +219,10 @@ func (s *Supervisor) OwnerNote(task, op, text string) error {
 	return s.store.AddOwnerNote(task, op, text)
 }
 
+func (s *Supervisor) DeleteOwnerNote(task, note string) error {
+	return s.store.DeleteOwnerNote(task, note)
+}
+
 func (s *Supervisor) OwnerContinueWithSettings(task, op, text string, options core.TaskContinuation, files []core.TaskAttachment) error {
 	if err := s.store.ContinueFromWindow(task, op, text, options, files); err != nil {
 		return err

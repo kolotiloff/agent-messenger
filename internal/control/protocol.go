@@ -548,6 +548,17 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "task-owner-delete-note":
+		h, ok := handler.(interface {
+			DeleteOwnerNote(string, string) error
+		})
+		if !ok {
+			return Response{Error: "deleting queued messages requires an updated background client"}
+		}
+		if err := h.DeleteOwnerNote(request.MessageID, request.Confirmation); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case "task-owner-note":
 		h, ok := handler.(interface {
 			OwnerNote(string, string, string) error
