@@ -17,7 +17,6 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -27,6 +26,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/diagnostics"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
+	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
@@ -86,11 +86,11 @@ func RunWindow(ctx context.Context, root string, port int, out io.Writer, deskto
 			Environment string `json:"environment,omitempty"`
 		}
 		list := []candidate{}
-		home, _ := os.UserHomeDir()
 		for _, a := range r.Agents {
-			profile := ""
-			if home != "" {
-				profile = filepath.Join(home, "."+a.Provider)
+			profile, err := supervisor.DefaultAgentEnvironment(root, a.Provider)
+			if err != nil {
+				list = append(list, candidate{Provider: a.Provider, Name: a.Name, State: "profile_unavailable"})
+				continue
 			}
 			list = append(list, candidate{a.Provider, a.Name, a.CLI.State, a.CLI.Path, profile})
 		}
@@ -1059,14 +1059,21 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		return control.Request{Cmd: "task-hide", Alias: in.Peer, MessageID: in.Task}, true
 	case "/api/agent-set":
 		var in struct {
-			Provider    string `json:"provider"`
-			CLI         string `json:"cli"`
-			Environment string `json:"environment"`
+			Provider    string  `json:"provider"`
+			CLI         string  `json:"cli"`
+			Environment *string `json:"environment"`
 		}
-		if decoder.Decode(&in) != nil || !core.TaskProviders[in.Provider] || !filepath.IsAbs(in.CLI) || len(in.CLI) > 4096 || (in.Environment != "" && !filepath.IsAbs(in.Environment)) || len(in.Environment) > 4096 {
+		if decoder.Decode(&in) != nil || !core.TaskProviders[in.Provider] || !filepath.IsAbs(in.CLI) || len(in.CLI) > 4096 {
 			return control.Request{}, false
 		}
-		return control.Request{Cmd: "agent-set", Provider: in.Provider, CLI: in.CLI, Environment: in.Environment}, true
+		if in.Environment == nil {
+			return control.Request{Cmd: "agent-register", Provider: in.Provider, CLI: in.CLI}, true
+		}
+		env := *in.Environment
+		if len(env) > 4096 || (env != "" && !filepath.IsAbs(env)) {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "agent-set", Provider: in.Provider, CLI: in.CLI, Environment: env}, true
 	case "/api/agent-remove":
 		var in struct {
 			Provider string `json:"provider"`

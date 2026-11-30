@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-414 — Set separate first-install agent defaults
+
+Codex added a first-install marker and routed registration, discovery, login and task launches to the same managed profile. Upgrade tests preserved default and custom paths. Fixture CLIs discovered and resumed the same session after the computer profile changed. Installed status checks observed fresh Codex and Claude profiles signed out and shared Cursor sign-in. The Cursor empty-chat check timed out. Live sign-in and model-backed resume remain open.
+
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
 Combined the latency work with the remote chat and status, notification settings and activity icon changes from PRs 304–306.

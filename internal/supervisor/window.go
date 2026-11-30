@@ -285,6 +285,13 @@ func (s *Supervisor) SetAgent(provider, cli, environment string) error {
 	return s.store.SetComputerAgent(provider, cli, environment, "worker")
 }
 
+// RegisterAgent connects a discovered or manually selected executable.
+func (s *Supervisor) RegisterAgent(provider, cli string) error {
+	return s.store.RegisterComputerAgent(provider, cli, func() (string, error) {
+		return DefaultAgentEnvironment(s.root, provider)
+	})
+}
+
 // SetProjectWorkerRules stores the owner's rules for a project's workers (T-050).
 func (s *Supervisor) SetProjectWorkerRules(name, rules string) error {
 	return s.store.SetProjectWorkerRules(name, rules)

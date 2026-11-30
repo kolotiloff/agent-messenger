@@ -17,6 +17,29 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
+func TestAgentRegistrationDistinguishesOmittedAndExplicitEnvironment(t *testing.T) {
+	root := t.TempDir()
+	cli := filepath.Join(root, "agent")
+	for _, tc := range []struct {
+		environment *string
+		cmd         string
+	}{
+		{nil, "agent-register"},
+		{new(string), "agent-set"},
+		{&root, "agent-set"},
+	} {
+		payload := map[string]string{"provider": "codex", "cli": cli}
+		if tc.environment != nil {
+			payload["environment"] = *tc.environment
+		}
+		raw, _ := json.Marshal(payload)
+		req, ok := decodeTaskMutation("/api/agent-set", json.NewDecoder(strings.NewReader(string(raw))))
+		if !ok || req.Cmd != tc.cmd || req.CLI != cli || (tc.environment != nil && req.Environment != *tc.environment) {
+			t.Fatalf("wrong request for %s: %+v", raw, req)
+		}
+	}
+}
+
 func TestAgentSetupReceiptAndRegistration(t *testing.T) {
 	root := t.TempDir()
 	cli := filepath.Join(root, "a CLI.exe")
@@ -26,11 +49,7 @@ func TestAgentSetupReceiptAndRegistration(t *testing.T) {
 	startTerminalFunc = func(argv, env []string) error { launched++; return nil }
 	t.Cleanup(func() { startTerminalFunc = old })
 	call := func(_ context.Context, r control.Request) (control.Response, error) {
-		if r.Cmd == "window-view" {
-			b, _ := json.Marshal(core.WindowView{Agents: []core.WindowAgent{{Agent: "codex", Env: root}}})
-			return control.Response{OK: true, Overview: b}, nil
-		}
-		if r.Cmd != "agent-set" || r.CLI != cli || r.Environment != root {
+		if r.Cmd != "agent-register" || r.CLI != cli || r.Environment != "" {
 			t.Fatalf("unexpected registration: %+v", r)
 		}
 		registered++
@@ -98,9 +117,6 @@ func TestAgentSetupUnknownIsNotRetried(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "result"), []byte("found\n"+cli+"\n"), 0600)
 	calls := 0
 	call := func(_ context.Context, r control.Request) (control.Response, error) {
-		if r.Cmd == "window-view" {
-			return control.Response{OK: true, Overview: json.RawMessage(`{}`)}, nil
-		}
 		calls++
 		return control.Response{}, errors.New("lost reply")
 	}
@@ -136,9 +152,6 @@ func TestSetupFindRecoversMissingInstallReceipt(t *testing.T) {
 			startTerminalFunc = func(argv, env []string) error { launched++; return nil }
 			t.Cleanup(func() { startTerminalFunc = old })
 			call := func(_ context.Context, r control.Request) (control.Response, error) {
-				if r.Cmd == "window-view" {
-					return control.Response{OK: true, Overview: json.RawMessage(`{}`)}, nil
-				}
 				registered++
 				if uncertain {
 					return control.Response{}, errors.New("lost reply")

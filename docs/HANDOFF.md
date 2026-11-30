@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-414 provisions separate agent directories only when the queue is first created. Codex and Claude use the Kotel profile for initial sign-in. Cursor uses a separate Kotel history and shares sign-in. Discovery of a CLI updates its path and preserves saved settings, including an empty environment. Tasks resume with the session and environment they recorded at launch. Fixture checks cover all three providers. Installed status probes observed fresh Codex and Claude profiles signed out and Cursor signed in. Live sign-in and resume acceptance remain open.
+
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
 
 T-406 forwards a contiguous burst of committed operations to the same recipient in one request, up to eight at a time. The oldest available operation leaves immediately. T-156 prepares recent finished transcripts while the source is idle and uses the broker clock to calculate mailbox age. The [remote-turn and archive measurements](reports/2026-11-30-transcript-latency.md#remote-cli-replies-through-a-separate-broker) distinguish worker entry, first public text and verified completion. Old and new broker binaries were exercised through an isolated upgrade and rollback with pending mail. Real remote CLI and signed-client acceptance remain open.

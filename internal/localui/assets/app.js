@@ -6805,7 +6805,7 @@
     for(const provider of ['claude','codex','cursor']){
       const a=(view?.agents||[]).find(x=>x.agent===provider);
       const found=discovery.find(d=>d.provider===provider);
-      const cli=a?.cli||found?.cli||'',profile=a?.environment||found?.environment||'';
+      const {cli,environment:profile}=agentPaths(provider);
       const missing=!a&&found?.state==='not_found';
       const on=!!a&&!a.paused;
       const card=el('article',undefined,'am-card am-agent-card'+(on||!cli?'':' am-agent-off'));
@@ -7949,7 +7949,7 @@
         }
         else if(state.state==='connected'){
           rowNote.delete(provider+':program');viewSignature='';await refresh();await loadDiscovery();checkCard(provider,true);
-          if(setupProvider===provider&&$('agent-setup').open)$('agent-cli').value=state.cli;
+          if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);
         }else if(state.state==='failed')noteRow(provider+':program',tr('Установка или поиск не завершились. Проверьте терминал; можно выбрать файл CLI в настройках.'),15000);
         else if(state.state==='unconfirmed')noteRow(provider+':program',tr('Подключение не подтверждено. Проверьте настройки агента.'),15000);
       }
@@ -7980,7 +7980,7 @@
     if(!paneHost)pollSetup();viewSignature='';refresh();
   });
 
-  let setupProvider='';
+  let setupProvider='',setupProfileChanged=false;
   const preferredTaskModels={codex:'gpt-6.2-sol[effort=medium]',claude:'claude-sonnet-5-5[effort=medium]',cursor:'cursor-grok-4.6-medium'};
   // Starting lists, the same as the store's (T-061, T-098); shown for an
   // agent whose list is still empty and saved with the dialog.
@@ -8033,19 +8033,20 @@
       const result=await postAPI('/api/agent-profile',{provider});
       if(setupProvider!==provider||!$('agent-setup').open)return;
       $('agent-profile').value=result.environment;
-      await saveAgentPaths();
+      await saveAgentPaths(true);
     }catch(error){
       if(setupProvider===provider)setStatus('agent-save-status',error.message);
     }finally{button.disabled=false;}
   }
   function openAgentSetup(provider){
-    setupProvider=provider;const a=(view?.agents||[]).find(x=>x.agent===provider),found=discovery.find(d=>d.provider===provider);
+    setupProvider=provider;setupProfileChanged=false;
+    const {cli,environment}=agentPaths(provider);
     $('agent-setup-title').textContent=tr('Настройки: ')+names[provider];
     $('agent-setup-note').hidden=provider!=='cursor';
     $('agent-profile-description').textContent=provider==='cursor'
       ?tr('Новые задачи Kotel получат отдельную историю. Вход в Cursor остаётся общим.')
       :tr('Новые задачи Kotel получат отдельную историю. Войдите в аккаунт в новом профиле.');
-    $('agent-cli').value=a?.cli||found?.cli||'';$('agent-profile').value=a?.environment||found?.environment||'';
+    $('agent-cli').value=cli;$('agent-profile').value=environment;
     $('agent-models-open').disabled=!view;
     setStatus('agent-save-status','');
     $('agent-setup-actions')?.remove();
@@ -8066,7 +8067,7 @@
   }
   function agentPaths(provider){
     const a=(view?.agents||[]).find(x=>x.agent===provider),found=discovery.find(d=>d.provider===provider);
-    return {provider,cli:a?.cli||found?.cli||'',environment:a?.environment||found?.environment||''};
+    return {provider,cli:a?.cli||found?.cli||'',environment:a?(a.environment||''):(found?.environment||'')};
   }
   // A card check needs only the program: an empty profile is the agent's
   // standard one (T-056). A quiet check shows no error; the card offers «Войти».
@@ -8096,7 +8097,7 @@
   async function connectAgent(provider){
     const found=discovery.find(d=>d.provider===provider);if(!found)return;
     noteRow(provider+':program',tr('Подключаем…'));
-    try{await postAPI('/api/agent-set',{provider,cli:found.cli,environment:''});viewSignature='';await refresh();checkCard(provider);}
+    try{await postAPI('/api/agent-set',{provider,cli:found.cli});viewSignature='';await refresh();checkCard(provider);}
     catch(error){showError(error);}
     finally{rowNote.delete(provider+':program');renderAgents();}
   }
@@ -8106,14 +8107,15 @@
   // Every change saves by itself (owner, T-056, T-061): the program and
   // profile when a field is left or a path is chosen, then the card checks
   // it; the models when their field is left. Only errors are shown.
-  async function saveAgentPaths(){
+  async function saveAgentPaths(changeProfile=false){
+    if(changeProfile)setupProfileChanged=true;
     const provider=setupProvider,cli=$('agent-cli').value.trim();if(!cli)return;
-    const found=discovery.find(d=>d.provider===provider);
-    let environment=$('agent-profile').value.trim();if(found&&environment===found.environment)environment='';
+    const environment=$('agent-profile').value.trim();
     const a=(view?.agents||[]).find(x=>x.agent===provider);
-    if(a&&a.cli===cli&&(a.environment||'')===environment)return;
+    if(a&&a.cli===cli&&(!setupProfileChanged||(a.environment||'')===environment))return;
     setStatus('agent-save-status','');
-    try{await postAPI('/api/agent-set',{provider,cli,environment});
+    const paths=setupProfileChanged?{provider,cli,environment}:{provider,cli};
+    try{await postAPI('/api/agent-set',paths);
       agentChecks.delete(provider);
       viewSignature='';await refresh();if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);checkCard(provider);}
     catch(error){setStatus('agent-save-status',error.message);}
@@ -9066,8 +9068,8 @@
   $('restart-copy').addEventListener('click',async()=>{const b=$('restart-copy');try{await navigator.clipboard.writeText(shutdownCommand());b.textContent=tr('Скопировано');}catch(_){b.textContent=tr('Не удалось скопировать');}setTimeout(()=>b.textContent=tr('Скопировать команду'),2000);});
   $('agent-setup-close').addEventListener('click',()=>$('agent-setup').close());
   $('agent-setup').addEventListener('close',renderToasts);
-  $('agent-cli').addEventListener('change',saveAgentPaths);
-  $('agent-profile').addEventListener('change',saveAgentPaths);
+  $('agent-cli').addEventListener('change',()=>saveAgentPaths());
+  $('agent-profile').addEventListener('change',()=>saveAgentPaths(true));
   $('agent-models-open').addEventListener('click',openModelPicker);
   modelSearch.addEventListener('input',()=>{renderModelOptions();$('agent-model-options').scrollTop=0;});
   $('agent-model-add').addEventListener('click',()=>{

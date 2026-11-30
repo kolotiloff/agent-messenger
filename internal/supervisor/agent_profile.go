@@ -9,6 +9,58 @@ import (
 )
 
 const cursorProfileMarker = ".kotel-cursor-history"
+const managedAgentDefaults = "managed-agent-profiles-v1"
+
+// initializeAgentProfiles only provisions defaults before a new queue is created.
+func initializeAgentProfiles(root, queue string) error {
+	if _, err := os.Lstat(queue); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, provider := range []string{"claude", "codex", "cursor"} {
+		if _, err := PrepareAgentProfile(root, provider); err != nil {
+			return err
+		}
+	}
+	f, err := os.OpenFile(filepath.Join(root, managedAgentDefaults), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// DefaultAgentEnvironment returns the managed default on a new installation.
+// An empty value means the provider's own standard profile.
+func DefaultAgentEnvironment(root, provider string) (string, error) {
+	if !core.TaskProviders[provider] {
+		return "", core.ErrRejected
+	}
+	info, err := os.Lstat(filepath.Join(root, managedAgentDefaults))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", core.ErrRejected
+	}
+	root, err = core.CanonicalEnvironment(root)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, "agent-profiles", provider)
+	canonical, err := core.CanonicalEnvironment(dir)
+	if err != nil {
+		return "", err
+	}
+	if canonical != dir || (provider == "cursor" && !hasSeparateCursorHistory(dir)) {
+		return "", core.ErrRejected
+	}
+	return dir, nil
+}
 
 // PrepareAgentProfile creates a stable, private directory for future tasks.
 func PrepareAgentProfile(root, provider string) (string, error) {

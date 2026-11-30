@@ -130,26 +130,13 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 			writeJSON(w, st)
 			return
 		}
-		// Keep a registered agent's profile; discovery must not switch accounts.
-		response, err := call(r.Context(), control.Request{Cmd: "window-view"})
-		var view core.WindowView
-		if err != nil || !response.OK || json.Unmarshal(response.Overview, &view) != nil {
-			http.Error(w, "client unavailable", 503)
-			return
-		}
-		profile := ""
-		for _, a := range view.Agents {
-			if a.Agent == in.Provider {
-				profile = a.Env
-			}
-		}
 		claim, err := os.OpenFile(filepath.Join(dir, "claimed"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			http.Error(w, "registration already attempted", 409)
 			return
 		}
 		claim.Close()
-		response, err = call(r.Context(), control.Request{Cmd: "agent-set", Provider: in.Provider, CLI: st.CLI, Environment: profile})
+		response, err := call(r.Context(), control.Request{Cmd: "agent-register", Provider: in.Provider, CLI: st.CLI})
 		if err == nil && response.OK {
 			_ = os.WriteFile(filepath.Join(dir, "connected"), []byte(st.ID), 0600)
 			if in.Action == "find" {
