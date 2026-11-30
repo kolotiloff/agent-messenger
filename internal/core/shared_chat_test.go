@@ -1,8 +1,11 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -168,5 +171,81 @@ func TestRetainedChatAfterPublicationExpires(t *testing.T) {
 	check(err)
 	if got.State != "missing" || len(window.Shared) != 0 {
 		t.Fatal("revoked copy survived")
+	}
+}
+
+func TestPreparedTranscriptKeepsAccessAndCanonicalPages(t *testing.T) {
+	f := newTaskFixture(t)
+	st := f.st
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(st.SetNetwork("broker", "source", []NetPeer{{ID: "reader", Age: 0}, {ID: "other", Age: 0}}))
+	id := f.start(t, "warm-archive", "codex", "Opening")
+	r := f.launch(t, id, "019a0000-0000-7000-8000-000000000001")
+	for i := 0; i < 140; i++ {
+		check(st.AppendTaskRunItem(r.ID, "text", "commentary", strconv.Itoa(i), ""))
+	}
+	f.dispose(t, r, DispositionReport, "Verified")
+	_, err := st.FinishTaskRun(r.ID, cleanExit)
+	check(err)
+	_, err = st.db.Exec(`INSERT INTO task_owner_notes(id,task_id,op_id,text,state,created_at) VALUES('prepared-note',?,'prepared-note','owner note','delivered',?)`, id, now())
+	check(err)
+	ctx := context.Background()
+	prepared, err := st.PreparePublishedTranscript(ctx, id)
+	check(err)
+	if !prepared {
+		t.Fatal("no prepared pages")
+	}
+	prepared, err = st.PreparePublishedTranscript(ctx, id)
+	check(err)
+	if prepared {
+		t.Fatal("rebuilt unchanged transcript")
+	}
+	var grants int
+	check(st.db.QueryRow(`SELECT COUNT(*) FROM shared_chat_readers`).Scan(&grants))
+	if grants != 0 {
+		t.Fatal("preparation created a reader grant")
+	}
+	denied, err := st.ReadSharedChat("broker", "other", id, "", "", "")
+	check(err)
+	if denied.State != "unavailable" {
+		t.Fatal("preparation granted access to an unpublished task")
+	}
+	tasks, err := st.SharedTasks(time.Now().Add(-time.Hour))
+	check(err)
+	check(st.RecordSharedTaskEdits("broker", tasks))
+	feed, err := st.taskFeed(id, true)
+	check(err)
+	pos, err := st.feedPosition(id)
+	check(err)
+	parts := sharedChatParts(feed.Items)
+	key := ""
+	for {
+		page, err := st.ReadSharedChat("broker", "reader", id, key, "", "")
+		check(err)
+		want := sharedChatPage(parts, key, pos.version(), "")
+		want.Retained = true
+		if !reflect.DeepEqual(page, want) {
+			t.Fatalf("page differs for boundary %q", key)
+		}
+		if page.Before == "" {
+			break
+		}
+		key = page.Before
+	}
+	var localCount int
+	check(st.db.QueryRow(`SELECT count(*) FROM transcript_pages WHERE task=? AND kind='local'`, id).Scan(&localCount))
+	if localCount == 0 || localCount > transcriptReadAhead {
+		t.Fatalf("local page count %d", localCount)
+	}
+	check(st.RecordSharedTaskEdits("broker", nil))
+	denied, err = st.ReadSharedChat("broker", "other", id, "", "", "")
+	check(err)
+	if denied.State != "unavailable" {
+		t.Fatal("cache granted access after publication expired")
 	}
 }

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -171,8 +172,7 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 	if err != nil {
 		return refused, err
 	}
-	raw, _ := json.Marshal(position)
-	version := sharedChatKey(raw)
+	version := position.version()
 	if before == "" && known == version {
 		return SharedChatPage{State: "unchanged", Retained: true}, nil
 	}
@@ -182,6 +182,52 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 	} else if ok {
 		return trimCachedTail(cached, after), nil
 	}
+	return scope.buildSharedPage(task, before, after, position, version)
+}
+
+// PreparePublishedTranscript builds the source's current pages before a reader
+// asks. It grants no access. ReadSharedChat still checks the publication, peer
+// and visibility before consulting any page. A stale version is disposable.
+func (s *Store) PreparePublishedTranscript(ctx context.Context, task string) (bool, error) {
+	scope := s
+	var err error
+	if s.split != nil {
+		scope, err = s.storeForTask(task)
+		if err != nil {
+			return false, err
+		}
+	}
+	pos, err := scope.feedPosition(task)
+	if err != nil {
+		return false, err
+	}
+	version := pos.version()
+	var needed bool
+	err = scope.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tasks WHERE id=? AND state IN ('done','failed','cancelled')
+ AND hidden_at IS NULL AND origin_peer IS NULL AND archive_state<>'removed')
+ AND NOT EXISTS(SELECT 1 FROM transcript_pages WHERE task=? AND kind='shared' AND version=? AND boundary='')`, task, task, version).Scan(&needed)
+	if err != nil || !needed {
+		return false, err
+	}
+	page, err := scope.buildSharedPage(task, "", "", pos, version)
+	if err != nil || page.State != "ready" || ctx.Err() != nil {
+		return true, err
+	}
+	// Local mirrors and notes use the canonical merge on their first read.
+	// Prepare that page while idle, too. Simple local runs have a direct index.
+	if !pos.Remote {
+		var notes bool
+		err = scope.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM task_owner_notes WHERE task_id=? AND state<>'deleted')`, task).Scan(&notes)
+		if err != nil || !notes {
+			return true, err
+		}
+	}
+	_, err = scope.ArchivedTaskPage(task, "", "")
+	return true, err
+}
+
+func (scope *Store) buildSharedPage(task, before, after string, position feedPosition, version string) (SharedChatPage, error) {
+	refused := SharedChatPage{State: "unavailable"}
 	feed, err := scope.taskFeed(task, true)
 	if err != nil {
 		return refused, err
@@ -194,27 +240,31 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 		return SharedChatPage{State: "busy"}, nil
 	}
 	parts := sharedChatParts(feed.Items)
-	if finishedTask(feed.Task.State) && len(parts) > sharedChatPageParts {
+	page := sharedChatPage(parts, before, version, "")
+	page.Retained = true
+	if page.State == "ready" && finishedTask(feed.Task.State) {
 		var pages []transcriptPage
-		for key := ""; len(pages) < 512; {
-			p := sharedChatPage(parts, key, version, "")
-			p.Retained = true
+		p := page
+		for key := before; len(pages) < transcriptReadAhead; {
 			raw, err := json.Marshal(p)
 			if err != nil {
 				return refused, err
 			}
 			pages = append(pages, transcriptPage{key, raw})
-			if p.Before == "" || p.Before == key {
+			if p.Before == "" {
 				break
 			}
 			key = p.Before
+			p = sharedChatPage(parts, key, version, "")
+			p.Retained = true
 		}
 		if err := scope.saveTranscriptPages(task, "shared", version, pages); err != nil {
 			return refused, err
 		}
 	}
-	page := sharedChatPage(parts, before, version, after)
-	page.Retained = true
+	if before == "" {
+		page = trimCachedTail(page, after)
+	}
 	return page, nil
 }
 

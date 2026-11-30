@@ -394,7 +394,11 @@ func TestSharedChatReplyFromSlowBrokerConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	var slow atomic.Bool
-	invite.Address = delayBrokerHandshake(t, address, &slow)
+	invite.Address = proxyBrokerConnections(t, address, func() {
+		if slow.Load() {
+			time.Sleep(1250 * time.Millisecond)
+		}
+	})
 	if err := origin.server.Connect(ctx, invite.String(), "Origin"); err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +453,7 @@ func TestSharedChatReplyFromSlowBrokerConnection(t *testing.T) {
 }
 
 // Delay new TLS connections without changing the broker certificate or protocol.
-func delayBrokerHandshake(t *testing.T, address string, slow *atomic.Bool) string {
+func proxyBrokerConnections(t *testing.T, address string, before func()) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -464,9 +468,7 @@ func delayBrokerHandshake(t *testing.T, address string, slow *atomic.Bool) strin
 			}
 			go func() {
 				defer client.Close()
-				if slow.Load() {
-					time.Sleep(1250 * time.Millisecond)
-				}
+				before()
 				server, err := net.DialTimeout("tcp", address, time.Second)
 				if err != nil {
 					return
@@ -481,4 +483,83 @@ func delayBrokerHandshake(t *testing.T, address string, slow *atomic.Bool) strin
 		}
 	}()
 	return listener.Addr().String()
+}
+
+func TestSaturatedArchiveReadDoesNotBlockIncomingCursor(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	host, _ := netComputer(t, ctx, "host")
+	source, _ := netComputer(t, ctx, "source")
+	if err := host.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
+		t.Fatal(err)
+	}
+	address := host.server.Status().Host.Addresses[0]
+	code, err := host.server.Invite(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := broker.ParseInvitation(code.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hold atomic.Bool
+	dialing := make(chan struct{}, 2)
+	release := make(chan struct{})
+	defer close(release)
+	inv.Address = proxyBrokerConnections(t, address, func() {
+		if hold.Load() {
+			select {
+			case dialing <- struct{}{}:
+			default:
+			}
+			<-release
+		}
+	})
+	if err := source.server.Connect(ctx, inv.String(), "Source"); err != nil {
+		t.Fatal(err)
+	}
+	n, _ := source.server.Network()
+	if err := source.store.SetNetwork(n.BrokerID, n.Self, nil); err != nil {
+		t.Fatal(err)
+	}
+	source.sharedChat.watches = map[string]int{broker.HostPeer: 2}
+	hold.Store(true)
+	result := make(chan error, 1)
+	go func() {
+		for i := int64(1); i <= 25; i++ {
+			id, err := core.NewSessionUUID()
+			if err != nil {
+				result <- err
+				return
+			}
+			raw, _ := json.Marshal(sharedChatMessage{Kind: sharedChatRequest, ID: id, Task: "task"})
+			_, err = source.handleSharedChat(ctx, n, broker.Message{Seq: i, From: broker.HostPeer, OpID: "chat-request:" + id, At: time.Now().UTC().Format(time.RFC3339Nano), Body: raw})
+			if err != nil {
+				result <- err
+				return
+			}
+		}
+		result <- nil
+	}()
+	select {
+	case <-dialing:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no overload reply")
+	}
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("slow overload reply held the consumer")
+	}
+	if got, err := source.store.NetCursor(n.BrokerID); err != nil || got != 25 {
+		t.Fatalf("cursor %d, %v", got, err)
+	}
+	select {
+	case <-dialing:
+		t.Fatal("started another concurrent rejection")
+	default:
+	}
 }

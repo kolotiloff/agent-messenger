@@ -83,10 +83,11 @@ func (w *inboxWaiters) reserveRemote(peer string, public bool) (func(), bool) {
 }
 
 type inboxNotification struct {
-	BrokerID string    `json:"broker_id"`
-	DeviceID string    `json:"device_id"`
-	Ready    bool      `json:"ready"`
-	Messages []Message `json:"messages,omitempty"`
+	ServerTime string    `json:"server_time,omitempty"`
+	BrokerID   string    `json:"broker_id"`
+	DeviceID   string    `json:"device_id"`
+	Ready      bool      `json:"ready"`
+	Messages   []Message `json:"messages,omitempty"`
 }
 
 // Subscribe before reading the cursor gap to catch a send racing this call.
@@ -144,6 +145,7 @@ func (b *Broker) handleInboxWatch(w http.ResponseWriter, r *http.Request) {
 	out := inboxNotification{BrokerID: b.ID(), DeviceID: d.ID, Ready: ready}
 	if ready && r.URL.Query().Get("messages") == "1" {
 		out.Messages, err = b.peekInbox(d.ID, after)
+		out.ServerTime = b.now().UTC().Format(time.RFC3339Nano)
 		if err != nil {
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
@@ -211,5 +213,6 @@ func (s *Service) waitInboxResponse(ctx context.Context, n Network, after int64,
 	if current, ok := s.Network(); !ok || current != n {
 		return false, nil, ErrNetworkChanged
 	}
+	alignInboxClock(out.Messages, out.ServerTime)
 	return out.Ready, out.Messages, nil
 }

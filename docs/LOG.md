@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-156 / T-406 — Remote CLI replies and prepared archives
+
+Codex batched ready messages, kept overloaded history replies off the mailbox consumer and prepared recent finished pages while idle. An isolated two-client TLS route exercises Codex, Cursor and Claude fixture success, failure and cancellation. Old and new binaries preserved pending mail across upgrade and rollback. The [report](reports/2026-11-30-transcript-latency.md#remote-cli-replies-through-a-separate-broker) records the measurements and limits. [Draft PR 307](https://github.com/kolotiloff/kotel/pull/307).
+
 ## 2026-11-30 — T-156 / T-406 — Live route timing and unread watch batches
 
 Codex measured two routes to the installed broker with authenticated status reads. [PR 307](https://github.com/kolotiloff/kotel/pull/307) adds read-only batches to inbox watches and indexed pages across local continuations. The [report](reports/2026-11-30-transcript-latency.md) records route variability, the connection reuse probe, the archive stress case and remaining physical acceptance.

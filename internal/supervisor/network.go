@@ -372,7 +372,41 @@ func (s *Supervisor) shareTasks(ctx context.Context, n broker.Network) string {
 		return "общий список задач не записан: " + err.Error()
 	}
 	s.verifyRetainedChats(ctx, n)
+	s.preparePublishedTranscripts(ctx, mine)
 	return ""
+}
+
+// Prepare at most one uncached finished conversation per publication round.
+func (s *Supervisor) preparePublishedTranscripts(ctx context.Context, tasks []core.NetTask) {
+	if len(tasks) == 0 || !s.preparingTranscripts.CompareAndSwap(false, true) {
+		return
+	}
+	s.bg.Add(1)
+	go func() {
+		defer s.bg.Done()
+		defer s.preparingTranscripts.Store(false)
+		if s.store.HasRunningNetworkTasks(ctx) || len(s.tasks.workers()) != 0 {
+			return
+		}
+		for _, t := range tasks {
+			if ctx.Err() != nil {
+				return
+			}
+			if !t.Chat || (t.State != "done" && t.State != "failed" && t.State != "cancelled") {
+				continue
+			}
+			prepared, err := s.store.PreparePublishedTranscript(ctx, t.ID)
+			if err != nil {
+				if ctx.Err() == nil {
+					journal.Printf("archive: could not prepare a published transcript")
+				}
+				return
+			}
+			if prepared {
+				return
+			}
+		}
+	}()
 }
 
 func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
@@ -390,7 +424,7 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 	var full []string
 	problem := ""
 	for round := 0; round < 50; round++ {
-		const batchSize = 8
+		const batchSize = broker.SendBatchLimit
 		pending, err := s.store.NetPendingExcept(n.BrokerID, batchSize, full)
 		if err != nil {
 			return "очередь сообщений не читается: " + err.Error()
@@ -399,21 +433,35 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 			return problem
 		}
 		fullNow := false
-		for _, m := range pending {
+		for index := 0; index < len(pending); {
+			m := pending[index]
 			if slices.Contains(full, m.To) {
+				index++
 				continue
 			}
-			err := s.server.Send(ctx, n, m.To, m.OpID, m.Body)
-			desc, progress := core.NetDescribe(m.Body)
-			switch {
-			case err == nil:
-				if !progress {
-					journal.Printf("sent to %s: %s", s.peerName(m.To), desc)
+			messages := queuedForRecipient(pending[index:])
+			confirmed, err := s.server.SendQueued(ctx, n, m.To, messages)
+			for _, sent := range pending[index : index+confirmed] {
+				if desc, progress := core.NetDescribe(sent.Body); !progress {
+					journal.Printf("sent to %s: %s", s.peerName(sent.To), desc)
 				}
+				if saveErr := s.store.NetDeliverySent(sent); saveErr != nil {
+					return "очередь сообщений не обновлена: " + saveErr.Error()
+				}
+			}
+			if confirmed > 0 {
 				s.net.mu.Lock()
 				delete(s.net.fullNoted, m.To)
 				s.net.mu.Unlock()
-				err = s.store.NetDeliverySent(m)
+				index += confirmed
+			}
+			if err == nil {
+				continue
+			}
+			m = pending[index]
+			index++
+			desc, _ := core.NetDescribe(m.Body)
+			switch {
 			case errors.Is(err, broker.ErrRecipient), errors.Is(err, broker.ErrBadMessage):
 				// Sending it again now cannot help: a reply about another
 				// computer's task waits for that computer (T-146); anything
@@ -455,6 +503,25 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 		}
 	}
 	return problem
+}
+
+// Group only consecutive operations already waiting for one recipient. A
+// single new fragment is sent immediately. Conservatively bound the JSON
+// wire size (including escaping) so large messages use the single endpoint.
+func queuedForRecipient(pending []core.NetOutgoing) []broker.OutgoingMessage {
+	var batch []broker.OutgoingMessage
+	bytes := 0
+	for _, m := range pending {
+		if m.To != pending[0].To || len(batch) == broker.SendBatchLimit {
+			break
+		}
+		bytes += len(m.OpID) + len(m.Body) + 64
+		if len(batch) > 0 && bytes > broker.MaxMessageBody/6 {
+			break
+		}
+		batch = append(batch, broker.OutgoingMessage{OpID: m.OpID, Body: m.Body})
+	}
+	return batch
 }
 
 func (s *Supervisor) readInbox(ctx context.Context, n broker.Network) string {

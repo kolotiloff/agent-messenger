@@ -39,6 +39,10 @@ func (s *Store) saveTranscriptPages(id, kind, version string, pages []transcript
 		return nil
 	}
 	return s.tx(func(tx *sql.Tx) error {
+		latest, err := readFeedPosition(tx, id)
+		if err != nil || latest.version() != version {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM transcript_pages WHERE task=? AND kind=? AND version<>?`, id, kind, version); err != nil {
 			return err
 		}
@@ -62,10 +66,19 @@ type archivedItems struct {
 	Before string     `json:"before,omitempty"`
 }
 
+// A cold canonical merge prepares a few adjacent pages for scrolling.
+const transcriptReadAhead = 4
+
 func archivedPages(items []FeedItem, end int) ([]transcriptPage, archivedItems, error) {
 	var pages []transcriptPage
 	var selected archivedItems
-	for stop := len(items); stop > 0; {
+	if end == 0 {
+		end = len(items)
+	}
+	if end > len(items) {
+		return nil, selected, nil
+	}
+	for stop, remaining := end, transcriptReadAhead; stop > 0 && remaining > 0; remaining-- {
 		start, used := stop, 64
 		for start > 0 && stop-start < 64 {
 			data, err := json.Marshal(items[start-1])
@@ -86,7 +99,7 @@ func archivedPages(items []FeedItem, end int) ([]transcriptPage, archivedItems, 
 		if stop != len(items) {
 			key = strconv.Itoa(stop)
 		}
-		if stop == end || end == 0 && key == "" {
+		if stop == end {
 			selected = page
 		}
 		raw, err := json.Marshal(page)
@@ -94,10 +107,8 @@ func archivedPages(items []FeedItem, end int) ([]transcriptPage, archivedItems, 
 			return nil, selected, err
 		}
 		// Oversized individual rows retain the existing full-item read path.
-		if len(raw) <= localPageBytes+1024 && len(pages) < 512 {
+		if len(raw) <= localPageBytes+1024 {
 			pages = append(pages, transcriptPage{key, raw})
-		} else if stop == end && len(pages) == 512 && len(raw) <= localPageBytes+1024 {
-			pages[len(pages)-1] = transcriptPage{key, raw}
 		}
 		stop = start
 	}
@@ -123,8 +134,7 @@ func (s *Store) ArchivedTaskPage(id, boundary, known string) (TaskFeed, error) {
 	if err != nil {
 		return header, err
 	}
-	raw, _ := json.Marshal(before)
-	version := sharedChatKey(raw)
+	version := before.version()
 	header.HistoryVersion = version
 	header.OwnerThread = task.SenderAgent == AudienceOwner
 	if known == version && boundary == "" {
@@ -184,7 +194,7 @@ func (s *Store) ArchivedTaskPage(id, boundary, known string) (TaskFeed, error) {
 			header.HistoryState = "changed"
 			return header, nil
 		}
-		if len(pages) > 1 {
+		if len(pages) > 0 {
 			if err := s.saveTranscriptPages(id, "local", version, pages); err != nil {
 				return header, err
 			}

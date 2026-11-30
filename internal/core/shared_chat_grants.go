@@ -27,11 +27,13 @@ func forgetSharedChat(tx *sql.Tx, peer, task string) error {
 	return err
 }
 
-func appendRetainedChats(tx *sql.Tx, project string, peers *[]NetPeerTasks) error {
+func appendRetainedChats(tx *sql.Tx, project, routes string, peers *[]NetPeerTasks) error {
 	rows, err := tx.Query(`SELECT c.peer,c.name,c.summary FROM shared_chat_catalog c WHERE c.project=?
  AND c.broker=(SELECT value FROM meta WHERE key='net_broker')
- AND NOT EXISTS(SELECT 1 FROM net_tasks n,json_each(n.tasks) j WHERE n.peer=c.peer AND json_extract(j.value,'$.id')=c.task)
- ORDER BY c.name,c.peer,c.task`, project)
+ AND (c.peer,c.task) NOT IN (SELECT n.peer,COALESCE(json_extract(j.value,'$.id'),'') FROM net_tasks n,json_each(n.tasks) j)
+ AND NOT EXISTS(SELECT 1 FROM net_tasks_hidden h WHERE h.peer=c.peer AND h.task=c.task)
+ AND (c.peer,c.task) NOT IN (SELECT origin_peer,origin_task FROM `+routes+` WHERE project=? AND origin_broker=(SELECT value FROM meta WHERE key='net_broker') AND origin_peer IS NOT NULL AND origin_task IS NOT NULL)
+ ORDER BY c.name,c.peer,c.task`, project, project)
 	if err != nil {
 		return err
 	}

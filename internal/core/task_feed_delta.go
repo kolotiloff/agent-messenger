@@ -1,6 +1,7 @@
 package core
 
 import (
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"time"
@@ -30,8 +31,17 @@ func (c feedCursor) encode() string {
 }
 
 func (s *Store) feedPosition(id string) (feedPosition, error) {
+	return readFeedPosition(s.db, id)
+}
+
+func (p feedPosition) version() string {
+	raw, _ := json.Marshal(p)
+	return sharedChatKey(raw)
+}
+
+func readFeedPosition(q interface{ QueryRow(string, ...any) *sql.Row }, id string) (feedPosition, error) {
 	var p feedPosition
-	err := s.db.QueryRow(`SELECT COALESCE(w.revision,0),t.remote_peer IS NOT NULL,
+	err := q.QueryRow(`SELECT COALESCE(w.revision,0),t.remote_peer IS NOT NULL,
  COALESCE(r.id,''),COALESCE(r.ordinal,0),
  CASE WHEN t.remote_peer IS NOT NULL THEN COALESCE((SELECT MAX(seq) FROM remote_task_items WHERE task_id=t.id),0)
  ELSE COALESCE((SELECT MAX(seq) FROM task_run_items WHERE run_id=r.id),0) END,

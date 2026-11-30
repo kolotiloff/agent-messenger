@@ -48,11 +48,35 @@ var (
 
 // Message is one message waiting for its recipient.
 type Message struct {
-	Seq  int64           `json:"seq"`
-	From string          `json:"from"`
-	OpID string          `json:"op_id"`
-	Body json.RawMessage `json:"body"`
-	At   string          `json:"at"`
+	Seq           int64           `json:"seq"`
+	From          string          `json:"from"`
+	OpID          string          `json:"op_id"`
+	Body          json.RawMessage `json:"body"`
+	At            string          `json:"at"`
+	localEnqueued time.Time
+}
+
+// EnqueuedTime gives request expiry a local time base, including time
+// spent in a pending watch batch. Older brokers only provide wall time.
+func (m Message) EnqueuedTime() (time.Time, error) {
+	if !m.localEnqueued.IsZero() {
+		return m.localEnqueued, nil
+	}
+	return time.Parse(time.RFC3339Nano, m.At)
+}
+
+func alignInboxClock(msgs []Message, serverTime string) {
+	sent, err := time.Parse(time.RFC3339Nano, serverTime)
+	if err != nil {
+		return
+	}
+	received := time.Now()
+	for i := range msgs {
+		at, err := time.Parse(time.RFC3339Nano, msgs[i].At)
+		if err == nil {
+			msgs[i].localEnqueued = received.Add(-max(time.Duration(0), sent.Sub(at)))
+		}
+	}
 }
 
 type sendRequest struct {
@@ -66,9 +90,10 @@ type inboxRequest struct {
 }
 
 type inboxResponse struct {
-	BrokerID string    `json:"broker_id"`
-	DeviceID string    `json:"device_id"`
-	Messages []Message `json:"messages"`
+	ServerTime string    `json:"server_time,omitempty"`
+	BrokerID   string    `json:"broker_id"`
+	DeviceID   string    `json:"device_id"`
+	Messages   []Message `json:"messages"`
 }
 
 func (b *Broker) initMailbox() error {
@@ -103,18 +128,25 @@ func (b *Broker) Send(from, to, opID string, body []byte) error {
 	if !messageOp.MatchString(opID) || len(body) == 0 || len(body) > MaxMessageBody || !json.Valid(body) || body[0] != '{' || from == to {
 		return ErrBadMessage
 	}
-	ok, err := b.member(to)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return ErrRecipient
-	}
 	tx, err := b.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	// Authorization at HTTP entry precedes this transaction. Serialize the
+	// final membership check with revocation so a queued batch cannot put a
+	// message back after either device has been removed.
+	var recipient, revoked bool
+	if err := tx.QueryRow(`SELECT (?=? OR EXISTS(SELECT 1 FROM devices WHERE id=? AND revoked_at IS NULL)),
+ EXISTS(SELECT 1 FROM devices WHERE id=? AND revoked_at IS NOT NULL)`, to, HostPeer, to, from).Scan(&recipient, &revoked); err != nil {
+		return err
+	}
+	if revoked {
+		return ErrRevoked
+	}
+	if !recipient {
+		return ErrRecipient
+	}
 	var dup int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM messages WHERE sender=? AND op_id=?`, from, opID).Scan(&dup); err != nil {
 		return err
@@ -207,6 +239,8 @@ func (b *Broker) handleSend(w http.ResponseWriter, r *http.Request) {
 	switch err := b.Send(d.ID, in.To, in.OpID, in.Body); {
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]string{"broker_id": b.id})
+	case errors.Is(err, ErrRevoked):
+		http.Error(w, "device", http.StatusUnauthorized)
 	case errors.Is(err, ErrRecipient):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "recipient"})
 	case errors.Is(err, ErrMailboxFull):
@@ -239,5 +273,5 @@ func (b *Broker) handleInbox(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, inboxResponse{BrokerID: b.id, DeviceID: d.ID, Messages: messages})
+	writeJSON(w, http.StatusOK, inboxResponse{ServerTime: b.now().UTC().Format(time.RFC3339Nano), BrokerID: b.id, DeviceID: d.ID, Messages: messages})
 }

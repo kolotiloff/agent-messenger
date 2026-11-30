@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-406 forwards a contiguous burst of committed operations to the same recipient in one request, up to eight at a time. The oldest available operation leaves immediately. T-156 prepares recent finished transcripts while the source is idle and uses the broker clock to calculate mailbox age. The [remote-turn and archive measurements](reports/2026-11-30-transcript-latency.md#remote-cli-replies-through-a-separate-broker) distinguish worker entry, first public text and verified completion. Old and new broker binaries were exercised through an isolated upgrade and rollback with pending mail. Real remote CLI and signed-client acceptance remain open.
+
 T-156 / T-406 review branch `codex/t156-t406-latency` implements retained read-only PC3 chats, local snapshots, watches, bounded archive pages and coordinator event wakeups. The owner chose offline access to previously opened chats until explicit withdrawal, with revalidation on reconnect (D-316). The [latency report](reports/2026-11-30-transcript-latency.md) lists measured routes, compatibility, cold-read limits and remaining physical acceptance. The follow-up measures two live VPN routes with read-only requests, delivers unread messages in an optional watch response and reads completed multi-run local histories by indexed page when there are no separate owner notes. Changes are isolated from the installed client.
 
 T-338 uses Kotel in new worker instructions and `kotel_task` for worker tools. Existing transcripts still recognize the former namespace. Cursor updates only the Kotel-managed worker entry. Installer and operational aliases follow D-248.

@@ -52,12 +52,13 @@ type sharedWatch struct {
 }
 
 type sharedChatReads struct {
-	open     map[sharedWatchKey]*sharedWatch
-	mu       sync.Mutex
-	pending  map[string]sharedChatRead
-	watches  map[string]int
-	watching int
-	checking bool
+	open      map[sharedWatchKey]*sharedWatch
+	mu        sync.Mutex
+	pending   map[string]sharedChatRead
+	watches   map[string]int
+	watching  int
+	checking  bool
+	busyReply bool
 }
 
 // SharedTaskChat reads a page through the mailbox. Pending reads belong to
@@ -299,17 +300,37 @@ func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Networ
 			len(body.Before) > 64 || len(body.Known) > 32 || len(body.After) > 64 || (body.Before != "" && (body.Known != "" || body.After != "")) {
 			return true, nil
 		}
-		if !s.startSharedChatRead(network, m.From, body, m.At) {
-			page := core.SharedChatPage{State: "busy"}
-			s.sendSharedChatReply(ctx, network, m.From, "chat-reply:", sharedChatMessage{Kind: sharedChatReply, Task: body.Task, ID: body.ID, Page: &page})
+		if !s.startSharedChatRead(network, m, body) {
+			s.sendSharedChatBusy(ctx, network, m.From, body)
 		}
 	}
 	return true, nil
 }
 
+// One rejection can be in flight in addition to the read slots. A slow
+// network must not hold the mailbox consumer while it explains overload.
+// Additional read-only requests can retry within the reader's own budget.
+func (s *Supervisor) sendSharedChatBusy(ctx context.Context, n broker.Network, peer string, request sharedChatMessage) {
+	r := &s.sharedChat
+	r.mu.Lock()
+	if r.busyReply {
+		r.mu.Unlock()
+		return
+	}
+	r.busyReply = true
+	r.mu.Unlock()
+	s.bg.Add(1)
+	go func() {
+		defer s.bg.Done()
+		defer func() { r.mu.Lock(); r.busyReply = false; r.mu.Unlock() }()
+		page := core.SharedChatPage{State: "busy"}
+		s.sendSharedChatReply(ctx, n, peer, "chat-reply:", sharedChatMessage{Kind: sharedChatReply, Task: request.Task, ID: request.ID, Page: &page})
+	}()
+}
+
 func validSharedChatRequest(m broker.Message, prefix, id string, wait time.Duration) bool {
 	// The broker assigns At. An expired request must not enqueue a late note.
-	at, err := time.Parse(time.RFC3339Nano, m.At)
+	at, err := m.EnqueuedTime()
 	return err == nil && time.Since(at) <= 2*wait && len(id) == 36 &&
 		!strings.ContainsAny(id, "\r\n") && m.OpID == prefix+id
 }
@@ -334,7 +355,8 @@ func (s *Supervisor) sendSharedChatReply(ctx context.Context, network broker.Net
 // The network loop consumes the durable request before starting a read-only
 // watch. Bound watches globally and per reader so a quiet tab cannot occupy
 // the mailbox consumer or keep the store open during shutdown.
-func (s *Supervisor) startSharedChatRead(network broker.Network, peer string, body sharedChatMessage, at string) bool {
+func (s *Supervisor) startSharedChatRead(network broker.Network, msg broker.Message, body sharedChatMessage) bool {
+	peer := msg.From
 	r := &s.sharedChat
 	r.mu.Lock()
 	if r.watching >= 8 || r.watches[peer] >= 2 {
@@ -361,7 +383,7 @@ func (s *Supervisor) startSharedChatRead(network broker.Network, peer string, bo
 		}()
 		// Bound work by the remaining mailbox read budget. A small skew is
 		// tolerated and a clock ahead of this host cannot extend the budget.
-		sent, _ := time.Parse(time.RFC3339Nano, at)
+		sent, _ := msg.EnqueuedTime()
 		budget := min(sharedChatWait, sharedChatWait+time.Second-time.Since(sent))
 		if budget <= 0 {
 			return

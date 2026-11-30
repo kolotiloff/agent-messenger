@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -314,5 +315,147 @@ func TestMailboxRefusals(t *testing.T) {
 	var left int
 	if err := host.broker.db.QueryRow(`SELECT COUNT(*) FROM messages WHERE recipient=?`, bn.Self).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("revoked mail kept: %d %v", left, err)
+	}
+}
+
+func TestSendQueuedPartialReceiptReplayAndRevoke(t *testing.T) {
+	host, sender, reader := joined(t)
+	sn, _ := sender.Network()
+	rn, _ := reader.Network()
+	msgs := []OutgoingMessage{{"a", []byte(`{}`)}, {"-bad", []byte(`{}`)}, {"c", []byte(`{}`)}}
+	n, err := sender.SendQueued(ctx(t), sn, rn.Self, msgs)
+	if n != 1 || !errors.Is(err, ErrBadMessage) {
+		t.Fatalf("partial receipt: %d %v", n, err)
+	}
+	msgs[1].OpID = "b"
+	for i := 0; i < 2; i++ {
+		n, err = sender.SendQueued(ctx(t), sn, rn.Self, msgs)
+		if err != nil || n != 3 {
+			t.Fatalf("replay %d: %d %v", i, n, err)
+		}
+	}
+	got, err := reader.Inbox(ctx(t), rn, 0)
+	if err != nil || len(got) != 3 {
+		t.Fatal(len(got), err)
+	}
+	for i, m := range got {
+		if m.OpID != msgs[i].OpID {
+			t.Fatalf("message %d out of order", i)
+		}
+	}
+	if err := host.Revoke(sn.Self); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := sender.SendQueued(ctx(t), sn, rn.Self, msgs); n != 0 || !errors.Is(err, ErrRevoked) {
+		t.Fatalf("revoked batch: %d %v", n, err)
+	}
+}
+
+func TestSendQueuedOldBrokerAndLostReceipt(t *testing.T) {
+	for _, legacy := range []bool{true, false} {
+		t.Run(fmt.Sprint("legacy-", legacy), func(t *testing.T) {
+			host, sender, reader := joined(t)
+			var batches atomic.Int32
+			handler := host.broker.Handler()
+			endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/send-batch" {
+					attempt := batches.Add(1)
+					if legacy {
+						http.NotFound(w, r)
+						return
+					}
+					if attempt == 1 {
+						handler.ServeHTTP(httptest.NewRecorder(), r)
+						http.Error(w, "reply lost", http.StatusBadGateway)
+						return
+					}
+				}
+				handler.ServeHTTP(w, r)
+			}))
+			t.Cleanup(endpoint.Close)
+			pin := sha256.Sum256(endpoint.Certificate().Raw)
+			sender.mu.Lock()
+			sender.member.Address = strings.TrimPrefix(endpoint.URL, "https://")
+			sender.member.Fingerprint = hex.EncodeToString(pin[:])
+			sender.mu.Unlock()
+			sn, _ := sender.Network()
+			rn, _ := reader.Network()
+			msgs := []OutgoingMessage{{"first", []byte(`{}`)}, {"next", []byte(`{}`)}, {"last", []byte(`{}`)}}
+			if !legacy {
+				if n, err := sender.SendQueued(ctx(t), sn, rn.Self, msgs); err == nil || n != 0 {
+					t.Fatalf("lost receipt: %d %v", n, err)
+				}
+			}
+			for len(msgs) > 0 {
+				n, err := sender.SendQueued(ctx(t), sn, rn.Self, msgs)
+				if err != nil || n <= 0 || (legacy && n != 1) {
+					t.Fatalf("confirmed: %d %v", n, err)
+				}
+				msgs = msgs[n:]
+			}
+			got, err := reader.Inbox(ctx(t), rn, 0)
+			if err != nil || len(got) != 3 || got[0].OpID != "first" || got[1].OpID != "next" || got[2].OpID != "last" {
+				t.Fatal(got, err)
+			}
+			if legacy && batches.Load() != 1 {
+				t.Fatal("legacy capability probed repeatedly")
+			}
+		})
+	}
+}
+
+func TestMailboxAgeAcrossClockSkew(t *testing.T) {
+	host, sender, reader := joined(t)
+	sn, _ := sender.Network()
+	rn, _ := reader.Network()
+	for _, skew := range []time.Duration{-3 * time.Hour, 3 * time.Hour} {
+		now := time.Now().Add(skew)
+		host.broker.now = func() time.Time { return now }
+		if err := sender.Send(ctx(t), sn, rn.Self, "skew", []byte(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(40 * time.Second)
+		_, watched, err := reader.WaitInboxPage(ctx(t), rn, 0)
+		if err != nil || len(watched) != 1 {
+			t.Fatal(watched, err)
+		}
+		polled, err := reader.Inbox(ctx(t), rn, 0)
+		if err != nil || len(polled) != 1 {
+			t.Fatal(polled, err)
+		}
+		for _, msg := range []Message{watched[0], polled[0]} {
+			sent, err := msg.EnqueuedTime()
+			if age := time.Since(sent); err != nil || age < 39*time.Second || age > 42*time.Second {
+				t.Errorf("age with %v skew: %v %v", skew, age, err)
+			}
+		}
+		if _, err := reader.Inbox(ctx(t), rn, polled[0].Seq); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestBatchStopsAtMailboxQuota(t *testing.T) {
+	host, sender, reader := joined(t)
+	sn, _ := sender.Network()
+	rn, _ := reader.Network()
+	for i := 0; i < maxPendingPerSender-1; i++ {
+		if err := host.broker.Send(sn.Self, rn.Self, fmt.Sprint("pending-", i), []byte(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	msgs := []OutgoingMessage{{"fits", []byte(`{}`)}, {"waits", []byte(`{}`)}}
+	if n, err := sender.SendQueued(ctx(t), sn, rn.Self, msgs); n != 1 || !errors.Is(err, ErrMailboxFull) {
+		t.Fatal(n, err)
+	}
+	got, err := reader.Inbox(ctx(t), rn, 0)
+	if err != nil || len(got) == 0 {
+		t.Fatal(got, err)
+	}
+	if _, err := reader.Inbox(ctx(t), rn, got[len(got)-1].Seq); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := sender.SendQueued(ctx(t), sn, rn.Self, msgs); n != 2 || err != nil {
+		t.Fatal(n, err)
 	}
 }

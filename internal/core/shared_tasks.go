@@ -300,15 +300,12 @@ func projectNetTasks(tx *sql.Tx, project string, split bool, mirrors *map[string
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := appendRetainedChats(tx, project, &all); err != nil {
-		return nil, err
-	}
-	out := []NetPeerTasks{}
+
 	routes := "tasks"
 	if split {
 		routes = "task_storage_routes"
 	}
-	for _, p := range all {
+	for i, p := range all {
 		var keep []NetTask
 		for _, t := range p.Tasks {
 			if t.Project != project {
@@ -331,8 +328,14 @@ func projectNetTasks(tx *sql.Tx, project string, split bool, mirrors *map[string
 				(*mirrors)[mirror] = MirrorTaskEdit{Peer: p.Peer, Task: t.ID, Edit: t.Edit, FinishedAt: t.FinishedAt}
 			}
 		}
-		if len(keep) > 0 {
-			p.Tasks = keep
+		all[i].Tasks = keep
+	}
+	if err := appendRetainedChats(tx, project, routes, &all); err != nil {
+		return nil, err
+	}
+	out := []NetPeerTasks{}
+	for _, p := range all {
+		if len(p.Tasks) > 0 {
 			out = append(out, p)
 		}
 	}
