@@ -91,7 +91,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const summary=history.locator(':scope > summary');
     await summary.click();
     const groups=history.locator('.am-tool-group');
-    const commandGroup=groups.last();
+    const commandGroup=groups.nth(1);
     if (!(await commandGroup.evaluate(group=>group.open))) await commandGroup.locator(':scope > summary').click();
     await commandGroup.getByText('Выполнить команду sleep',{exact:true}).first().waitFor();
     const terminal='M4 5h16v14H4zM7 9l3 3-3 3m5 0h5';
@@ -103,14 +103,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await commandGroup.locator(':scope > summary').click();
     await summary.click();
     items.push(finish('first','',10),finish('second','failed',11),plan('completed',12),
+      item('text',12,{title:'commentary',text:'Checking the remaining tools.'}),
+      ...[
+        ['Write','notes.md'],['Bash','python3 check.py'],['Поиск в интернете','build notes'],
+        ['WebFetch','https://example.org/'],['Agent','Review the results'],['TodoWrite','[]'],
+        ['notes.read_note',''],['CustomTool',''],
+      ].map(([title,text])=>item('tool',12,{title,text})),
       item('text',13,{title:'final_answer',text:'Both commands finished.'}));
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
     assert.equal(await history.count(),1);
-    assert.match(await summary.innerText(),/5 действий · 1 ошибка/);
+    assert.match(await summary.innerText(),/13 действий · 1 ошибка/);
     await summary.click();
     assert.equal(await thread.getByRole('img',{name:'Выполнено',exact:true}).count(),1);
     await commandGroup.locator(':scope > summary').click();
     await history.getByText('Ошибка команды',{exact:true}).waitFor();
+    const otherTools=groups.nth(2);
+    await otherTools.locator(':scope > summary').click();
+    await otherTools.getByText('Открыть страницу https://example.org/',{exact:true}).waitFor();
+    const toolIcons=await otherTools.locator('.am-tool .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    assert.equal(toolIcons.length,8);
+    const allActionIcons=await history.locator('.am-tool .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    assert.equal(new Set(allActionIcons).size,13);
     await summary.click();
     items.push(item('report',14,{text:'Both commands finished.',verified:true}));
     items.push(item('text',15,{text:'Both commands finished.',description:'after_report'}));

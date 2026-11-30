@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Show distinct icons for supported chat actions
+
+Used the window action icon style for shell commands, scripts, tests, folder listings, file reads and edits, local and web search, page opening, subtasks, legacy plan updates, connected tools and unknown tools. Preserved the search count for web events and the same history in all three display modes.
+
 ## 2026-11-29 — T-397 — Distinguish chat action icons
 
 Restored action icons for shell searches, file reads and folder listings. Test runs use a flask. Unsupported commands and mixed command groups use the terminal icon. The command fixture checks the distinct paths and keeps the plan completion mark separate. Release workflow run 120 was canceled before publication to include this change.

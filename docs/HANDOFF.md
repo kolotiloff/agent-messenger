@@ -12,6 +12,8 @@ The owner authorized publication of the consolidated preview after local review.
 
 T-403 shows the selected model immediately in the task row and executor chat. Both use the worker's reported model as soon as it arrives. Chromium and WebKit fixtures cover the transition with a different model while the same chat stays open. The patch targets the preview candidate in PR #279.
 
+T-397 uses distinct window icons for 13 activity categories, including scripts, web search, page opening, subtasks and connected tools. The shared action renderer uses them in all three chat modes. Release workflows 120 and 121 stopped before publication to include the activity icon review. The chat displays events already delivered by each worker adapter.
+
 T-397 now uses spaces between chat status labels and their command or duration. Chat command rows reuse the search, file and folder icons. A flask marks test runs while the plan keeps its checkmark for completed steps. The consolidated release workflow run 120 was canceled before publication to include this correction.
 
 T-397 local Mac Preview 204 at `c9a4ddb4fd489754c918c5ac6b0d39f480fff917` shows one running command caption with its timer, preserves an open reasoning phase across command output and shows the individual shell command in a completed single-command heading. A saved report replaces its streamed reply in place. A separate local model task generated 13 text deltas, two commands and a revised report. The WebKit observer sampled 1,247 frames. The original answer element received the revision without a duplicate. The native app reopened the completed conversation and showed the two distinct commands in order. Public release remains at build 203.

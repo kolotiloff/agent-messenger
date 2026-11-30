@@ -4263,11 +4263,16 @@
   }
   const actionKinds={
     search:{icon:['M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0']},
+    webSearch:{icon:['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3c2 2.5 3 5.5 3 9s-1 6.5-3 9c-2-2.5-3-5.5-3-9s1-6.5 3-9Z']},
+    webPage:{icon:['M13 4h7v7m0-7-9 9M9 5H4v15h15v-5']},
     read:{icon:['M4 4h5a3 3 0 0 1 3 3v13a4 4 0 0 0-4-2H4zM20 4h-5a3 3 0 0 0-3 3v13a4 4 0 0 1 4-2h4z']},
     folder:{icon:['M3 7h7l2 2h9v10H3z']},
     edit:{icon:['M4 20l4-1L20 7l-3-3L5 16zM15 6l3 3']},
-    script:{icon:['M4 5h16v14H4zM7 9l3 3-3 3m5 0h5']},
+    script:{icon:['M6 3h8l4 4v14H6zM14 3v5h4M10 11v6l5-3z']},
     test:{icon:['M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8']},
+    subtask:{icon:['M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM20 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM8 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM6 8v9m0-5h10']},
+    plan:{icon:['M5 4h14v16H5zM12 9h4m-4 6h4M8 9h.01M8 15h.01']},
+    integration:{icon:['M9 3v4m6-4v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5']},
     tool:{icon:['M8 7l-5 5 5 5m8-10 5 5-5 5']},
     command:{icon:['M4 5h16v14H4zM7 9l3 3-3 3m5 0h5']},
   };
@@ -4357,14 +4362,19 @@
     }else if(['edit','multiedit','write',"изменение файлов","applied_file_change"].includes(name)){
       kind='edit';label=actionTitle(tr('Изменить файл'),actionFile(target));
       if(raw.includes('\n'))label=tr('Изменить файлы');
-    }else if(['grep','glob',"поиск в интернете",'websearch'].includes(name)){
+    }else if(['grep','glob'].includes(name)){
       kind='search';label=actionTitle(name==='glob'?tr('Найти файлы'):tr('Поиск по запросу'),target);
+    }else if(['websearch','web_search','поиск в интернете'].includes(name)){
+      kind='webSearch';label=actionTitle(tr('Поиск по запросу'),target);
+    }else if(['webfetch','web_fetch'].includes(name)){
+      kind='webPage';label=actionTitle(tr('Открыть страницу'),target);
+    }else if(['task','agent'].includes(name)){
+      kind='subtask';label=actionTitle(tr('Запустить подзадачу'),target);
+    }else if(name==='todowrite'){
+      kind='plan';label=tr('Обновить план');
     }else{
-      kind='tool';
-      if(name==='webfetch')label=actionTitle(tr('Открыть страницу'),target);
-      else if(name==='task')label=actionTitle(tr('Запустить подзадачу'),target);
-      else if(name==='todowrite')label=tr('Обновить план');
-      else label=it.title||tr('Вызвать инструмент');
+      kind=name.startsWith('mcp__')||/^[\w-]+\.[\w.-]+$/.test(name)?'integration':'tool';
+      label=it.title||tr('Вызвать инструмент');
     }
     const caption=name==='applied_file_change'?label:(it.description?.trim()||label);
     return {kind,label:caption.length>120?caption.slice(0,119)+'…':caption};
@@ -5249,7 +5259,7 @@
       batch.icon=batch.lines.length===0||batch.icon===action.kind?action.kind:null;
       batch.lines.push(addToolLine(it,'t'+key,action));
       if(action.kind==='read')batch.reads++;
-      if(action.kind==='search')batch.searches++;
+      if(action.kind==='search'||action.kind==='webSearch')batch.searches++;
       batch.commandsOnly&&=isCommandTool((it.title||'').toLowerCase());
       if(batch.commandsOnly&&batch.lines.length===1)batch.command=commandText((it.text||'').trim());
       return action.kind;
