@@ -1189,3 +1189,7 @@ Show the selected model in the task row and executor chat from launch. As soon a
 ## D-302 — Choose how chat work is displayed
 
 Compact is the default window preference. Each mode uses the same saved feed, keeps live progress messages in order, groups repeated waits and keeps the final reply outside the work disclosure. Detailed adds a separate caption for the active parallel command. Completed work starts collapsed. Stages shows a checklist when the worker emits a structured plan and opens completed work directly to its action rows. Command details remain available from their rows. Context compaction is kept in sequence when the worker emits it.
+
+## D-303 — Match the painted size of chat activity glyphs
+
+2026-11-29, the owner approved lighter activity glyphs and asked for equal visible width and height. Center the painted bounds in an 18 px chat activity box and keep 8 px before the caption. Give each expanded list one continuous leading rule. Show localized labels for built-in calls and retain the tool identifier in the row tooltip. Use three connected modules for connected tools, the terminal glyph for commands, scripts and unknown tools, and one solid rounded square for Stop. Keep the activity rows tied to the existing feed events.

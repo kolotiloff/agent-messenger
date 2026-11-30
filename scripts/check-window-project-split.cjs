@@ -752,7 +752,7 @@ if (require.main === module) (async()=>{
     }
     await lookupHeading.getByText('Поиск по запросу ProjectChanged',{exact:true}).waitFor();
     assert.equal(await activeLookup.getAttribute('open'),'');
-    assert.equal(await activeLookup.locator(':scope > .am-tool').count(),9);
+    assert.equal(await activeLookup.locator(':scope > .am-tool-group-steps > .am-tool').count(),9);
     lookupEvent('text',{text:'Найдено место для исправления.'});
     lookupEvent('tool',{title:'Read',text:'project.go'});
     lookupEvent('tool',{title:'Edit',text:'project.go'});

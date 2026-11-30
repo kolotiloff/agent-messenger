@@ -64,6 +64,7 @@ Message actions and the timestamp share a visible row one control gap (8 px) bel
 
 ## Sizes
 
+- Chat activity glyphs use an 18 px box and an 8 px gap before the caption. An expanded activity list uses one continuous leading rule. The Stop square keeps its 16 px box.
 - Controls: `--am-control` 32 (composer controls and drop-down options), `--am-control-compact` 28 (ordinary one-line fields, buttons, tabs and select triggers in the current layout), `--am-control-chip` 24 (buttons inside an error chip).
 - Text: 12 labels and meta, 13 secondary text, 14 body, 16 section and dialog titles (`h3`), 18 page titles (`h2`). Use regular weight for interface labels, titles and author names, with grayscale font smoothing where supported. The task sidebar uses 14 px for Projects, computer names and task titles. Preserve emphasis authored in chat content. Sidebar agent rows and task card metadata use 12 px. Chat content and input use 14 px regular system text with a 21 px line height.
 - Use `--am-list-row-hover` for hover and keyboard focus on sidebar computer headers, task rows, Archive rows and interactive Statistics rows.
@@ -76,7 +77,7 @@ Message actions and the timestamp share a visible row one control gap (8 px) bel
 - `.am-field` is a label with a field under it.
 - Notes about a screen (what works, what does not yet) go in a side column, not between the cards: `.am-server-layout` with `.am-server-aside`. In a window narrower than 1000 px the column moves above the cards.
 - `.am-chrome-icon` shares the 28 px square, 16 px glyph box, 8 px corner radius and hover fill for standalone main-window controls.
-- Task provider marks use 12 px. The chat author, access and context icons, inline tool actions, computer and folder icons, and agent settings marks use 16 px. Provider logos in the Archive filter use the same 16 px box. Drop layout illustrations use 32 px. The Windows caption uses 14 px glyphs in system-style controls. The existing updater glyph retains its 18 px drawing box.
+- Task provider marks use 12 px. The chat author, access and context icons, computer and folder icons, and agent settings marks use 16 px. Provider logos in the Archive filter use the same 16 px box. Drop layout illustrations use 32 px. The Windows caption uses 14 px glyphs in system-style controls. The existing updater glyph retains its 18 px drawing box.
 - The reply footer centers the model, access shield and context meter on the same line. The shield carries the permission in its accessible label, with red for full access, yellow for restricted mode and the neutral text color when the executor determines the access. The draft shield opens the permission menu. Attachment previews sit in one horizontally scrollable row inside the composer, above the input and its controls. Raster images show a thumbnail. Text files preserve indentation and line breaks in a short plain-text preview. Other files, folders and path references show their name and type. The slash menu opens above the composer. In the draft model menu, scroll the option list within the menu insets and keep search above it.
 - `.am-icon-btn` is a square compact button; `.am-primary` the main action; `.am-danger` a destructive action.
 - Status texts: `.am-status-good/-bad/-run/-wait`; dots: `.am-dot-run/-idle/-offline`.

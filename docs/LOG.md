@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Enlarge chat activity glyphs and clarify tool captions
+
+Use an 18 px chat activity slot and an 8 px caption gap. Draw one leading rule on an expanded list and retain the list during feed refreshes. Use localized captions for coordinator tools and preserve the original identifier in the row tooltip. Chromium and WebKit passed the focused window fixture and the translation check passed.
+
+## 2026-11-29 — T-397 — Refresh chat activity glyphs
+
+Replaced the activity glyphs and task Stop mark. The chat work fixture passed in Chromium and WebKit. Both engines measured every rendered activity glyph and the Stop mark at 13 × 13 px inside a 16 × 16 px box at 4× capture scale.
+
 ## 2026-11-29 — T-397 — Group activity in a long-running chat
 
 Live progress text stays in place across display modes. The running Compact group shows the latest action and keeps previous actions in its disclosure. A coordinator wait appears when the worker app server observes its start, without a duplicate on completion. Detailed gives long parallel commands readable captions. Completed activity starts closed. Stages shows a worker plan when available and reveals action rows directly. Chromium and WebKit passed the mode and disclosure fixture. Local 1.0.18 preview build 206 includes T-401 and T-404. It opened an existing remote coordinator chat through the installed client and showed the wait in a closed group. The public release remains unchanged.
