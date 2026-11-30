@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-406 wakes dispatch and network delivery after committing task and chat changes. A compatible broker notifies an idle receiving computer, and a compatible active worker is notified when the owner uses the explicit same-turn action. Window watches wake for committed task changes. Legacy brokers and independent writers still have periodic recovery. The draft is held for release approval. Installed two-computer timings still need acceptance.
+T-406 wakes dispatch and network delivery after committing task and chat changes. A compatible broker notifies an idle receiving computer, and a compatible active worker is notified when the owner uses the explicit same-turn action. Window watches wake for committed task changes. The first text fragment flushes immediately, and subsequent fragments use a 60 ms batching interval. Legacy brokers and independent writers still have periodic recovery. The draft is held for release approval. Installed two-computer timings still need acceptance.
 
 T-397 adds a short typewriter reveal for new worker text. Saved history renders immediately.
 

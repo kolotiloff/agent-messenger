@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-406 — Reduce the streamed text batching interval
+
+Reduced the interval from 150 ms to 60 ms. The first fragment still flushes immediately. [Draft PR 300](https://github.com/kolotiloff/kotel/pull/300).
+
 ## 2026-11-30 — T-406 — Wake task delivery after a commit
 
 Added sender wakeups and a broker readiness watch for idle computers, plus faster window refresh and an active-turn wake for the existing explicit send action. Paired-client fixtures cover task acceptance, streamed text, verified reports, and a legacy broker. The journal separates provider turn startup, first public text and verified completion. Installed two-computer acceptance remains pending. [Draft PR 300](https://github.com/kolotiloff/kotel/pull/300).

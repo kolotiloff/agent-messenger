@@ -1247,3 +1247,5 @@ Keep ordinary notes queued. A user may choose to send an individual queued text 
 Notify the local dispatcher, outbox, or window after the corresponding write commits. The broker offers an authenticated readiness request scoped to the receiving device and its last applied sequence. Readiness carries no task content and cannot acknowledge delivery. The client's existing mailbox exchange remains responsible for order, application, and deduplication. Keep periodic recovery for older brokers, failed requests, and independent writers. Limit concurrent idle requests so live writes have connection capacity.
 
 Wake the active turn when its explicit send request is committed. Ordinary notes retain their existing queue semantics. Publish reports only after existing run verification. Record run start, first public text, and completion timing without adding chat content to the journal.
+
+Flush the first streamed text fragment immediately. Batch subsequent fragments at a 60 ms interval to limit repeated store and network operations.

@@ -343,7 +343,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		var partial strings.Builder
 		var partialAt time.Time
 		var partialTimer *time.Timer
-		const partialInterval = 150 * time.Millisecond
+		const partialInterval = 60 * time.Millisecond
 		appendItem := func(kind, title, text, description string) {
 			if err := s.store.AppendTaskRunItem(runID, kind, title, text, description); err == nil {
 				if task.FromNetwork {
