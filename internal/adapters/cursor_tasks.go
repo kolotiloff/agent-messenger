@@ -211,7 +211,7 @@ func parseCursorEvent(e map[string]any, kind string, r *TaskEventResult, note fu
 		id, _ := e["session_id"].(string)
 		note(id)
 		if text, _ := e["result"].(string); text != "" {
-			r.noteText(text)
+			r.noteReply(text)
 		}
 		cursorUsage(e, r)
 		subtype, _ := e["subtype"].(string)

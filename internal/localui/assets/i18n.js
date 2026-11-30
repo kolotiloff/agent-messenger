@@ -316,6 +316,8 @@
   'Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.':'The agent did not report a successful end: it may have crashed or been stopped.',
   'Завершение запуска не подтверждено':'Run completion was not confirmed',
   'Модель перегружена. Провайдер не подтвердил завершение хода.':'The model is at capacity. The provider did not confirm turn completion.',
+  'Агент завершил ход без ответа.':'The agent finished the turn without a reply.',
+  'Агент завершил ход, но Kotel не смог подтвердить ответ.':'The agent finished the turn, but Kotel could not verify the reply.',
   'Исполнитель закончил, но не отправил отчёт через Kotel. Координатор может попросить его прислать отчёт в той же сессии.':'The worker finished without sending its report through Kotel. The coordinator can ask it for the report in the same session.',
   'Отправляем сообщение…':'Sending the message…',
   'Отправлено на компьютер исполнителя':'Sent to the worker\'s computer',

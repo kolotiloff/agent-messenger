@@ -1189,3 +1189,7 @@ Show the selected model in the task row and executor chat from launch. As soon a
 ## D-302 — Choose how chat work is displayed
 
 Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
+
+## D-306 — Complete an ordinary owner chat turn with its final reply
+
+When the owner opened a personal chat and the worker did not record an explicit disposition, a completed public reply can finish the turn. Require the bound conversation, a successful provider turn, observed exit with code zero, and an empty process group. Revoke the receipt in the same transaction. Use the existing reply storage and delivery so the initiating window keeps the answer and can continue the same session. An explicit report or question takes precedence and carries its attachments and routing. Coordinator assignments and owner chats with coordination enabled require the existing explicit disposition. See T-405.

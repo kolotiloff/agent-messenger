@@ -65,10 +65,18 @@ func taskPrompt(spec TaskRunSpec) string {
 		return TaskTestPrompt
 	}
 	if spec.OwnerChat {
-		return TaskWorkerPrompt + ownerReplyPrompt
+		return directChatPrompt
 	}
 	return TaskWorkerPrompt
 }
+
+const directChatPrompt = "You are replying directly to the owner in a Kotel conversation. " +
+	"First call the messenger_task tool read_task silently to read their message and project rules. " +
+	"Follow the project's instructions and the owner's rules. Answer in the owner's language with a normal final assistant message. " +
+	"Ask conversational clarifications in that message. Use ask_owner if you need Kotel to pause the work for a decision. " +
+	"If you created or changed files under version control, commit (or check in) your work before presenting the result. " +
+	"If you cannot check in, explain what blocked you and what you tried. " +
+	"Use report when you need to deliver structured results or attachments."
 
 const ownerReplyPrompt = " Stream the complete formatted reply to the owner once as a normal visible assistant message before calling report. " +
 	"Copy that reply verbatim into report, including its formatting. After report, end the turn silently; the owner already has the reply."
@@ -269,6 +277,8 @@ type TaskEventResult struct {
 	// FinalText is the worker's last message in full (up to FinalTextLimit
 	// characters), kept so a long final answer is never lost (T-087).
 	FinalText string
+	// ReplyText is completed public reply text, excluding explicit progress messages.
+	ReplyText string
 	// Usage is what the run spent, when the provider reported it (T-058).
 	Usage *Usage
 	// Model is the model the CLI said it runs on, from its start event
@@ -309,6 +319,13 @@ func (r *TaskEventResult) noteText(text string) {
 	r.LastText = text
 }
 
+func (r *TaskEventResult) noteReply(text string) {
+	if strings.TrimSpace(text) != "" {
+		r.noteText(text)
+		r.ReplyText = r.FinalText
+	}
+}
+
 // taskNow is the clock used to read "try again at 6:12 PM"; tests replace it.
 var taskNow = time.Now
 
@@ -341,7 +358,7 @@ func ParseTaskEvent(provider string, line []byte, r *TaskEventResult) {
 		switch kind {
 		case "result":
 			if text, _ := e["result"].(string); text != "" {
-				r.noteText(text)
+				r.noteReply(text)
 			}
 			claudeUsage(e, r)
 			subtype, _ := e["subtype"].(string)
@@ -399,7 +416,12 @@ func ParseTaskEvent(provider string, line []byte, r *TaskEventResult) {
 		case "item.completed":
 			if item, _ := e["item"].(map[string]any); item["type"] == "agent_message" {
 				text, _ := item["text"].(string)
-				r.noteText(text)
+				phase, _ := item["phase"].(string)
+				if phase == "" || phase == "final_answer" {
+					r.noteReply(text)
+				} else {
+					r.noteText(text)
+				}
 			}
 		case "turn.completed":
 			codexUsage(e, r)

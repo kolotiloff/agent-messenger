@@ -335,6 +335,13 @@ func taskWorkerFixture(mode string) int {
 			emit(map[string]any{"type": "result", "subtype": "success", "is_error": true, "session_id": session, "result": "Claude AI usage limit reached|1762538400"})
 		}
 		return 1
+	case "plain-chat-reply":
+		if !ok || !appServer {
+			return 7
+		}
+		notify("item/completed", map[string]any{"item": map[string]any{
+			"type": "agentMessage", "id": "reply", "phase": "final_answer", "text": "Что именно проверить?",
+		}})
 	case "no-disposition":
 	case "two-dispositions":
 		tool("report", map[string]any{"text": "first"})

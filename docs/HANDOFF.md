@@ -14,6 +14,8 @@ T-397 adds saved Compact, Detailed and Stages displays to chat settings. Compact
 
 T-403 shows the selected model immediately in the task row and executor chat. Both use the worker's reported model as soon as it arrives. Chromium and WebKit fixtures cover the transition with a different model while the same chat stays open. The change ships in build 204.
 
+T-405 accepts a verified final assistant reply in ordinary owner chats, including replies from another computer. The chat stays open for the next message in the same session. Coordinator assignments and owner chats with coordination enabled still require an explicit report or question. A fake Codex app-server and paired-client fixtures reproduce the report-free reply and check routing and continuation. Installed Mac-to-Windows acceptance and publication are pending.
+
 T-397 uses 12 window icons for 13 activity categories, including scripts, web search, page opening, subtasks and connected tools. The shared action renderer uses them in all three chat modes. Shell commands and scripts share the terminal icon. Script rows retain their own descriptions. Release workflows 120 through 123 stopped before publication during the activity icon review. The fixed web search title in the saved feed stays independent of the window language. The chat displays events already delivered by each worker adapter.
 
 T-397 now uses spaces between chat status labels and their command or duration. Chat command rows reuse the search, file and folder icons. A flask marks test runs while the plan keeps its checkmark for completed steps. The consolidated release workflow run 120 was canceled before publication to include this correction.
