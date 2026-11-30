@@ -809,6 +809,7 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/presence", b.handlePresence)
 	mux.HandleFunc("/v1/tasks", b.handleSharedTasks)
 	mux.HandleFunc("/v1/send", b.handleSend)
+	mux.HandleFunc("/v1/send-batch", b.handleSendBatch)
 	mux.HandleFunc("/v1/update-watch", b.handleUpdateWatch)
 	mux.HandleFunc("/v1/inbox", b.handleInbox)
 	mux.HandleFunc("/v1/inbox-watch", b.handleInboxWatch)

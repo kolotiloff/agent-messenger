@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -79,7 +81,7 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 		}
 		return nil, after, err
 	}
-	return watchCoordinator(ctx, read, *project, *after, out)
+	return watchCoordinator(ctx, read, *project, *after, out, coordinatorEventSignal(ctx, filepath.Dir(dbPath), *project, *after))
 }
 
 func waitingEvents(store *core.Store, project string, after int64) ([]core.TaskEvent, error) {
@@ -93,7 +95,11 @@ func waitingEvents(store *core.Store, project string, after int64) ([]core.TaskE
 var errWatchUpdateRestartOverdue = errors.New("planned Messenger restart deadline expired")
 var errWatchProjectNotice = errors.New("a project notice is ready")
 
-func watchCoordinator(ctx context.Context, read func(context.Context, string, string, int64, int) ([]core.TaskEvent, int64, error), project string, after int64, out io.Writer) error {
+func watchCoordinator(ctx context.Context, read func(context.Context, string, string, int64, int) ([]core.TaskEvent, int64, error), project string, after int64, out io.Writer, signals ...<-chan struct{}) error {
+	var signal <-chan struct{}
+	if len(signals) > 0 {
+		signal = signals[0]
+	}
 	tick := time.NewTicker(coordinatorWatchPoll)
 	defer tick.Stop()
 	checked := false
@@ -134,6 +140,8 @@ func watchCoordinator(ctx context.Context, read func(context.Context, string, st
 		}
 		select {
 		case <-ctx.Done():
+		case <-signal:
+			signal = nil
 		case <-tick.C:
 		}
 	}
@@ -166,4 +174,20 @@ func coordinatorWatchLine(dbPath, project string) string {
 
 func shellWord(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// coordinatorEventSignal is a best-effort hint. Legacy supervisors and
+// independent database writers are covered by the existing durable poll.
+func coordinatorEventSignal(ctx context.Context, root, project string, after int64) <-chan struct{} {
+	if root == "" {
+		return nil
+	}
+	ready := make(chan struct{})
+	go func() {
+		response, err := control.CallContext(ctx, root, control.Request{Cmd: "wait-coordinator-event", Project: project, AfterEvent: after})
+		if err == nil && response.OK {
+			close(ready)
+		}
+	}()
+	return ready
 }

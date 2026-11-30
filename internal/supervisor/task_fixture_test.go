@@ -277,6 +277,26 @@ func taskWorkerFixture(mode string) int {
 		}
 	}
 	switch mode {
+	case "remote-burst", "remote-burst-failed", "remote-burst-cancelled":
+		for i := 0; i < 16; i++ {
+			text := fmt.Sprintf("fixture-line-%d", i)
+			if appServer {
+				notify("item/completed", map[string]any{"item": map[string]any{"type": "agentMessage", "id": fmt.Sprintf("line-%d", i), "text": text}})
+			} else if cursor {
+				emit(map[string]any{"type": "assistant", "model_call_id": fmt.Sprintf("line-%d", i), "message": map[string]any{"role": "assistant", "content": []map[string]string{{"type": "text", "text": text}}}})
+			} else {
+				emit(map[string]any{"type": "assistant", "session_id": session, "message": map[string]any{"content": []map[string]string{{"type": "text", "text": text}}}})
+			}
+		}
+		switch mode {
+		case "remote-burst-failed":
+			fmt.Fprintln(os.Stderr, "fixture failure")
+			return 1
+		case "remote-burst-cancelled":
+			time.Sleep(30 * time.Second)
+			return 1
+		}
+		tool("report", map[string]any{"text": "remote probe complete"})
 	case "report", "report-model", "wrong-session", "stream":
 		tool("report", map[string]any{"text": "done: " + brief.Task})
 	case "reconnect-report", "capacity-report":

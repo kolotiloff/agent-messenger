@@ -53,6 +53,7 @@ type Request struct {
 	Workspace      string `json:"workspace,omitempty"`
 	Limit          int    `json:"limit,omitempty"`
 	Before         string `json:"before,omitempty"`
+	AfterEvent     int64  `json:"after_event,omitempty"`
 	ArchiveVersion int64  `json:"archive_version,omitempty"`
 	// Data is a base64 picture attached to a remark (T-135).
 	Data string `json:"data,omitempty"`
@@ -190,7 +191,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" {
+			if request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -211,6 +212,17 @@ func dispatch(handler Handler, request Request) Response {
 
 func dispatchContext(ctx context.Context, handler Handler, request Request) Response {
 	switch request.Cmd {
+	case "wait-coordinator-event":
+		h, ok := handler.(interface {
+			WaitCoordinatorEvent(context.Context, string, int64) error
+		})
+		if !ok || !core.ValidProjectName(request.Project) || request.AfterEvent < 0 {
+			return Response{Error: "invalid coordinator watch"}
+		}
+		if err := h.WaitCoordinatorEvent(ctx, request.Project, request.AfterEvent); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case "task-queue-wake":
 		h, ok := handler.(interface{ WakeTaskQueues() })
 		if !ok {
@@ -415,6 +427,10 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			value, err = h.WaitWindowChanges(ctx, request.Alias, request.MessageID, request.Before, request.Confirmation)
 		default:
 			if h, ok := handler.(interface {
+				ArchivedTaskPage(string, string, string) (any, error)
+			}); ok && request.Action == "history" {
+				value, err = h.ArchivedTaskPage(request.MessageID, request.Before, request.Confirmation)
+			} else if h, ok := handler.(interface {
 				TaskFeedDelta(string, string) (any, error)
 			}); ok && request.Action == "delta" {
 				value, err = h.TaskFeedDelta(request.MessageID, request.Before)
@@ -663,6 +679,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		}
 		raw, _ := json.Marshal(result)
 		return Response{OK: true, Overview: raw}
+	case "shared-task-chat-cache":
+		h, ok := handler.(interface {
+			CachedSharedTaskChat(string, string, string) (core.SharedChatPage, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		page, err := h.CachedSharedTaskChat(request.Computer, request.MessageID, request.Before)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(page)
+		if err != nil {
+			return Response{Error: "view unavailable"}
+		}
+		return Response{OK: true, Overview: raw}
 	case "shared-task-chat":
 		h, ok := handler.(interface {
 			SharedTaskChat(context.Context, string, string, string, string, string) (core.SharedChatPage, error)
@@ -670,7 +702,15 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		if !ok {
 			return Response{Error: "неизвестная команда"}
 		}
-		page, err := h.SharedTaskChat(ctx, request.Computer, request.MessageID, request.Before, request.Confirmation, request.Text)
+		var page core.SharedChatPage
+		var err error
+		if w, ok := handler.(interface {
+			WatchSharedTaskChat(context.Context, string, string, string, string) (core.SharedChatPage, error)
+		}); ok && request.Action == "watch" && request.Before == "" && request.Confirmation != "" {
+			page, err = w.WatchSharedTaskChat(ctx, request.Computer, request.MessageID, request.Confirmation, request.Text)
+		} else {
+			page, err = h.SharedTaskChat(ctx, request.Computer, request.MessageID, request.Before, request.Confirmation, request.Text)
+		}
 		if err != nil {
 			return Response{Error: err.Error()}
 		}

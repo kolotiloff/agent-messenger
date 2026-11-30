@@ -43,7 +43,7 @@ func openSplitStore(ctx context.Context, root string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err := db.ExecContext(ctx, taskEditRequestsSchema); err != nil {
+	if _, err := db.ExecContext(ctx, taskEditRequestsSchema+sharedChatCacheSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func (p *projectLayout) open(file string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("upgrade project task usage: %w", err)
 	}
-	if _, err := db.Exec(taskAttachmentsSchema + messageAttachmentsSchema + taskEditReceiptsSchema + taskSharedNotesSchema); err != nil {
+	if _, err := db.Exec(transcriptPageSchema + taskAttachmentsSchema + messageAttachmentsSchema + taskEditReceiptsSchema + taskSharedNotesSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("initialize project statistics: %w", err)
 	}

@@ -2,6 +2,42 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
+
+Combined the latency work with the remote chat and status, notification settings and activity icon changes from PRs 304–306.
+
+## 2026-11-30 — T-156 / T-406 — Remote CLI replies and prepared archives
+
+Codex batched ready messages, kept overloaded history replies off the mailbox consumer and prepared recent finished pages while idle. An isolated two-client TLS route exercises Codex, Cursor and Claude fixture success, failure and cancellation. Old and new binaries preserved pending mail across upgrade and rollback. The [report](reports/2026-11-30-transcript-latency.md#remote-cli-replies-through-a-separate-broker) records the measurements and limits. [Draft PR 307](https://github.com/kolotiloff/kotel/pull/307).
+
+## 2026-11-30 — T-156 / T-406 — Live route timing and unread watch batches
+
+Codex measured two routes to the installed broker with authenticated status reads. [PR 307](https://github.com/kolotiloff/kotel/pull/307) adds read-only batches to inbox watches and indexed pages across local continuations. The [report](reports/2026-11-30-transcript-latency.md) records route variability, the connection reuse probe, the archive stress case and remaining physical acceptance.
+
+## 2026-11-30 — T-156 / T-406 — Retained transcripts and event latency
+
+Codex implemented PC3 read recovery, local snapshots and retained grants, shared subscriptions, paged finished histories and coordinator event wake. Verified the slower TLS case, multiple readers, a disconnected executor and reader revocation on an isolated three-client network. See the [route timings and acceptance checklist](reports/2026-11-30-transcript-latency.md). Physical acceptance and release remain open.
+
+## 2026-11-30 — T-126 — Shorten the lost-contact task caption
+
+Codex shortened the status for own remote tasks and tasks shared by another computer. The tooltip retains the contact details. [PR 304](https://github.com/kolotiloff/kotel/pull/304).
+
+## 2026-11-30 — T-156, T-401 — Open shared chats and mark continued assignments
+
+Recognized a coordinator that continued an existing assignment and followed up. Hid the composer while opening a shared chat and applied the standard composer styling after a confirmed first page. Chromium and WebKit covered startup timeout, manual retry, pagination and a confirmed empty transcript. The transport check exercised a source using a delayed TLS connection to its broker. Physical device acceptance remains open.
+
+## 2026-11-30 — T-344, T-371 — Align delivery captions and clean up short notices
+
+Codex kept the sending and unconfirmed captions on the send-now row and removed final periods from compact action notices and composer feedback. Browser fixtures covered short bubbles at ordinary and narrow widths and checked pending, accepted and refused edits in Chromium and WebKit.
+
+## 2026-11-30 — T-401 — Move popup dismissal into Notifications
+
+Codex moved the existing popup mode from General to Notifications. Chromium and WebKit fixtures covered the menu on macOS and without a native bridge, the saved mode and the full selected label in narrow settings.
+
+## 2026-11-30 — T-397 — Match chat activity icons to window controls
+
+Codex set chat action and group icons to the shared 16 px size. The window fixture measures both types of icon and the spacing in the expanded list.
+
 ## 2026-11-30 — T-338 — Use Kotel in worker prompts and tools
 
 Updated worker and owner-chat prompts and MCP registrations. Cursor migrates managed entries and retains custom entries. The feed still recognizes the previous namespace in saved chat events. The adapter fixture verified profile migration. Part of [PR 300](https://github.com/kolotiloff/kotel/pull/300).

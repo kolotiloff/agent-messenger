@@ -85,23 +85,24 @@ type Supervisor struct {
 	// their process. Only one may start at a time: the startup lease is
 	// exclusive, and a second start would fail and leave its message
 	// uncertain.
-	streamOpening  atomic.Int32
-	beforeSignal   func()
-	limitRead      sync.Mutex
-	dispatch       sync.Mutex
-	stopping       atomic.Bool
-	starting       atomic.Bool
-	codex          codexOwners
-	tasks          taskRuns
-	taskWake       chan struct{}
-	networkWake    chan struct{}
-	outboxWake     chan struct{}
-	windowMu       sync.Mutex
-	windowChanged  chan struct{}
-	sharedChat     sharedChatReads
-	projectStorage bool
-	server         *broker.Service
-	net            netState
+	streamOpening        atomic.Int32
+	beforeSignal         func()
+	limitRead            sync.Mutex
+	dispatch             sync.Mutex
+	stopping             atomic.Bool
+	starting             atomic.Bool
+	codex                codexOwners
+	tasks                taskRuns
+	taskWake             chan struct{}
+	networkWake          chan struct{}
+	outboxWake           chan struct{}
+	windowMu             sync.Mutex
+	windowChanged        chan struct{}
+	sharedChat           sharedChatReads
+	preparingTranscripts atomic.Bool
+	projectStorage       bool
+	server               *broker.Service
+	net                  netState
 	// startUpdate starts the update helper for another computer's request
 	// (T-078); nil when this client cannot be updated that way.
 	startUpdate UpdateStarter

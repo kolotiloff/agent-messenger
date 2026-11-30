@@ -347,6 +347,7 @@ func ReadInbox(ctx context.Context, c Connection, after int64) ([]Message, error
 	case code != http.StatusOK || out.BrokerID != c.BrokerID || out.DeviceID != c.DeviceID:
 		return nil, fmt.Errorf("сервер не выдал сообщения (код %d)", code)
 	}
+	alignInboxClock(out.Messages, out.ServerTime)
 	if out.Messages == nil {
 		out.Messages = []Message{}
 	}

@@ -51,6 +51,7 @@ func netComputer(t *testing.T, ctx context.Context, name string) (*Supervisor, s
 	svc := broker.NewService(ctx, mkdir(t, filepath.Join(root, "server-"+name)))
 	t.Cleanup(svc.Close)
 	sup := &Supervisor{store: st, server: svc, root: root, ctx: ctx, outboxWake: make(chan struct{}, 1)}
+	t.Cleanup(sup.bg.Wait)
 	svc.SetPresence(sup.presence)
 	return sup, folder
 }

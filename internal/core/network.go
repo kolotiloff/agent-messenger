@@ -318,7 +318,14 @@ func (s *Store) SetNetwork(broker, self string, peers []NetPeer) error {
 		if err := tx.QueryRow(`SELECT COALESCE((SELECT value FROM meta WHERE key='net_broker'),'')`).Scan(&was); err != nil {
 			return err
 		}
-		if was != broker || broker == "" {
+		oldSelf, err := metaValue(tx, "net_self")
+		if err != nil {
+			return err
+		}
+		if was != broker || broker == "" || oldSelf != self {
+			if _, err := tx.Exec(`DELETE FROM shared_chat_pages; DELETE FROM shared_chat_catalog; DELETE FROM shared_chat_readers`); err != nil {
+				return err
+			}
 			if err := setMeta(tx, taskEditSharedKey, ""); err != nil {
 				return err
 			}

@@ -8,6 +8,22 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
+
+T-406 forwards a contiguous burst of committed operations to the same recipient in one request, up to eight at a time. The oldest available operation leaves immediately. T-156 prepares recent finished transcripts while the source is idle and uses the broker clock to calculate mailbox age. The [remote-turn and archive measurements](reports/2026-11-30-transcript-latency.md#remote-cli-replies-through-a-separate-broker) distinguish worker entry, first public text and verified completion. Old and new broker binaries were exercised through an isolated upgrade and rollback with pending mail. Real remote CLI and signed-client acceptance remain open.
+
+T-156 / T-406 review branch `codex/t156-t406-latency` implements retained read-only PC3 chats, local snapshots, watches, bounded archive pages and coordinator event wakeups. The owner chose offline access to previously opened chats until explicit withdrawal, with revalidation on reconnect (D-316). The [latency report](reports/2026-11-30-transcript-latency.md) lists measured routes, compatibility, cold-read limits and remaining physical acceptance. The follow-up measures two live VPN routes with read-only requests, delivers unread messages in an optional watch response and reads completed multi-run local histories by indexed page when there are no separate owner notes. Changes are isolated from the installed client.
+
+T-126 uses the short lost-contact caption for own remote tasks and tasks shared by another computer. The task row still shows the last contact time or missing computer in its tooltip.
+
+T-401 recognizes coordinator chats that continue existing assignments and then follow up. T-156 hides the shared composer until the first transcript page arrives, including after a timeout, and uses the local composer's field styling after it opens. The shared read allows more time for a broker response, including a source that opens a fresh TLS connection. Chromium and WebKit exercised startup, timeout and retry; physical peer acceptance remains open.
+
+T-344 keeps the sending and unconfirmed delivery captions at the right edge of the outgoing bubble. T-371 removes final periods from compact task edit notices. The same convention applies to action feedback and composer statuses. Chromium and WebKit fixtures checked delivery, task edit notices and stop feedback. The changes are queued for the next functional release.
+
+T-401 puts popup dismissal under Notifications in the main settings window. All desktop clients can choose the popup mode there. The existing macOS banner controls are available with the native notification bridge. The browser fixtures checked the saved mode and its placement with and without the bridge.
+
+T-397 uses the shared 16 px icon size for chat actions and their group headings. The expanded list keeps the standard caption gap and single leading rule.
+
 T-338 uses Kotel in new worker instructions and `kotel_task` for worker tools. Existing transcripts still recognize the former namespace. Cursor updates only the Kotel-managed worker entry. Installer and operational aliases follow D-248.
 
 T-410 removes the model efficiency feature in draft PR 300. The ordinary Statistics report and version 2 task export retain aggregate usage. Old coordinator tool calls and network deliveries have compatibility coverage. An isolated probe resumed completed and archived sessions and answered an open question using databases created by build 204 source, on both SQLite layouts. The signed installer and mixed-version physical devices remain unverified. See D-315.

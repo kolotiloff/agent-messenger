@@ -142,7 +142,9 @@ type Service struct {
 	hostErr      string
 	discoveryErr string
 
-	member *Connection
+	member           *Connection
+	batchSkipNetwork Network
+	batchSkipUntil   time.Time
 	// former are this computer's own devices from earlier connections.
 	former     []formerDevice
 	checkedAt  string
