@@ -57,6 +57,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#settings-menu-open').click();
     };
     await thread.getByText('Check the commands.',{exact:true}).waitFor();
+    assert.equal(await thread.locator('.am-outgoing .am-meta').count(),0);
     await openSettings();
     await page.locator('#settings-dialog').waitFor();
     assert.equal(await page.locator('#settings-dialog').getByText('Ход работы в чате',{exact:true}).count(),0);
@@ -70,6 +71,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       item('thinking_start',7,{title:'wait-thought'}),
       item('thinking_end',9,{title:'wait-thought'}));
     await thread.getByText('Выполняются 2 команды',{exact:true}).waitFor();
+    assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-meta').count(),0);
+    assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-message-body').evaluateAll(
+      bodies=>bodies.every(body=>body.firstElementChild.matches('.am-message-content'))),true);
     assert.equal(await thread.locator('[role=status].am-activity-sweep').count(),1);
     const sweep=thread.locator('[role=status].am-activity-sweep');
     assert.deepEqual(await sweep.evaluate(label=>{
@@ -179,6 +183,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await history.evaluate(details=>details.open),false);
     assert.equal(await history.getByText('Проверить два шага',{exact:true}).count(),0);
     assert.equal(preferenceWrites.some(entry=>entry.key==='kotel-chat-work-display'),false);
+    items.push(item('note',16,{author:'coordinator',sender_agent:'codex',sender_model:'gpt-6.2-sol',state:'delivered',text:'Coordinator note.'}));
+    await page.reload();
+    const coordinator=thread.locator('.am-outgoing').filter({hasText:'Coordinator note.'}).locator('.am-meta-author');
+    await coordinator.waitFor();
+    assert.equal(await coordinator.textContent(),'Codex, координатор с Fixture Mac');
+    task.remote={from:true,id:'fixture-origin',name:'ПК-2'};
+    await page.reload();
+    await coordinator.waitFor();
+    assert.equal(await coordinator.textContent(),'Codex, координатор с ПК-2');
     assert.deepEqual(browserErrors,[]);
     console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {

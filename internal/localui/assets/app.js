@@ -4190,7 +4190,6 @@
     thread.replaceChildren(...(date?[date,box]:[box]));
     $('compose').hidden=true;$('lost-bar').hidden=true;
   }
-  function roleTag(text){return el('span',text,'am-role');}
   // Agent text: fenced ``` blocks become code blocks and `inline` spans become
   // code; everything else stays plain text. Built from DOM nodes, never HTML.
   function inlineCode(p,text){
@@ -4544,7 +4543,7 @@
     const minute=Math.floor(now/60000);
     if(minute!==lastMessageAgeMinute){
       lastMessageAgeMinute=minute;
-      for(const label of thread.querySelectorAll('.am-message-time')){
+      for(const label of thread.querySelectorAll('.am-message-actions .am-message-time')){
         const age=messageAge(Date.parse(label.dateTime),now);
         if(age!==label.textContent)label.textContent=age;
       }
@@ -5227,8 +5226,8 @@
     const content=next.querySelector('.am-message-content');
     const actions=next.querySelector('.am-message-actions');
     updateFeedChildren(oldContent,[...content.children],keepFeedContent);
-    const meta=previous.querySelector('.am-meta'),nextMeta=next.querySelector('.am-meta');
-    if(!meta.isEqualNode(nextMeta))meta.replaceWith(nextMeta);
+    const time=previous.querySelector(':scope > .am-message-time'),nextTime=next.querySelector(':scope > .am-message-time');
+    if(time&&nextTime&&!time.isEqualNode(nextTime))time.replaceWith(nextTime);
     const oldActions=previous.querySelector('.am-message-actions');
     if(!actions||!oldActions||feedActionText.get(actions)!==feedActionText.get(oldActions)||
        !actions.firstElementChild.isEqualNode(oldActions.firstElementChild)){
@@ -5251,7 +5250,9 @@
   function renderFeed(t){
     if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
-    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.items,online]);if(signature===feedSignature)return;
+    // The coordinator writes from the task origin, even when the worker is remote.
+    const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
+    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.items,online,coordinatorComputer]);if(signature===feedSignature)return;
     const raw=feed.items||[],items=visibleFeedItems(raw);
     const workHistory=completedChatWork(items,t);
     const opening=raw.find(item=>item.kind==='task');
@@ -5400,26 +5401,6 @@
       avatar.append(providerIcon(provider));
       return avatar;
     };
-    const messageAuthor=(name,model,role='',detail='')=>{
-      const author=el('span',undefined,'am-meta-author');
-      if(taskSidebarPreview&&role){
-        author.append(name);
-        if(model){
-          const label=el('span',model);
-          if(detail)label.title=detail;
-          author.append(' ',label);
-        }
-        author.append(el('span',', '+role,'am-muted am-inline-role'));
-        return author;
-      }
-      author.append(el('strong',name));
-      if(model){
-        const label=el('span',model,'am-meta-model');
-        if(detail)label.title=detail;
-        author.append(' ',label);
-      }
-      return author;
-    };
     const appendDelivery=(group,[caption,style],actions)=>{
       const footer=el('div',undefined,'am-message-delivery-footer');
       const label=el('span',caption,'am-chat-status am-message-delivery '+style);
@@ -5430,7 +5411,7 @@
       group.append(footer);
     };
     const appendMessageTime=(group,meta,at,text,readable=false,delivery=null)=>{
-      const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),taskSidebarPreview?'am-message-time':'');
+      const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
       if(at)time.dateTime=at;
       if(taskSidebarPreview){
         time.title=connectionTimestamp(at);
@@ -5465,42 +5446,46 @@
         if(delivery)appendDelivery(group,delivery,actions);
         else group.append(actions);
       }else{
-        meta.append(time);
+        (meta||group).append(time);
         if(delivery)appendDelivery(group,delivery);
       }
     };
     const reportFiles=taskFileSource(t);
     const previousOutgoing=new Set(fresh?[]:[...thread.querySelectorAll('[data-feed-key^="outgoing-"]')].map(message=>message.dataset.feedKey));
     const outgoingOccurrences=new Map(),incomingOwnerMessages=[];
-    const outgoing=(it,author,role,model,provider,delivery)=>{
+    const outgoingMessage=(it,delivery=null)=>{
       group=lastWorkerContent=null;const g=el('article',undefined,'am-message-group');const row=el('div',undefined,'am-message am-outgoing');
-      const body=el('div',undefined,'am-message-body');const meta=el('div',undefined,'am-meta');
-      if(provider)meta.append(messageAvatar(provider));
-      if(author)meta.append(messageAuthor(author,model?modelName(model):'',role));
-      if(role&&!taskSidebarPreview)meta.append(roleTag(role));
-      if(author)body.append(meta);
+      const body=el('div',undefined,'am-message-body');
+      const coordinator=it.author==='coordinator';
+      const sender=coordinator?shortNames[it.sender_agent]:'';
+      let meta;
+      if(sender||coordinator&&!taskSidebarPreview){
+        meta=el('div',undefined,'am-meta');
+        const author=el('span',sender||tr('Координатор'),'am-meta-author');
+        if(sender){
+          const role=coordinatorComputer
+            ?tr('координатор с {computer}').replace('{computer}',()=>coordinatorComputer)
+            :tr('координатор');
+          author.append(el('span',', '+role,'am-muted am-inline-role'));
+          meta.append(messageAvatar(it.sender_agent));
+        }
+        meta.append(author);
+        body.append(meta);
+      }
       const content=el('div',undefined,'am-message-content');content.append(richText(it.text,undefined,reportFiles));body.append(content);row.append(body);g.append(row);
       const identity=JSON.stringify([it.kind,it.at,it.author]);
       const occurrence=outgoingOccurrences.get(identity)||0;
       outgoingOccurrences.set(identity,occurrence+1);
       g.dataset.feedKey='outgoing-'+identity+'-'+occurrence;
       if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
-      appendMessageTime(g,meta,it.at,it.text,!!provider,delivery);out.push(g);
-    };
-    const outgoingOwner=(it,delivery)=>outgoing(it,taskSidebarPreview?'':tr('Вы'),'','','',delivery);
-    const outgoingCoordinator=(it,delivery)=>{
-      const sender=shortNames[it.sender_agent];
-      outgoing(it,sender||(taskSidebarPreview?'':tr('Координатор')),sender?tr('координатор'):'',sender?it.sender_model:'',sender?it.sender_agent:'',delivery);
+      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery);out.push(g);
     };
     const workerGroup=at=>{
       if(group)return group;
       const g=el('article',undefined,'am-message-group');const row=el('div',undefined,'am-message');
-      const body=el('div',undefined,'am-message-body');const meta=el('div',undefined,'am-meta');
-      const role=tr('исполнитель');
-      meta.append(messageAvatar(t.agent),messageAuthor(names[t.agent]||t.agent,displayModel,role,displayModel?taskModelDetail(t):''));
-      if(!taskSidebarPreview)meta.append(roleTag(role));
-      const content=el('div',undefined,'am-message-content');body.append(meta,content);row.append(body);g.append(row);
-      if(!taskSidebarPreview)appendMessageTime(g,meta,at);
+      const body=el('div',undefined,'am-message-body');
+      const content=el('div',undefined,'am-message-content');body.append(content);row.append(body);g.append(row);
+      if(!taskSidebarPreview)appendMessageTime(g,null,at);
       g.dataset.feedKey='worker-'+out.length;
       out.push(g);group=lastWorkerContent=content;return content;
     };
@@ -5527,9 +5512,6 @@
       }
       return content;
     }
-    const outgoingMessage=(it,delivery=null)=>{
-      (it.author==='owner'?outgoingOwner:outgoingCoordinator)(it,delivery);
-    };
     const accepted=items.find(it=>it.kind==='accepted');
     let initialDelivery;
     if(!taskSidebarPreview&&accepted){

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-397 — Simplify chat author labels
+
+Removed repeated worker headings and show the known originating computer on coordinator notes. The chat fixture passed in Chromium and WebKit for both task origins. Built and verified the local Mac 1.0.18 preview 212 signature and archive checksum.
+
 ## 2026-11-30 — T-397 — Use one compact chat activity layout
 
 Removed the display selector and the two alternate render paths. Saved display preferences are ignored. The compact chat fixture covers live command and wait headings, expanded work history, and the final reply. The combined local package is 1.0.18 preview build 211.

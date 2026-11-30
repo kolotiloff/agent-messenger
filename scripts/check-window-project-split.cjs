@@ -283,12 +283,12 @@ if (require.main === module) (async()=>{
     const status=personalThread.locator('.am-turn-progress');
     await status.getByText('Ждёт запуска',{exact:true}).waitFor();
     assert.equal(await status.evaluate(node=>node.parentElement.className),'am-message-content');
-    assert.match(await status.locator('xpath=ancestor::article').locator('.am-meta').textContent(),/Claude/);
+    assert.equal(await status.locator('xpath=ancestor::article').locator('.am-meta').count(),0);
     assert.equal(await personalPage.locator('.am-chat-footer .am-turn-progress').count(),0);
     const outgoing=personalThread.locator('.am-outgoing');
     assert.equal(await outgoing.filter({hasText:'Личный чат'}).locator('.am-meta').count(),0);
     assert.equal(await outgoing.filter({hasText:'Сообщение без имени'}).locator('.am-meta').count(),0);
-    assert.match(await outgoing.filter({hasText:'Сообщение агента'}).locator('.am-meta').textContent(),/Codex, координатор/);
+    assert.equal(await outgoing.filter({hasText:'Сообщение агента'}).locator('.am-meta-author').textContent(),'Codex, координатор с Мак');
     personal={...personal,pending_launch:false};
     replyItems=[];
     await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
@@ -929,7 +929,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await preview.locator('#thread .am-meta .am-provider-icon svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height];
-      })),[[16,16],[16,16]]);
+      })),[[16,16]]);
       for(const width of [1100,1800]){
         await preview.setViewportSize({width,height:770});
         await preview.waitForFunction(()=>{
@@ -1222,10 +1222,7 @@ if (require.main === module) (async()=>{
       await remote.locator('.am-sidebar-disclosure').click();
       await draftPage.locator('#settings-open').hover();
       assert.equal(await remote.evaluate(node=>node.getBoundingClientRect().height),29);
-      assert.match(await draftPage.locator('#thread .am-meta-author').last().textContent(),/, исполнитель$/);
-      const authorWeights=await draftPage.locator('#thread .am-meta-author .am-inline-role').evaluateAll(roles=>roles.map(role=>[getComputedStyle(role).fontWeight,getComputedStyle(role.parentElement).fontWeight]));
-      assert(authorWeights.length&&authorWeights.every(([role,author])=>role==='400'&&author==='400'),JSON.stringify(authorWeights));
-      assert.equal(await draftPage.locator('#thread .am-role').count(),0);
+      assert.equal(await draftPage.locator('#thread .am-message:not(.am-outgoing) .am-meta').count(),0);
       for(const panel of [card(draftPage,'vps').locator('.am-machine-label'),...await draftPage.locator('#thread .am-meta-author').all()]){
         const [base,role]=await panel.evaluate(node=>{
           const typography=element=>{
@@ -2163,10 +2160,9 @@ if (require.main === module) (async()=>{
       const toolbar=mac.locator('.am-task-toolbar'),projectsRow=mac.locator('.am-project'),nav=mac.locator('#computer-sidebar-toggle');
       const box=await toolbar.boundingBox(),row=await projectsRow.boundingBox(),control=await nav.boundingBox();
       assert.match(await mac.locator('.am-sidebar-task').filter({hasText:'Проверка навигации'}).textContent(),/Ожидает принятия$/);
-      for(const selector of ['.am-outgoing','.am-message:not(.am-outgoing)']){
-        assert.equal(await mac.locator('#thread '+selector+' .am-meta').first().evaluate(n=>
-          n.nextElementSibling.getBoundingClientRect().top-n.getBoundingClientRect().bottom),16);
-      }
+      assert.equal(await mac.locator('#thread .am-message:not(.am-outgoing) .am-meta').count(),0);
+      assert.equal(await mac.locator('#thread .am-outgoing .am-meta').first().evaluate(n=>
+        n.nextElementSibling.getBoundingClientRect().top-n.getBoundingClientRect().bottom),16);
       assert.equal(box.height,44);
       const actionBox=await mac.locator('#task-new').boundingBox();
       assert.equal(actionBox.y-(box.y+box.height),16);

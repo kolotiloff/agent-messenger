@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 removes repeated author headings from worker replies and adds the originating computer to cross-chat coordinator notes. Local 1.0.18 preview build 212 includes this display change on top of build 211. Task chat replication is being developed separately and is outside this preview.
+
 T-397 uses the compact chat activity layout for every conversation. The Settings control and its native and split-pane preference wiring are gone. Older saved selections do not affect the transcript. Local 1.0.18 preview build 211 combines this with the changes from build 210.
 
 T-397 keeps command glyphs muted on hover and keyboard focus and improves the moving highlight on active chat captions. The focused fixture verifies stable icon strokes and animated text in Chromium and WebKit. Local 1.0.18 preview build 210 includes these changes with the updated connected-tool glyph and the T-404 queue-caption fix.

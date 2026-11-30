@@ -936,6 +936,7 @@
   '», может быть «':'», did you mean «',
   'исполнитель':'worker',
   'координатор':'coordinator',
+  'координатор с {computer}':'coordinator from {computer}',
   'Вы':'You',
   'Принято на компьютере {computer}':'Accepted on {computer}',
   'Не принято на компьютере {computer}':'Not accepted on {computer}',
