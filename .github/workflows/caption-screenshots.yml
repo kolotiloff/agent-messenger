@@ -1,0 +1,96 @@
+name: Desktop caption screenshots
+on: [push]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: stable
+          cache: false
+      - name: Build isolated native preview
+        shell: bash
+        run: go test -c -o caption-test.exe ./cmd/messenger
+      - name: Capture GTK window
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 xvfb xdotool imagemagick openbox
+          export KOTEL_CAPTION_HOME="$HOME/AgentMessengerTest/caption"
+          mkdir -p "$KOTEL_CAPTION_HOME"
+          node scripts/preview-window.cjs 8172 &
+          xvfb-run -a -s '-screen 0 1440x950x24' bash -euc '
+            openbox &
+            ./caption-test.exe -test.run "^TestCaptionWindowScreenshot$" &
+            window=$(timeout 30 xdotool search --sync --onlyvisible --name "^Kotel$")
+            sleep 4
+            import -window "$window" linux.png
+          '
+      - name: Capture WebView2 window
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:KOTEL_CAPTION_HOME = Join-Path $HOME "AgentMessengerTest/caption"
+          New-Item -ItemType Directory -Force $env:KOTEL_CAPTION_HOME
+          $server = Start-Process node -ArgumentList "scripts/preview-window.cjs", "8172" -PassThru
+          $app = Start-Process ./caption-test.exe -ArgumentList "-test.run", "^TestCaptionWindowScreenshot$" -PassThru
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Capture {
+              [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
+              [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr handle, out Rect rect);
+              [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr handle, IntPtr hdc, uint flags);
+              [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr handle, uint attr, out Rect rect, int size);
+              [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr handle, int action);
+          }
+          "@
+          try {
+            $handle = [IntPtr]::Zero
+            for ($i = 0; $i -lt 35 -and $handle -eq [IntPtr]::Zero; $i++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              $handle = $app.MainWindowHandle
+            }
+            if ($handle -eq [IntPtr]::Zero -or $app.MainWindowTitle -ne "Kotel") { throw "Kotel window unavailable" }
+            foreach ($state in @("windows", "windows-maximized")) {
+              if ($state -eq "windows-maximized") { [void][Capture]::ShowWindow($handle, 3) }
+              Start-Sleep -Seconds 4
+              $outer = New-Object Capture+Rect
+              $visible = New-Object Capture+Rect
+              if (-not [Capture]::GetWindowRect($handle, [ref]$outer)) { throw "Window bounds unavailable" }
+              if ([Capture]::DwmGetWindowAttribute($handle, 9, [ref]$visible, 16) -ne 0) { $visible = $outer }
+              $frame = New-Object Drawing.Bitmap ($outer.R-$outer.L), ($outer.B-$outer.T)
+              $graphics = [Drawing.Graphics]::FromImage($frame)
+              $dc = $graphics.GetHdc()
+              try {
+                if (-not [Capture]::PrintWindow($handle, $dc, 2)) { throw "PrintWindow failed" }
+              } finally {
+                $graphics.ReleaseHdc($dc)
+                $graphics.Dispose()
+              }
+              $crop = New-Object Drawing.Rectangle ($visible.L-$outer.L), ($visible.T-$outer.T), ($visible.R-$visible.L), ($visible.B-$visible.T)
+              $shot = $frame.Clone($crop, $frame.PixelFormat)
+              $shot.Save((Join-Path $PWD "$state.png"))
+              $shot.Dispose()
+              $frame.Dispose()
+            }
+          } finally {
+            Stop-Process -Id $app.Id,$server.Id -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: caption-${{ runner.os }}
+          path: "*.png"
+          if-no-files-found: error
+          retention-days: 7
