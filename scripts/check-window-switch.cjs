@@ -511,7 +511,7 @@ const shots = process.env.SCREENSHOT_DIR;
         ['delivered', null],
         ['steer_deferred', 'В очереди'],
         ['undelivered', 'Не передано исполнителю'],
-        ['delete_unknown', 'Компьютер исполнителя не подтвердил отзыв сообщения'],
+        ['delete_unknown', 'Отзыв не подтверждён'],
         ['delete_refused', 'Сообщение уже нельзя вернуть'],
       ];
       const assertCaptionAtBubbleEdge = async caption => {
@@ -686,24 +686,21 @@ const shots = process.env.SCREENSHOT_DIR;
       await takingMessage.getByText('В очереди', {exact: true}).waitFor();
       await assertCaptionAtBubbleEdge(takingMessage.locator('.am-message-delivery'));
       const placement = await takingButton.evaluate(button => {
-        const caption = button.previousElementSibling;
-        const range = document.createRange();
-        range.selectNodeContents(caption);
-        const firstLine = range.getClientRects()[0];
+        const caption = button.nextElementSibling.getBoundingClientRect();
         const icon = button.querySelector('svg').getBoundingClientRect();
         const footer = button.closest('.am-message-delivery-footer');
         const bubble = footer.previousElementSibling.getBoundingClientRect();
         return {
-          gap: button.getBoundingClientRect().left - caption.getBoundingClientRect().right,
+          gap: caption.left - button.getBoundingClientRect().right,
           footerGap: footer.getBoundingClientRect().top - bubble.bottom,
           buttonGap: button.getBoundingClientRect().top - bubble.bottom,
-          centerOffset: (icon.top + icon.bottom - firstLine.top - firstLine.bottom) / 2,
+          centerOffset: (icon.top + icon.bottom - caption.top - caption.bottom) / 2,
           glyph: button.querySelector('path').getAttribute('d'),
           outsideHoverActions: !button.closest('.am-message-actions'),
         };
       });
       assert(placement.outsideHoverActions, 'the close button is part of the status');
-      assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon is centered on the first line of the status: '+JSON.stringify(placement));
+      assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon sits to the left and is centered vertically: '+JSON.stringify(placement));
       assert(placement.footerGap === 4 && placement.buttonGap >= 0, 'the queued footer stays close to the bubble without overlapping it: '+JSON.stringify(placement));
       assert.equal(placement.glyph, 'M6 6l12 12M18 6L6 18', 'recall uses the close icon');
       taking.state = 'delivered';

@@ -328,7 +328,7 @@
   'Вернуть в поле ввода':'Return to message input',
   'Сообщение уже нельзя вернуть':'This message can no longer be recalled',
   'Компьютер исполнителя недоступен':'The worker’s computer is unavailable',
-  'Компьютер исполнителя не подтвердил отзыв сообщения':'The worker’s computer did not confirm the recall',
+  'Отзыв не подтверждён':'Recall not confirmed',
   'Не передано исполнителю':'Not delivered to the worker',
   'Ответы с «':'Replies from «',
   'На «':'On «',

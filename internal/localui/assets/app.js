@@ -5868,8 +5868,8 @@
         const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
         if(caption)label.title=caption;
         if(remove){
-          if(caption)label.append(el('span',caption));
           label.append(remove);
+          if(caption)label.append(el('span',caption));
         }else label.textContent=caption;
         if(actions&&alignEnd)footer.append(actions);
         footer.append(label);
@@ -6084,7 +6084,7 @@
           steered:null,
           deleting:null,
           delete_refused:[tr('Сообщение уже нельзя вернуть'),'am-status-bad'],
-          delete_unknown:[tr('Компьютер исполнителя не подтвердил отзыв сообщения'),'am-status-bad'],
+          delete_unknown:[tr('Отзыв не подтверждён'),'am-status-bad'],
           delivered:null,
           sent:it.author==='owner'?null:[tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
           undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
