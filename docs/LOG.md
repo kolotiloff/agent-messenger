@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Stabilize chat glyph colors and brighten the active caption
+
+Command and activity-group glyphs stay muted during hover and keyboard focus. Active text uses a wider moving highlight and respects reduced motion. Chromium and WebKit passed the chat fixture. The combined local package is 1.0.18 preview build 210.
+
 ## 2026-11-29 — T-397 — Enlarge chat activity glyphs and clarify tool captions
 
 Use an 18 px chat activity slot and an 8 px caption gap. Draw one leading rule on an expanded list and retain the list during feed refreshes. Use localized captions for coordinator tools and preserve the original identifier in the row tooltip. Chromium and WebKit passed the focused window fixture and the translation check passed.

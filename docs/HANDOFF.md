@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 keeps command glyphs muted on hover and keyboard focus and improves the moving highlight on active chat captions. The focused fixture verifies stable icon strokes and animated text in Chromium and WebKit. Local 1.0.18 preview build 210 includes these changes with the updated connected-tool glyph and the T-404 queue-caption fix.
+
 T-397 refreshes the activity glyphs and the task Stop button. Chat glyphs use an 18 px box and an 8 px caption gap. Each expanded activity group has one continuous leading rule. Built-in coordinator tools use localized captions in new and saved transcripts. Other connected tools use a readable form of the tool name. Chromium and WebKit verified the activity box, group disclosure and labels. Local 1.0.18 preview build 207 includes these changes with T-401 and T-404.
 
 T-397 uses commas in command and action counts that include errors. Completed Stages summaries also separate the duration with a comma when the summary includes an action count. Unknown tools use the existing terminal icon. Chromium and WebKit verified the failure captions in all three modes and the fallback icon. Queued for the next release.
