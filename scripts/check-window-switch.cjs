@@ -294,6 +294,11 @@ const shots = process.env.SCREENSHOT_DIR;
         {...task('archive-2', 'Frame', 'Архивный чат с другого компьютера', 'done'), remote: {from: true, id: 'pc1', name: 'ПК-1'}},
       ];
       await page.setViewportSize({width: 1100, height: 410});
+      if (scheme === 'dark') {
+        await page.evaluate(() => localStorage.setItem('kotel-conversation-audio', JSON.stringify({
+          questions: true, finished: false, coordinatorMessages: true, sender: 'all', when: 'background',
+        })));
+      }
       await page.reload();
       const current = page.locator('#thread').getByText('Ты координатор проекта. Задача: Текущий чат', {exact: true});
       await current.waitFor();
@@ -808,32 +813,45 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await notifications.getByText('Не удалось отправить уведомление').isVisible(), true);
       await page.evaluate(() => window.kotelNotificationResult('sent'));
       assert.equal(await notifications.getByText('Уведомление передано macOS').isVisible(), true);
-      const toggles = notifications.getByRole('switch');
-      assert.deepEqual(await toggles.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))), ['true', 'false', 'false']);
-      for (const width of [600, 1100]) {
+      const questionsScope = notifications.locator('#notify-questions');
+      const finishedScope = notifications.locator('#notify-finished');
+      const finishedSelector = notifications.getByRole('button', {name: 'Задача завершена'});
+      assert.equal(await questionsScope.inputValue(), 'all');
+      assert.equal(await finishedScope.inputValue(), scheme === 'dark' ? 'coordinator' : 'off');
+      assert.equal(await notifications.getByText('Координатор прислал сообщение', {exact: true}).count(), 0);
+      assert.equal(await notifications.getByText('От кого', {exact: true}).count(), 0);
+      await finishedSelector.click();
+      await settings.locator('#notify-finished-menu').getByRole('option', {name: 'Только от координаторов', exact: true}).click();
+      assert.deepEqual(await page.evaluate(() => {
+        const {questions, finished} = JSON.parse(localStorage.getItem('kotel-conversation-audio'));
+        return {questions, finished};
+      }), {questions: 'all', finished: 'coordinator'});
+      for (const width of [390, 600, 1100]) {
         await page.setViewportSize({width, height: 700});
-        for (const toggle of await toggles.all()) {
-          assert(await toggle.evaluate(node => {
-            const {right, width} = node.getBoundingClientRect();
-            return right === node.parentElement.getBoundingClientRect().right && width === parseFloat(getComputedStyle(node).getPropertyValue('--am-switch-width'));
-          }), 'notification switches use the standard size and align right');
-        }
+        assert(await finishedSelector.locator('.am-select-value').evaluate(node => node.scrollWidth <= node.clientWidth),
+          'the coordinator option remains readable');
         if (shots) await notifications.screenshot({path: path.join(shots, `notifications-${scheme}-${width}.png`)});
       }
-      const coordinatorToggle = notifications.getByRole('switch', {name: 'Координатор прислал сообщение'});
-      await coordinatorToggle.press('Space');
-      assert.equal(await coordinatorToggle.getAttribute('aria-checked'), 'true');
-      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kotel-conversation-audio')).coordinatorMessages), true);
       await settings.locator('#settings-close').click();
       const finished = new Date().toISOString();
       liveChunks.push({kind: 'report', text: 'Координатор закончил проверку.', verified: true, at: finished, run: 1});
       Object.assign(tasks.Frame[0], {state: 'done', finished_at: finished});
+      const workerQuestion = {...task('worker-question', 'Frame', 'Вопрос исполнителя', 'running'),
+        owner_question: {id: 'question', text: 'Продолжать?'}};
+      const workerFinished = {...task('worker-finished', 'Frame', 'Исполнитель закончил', 'done'), finished_at: finished};
+      tasks.Frame.push(workerFinished, workerQuestion);
       await page.evaluate(() => {
         Object.defineProperty(document, 'hidden', {value: true, configurable: true});
         window.kotelCheckBackgroundNotifications();
       });
-      await page.waitForFunction(() => window.audioActions.some(action => action.action === 'notify' && action.background && action.caption === 'Координатор прислал сообщение') &&
+      await page.waitForFunction(() => window.audioActions.some(action => action.action === 'notify' && action.task === 'worker-question') &&
         window.audioActions.some(action => action.action === 'speak' && action.automatic && action.text === 'Координатор закончил проверку.'));
+      assert.deepEqual(await page.evaluate(() => window.audioActions.filter(action => action.action === 'notify')
+        .map(({task, caption, background}) => ({task, caption, background}))), [
+        {task: 'live', caption: 'Задача завершена', background: true},
+        {task: 'worker-question', caption: 'Ждёт моего ответа', background: true},
+      ]);
+      tasks.Frame.splice(-2);
 
       await page.evaluate(() => { delete document.hidden; });
       draftProjectReady = true;

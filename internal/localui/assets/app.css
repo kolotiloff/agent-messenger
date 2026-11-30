@@ -256,6 +256,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-field { display:flex; flex-direction:column; gap:var(--am-gap-control); }
 #am-concept .am-field.am-inline-setting { flex-direction:row; align-items:center; justify-content:space-between; }
 #am-concept .am-inline-setting > :last-child { width:min(var(--am-settings-control-width),50%); flex:none; min-width:0; }
+#am-concept #system-notification-options { --am-settings-control-width:16em; }
 #am-concept .am-notice-dismissal { flex-wrap:wrap; gap:var(--am-gap-content); }
 #am-concept .am-notice-dismissal > .am-access-text { flex-basis:var(--am-settings-control-width); }
 #am-concept .am-notice-dismissal > .am-select-trigger { width:min(100%,18em); }
@@ -1567,7 +1568,9 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-voice-mic-transcript { display:grid; gap:var(--am-space-1); padding:var(--am-gap-content); border-radius:var(--am-radius-s); background:var(--am-soft); }
 @media (max-width:620px) {
   #am-concept #voice-models > .am-setting-row { grid-template-columns:minmax(0,1fr) max-content auto; }
+  #am-concept #system-notification-options .am-inline-setting,
   #am-concept #voice-page .am-inline-setting { flex-wrap:wrap; gap:var(--am-gap-control); }
+  #am-concept #system-notification-options .am-inline-setting > :last-child,
   #am-concept #voice-page .am-inline-setting > :last-child { width:100%; }
 }
 #am-concept .am-voice-model-details .am-status-bad { color:var(--am-bad); }

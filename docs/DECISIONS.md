@@ -1142,6 +1142,10 @@ Use the standard green for the coordinator mark immediately before the model ico
 
 On macOS post system notifications and let the owner test a banner in Settings. Surface authorization or delivery failures and check for events from the native window while it is in the background.
 
+### Independent notification senders (T-401)
+
+Owner questions and task completions each have three choices: off, all agents, or coordinators only. A coordinator reply previously used the task-completion event, so the completion setting covers it. Preserve the effective sender scope of each event when reading saved switches. In particular, a coordinator-only reply preference becomes coordinator-only completions.
+
 ### Windows and Linux follow-up (T-402)
 
 2026-11-29, Codex, T-402. Keep the macOS voice catalog and chat controls. On Windows and Linux the first use opens Speech settings to install a voice. Fetch the pinned runtime once, verify each archive, and synthesize in a cancellable local child. Send UTF-8 text through stdin. Play the waveform through one Web Audio context in the main window, and pause by suspending that clock so every pane reports the same sample position. The voice choice persists on this computer.

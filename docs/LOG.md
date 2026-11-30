@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-401 — Simplify notification settings
+
+Codex gave questions and completions their own sender choices and mapped the previous coordinator reply switch into the completion setting. Chromium and WebKit checked migration and background delivery. The change is on [the T-401 review branch](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Acodex%2Ft401-notification-scope).
+
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
 Combined the latency work with the remote chat and status, notification settings and activity icon changes from PRs 304–306.

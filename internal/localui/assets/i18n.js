@@ -9,7 +9,7 @@
   const EN={
   'Озвучка':'Read aloud',
   'Ждёт моего ответа':'Waiting for my reply',
-  'От кого':'From',
+  'Выключено':'Off',
   'От всех агентов':'From all agents',
   'Только от координаторов':'From coordinators only',
   'Когда показывать':'Show notifications',
@@ -18,7 +18,6 @@
   'Автоозвучка ответов':'Read replies aloud automatically',
   'Системный голос':'System voice',
   'Скачайте голос':'Download a voice',
-  'Координатор прислал сообщение':'Coordinator sent a message',
   'Приостановить озвучку':'Pause reading aloud',
   'Продолжить озвучку':'Resume reading aloud',
   'системный':'system',

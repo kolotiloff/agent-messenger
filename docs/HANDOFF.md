@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-401 gives owner questions and task completions independent notification scopes. The previous coordinator reply switch maps to coordinator-only completions when general completion alerts were disabled. Chromium and WebKit covered migration, compact labels, and independent background delivery for questions and completions. Installed macOS banner delivery for these settings remains to be checked.
+
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
 
 T-406 forwards a contiguous burst of committed operations to the same recipient in one request, up to eight at a time. The oldest available operation leaves immediately. T-156 prepares recent finished transcripts while the source is idle and uses the broker clock to calculate mailbox age. The [remote-turn and archive measurements](reports/2026-11-30-transcript-latency.md#remote-cli-replies-through-a-separate-broker) distinguish worker entry, first public text and verified completion. Old and new broker binaries were exercised through an isolated upgrade and rollback with pending mail. Real remote CLI and signed-client acceptance remain open.

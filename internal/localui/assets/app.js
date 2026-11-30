@@ -9593,8 +9593,18 @@
     if(!bridge)return null;
     const send=(action,fields={})=>bridge.postMessage({action,...fields});
     const key='kotel-conversation-audio';
-    const preferences={questions:true,finished:false,coordinatorMessages:false,sender:'all',when:'background',auto:'off'};
-    try{Object.assign(preferences,JSON.parse(recall(key)||'{}'));}catch(_){}
+    const preferences={questions:'all',finished:'off',when:'background',auto:'off'};
+    try{
+      const {questions=true,finished=false,sender='all',coordinatorMessages=false,
+        when=preferences.when,auto=preferences.auto}=JSON.parse(recall(key)||'{}');
+      // Older settings used event switches and a shared sender filter.
+      Object.assign(preferences,{
+        questions:typeof questions==='boolean'?(questions?sender:'off'):questions,
+        finished:typeof finished==='boolean'?(finished?sender:coordinatorMessages?'coordinator':'off'):finished,
+        when,auto,
+      });
+    }catch(_){}
+    const notificationsEnabled=()=>preferences.questions!=='off'||preferences.finished!=='off';
     const started=Date.now();
     const observed=new Map();
     let playing='',paused=false;
@@ -9702,20 +9712,13 @@
         if($('window-setup-notification-status'))$('window-setup-notification-status').textContent=caption;
       };
       window.kotelCheckBackgroundNotifications=()=>{
-        if(!preferences.questions&&!preferences.finished&&!preferences.coordinatorMessages)return;
+        if(!notificationsEnabled())return;
         if(!refreshing)void refresh(false);
         void loadSidebarProjects();
       };
-      for(const [name,id] of Object.entries({questions:'notify-questions',finished:'notify-finished',coordinatorMessages:'notify-coordinator-messages'})){
-        const toggle=$(id);
-        toggle.setAttribute('aria-checked',String(preferences[name]));
-        toggle.addEventListener('click',()=>{
-          preferences[name]=!preferences[name];
-          toggle.setAttribute('aria-checked',String(preferences[name]));
-          savePreferences();
-        });
-      }
-      for(const [name,id] of Object.entries({sender:'notify-sender',when:'notify-when',auto:'speech-auto'})){
+      for(const [name,id] of Object.entries({
+        questions:'notify-questions',finished:'notify-finished',when:'notify-when',auto:'speech-auto',
+      })){
         const field=$(id);
         field.value=preferences[name];
         enhanceSelect(field);
@@ -9761,10 +9764,9 @@
         seen.add(fingerprint);
         if(first&&kind==='questions')return;
         const match=scope=>scope==='all'||scope==='coordinator'&&isCoordinatorChat(t);
-        const coordinatorMessage=kind==='finished'&&isCoordinatorChat(t)&&preferences.coordinatorMessages;
-        if(coordinatorMessage||preferences[kind]&&match(preferences.sender)){
+        if(match(preferences[kind])){
           send('notify',{id:fingerprint,project:snapshot.project,task:t.id,title:t.title,
-            caption:coordinatorMessage?tr('Координатор прислал сообщение'):caption,background:preferences.when!=='always'});
+            caption,background:preferences.when!=='always'});
         }
         if(!match(preferences.auto))return;
         if(text)play(fingerprint,text,true);
@@ -9779,7 +9781,7 @@
         if(t.state==='done'&&Date.parse(t.finished_at)>=started)deliver(t,'finished',t.finished_at,tr('Задача завершена'));
       }
     }
-    return {send,observe,get watch(){return !!nativeAudio&&(preferences.questions||preferences.finished||preferences.coordinatorMessages||preferences.auto!=='off');},readButton(id,text){
+    return {send,observe,get watch(){return !!nativeAudio&&(notificationsEnabled()||preferences.auto!=='off');},readButton(id,text){
       const button=el('button',undefined,'am-quiet-button');
       button.type='button';
       button.dataset.readMessage=id;
