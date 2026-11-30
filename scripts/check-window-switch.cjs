@@ -543,6 +543,10 @@ const shots = process.env.SCREENSHOT_DIR;
           throw new Error('The short bubble keeps its own width and shares the footer’s right edge.');
         }
       });
+      await sendNow.evaluate(async button => {
+        getComputedStyle(button).paddingTop;
+        await Promise.allSettled(button.getAnimations().map(animation => animation.finished));
+      });
       const controlCenters = await queuedActions.locator('button').evaluateAll(buttons =>
         buttons.map(button => {
           const {top, height} = button.getBoundingClientRect();
@@ -550,6 +554,24 @@ const shots = process.env.SCREENSHOT_DIR;
         }));
       assert.equal(controlCenters.length, 2);
       assert(Math.abs(controlCenters[0] - controlCenters[1]) < 1, 'the two queue controls share a center line');
+      const spacing = await queuedActions.evaluate(row => {
+        const icon = row.querySelector('.am-close-x svg');
+        const {x, width} = icon.querySelector('path').getBBox();
+        const iconBox = icon.getBoundingClientRect();
+        const label = row.querySelector('.am-message-steer');
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const {left, right} = text.getBoundingClientRect();
+        return {
+          gap: left - (iconBox.left + (x + width) * iconBox.width / 24),
+          inset: label.getBoundingClientRect().right - right,
+          nudge: getComputedStyle(label).paddingTop,
+          expectedNudge: getComputedStyle(label).getPropertyValue('--am-text-nudge').trim(),
+        };
+      });
+      assert(spacing.gap >= 8 && spacing.gap <= 12, JSON.stringify(spacing));
+      assert(Math.abs(spacing.inset) < 1, JSON.stringify(spacing));
+      assert.equal(spacing.nudge, spacing.expectedNudge);
       const sendStyle = () => sendNow.evaluate(button => {
         const {backgroundColor, color} = getComputedStyle(button);
         return {backgroundColor, color};
