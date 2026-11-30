@@ -4124,8 +4124,7 @@
     let pane;
     if(kind==='welcome')pane=welcome();
     else if(kind==='loading'){
-      pane=el('div',undefined,'am-pane-loading');pane.setAttribute('role','status');pane.setAttribute('aria-label',tr('Загрузка…'));
-      const spin=el('span',undefined,'am-spinner');spin.setAttribute('aria-hidden','true');pane.append(spin);
+      pane=activityLoader('am-pane-loading',tr('Загрузка…'));
     }else{
       pane=el('div',undefined,'am-pane-empty');
       pane.append(el('p',tr('Задач пока нет'),'am-pane-empty-title am-muted'));
@@ -4298,21 +4297,15 @@
     mark.setAttribute('aria-hidden','true');
     return mark;
   }
-  function historyLoader(){
-    const loader=el('div',undefined,'am-history-loader');
+  function activityLoader(className,label){
+    const loader=el('div',undefined,className);
     loader.setAttribute('role','status');
-    loader.setAttribute('aria-label',tr('Загружаем предыдущие сообщения…'));
+    loader.setAttribute('aria-label',label);
     loader.append(activityMark());
     return loader;
   }
-  function sharedChatLoading(target,computer){
-    const spinner=el('span',undefined,'am-spinner');
-    spinner.setAttribute('aria-hidden','true');
-    const label=tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer);
-    const status=chatStatus(label,'am-shared-chat-loading');
-    status.setAttribute('role','status');
-    status.setAttribute('aria-label',label);
-    status.prepend(spinner);target.replaceChildren(status);
+  function historyLoader(){
+    return activityLoader('am-history-loader',tr('Загружаем предыдущие сообщения…'));
   }
   function showSharedChatEmpty(chat){
     chat.notice.replaceChildren(...(chat.parts.length?[]:[chatStatus(tr('Сообщений пока нет'))]));
@@ -4473,7 +4466,10 @@
     if(older)chat.olderFailed=false;
     const computer=sharedSelection().p.name;
     if(older)target.replaceChildren(historyLoader());
-    else if(!chat.known)sharedChatLoading(target,computer);
+    else if(!chat.known){
+      const label=tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer);
+      target.replaceChildren(activityLoader('am-shared-chat-loading',label));
+    }
     const retryScroll=chat.thread.scrollTop;
     // A retry replaces a visible error row. Keep the reader's original
     // position when the loader is removed, provided they did not scroll.

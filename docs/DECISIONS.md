@@ -1290,7 +1290,7 @@ Use the existing blue accent while the composer microphone is pressed. Restore t
 
 ## D-321 — Load earlier messages after scrolling past the start (T-413)
 
-Show no history loading control on opening a chat. For a chat with earlier pages, start a read after an explicit upward gesture at the top, including when the page fits. Center the muted activity mark within the scrolling thread, with equal gaps above and below that match outgoing-message spacing in the desktop layout. Use the same rotating mark next to the first-reply and thinking captions. Keep the explicit retry on an older shared page failure.
+Show no history loading control on opening a chat. For a chat with earlier pages, start a read after an explicit upward gesture at the top, including when the page fits. Center the muted activity mark within the scrolling thread, with equal gaps above and below that match outgoing-message spacing in the desktop layout. Use the same rotating mark by itself when opening a chat, with an accessible loading label. Also use it next to the first-reply and thinking captions. Keep the explicit retry on an older shared page failure.
 
 ## D-322 — Describe why a chat could not continue (T-415)
 

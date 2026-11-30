@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-413 — Use the activity mark when opening chats
+
+Codex replaced the spinner and visible loading caption with the shared muted activity mark when opening conversations. The accessible status label, shared-chat error and retry, and previous conversation during a slow switch remain available. [Draft PR 309](https://github.com/kolotiloff/kotel/pull/309).
+
 ## 2026-11-30 — T-412 / T-413 — Stable composer and history retry
 
 Codex kept the disabled microphone visible while the next conversation loads and restored dictation when a writable composer returns. Retrying an older shared page preserves the reading position through the change from the error row to the loader.

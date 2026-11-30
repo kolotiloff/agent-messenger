@@ -4,12 +4,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
+const shots = process.env.SCREENSHOT_DIR;
 
 (async () => {
   const engine = process.env.BROWSER_ENGINE || 'chromium';
   const browser = await playwright[engine].launch({headless: true});
   try {
-    const page = await browser.newPage({viewport: {width: 1200, height: 760}, locale: 'ru'});
+    const page = await browser.newPage({viewport: {width: 1200, height: 760}, locale: 'ru',
+      ...(shots ? {colorScheme:'dark',deviceScaleFactor:2} : {})});
     page.setDefaultTimeout(9000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -29,6 +31,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
     let updated = false, failOlder = true, failInitial = true, sourceOffline = false;
     const requests = [], submissions = [];
+    let releaseInitial;
+    const initial = new Promise(resolve => { releaseInitial = resolve; });
     let gap = false;
     let noteState = '';
     const noteText = 'Сообщение с третьего компьютера';
@@ -64,7 +68,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (sourceOffline) return route.fulfill({json:{state:'offline'}});
         if (failInitial) {
           failInitial = false;
-          await new Promise(resolve => setTimeout(resolve, 300));
+          await initial;
           return route.fulfill({json: {state: 'timeout'}});
         }
         if (gap) {
@@ -136,8 +140,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const message = text => thread.getByText(text, {exact: true});
     const composer = page.locator('#shared-compose');
     const retry = thread.getByRole('button', {name: 'Повторить'});
-    const loading = message('Загружаем переписку с ПК-2…');
+    const loading = thread.getByRole('status', {name:'Загружаем переписку с ПК-2…'});
     await loading.waitFor();
+    assert.equal(await loading.textContent(),'');
+    const mark = loading.locator('.am-activity-mark');
+    assert.equal(await mark.isVisible(),true);
+    assert.match(await mark.evaluate(node=>getComputedStyle(node).maskImage),/activity-mark\.png/);
+    assert.equal(await mark.evaluate(node=>getComputedStyle(node).animationName),'am-spin');
+    if (shots) await page.screenshot({path:path.join(shots,`chat-opening-${engine}.png`)});
+    releaseInitial();
     assert.equal(await composer.isVisible(), false, 'hide the composer while opening the chat');
     await message('Нет ответа от ПК-2').waitFor();
     assert.equal(await composer.isVisible(), false, 'a failed first page leaves the composer hidden');
@@ -145,6 +156,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await loading.waitFor();
     assert.equal(await composer.isVisible(), false, 'keep the composer hidden during retry');
     await message('Сообщение 29').waitFor();
+    await loading.waitFor({state:'detached'});
     await composer.waitFor();
     const composerStyles = id => page.locator(id + ' .am-compose-field').evaluate(field => {
       const {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft} = getComputedStyle(field);

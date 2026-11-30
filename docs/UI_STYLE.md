@@ -39,7 +39,7 @@ The reply footer aligns the cap-height center of its selected-font labels with t
 
 Start the scrolling conversation below its tab. Center the date as the first item in the thread, with one region gap plus one control gap both above the date and before the opening message. If a resize would leave the opening date clipped while the thread follows the end, show the opening in full.
 
-Older history uses the muted 16 px activity mark inside the scrolling thread. Center it between two copies of the outgoing-message gap. The first-reply and thinking captions use the same rotating mark with the standard control gap. Respect reduced motion.
+Older history uses the muted 16 px activity mark inside the scrolling thread. Center it between two copies of the outgoing-message gap. Opening a conversation shows the same mark on its own, with an accessible label. The first-reply and thinking captions use it with the standard control gap. Respect reduced motion.
 
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 

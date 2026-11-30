@@ -10,7 +10,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 T-415 shows a localized reason for an occupied Codex session and leaves raw diagnostics in the stored run. T-416 uses the compact Statistics tooltip for app window hints. T-417 tracks the outgoing status proposal, and T-418 tracks the duplicate question rendering.
 
-T-412 keeps the microphone icon in both native composers, reserves its slot during a chat switch, and applies the blue pressed style during recording and preparation. T-413 loads older pages on an upward gesture in own and shared chats, with the centered muted activity mark and equal spacing. Waiting for the first reply and thinking share that mark. The runtime and installed profiles were left as found. T-414 tracks a managed history default for first-time setup.
+T-412 keeps the microphone icon in both native composers, reserves its slot during a chat switch, and applies the blue pressed style during recording and preparation. T-413 loads older pages on an upward gesture in own and shared chats, with the centered muted activity mark and equal spacing. Opening a conversation shows the mark by itself. Waiting for the first reply and thinking share that mark. The runtime and installed profiles were left as found. T-414 tracks a managed history default for first-time setup.
 
 T-411 shows the yellow “Waiting for a reply” caption on the executor’s open owner question. Once answered, it becomes a neutral historical question label. A duplicate question was traced to identical public and recorded question text from one run. The merge still needs a separate fix.
 
