@@ -5367,12 +5367,27 @@
         preview=null;
         continue;
       }
-      if(preview&&item.kind==='question')items[lastTextIndex]=null;
+      if(preview&&item.kind==='question'&&item.audience!=='owner')items[lastTextIndex]=null;
       preview=null;
       const previous=items[lastTextIndex];
       const clippedCopy=previous?.kind==='text'&&previous.title!=='commentary'&&previous.text.length>=1000&&previous.text.endsWith('…')&&
          text?.startsWith(previous.text.slice(0,-1));
-      if(item.kind==='report'&&previous&&previous.run===item.run&&text?.trim()&&
+      if(item.kind==='question'&&item.verified&&item.audience==='owner'&&item.run>0&&text){
+        // Keep the recorded question for its status and attachments. Only
+        // replace a matching public message within this turn.
+        let question=item;
+        for(let i=items.length-1;i>=0;i--){
+          const candidate=items[i];
+          if(!candidate)continue;
+          if(isTurnBoundary(candidate))break;
+          if(candidate.kind==='text'&&candidate.run===item.run&&candidate.text===text){
+            items[i]=null;
+            question={...item,textPosition:candidate.textPosition};
+            break;
+          }
+        }
+        items.push(question);
+      }else if(item.kind==='report'&&previous&&previous.run===item.run&&text?.trim()&&
          (terminalStream||previous.title==='final_answer'||previous.text.trim()===text.trim()||clippedCopy)){
         // The report is authoritative while the worker is still exiting.
         // The public reply preceding the report tool can itself be commentary.

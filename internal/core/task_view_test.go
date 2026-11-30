@@ -77,7 +77,19 @@ func TestWindowViewAndTaskFeed(t *testing.T) {
 	if err := f.st.AppendTaskRunItem(r.ID, "other", "", "x", ""); err == nil {
 		t.Fatal("unknown item kind accepted")
 	}
-	f.dispose(t, r, DispositionAskOwner, "May I rename the save file?")
+	const question = "May I rename the save file?"
+	if err := f.st.AppendTaskRunItem(r.ID, "text", "commentary", question, ""); err != nil {
+		t.Fatal(err)
+	}
+	live, err := f.st.TaskFeed(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := live.Items[len(live.Items)-1]
+	if public.Kind != "text" || public.Run != r.Ordinal || public.Text != question || live.Task.OwnerQuestion != nil {
+		t.Fatalf("live text = %+v, open question = %+v", public, live.Task.OwnerQuestion)
+	}
+	f.dispose(t, r, DispositionAskOwner, question)
 	if _, err := f.st.FinishTaskRun(r.ID, cleanExit); err != nil {
 		t.Fatal(err)
 	}
@@ -106,12 +118,13 @@ func TestWindowViewAndTaskFeed(t *testing.T) {
 	for _, it := range feed.Items {
 		kinds = append(kinds, it.Kind+":"+it.Author)
 	}
-	want := "task:coordinator,text:worker,tool:worker,question:worker,answer:owner"
+	want := "task:coordinator,text:worker,tool:worker,text:worker,question:worker,answer:owner"
 	if got := join(kinds); got != want {
 		t.Fatalf("feed %s", got)
 	}
-	if !feed.Items[3].Verified || feed.Items[3].Audience != AudienceOwner {
-		t.Fatalf("question item %+v", feed.Items[3])
+	recorded := feed.Items[4]
+	if !recorded.Verified || recorded.Audience != AudienceOwner || recorded.Run != public.Run || recorded.Text != public.Text {
+		t.Fatalf("recorded question = %+v, public text = %+v", recorded, public)
 	}
 }
 

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-418 — Merge an identical owner question in the transcript
+
+Codex reproduced the duplicate with fictional data. The store returned two rows with identical text and the same run number: one from the worker's public output and one from the recorded question after run verification. The chat's feed renderer now keeps the confirmed question. Chromium and WebKit verified the live update, reopening, preservation of a previous run and distinct progress, and submission through the question endpoint. The Go fixture verified the stored rows and accepted an answer.
+
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
 Combined the latency work with the remote chat and status, notification settings and activity icon changes from PRs 304–306.
