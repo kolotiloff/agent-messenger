@@ -1189,3 +1189,7 @@ Show the selected model in the task row and executor chat from launch. As soon a
 ## D-302 — Choose how chat work is displayed
 
 Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
+
+## D-303 — Type newly streamed worker text
+
+Reveal the first grapheme as soon as a new fragment reaches the window. Reveal the rest over at most 180 ms with a slight slowdown toward the end. A later fragment immediately settles the previous one and starts its own reveal. Keep the full text in the layout while it types. The saved report and reopened history render immediately. Follow reduced motion and forced colors.

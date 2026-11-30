@@ -341,24 +341,55 @@ const shots = process.env.SCREENSHOT_DIR;
       const box=await ownerText.boundingBox();
       await ownerText.dispatchEvent('pointermove',{pointerType:'mouse',clientX:box.x+box.width/2,clientY:box.y+box.height/2,bubbles:true});
       assert.equal(await opacity(replyActions),'1','a pointer event reveals actions even without CSS hover');
-      liveChunks.push(chunk('Часть первая'));
-      await thread.getByText('Часть первая', {exact: true}).waitFor();
+      await page.evaluate(() => {
+        const requestFrame = requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = callback => {
+          if (callback.name !== 'advanceStreamTyping') return requestFrame(callback);
+          // Keep the live tail unfinished even when the fixture polls slowly.
+          const scheduledAt = performance.now();
+          window.advanceTypingFrame = elapsed => callback(scheduledAt + elapsed);
+          return requestFrame(() => {});
+        };
+      });
+      const firstChunk = '👩🏽‍💻 Часть первая';
+      const secondChunk = ' и вторая.';
+      const liveParagraph = thread.locator('.am-rich[data-streaming] p');
+      const liveTail = liveParagraph.locator('.am-live-text-pending');
+      liveChunks.push(chunk(firstChunk));
+      await thread.getByText(firstChunk, {exact: true}).waitFor();
       await thinking.waitFor({state: 'hidden'});
       assert.equal(await opacity(replyActions),'1','a refresh keeps the owner reply actions under a stationary pointer');
-      liveChunks.push(chunk(' и вторая.'));
-      await thread.getByText('Часть первая и вторая.', {exact: true}).waitFor();
+      assert.equal(await liveTail.evaluate(tail => tail.previousSibling.data), '👩🏽‍💻', 'the first grapheme appears intact immediately');
+      assert.equal(await opacity(liveTail), '0');
+      await page.evaluate(() => window.advanceTypingFrame(70));
+      assert(await liveTail.evaluate(tail => tail.previousSibling.length > '👩🏽‍💻'.length && tail.textContent.length > 0),
+        'an intermediate frame reveals more text with some letters still pending');
+      const originalParagraph = await liveParagraph.elementHandle();
+      liveChunks.push(chunk(secondChunk));
+      await thread.getByText(firstChunk + secondChunk, {exact: true}).waitFor();
+      assert.equal(await liveParagraph.evaluate((paragraph, original) => paragraph === original, originalParagraph), true);
+      assert.equal(await liveTail.evaluate(tail => tail.parentNode.previousSibling.data + tail.previousSibling.data),
+        firstChunk + ' и', 'a new delta completes the previous text before it starts typing');
+      const liveHeight = await liveParagraph.evaluate(node => node.offsetHeight);
+      await page.evaluate(() => window.advanceTypingFrame(250));
+      assert.equal(await liveTail.count(), 0);
+      assert.equal(await liveParagraph.innerText(), firstChunk + secondChunk);
+      assert.equal(await liveParagraph.evaluate(node => node.offsetHeight), liveHeight, 'settling preserves the message height');
       assert.equal(await thread.evaluate(el => el.scrollTop), 0, 'feed refresh keeps the start of the chat visible');
       await page.setViewportSize({width: 1100, height: 1300});
       await page.waitForFunction(() => {
         const thread = document.getElementById('thread');
         return thread.scrollHeight === thread.clientHeight && thread.scrollTop === 0;
       });
+      await page.emulateMedia({reducedMotion: 'reduce'});
       liveChunks.push(chunk(' Новая строка.'.repeat(900)));
       await thread.getByText(/Часть первая и вторая\. Новая строка/).waitFor();
+      assert.equal(await liveTail.count(), 0, 'reduced motion displays newly streamed text immediately');
       assert(await thread.evaluate(el => el.scrollHeight > el.clientHeight), 'the short chat now overflows');
       assert.equal(await thread.evaluate(el => el.scrollTop), 0, 'new output preserves the opening date as the chat starts overflowing');
       liveChunks.pop();
-      await thread.getByText('Часть первая и вторая.', {exact: true}).waitFor();
+      await thread.getByText(firstChunk + secondChunk, {exact: true}).waitFor();
+      await page.emulateMedia({reducedMotion: 'no-preference'});
       await page.setViewportSize({width: 1100, height: 700});
       const workerMessage=thread.locator('.am-message-group').filter({hasText:'Работаю над задачей.'});
       const workerActions=workerMessage.locator('.am-message-actions');

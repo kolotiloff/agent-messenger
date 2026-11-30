@@ -5115,10 +5115,15 @@
         if(old.matches('p')&&child.matches('p')&&!old.attributes.length&&!child.attributes.length&&
            [...old.childNodes].every(node=>node.nodeType===Node.TEXT_NODE||node.classList?.contains('am-live-text'))&&
            child.childNodes.length===1&&child.firstChild.nodeType===Node.TEXT_NODE){
-          const prior=old.textContent,text=child.textContent;
-          if(prior===text)return true;
-          old.textContent=text;
+          if(old.textContent!==child.textContent)old.textContent=child.textContent;
           return true;
+        }
+        if(old.querySelector('.am-live-text')){
+          const settled=old.cloneNode(true);
+          for(const fragment of settled.querySelectorAll('.am-live-text'))
+            fragment.replaceWith(document.createTextNode(fragment.textContent));
+          settled.normalize();
+          if(settled.isEqualNode(child))return true;
         }
         if(old.tagName!==child.tagName||old.attributes.length||child.attributes.length||
            old.childNodes.length!==1||child.childNodes.length!==1||
@@ -5133,41 +5138,82 @@
   function streamMotion(){
     return matchMedia('(prefers-reduced-motion:no-preference) and (forced-colors:none)').matches;
   }
-  let streamReveals=[];
-  function revealStreamSuffix(block,previous){
-    const pending=[];
-    for(const [i,row] of [...block.children].entries()){
-      if(!row.matches('p,pre'))continue;
-      const prior=previous[i]||'',text=row.textContent;
-      if(text===prior||!text.startsWith(prior))continue;
-      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
-      let offset=prior.length;
-      for(let node=walker.nextNode();node;node=walker.nextNode()){
-        if(offset<node.length&&!node.parentElement.closest('button'))
-          pending.push({node,offset});
-        offset=Math.max(0,offset-node.length);
+  const streamGraphemes=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+  let streamTypingFrame=0,streamTyping=[];
+  function finishStreamTyping(){
+    cancelAnimationFrame(streamTypingFrame);
+    streamTypingFrame=0;
+    for(const {fragment,text} of streamTyping){
+      const parent=fragment.parentNode;
+      if(!parent)continue;
+      fragment.replaceWith(document.createTextNode(text));
+      parent.normalize();
+    }
+    streamTyping=[];
+  }
+  function typeStreamSuffix(thread,previous){
+    const rows=[];
+    for(const block of thread.querySelectorAll('.am-rich[data-streaming]')){
+      const priorRows=previous.get(block.dataset.feedKey)||[];
+      for(const [i,row] of [...block.children].entries()){
+        const prior=priorRows[i]||'',text=row.textContent;
+        if(row.matches('p,pre')&&text.length>prior.length&&text.startsWith(prior)&&text.slice(prior.length).trim())
+          rows.push({row,offset:prior.length});
       }
     }
-    if(!pending.length)return;
-    for(const animation of streamReveals)animation.finish();
-    streamReveals=[];
-    for(const {node,offset} of pending){
-      const tail=offset?node.splitText(offset):node;
-      if(!tail.data.trim())continue;
-      const fragment=el('span',tail.data,'am-live-text');
-      tail.replaceWith(fragment);
-      const animation=fragment.animate([
-        {backgroundSize:'0% 100%, 100% 100%'},
-        {backgroundSize:'150% 100%, 100% 100%'},
-      ],{duration:180,easing:'ease-out',fill:'forwards'});
-      streamReveals.push(animation);
-      const finish=()=>{
-        const parent=fragment.parentNode;
-        if(parent){fragment.replaceWith(tail);parent.normalize();}
-        streamReveals=streamReveals.filter(active=>active!==animation);
-      };
-      animation.finished.then(finish,finish);
+    if(!rows.length){
+      if(streamTyping.length&&!streamTyping.some(({fragment})=>fragment.closest('.am-rich[data-streaming]')&&fragment.isConnected))
+        finishStreamTyping();
+      return;
     }
+    finishStreamTyping();
+    let length=0;
+    for(const {row,offset} of rows){
+      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
+      const tails=[];
+      let remaining=offset;
+      for(let node=walker.nextNode();node;node=walker.nextNode()){
+        if(remaining<node.length&&!node.parentElement.closest('button')){
+          const segments=streamGraphemes.segment(node.data);
+          // A new delta may extend the last grapheme already on screen.
+          const cluster=segments.containing(remaining);
+          const from=cluster.index===remaining?remaining:cluster.index+cluster.segment.length;
+          if(node.data.slice(from).trim())tails.push({node,from});
+        }
+        remaining=Math.max(0,remaining-node.length);
+      }
+      for(const {node,from} of tails){
+        const tail=from?node.splitText(from):node,text=tail.data;
+        const fragment=el('span',undefined,'am-live-text'),visible=document.createTextNode('');
+        // Keep the unread tail in flow so each frame uses the same wrapping.
+        const pending=el('span',text,'am-live-text-pending');
+        fragment.append(visible,pending);
+        tail.replaceWith(fragment);
+        streamTyping.push({fragment,visible,pending,text,segments:streamGraphemes.segment(text),start:length});
+        length+=text.length;
+      }
+    }
+    if(!length)return;
+    const started=performance.now(),duration=Math.min(180,length*12);
+    const first=streamTyping[0].text.search(/\S/u)+1;
+    function advanceStreamTyping(now){
+      if(now>=started+duration||!streamMotion()||
+         !streamTyping.some(({fragment})=>fragment.isConnected&&fragment.closest('.am-rich[data-streaming]'))){
+        finishStreamTyping();
+        return;
+      }
+      const remaining=1-Math.max(0,now-started)/duration;
+      const count=Math.max(first,Math.floor(length*(1-remaining**1.35)));
+      for(const {visible,pending,text,segments,start} of streamTyping){
+        const cluster=count>start&&segments.containing(count-start-1);
+        const offset=count<=start?0:cluster?cluster.index+cluster.segment.length:text.length;
+        if(visible.length===offset)continue;
+        visible.data=text.slice(0,offset);
+        pending.textContent=text.slice(offset);
+      }
+      streamTypingFrame=requestAnimationFrame(advanceStreamTyping);
+    }
+    advanceStreamTyping(started);
   }
   const feedActionText=new WeakMap();
   function keepWorkerArticle(previous,next){
@@ -5432,7 +5478,8 @@
     const workerStatusHost=at=>lastWorkerContent||workerGroup(at);
     const workerMessages=new Map(),arrivingText=[];
     const streamRows=new Map();
-    if(!fresh&&streamMotion()){
+    const animateIncoming=!fresh&&streamGraphemes&&streamMotion();
+    if(animateIncoming){
       for(const block of thread.querySelectorAll('.am-rich[data-streaming]'))
         streamRows.set(block.dataset.feedKey,[...block.children].map(row=>row.textContent));
     }
@@ -5683,10 +5730,8 @@
       return next.dataset.feedKey?.startsWith('outgoing-')&&
         (keepOutgoingDelivery(previous,next)||window.taskFiles?.sameHTMLPreviewContent(previous,next));
     });
-    if(!fresh&&streamMotion()){
-      for(const block of thread.querySelectorAll('.am-rich[data-streaming]'))
-        revealStreamSuffix(block,streamRows.get(block.dataset.feedKey)||[]);
-    }
+    if(animateIncoming)typeStreamSuffix(thread,streamRows);
+    else if(streamTyping.length)finishStreamTyping();
     if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
       for(const block of arrivingText){
         if(block.isConnected)block.animate?.([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'});
