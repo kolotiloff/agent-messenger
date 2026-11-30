@@ -4200,10 +4200,16 @@
         const status=el('div',undefined,'am-shared-chat-status');
         const list=el('div',undefined,'am-shared-chat-messages');
         const notice=el('div',undefined,'am-shared-chat-status');
-        sharedChat={key,thread,status,list,notice,peer:p.peer,task:t,parts:[],nodes:new Map(),start:0,before:'',known:'',due:0};
+        const draftKey='kotel-shared-note:'+key;
+        let draft;
+        try{draft=JSON.parse(recall(draftKey));}catch(_){}
+        $('shared-note-text').value=draft?.text||'';
+        sharedChat={key,thread,status,list,notice,peer:p.peer,task:t,parts:[],nodes:new Map(),start:0,before:'',known:'',due:0,draftKey,attempt:draft?.attempt};
+        if(sharedChat.attempt)sharedChat.sendStatus='unconfirmed';
         thread.replaceChildren(status,list,notice);
         loadSharedChat(sharedChat);
       }else sharedChat.task=t;
+      renderSharedComposer(sharedChat);
       toBottomState();
       return;
     }
@@ -4218,11 +4224,67 @@
   function closeSharedChat(){
     sharedChat?.pending?.abort();
     sharedChat=null;
+    $('shared-compose').hidden=true;
   }
   function sharedChatCurrent(chat){
     const selected=sharedSelection();
     return sharedChat===chat&&tab==='tasks'&&!draftOpen&&view?.project===project&&
       selected?.t.id===chat.task.id&&selected?.p.peer===chat.peer&&chat.thread.contains(chat.list);
+  }
+  function renderSharedComposer(chat){
+    const form=$('shared-compose'),status=$('shared-note-status'),input=$('shared-note-text');
+    const running=chat.task.state==='running'&&!chat.task.archived;
+    const show=chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
+    const revealed=form.hidden&&show;
+    form.hidden=!show;
+    if(!show)return;
+    input.readOnly=!!chat.sending;
+    const label={
+      sending:tr('Отправляем…'),
+      queued:tr('Поставлено в очередь для исполнителя'),
+      unconfirmed:tr('Отправка не подтверждена. Можно повторить без дубликата.'),
+      refused:chat.refusal,
+    }[chat.sendStatus]||(!running?tr('Задача сейчас не принимает сообщения.'):'');
+    status.hidden=!label;status.textContent=label;
+    status.classList.toggle('am-bad-text',chat.sendStatus==='refused');
+    const text=input.value.trim();
+    $('shared-note-send').disabled=!!chat.sending||!text||(!running&&chat.attempt?.text!==text);
+    if(revealed)sizeComposer(input);
+  }
+  function saveSharedDraft(chat,text){
+    remember(chat.draftKey,text||chat.attempt?JSON.stringify({text,attempt:chat.attempt}):'');
+  }
+  async function sendSharedNote(){
+    const chat=sharedChat,input=$('shared-note-text');
+    if(!chat||!sharedChatCurrent(chat)||$('shared-compose').hidden||$('shared-note-send').disabled)return;
+    const text=input.value.trim();
+    if(chat.attempt?.text!==text)chat.attempt={text,id:'window-'+crypto.randomUUID()};
+    const attempt=chat.attempt;
+    saveSharedDraft(chat,input.value);
+    chat.sending=true;chat.sendStatus='sending';renderSharedComposer(chat);
+    let result;
+    try{
+      ({result}=await postAPI('/api/shared-task-note',{peer:chat.peer,task:chat.task.id,op_id:attempt.id,text},12000));
+    }catch(_){}
+    chat.sending=false;
+    // A reload or tab change while the request was pending can create a new
+    // view of this draft. Never replace that view's newer text or attempt.
+    const current=sharedChat?.key===chat.key?sharedChat:null;
+    let saved;
+    try{saved=JSON.parse(recall(chat.draftKey));}catch(_){}
+    if(current!==chat&&saved?.attempt?.id!==attempt.id)return;
+    const target=current||chat;
+    const accepted=result?.state==='queued',refused=result?.state==='refused';
+    target.sendStatus=accepted?'queued':refused?'refused':'unconfirmed';
+    target.refusal=result?.reason?tr(result.reason):tr('Задача сейчас не принимает сообщения.');
+    const value=current?input.value:saved?.text||text;
+    const clear=accepted&&value.trim()===text;
+    if(accepted||refused)target.attempt=undefined;
+    saveSharedDraft(target,clear?'':value);
+    if(!current)return;
+    if(clear){input.value='';sizeComposer(input);}
+    renderSharedComposer(target);
+    if(accepted){target.due=0;loadSharedChat(target);}
   }
   function sharedChatStatus(target,label,action){
     const content=action?el('button',label,'am-plain'):el('span',label,'am-muted');
@@ -4282,13 +4344,20 @@
         const body=el('div',undefined,'am-message-body');
         const meta=el('div',undefined,'am-meta');
         const provider=worker?chat.task.agent:item.sender_agent;
-        const name=worker?(names[provider]||provider):item.author==='owner'?tr('Владелец'):(shortNames[provider]||tr('Координатор'));
+        const name=worker?(names[provider]||provider):item.sender_computer||(item.author==='owner'?tr('Владелец'):(shortNames[provider]||tr('Координатор')));
         const model=worker?chat.task.model:item.sender_model;
         if(provider&&names[provider])meta.append(messageAvatar(provider));
         meta.append(messageAuthor(name,model?modelName(model):''));
         const time=el('time',clock(item.at),'am-small am-muted');
         if(item.at)time.dateTime=item.at;
         meta.append(time);
+        if(item.sender_computer&&item.kind==='note'){
+          const state={
+            pending:[tr('В очереди'),'am-status-wait'],sent:[tr('В очереди'),'am-status-wait'],
+            delivered:[tr('Передано исполнителю'),'am-status-good'],undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
+          }[item.state];
+          if(state)meta.append(el('span',state[0],'am-small '+state[1]));
+        }
         const content=el('div',undefined,'am-message-content');
         content.append(richText(text,undefined,undefined,false));body.append(meta,content);row.append(body);node.append(row);
       }
@@ -4346,6 +4415,7 @@
       return;
     }
     chat.loadingOlder=older;
+    const queued=chat.sendStatus==='queued';
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),12000);
     chat.pending=controller;
@@ -4378,6 +4448,10 @@
       }else{
         if(page.state==='timeout')failureMessage=tr('Компьютер-источник не ответил');
         throw Error('chat unavailable');
+      }
+      if(queued&&!older&&chat.sendStatus==='queued'){
+        chat.sendStatus='';
+        renderSharedComposer(chat);
       }
       chat.due=Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
     }catch(_){
@@ -5590,7 +5664,7 @@
       if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
       appendMessageTime(g,meta,it.at,it.text,!!provider,delivery);out.push(g);
     };
-    const outgoingOwner=(it,delivery)=>outgoing(it,taskSidebarPreview?'':tr('Вы'),'','','',delivery);
+    const outgoingOwner=(it,delivery)=>outgoing(it,it.sender_computer||(taskSidebarPreview?'':tr('Вы')),'','','',delivery);
     const outgoingCoordinator=(it,delivery)=>{
       const sender=shortNames[it.sender_agent];
       outgoing(it,sender||(taskSidebarPreview?'':tr('Координатор')),sender?tr('координатор'):'',sender?it.sender_model:'',sender?it.sender_agent:'',delivery);
@@ -8471,6 +8545,17 @@
   splitter($('task-panel'),tr('Ширина списка задач'),'--am-queue',taskSidebarPreview?sidebarDefault:290,200,520,-1);
   // A click on empty space in the sidebar shows all computers' tasks again.
   root.querySelector('.am-sidebar').addEventListener('click',event=>{if(computerFilter&&!event.target.closest('.am-machine-card,.am-project,.am-side-bottom,.am-splitter,button,select,input,a,[popover]'))clearComputer();});
+  $('shared-compose').addEventListener('submit',e=>{e.preventDefault();sendSharedNote();});
+  $('shared-note-text').addEventListener('input',e=>{
+    const chat=sharedChat;
+    if(!chat)return;
+    saveSharedDraft(chat,e.target.value);
+    if(chat.sendStatus!=='unconfirmed')chat.sendStatus='';
+    sizeComposer(e.target);renderSharedComposer(chat);
+  });
+  $('shared-note-text').addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();sendSharedNote();}
+  });
   $('answer-text').addEventListener('input',()=>{sizeAnswer();answerControls();});
   $('answer-send').addEventListener('click',sendAnswer);
   // Enter sends; Shift+Enter adds a line. An IME composition keeps its Enter.

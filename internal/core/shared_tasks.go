@@ -56,6 +56,7 @@ type NetTask struct {
 	FinishedAt    string                      `json:"finished_at,omitempty"`
 	Archived      bool                        `json:"archived,omitempty"`
 	Edit          *brokerapi.TaskEditRevision `json:"edit,omitempty"`
+	ChatWrite     bool                        `json:"chat_write,omitempty"`
 	Chat          bool                        `json:"chat,omitempty"`
 	KeepOpen      bool                        `json:"keep_open,omitempty"`
 	Report        string                      `json:"report,omitempty"`
@@ -150,7 +151,7 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
 			t.Model = ""
 		}
 		t.Edit = &revision
-		t.Chat = true
+		t.Chat, t.ChatWrite = true, true
 		t.Title, t.Report = clip(t.Title, MaxSharedTitle), clip(t.Report, MaxSharedReport)
 		out = append(out, t)
 	}

@@ -71,6 +71,30 @@ func TestSharedTaskLists(t *testing.T) {
 	}
 }
 
+func TestSharedTaskWritingFallsBackToReading(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var input sharedRequest
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || len(input.Tasks) != 1 || input.Tasks[0].ChatWrite {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if !input.Tasks[0].Chat {
+			t.Error("read capability was dropped along with write")
+		}
+		writeJSON(w, http.StatusOK, sharedResponse{BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"})
+	}))
+	defer server.Close()
+	fingerprint := sha256.Sum256(server.Certificate().Raw)
+	conn := Connection{Address: strings.TrimPrefix(server.URL, "https://"), Fingerprint: hex.EncodeToString(fingerprint[:]), BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"}
+	tasks := []SharedTask{{ID: "task-1", Project: "Game", Title: "Work", Agent: "codex", State: "running",
+		CreatedAt: "2026-11-19T09:19:00Z", Chat: true, ChatWrite: true}}
+	if _, err := PostSharedTasks(ctx(t), conn, tasks); err != nil || calls.Load() != 2 || !tasks[0].ChatWrite {
+		t.Fatalf("legacy broker read fallback: %d posts, %v", calls.Load(), err)
+	}
+}
+
 func TestSharedTaskDetailsWithLegacyBroker(t *testing.T) {
 	const brokerID = "brk-0000000000000000"
 	const deviceID = "dev-0000000000000000"

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -50,6 +51,7 @@ type SharedTask struct {
 	FinishedAt    string            `json:"finished_at,omitempty"`
 	Archived      bool              `json:"archived,omitempty"`
 	Edit          *TaskEditRevision `json:"edit,omitempty"`
+	ChatWrite     bool              `json:"chat_write,omitempty"`
 	Chat          bool              `json:"chat,omitempty"`
 	KeepOpen      bool              `json:"keep_open,omitempty"`
 	// Report is the beginning of the worker's report.
@@ -218,6 +220,16 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 	var out sharedResponse
 	client := pinnedClient(c.Fingerprint)
 	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
+		if slices.ContainsFunc(tasks, func(t SharedTask) bool { return t.ChatWrite }) {
+			tasks = slices.Clone(tasks)
+			for i := range tasks {
+				tasks[i].ChatWrite = false
+			}
+			out = sharedResponse{}
+			code, err = call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+		}
+	}
 	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
 		// Older brokers strictly decode fields. Retain the summary on them.
 		for _, t := range tasks {

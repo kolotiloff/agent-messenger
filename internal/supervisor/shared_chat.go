@@ -14,22 +14,26 @@ import (
 const (
 	sharedChatRequest = "shared_chat_request"
 	sharedChatReply   = "shared_chat_reply"
+	sharedNoteRequest = "shared_note_request"
+	sharedNoteReply   = "shared_note_reply"
 	sharedChatWait    = 8 * time.Second
 )
 
 type sharedChatMessage struct {
-	Kind   string               `json:"kind"`
-	Task   string               `json:"task"`
-	ID     string               `json:"id"`
-	Before string               `json:"before,omitempty"`
-	After  string               `json:"after,omitempty"`
-	Known  string               `json:"known,omitempty"`
-	Page   *core.SharedChatPage `json:"page,omitempty"`
+	Kind   string                 `json:"kind"`
+	Task   string                 `json:"task"`
+	ID     string                 `json:"id"`
+	Before string                 `json:"before,omitempty"`
+	After  string                 `json:"after,omitempty"`
+	Known  string                 `json:"known,omitempty"`
+	Page   *core.SharedChatPage   `json:"page,omitempty"`
+	Note   *core.SharedNote       `json:"note,omitempty"`
+	Result *core.SharedNoteResult `json:"result,omitempty"`
 }
 
 type sharedChatRead struct {
-	broker, peer, task string
-	reply              chan core.SharedChatPage
+	broker, peer, task, kind string
+	reply                    chan sharedChatMessage
 }
 
 type sharedChatReads struct {
@@ -52,15 +56,48 @@ func (s *Supervisor) SharedTaskChat(ctx context.Context, peer, task, before, kno
 	if err != nil || state != "ready" {
 		return core.SharedChatPage{State: state}, err
 	}
+	reply, state, err := s.exchangeSharedChat(ctx, network, peer, "chat-request:", sharedChatReply,
+		sharedChatMessage{Kind: sharedChatRequest, Task: task, Before: before, Known: known, After: after})
+	if reply.Page != nil {
+		return *reply.Page, nil
+	}
+	return core.SharedChatPage{State: state}, err
+}
+
+func (s *Supervisor) SendSharedTaskNote(ctx context.Context, note core.SharedNote) (core.SharedNoteResult, error) {
+	unconfirmed := core.SharedNoteResult{State: "unconfirmed"}
+	if s.server == nil || !note.Valid() {
+		return unconfirmed, nil
+	}
+	network, ok := s.server.Network()
+	if !ok {
+		return unconfirmed, nil
+	}
+	state, err := s.store.SharedNoteSource(network.BrokerID, note.Peer, note.Task)
+	if err != nil || state != "ready" {
+		return unconfirmed, err
+	}
+	peer := note.Peer
+	note.Peer = ""
+	reply, _, err := s.exchangeSharedChat(ctx, network, peer, "chat-note-request:", sharedNoteReply,
+		sharedChatMessage{Kind: sharedNoteRequest, Task: note.Task, Note: &note})
+	if reply.Result != nil {
+		return *reply.Result, nil
+	}
+	return unconfirmed, err
+}
+
+func (s *Supervisor) exchangeSharedChat(ctx context.Context, network broker.Network, peer, prefix, replyKind string, body sharedChatMessage) (sharedChatMessage, string, error) {
 	id, err := core.NewSessionUUID()
 	if err != nil {
-		return unavailable, err
+		return sharedChatMessage{}, "unavailable", err
 	}
-	read := sharedChatRead{network.BrokerID, peer, task, make(chan core.SharedChatPage, 1)}
+	body.ID = id
+	read := sharedChatRead{network.BrokerID, peer, body.Task, replyKind, make(chan sharedChatMessage, 1)}
 	s.sharedChat.mu.Lock()
 	if len(s.sharedChat.pending) >= 16 {
 		s.sharedChat.mu.Unlock()
-		return core.SharedChatPage{State: "busy"}, nil
+		return sharedChatMessage{}, "busy", nil
 	}
 	if s.sharedChat.pending == nil {
 		s.sharedChat.pending = make(map[string]sharedChatRead)
@@ -75,62 +112,90 @@ func (s *Supervisor) SharedTaskChat(ctx context.Context, peer, task, before, kno
 
 	ctx, cancel := context.WithTimeout(ctx, sharedChatWait)
 	defer cancel()
-	raw, _ := json.Marshal(sharedChatMessage{Kind: sharedChatRequest, Task: task, ID: id, Before: before, Known: known, After: after})
-	if err := s.server.Send(ctx, network, peer, "chat-request:"+id, raw); err != nil {
-		return unavailable, nil
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return sharedChatMessage{}, "unavailable", err
+	}
+	if err := s.server.Send(ctx, network, peer, prefix+id, raw); err != nil {
+		return sharedChatMessage{}, "unavailable", nil
 	}
 	select {
-	case page := <-read.reply:
-		return page, nil
+	case reply := <-read.reply:
+		return reply, "", nil
 	case <-ctx.Done():
-		return core.SharedChatPage{State: "timeout"}, nil
+		return sharedChatMessage{}, "timeout", nil
 	case <-s.ctx.Done():
-		return unavailable, nil
+		return sharedChatMessage{}, "unavailable", nil
 	}
 }
 
 func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Network, m broker.Message) (bool, error) {
 	var body sharedChatMessage
-	if json.Unmarshal(m.Body, &body) != nil || (body.Kind != sharedChatRequest && body.Kind != sharedChatReply) {
+	if json.Unmarshal(m.Body, &body) != nil || (body.Kind != sharedChatRequest && body.Kind != sharedChatReply && body.Kind != sharedNoteRequest && body.Kind != sharedNoteReply) {
 		return false, nil
+	}
+	if body.Kind == sharedNoteRequest && len(m.Body) <= broker.MaxMessageBody &&
+		validSharedChatRequest(m, "chat-note-request:", body.ID) && body.Note != nil &&
+		body.Note.Peer == "" && body.Note.Task == body.Task && body.Note.Valid() {
+		result, err := s.store.AcceptSharedNote(network.BrokerID, m.From, *body.Note)
+		if err != nil {
+			return true, err
+		}
+		fresh, err := s.store.ConsumeSharedChatDelivery(network.BrokerID, m.Seq)
+		if err == nil && fresh {
+			s.sendSharedChatReply(ctx, network, m.From, "chat-note-reply:", sharedChatMessage{
+				Kind: sharedNoteReply, Task: body.Task, ID: body.ID, Result: &result,
+			})
+		}
+		return true, err
 	}
 	fresh, err := s.store.ConsumeSharedChatDelivery(network.BrokerID, m.Seq)
 	if err != nil || !fresh {
 		return true, err
 	}
 	switch body.Kind {
-	case sharedChatReply:
-		if m.OpID != "chat-reply:"+body.ID || body.Page == nil || len(m.Body) > core.SharedChatPageBytes {
+	case sharedChatReply, sharedNoteReply:
+		validPage := body.Kind == sharedChatReply && m.OpID == "chat-reply:"+body.ID &&
+			body.Page != nil && len(m.Body) <= core.SharedChatPageBytes
+		validNote := body.Kind == sharedNoteReply && m.OpID == "chat-note-reply:"+body.ID &&
+			body.Result != nil && (body.Result.State == "queued" || body.Result.State == "refused") && len(m.Body) <= 1024
+		if !validPage && !validNote {
 			return true, nil
 		}
 		s.sharedChat.mu.Lock()
 		read, ok := s.sharedChat.pending[body.ID]
-		if ok && read.broker == network.BrokerID && read.peer == m.From && read.task == body.Task {
+		if ok && read.broker == network.BrokerID && read.peer == m.From && read.task == body.Task && read.kind == body.Kind {
 			delete(s.sharedChat.pending, body.ID)
-			read.reply <- *body.Page
+			read.reply <- body
 		}
 		s.sharedChat.mu.Unlock()
 	case sharedChatRequest:
-		if len(m.Body) > 1024 || len(body.ID) != 36 || strings.ContainsAny(body.ID, "\r\n") || m.OpID != "chat-request:"+body.ID ||
+		if len(m.Body) > 1024 || !validSharedChatRequest(m, "chat-request:", body.ID) ||
 			len(body.Before) > 64 || len(body.Known) > 32 || len(body.After) > 64 || (body.Before != "" && (body.Known != "" || body.After != "")) {
-			return true, nil
-		}
-		// At is assigned by the broker. Drop old reads after a reconnect.
-		at, err := time.Parse(time.RFC3339Nano, m.At)
-		if err != nil || time.Since(at) > 2*sharedChatWait {
 			return true, nil
 		}
 		page, err := s.store.ReadSharedChat(network.BrokerID, m.From, body.Task, body.Before, body.Known, body.After)
 		if err != nil {
 			page = core.SharedChatPage{State: "unavailable"}
 		}
-		raw, _ := json.Marshal(sharedChatMessage{Kind: sharedChatReply, Task: body.Task, ID: body.ID, Page: &page})
-		if len(raw) <= core.SharedChatPageBytes {
-			call, cancel := context.WithTimeout(ctx, time.Second)
-			defer cancel()
-			// A delayed or undelivered read expires in the requesting window.
-			_ = s.server.Send(call, network, m.From, "chat-reply:"+body.ID, raw)
-		}
+		s.sendSharedChatReply(ctx, network, m.From, "chat-reply:", sharedChatMessage{Kind: sharedChatReply, Task: body.Task, ID: body.ID, Page: &page})
 	}
 	return true, nil
+}
+
+func validSharedChatRequest(m broker.Message, prefix, id string) bool {
+	// The broker assigns At. An expired request must not enqueue a late note.
+	at, err := time.Parse(time.RFC3339Nano, m.At)
+	return err == nil && time.Since(at) <= 2*sharedChatWait && len(id) == 36 &&
+		!strings.ContainsAny(id, "\r\n") && m.OpID == prefix+id
+}
+
+func (s *Supervisor) sendSharedChatReply(ctx context.Context, network broker.Network, peer, prefix string, body sharedChatMessage) {
+	raw, err := json.Marshal(body)
+	if err != nil || len(raw) > core.SharedChatPageBytes {
+		return
+	}
+	call, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_ = s.server.Send(call, network, peer, prefix+body.ID, raw)
 }

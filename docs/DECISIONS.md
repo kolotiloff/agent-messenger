@@ -1196,3 +1196,11 @@ Compact is the default window preference. Detailed opens completed work and show
 Serve the text from the computer that published the task. Accept reads from a current paired computer for a task in the origin's latest publication, while the task is still visible there. The project window opens its shared task at the latest messages. Pages are limited to 64 KiB with a cursor tied to the transcript prefix. An unchanged feed returns a small acknowledgement. A changed feed supplies the affected suffix when its cursor still matches.
 
 The relay carries requests and replies in the authenticated mailbox. The viewing computer holds its transcript only in the open window. Older brokers and sources keep the summary view. Inline file or HTML actions, attachments, work details, offline history and task control are outside this phase.
+
+## D-304 — Send ordinary text through the shared task origin
+
+A paired computer sends ordinary text to the computer that published the running task. The origin checks the paired sender and current publication. It records the outcome and queues the note in one project transaction. A retry from the same peer with the same task, operation ID and text receives the stored decision. The receiver supplies the author name from the authenticated peer record.
+
+The note follows the existing owner-note queue to the assigned worker. The origin confirms queue acceptance. The executor confirms delivery when the worker requests its brief with the note. If the task stops before handing over a queued note, the executor reports that outcome. An executor that supports notes but predates delivery confirmations treats the text as a coordinator note, so the same late message cannot resume a finished task. The chat keeps queue acceptance until there is evidence of another outcome.
+
+The composer keeps the draft after an unconfirmed response and uses the same operation ID for a retry of the same text. It sends only on user action. The shared-task list advertises write support separately from read support. A relay that understands only the first transcript protocol keeps read access. Replies to specific worker questions, attachments and task controls remain separate.

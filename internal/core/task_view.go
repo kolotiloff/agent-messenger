@@ -674,14 +674,15 @@ type FeedItem struct {
 	// Kind: task, answer, note, text, tool, command_start, command_end, question, report, outcome.
 	Kind string `json:"kind"`
 	// Author: coordinator, owner, worker or messenger.
-	Author      string `json:"author"`
-	SenderAgent string `json:"sender_agent,omitempty"`
-	SenderModel string `json:"sender_model,omitempty"`
-	Title       string `json:"title,omitempty"`
-	Description string `json:"description,omitempty"`
-	Text        string `json:"text"`
-	At          string `json:"at"`
-	Run         int    `json:"run,omitempty"`
+	Author         string `json:"author"`
+	SenderComputer string `json:"sender_computer,omitempty"`
+	SenderAgent    string `json:"sender_agent,omitempty"`
+	SenderModel    string `json:"sender_model,omitempty"`
+	Title          string `json:"title,omitempty"`
+	Description    string `json:"description,omitempty"`
+	Text           string `json:"text"`
+	At             string `json:"at"`
+	Run            int    `json:"run,omitempty"`
 	// Verified is false for a worker's report or question that was not
 	// published because its run failed verification.
 	Verified bool   `json:"verified"`

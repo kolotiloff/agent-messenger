@@ -823,6 +823,7 @@ type StartTaskRequest struct {
 // MessageSender identifies the coordinator chat that wrote one task message.
 type MessageSender struct {
 	Agent, Model string
+	Computer     string
 }
 
 func coordinatorSender(by string, senders []MessageSender) MessageSender {
@@ -1114,7 +1115,9 @@ func insertTaskRun(tx *sql.Tx, task string, ordinal int, kind, input string, sen
 	// T-085: what the owner wrote while the task worked goes with the next
 	// run of the same conversation, whatever started it.
 	if ordinal > 1 {
-		notes, err := tx.Exec(`UPDATE task_owner_notes SET state='delivered',run_id=? WHERE task_id=? AND state='pending'`, run, task)
+		notes, err := tx.Exec(`UPDATE task_owner_notes SET run_id=?, state=CASE
+ WHEN EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id) THEN 'sent'
+ ELSE 'delivered' END WHERE task_id=? AND state='pending'`, run, task)
 		if err != nil {
 			return err
 		}
@@ -1351,6 +1354,9 @@ func setTaskState(tx *sql.Tx, task, state, detail string) error {
 	// nothing sends them again by itself (T-085).
 	switch state {
 	case "done", "failed", "cancelled", "blocked", "interrupted":
+		if err := updateSharedNotes(tx, task, "", "undelivered"); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE task_owner_notes SET state='undelivered' WHERE task_id=? AND state='pending'`, task); err != nil {
 			return err
 		}
@@ -1812,8 +1818,14 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 				"For a conversational question, put the actual answer in report.text. Skip task receipts, delivery confirmations and boilerplate about files or tests. " +
 				"For requested work, report the result and relevant checks. Use ask_owner for clarification. The owner sees the report as your reply.")
 		}
-		_, err = tx.Exec(`UPDATE task_runs SET read_seen=1 WHERE id=?`, run)
-		return err
+		seen, err := tx.Exec(`UPDATE task_runs SET read_seen=1 WHERE id=? AND read_seen=0`, run)
+		if err != nil || b.OwnerNotes == "" {
+			return err
+		}
+		if count, err := seen.RowsAffected(); err != nil || count == 0 {
+			return err
+		}
+		return updateSharedNotes(tx, t.ID, run, "delivered")
 	})
 	return b, err
 }

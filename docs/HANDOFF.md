@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-156 adds read-only task chat for a third paired computer. The origin serves a bounded text page on demand. A reader opens at the end, can scroll back while holding its reading position, and receives changes while the chat remains open. Chromium and WebKit fixtures and a three-client loopback with both storage layouts cover the flow. Physical-device acceptance, attachments and third-computer task actions remain open.
+T-156 adds on-demand task chat and ordinary text messages for a third paired computer (D-303, D-304, draft PR #299). The chat opens at the newest text and pages back on scroll. The origin records each send once and forwards through the existing worker queue. The chat shows the sending computer, queue acceptance, and delivery when the executor requests a brief containing the note. A missing confirmation leaves a draft that can be retried by hand. Loopback and browser fixtures cover the flow. Physical-device acceptance, answers to worker questions, attachments, and other third-computer task actions remain open.
 
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // Notes to a worker on another computer (T-149). The note
@@ -65,15 +66,18 @@ func noteRemoteTask(machine, tx *sql.Tx, t Task, remote netLink, opID, text, aut
 	if _, err := tx.Exec(`INSERT INTO task_owner_notes(id,task_id,op_id,text,state,created_at,author,sender_agent,sender_model) VALUES (?,?,?,?,'sent',?,?,?,?)`, "note-"+id[:16], t.ID, opID, text, now(), author, sender.Agent, sender.Model); err != nil {
 		return err
 	}
-	msg := netBody{Kind: "note", Task: t.ID, OpID: opID, Text: text, SenderAgent: sender.Agent, SenderModel: sender.Model}
-	if author == AudienceOwner {
+	msg := netBody{Kind: "note", Task: t.ID, OpID: opID, Text: text, SenderAgent: sender.Agent, SenderModel: sender.Model, NoteComputer: sender.Computer}
+	// Older executors interpret an owner note as a follow-up to a
+	// finished task. Send shared notes as coordinator notes on that wire;
+	// newer executors recover the actual author from NoteComputer.
+	if author == AudienceOwner && sender.Computer == "" {
 		msg.By = AudienceOwner
 	}
 	if err := enqueueTaskMessage(machine, tx, remote, "note."+opID, t.ID, opID, msg); err != nil {
 		return err
 	}
 	if author == AudienceOwner {
-		return ownerNoteEvent(tx, t, text)
+		return ownerNoteEvent(tx, t, text, sender.Computer)
 	}
 	return nil
 }
@@ -85,14 +89,27 @@ func applyNote(machine, tx *sql.Tx, from netLink, b netBody) error {
 	if err != nil || !ok {
 		return err
 	}
+	computer := clip(strings.Join(strings.Fields(b.NoteComputer), " "), MaxComputerName)
+	shared := computer != "" && netRef.MatchString(b.OpID) && strings.HasPrefix(b.OpID, "shn-")
 	author := AudienceCoordinator
-	if b.By == AudienceOwner {
+	if b.By == AudienceOwner || shared {
 		author = AudienceOwner
 	}
 	err = savepoint(tx, func() error {
+		if shared && (t.State != "running" || t.CancelRequested || len(b.Attachments) != 0) {
+			return fmt.Errorf("%w: the task no longer accepts this message", ErrRejected)
+		}
 		op := "net:" + from.broker + ":" + from.peer + ":" + b.OpID
 		return withMessageAttachments(tx, t.ID, op, "note", b.Text, b.Attachments, func() error {
-			return addNoteTx(machine, tx, t.ID, "", op, b.Text, author, true, nil, MessageSender{Agent: b.SenderAgent, Model: b.SenderModel})
+			if err := addNoteTx(machine, tx, t.ID, "", op, b.Text, author, true, nil, MessageSender{Agent: b.SenderAgent, Model: b.SenderModel}); err != nil {
+				return err
+			}
+			if !shared {
+				return nil
+			}
+			_, err := tx.Exec(`INSERT INTO task_shared_notes(operation,task_id,computer,remote_op)
+ VALUES (?,?,?,?) ON CONFLICT(operation) DO NOTHING`, op, t.ID, computer, b.OpID)
+			return err
 		})
 	})
 	if errors.Is(err, ErrRejected) {

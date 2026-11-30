@@ -55,6 +55,22 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/shared-task-chat?peer=host&task=task-1&before=2.key&known=version", ""); code != 400 {
 		t.Fatalf("mixed shared chat cursors: %d", code)
 	}
+	if code, body := do("POST", "/api/shared-task-note", `{"peer":"host","task":"task-1","op_id":"note-1","text":"Hello"}`); code != 200 || !strings.Contains(body, `"result"`) {
+		t.Fatalf("shared note %d %s", code, body)
+	}
+	req = got[len(got)-1]
+	if req.Cmd != "shared-task-note" || req.Computer != "host" || req.MessageID != "task-1" || req.Confirmation != "note-1" || req.Text != "Hello" {
+		t.Fatalf("shared note request: %+v", req)
+	}
+	for _, payload := range []string{
+		`{"peer":"host","task":"task-1","op_id":"note-1","text":" "}`,
+		`{"peer":"host","task":"task-1","text":"Hello"}`,
+		`{"peer":"host","task":"task-1","op_id":"note-1","text":"Hello","attachments":[]}`,
+	} {
+		if code, _ := do("POST", "/api/shared-task-note", payload); code != 400 {
+			t.Fatalf("invalid shared note: %d", code)
+		}
+	}
 	if code, _ := do("POST", "/api/codex-composer-commands", `{"project":"Game","model":"model[effort=medium]"}`); code != 200 ||
 		got[len(got)-1].Cmd != "codex-composer-commands" || got[len(got)-1].Project != "Game" || got[len(got)-1].Model != "model[effort=medium]" {
 		t.Fatalf("composer capability %d %+v", code, got[len(got)-1])

@@ -178,7 +178,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" || request.Cmd == "codex-composer-commands" {
+			if request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" || request.Cmd == "codex-composer-commands" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -623,6 +623,21 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "shared-task-note":
+		h, ok := handler.(interface {
+			SendSharedTaskNote(context.Context, core.SharedNote) (core.SharedNoteResult, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		result, err := h.SendSharedTaskNote(ctx, core.SharedNote{
+			Peer: request.Computer, Task: request.MessageID, ID: request.Confirmation, Text: request.Text,
+		})
+		if err != nil {
+			result = core.SharedNoteResult{State: "unconfirmed"}
+		}
+		raw, _ := json.Marshal(result)
+		return Response{OK: true, Overview: raw}
 	case "shared-task-chat":
 		h, ok := handler.(interface {
 			SharedTaskChat(context.Context, string, string, string, string, string) (core.SharedChatPage, error)

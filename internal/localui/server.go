@@ -304,7 +304,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			// The owner chooses in the system's own dialog.
 			deadline = pickerDeadline
 		}
-		if r.URL.Path == "/api/shared-task-chat" {
+		if r.URL.Path == "/api/shared-task-chat" || r.URL.Path == "/api/shared-task-note" {
 			deadline = 11 * time.Second
 		}
 		if r.URL.Path == "/api/window-changes" {
@@ -330,7 +330,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				return
 			}
 			limit := int64(64 << 10)
-			if r.URL.Path == "/api/task-start" || r.URL.Path == "/api/task-answer" || r.URL.Path == "/api/task-note" {
+			if r.URL.Path == "/api/task-start" || r.URL.Path == "/api/task-answer" || r.URL.Path == "/api/task-note" || r.URL.Path == "/api/shared-task-note" {
 				// Include task text, escaping and base64 attachment overhead.
 				limit = 512 << 10
 			}
@@ -756,7 +756,7 @@ func taskMutation(path string) bool {
 	switch path {
 	case "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
 		return true
-	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
+	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/shared-task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true
 	}
 	return false
@@ -770,6 +770,12 @@ func validTaskHistoryFilter(agent, computer string) bool {
 
 func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bool) {
 	switch path {
+	case "/api/shared-task-note":
+		var note core.SharedNote
+		if decoder.Decode(&note) != nil || !note.Valid() || note.Peer == "" || len(note.Peer) > 64 {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "shared-task-note", Computer: note.Peer, MessageID: note.Task, Confirmation: note.ID, Text: note.Text}, true
 	case "/api/codex-composer-commands":
 		var input *struct {
 			Project string `json:"project"`

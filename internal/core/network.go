@@ -200,6 +200,7 @@ type netBody struct {
 	Task             string           `json:"task"`
 	Project          string           `json:"project,omitempty"`
 	Agent            string           `json:"agent,omitempty"`
+	NoteComputer     string           `json:"note_computer,omitempty"`
 	SenderAgent      string           `json:"sender_agent,omitempty"`
 	SenderModel      string           `json:"sender_model,omitempty"`
 	Title            string           `json:"title,omitempty"`
@@ -1186,10 +1187,10 @@ func (s *Store) NetDeliveryRefused(message NetOutgoing) error {
 
 func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) error {
 	return s.tx(func(tx *sql.Tx) error {
-		var kind, task, to, msgBroker string
-		err := tx.QueryRow(`SELECT kind,task_id,recipient,broker FROM net_outbox WHERE seq=?
+		var kind, task, to, msgBroker, storedOp string
+		err := tx.QueryRow(`SELECT kind,task_id,recipient,broker,op_id FROM net_outbox WHERE seq=?
  AND (?='' OR op_id=?) AND (?='' OR broker=?) AND (?='' OR recipient=?)`,
-			seq, opID, opID, broker, broker, recipient, recipient).Scan(&kind, &task, &to, &msgBroker)
+			seq, opID, opID, broker, broker, recipient, recipient).Scan(&kind, &task, &to, &msgBroker, &storedOp)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -1228,6 +1229,9 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 		}
 		if kind == "update_cancel_request" {
 			return applyUpdateCancellationResult(tx, netLink{broker: msgBroker, peer: to, task: task}, netBody{State: UpdateFailed, Text: "the computer is no longer in the network"})
+		}
+		if kind == "note" && strings.HasPrefix(storedOp, "note.shn-") {
+			return applySharedNoteStatus(tx, task, strings.TrimPrefix(storedOp, "note."), "undelivered")
 		}
 		var project, state string
 		if err := tx.QueryRow(`SELECT project,state FROM tasks WHERE id=?`, task).Scan(&project, &state); err != nil {
@@ -1678,6 +1682,8 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "failed", why, "")
 	case "continue_refused":
 		return continueNotRun(tx, t, name+" did not continue the task: "+clip(b.Reason, 2000))
+	case sharedNoteStatusKind:
+		return applySharedNoteStatus(tx, t.ID, b.OpID, b.State)
 	case "note_refused":
 		return noteRefused(tx, t, name, b)
 	case "answer_refused":
@@ -1880,7 +1886,7 @@ func NetDescribe(body []byte) (desc string, progress bool) {
 // parkedKinds are the replies of the computer that runs another computer's
 // task. When their recipient is not in the network, they are parked, not
 // dropped (T-146).
-var parkedKinds = map[string]bool{"event": true, "accepted": true, "refused": true, "answer_refused": true, "continue_refused": true, "note_refused": true, "output": true, "ran_model": true, "run_usage": true, "rename_task": true, "archive_task": true}
+var parkedKinds = map[string]bool{"event": true, "accepted": true, "refused": true, "answer_refused": true, "continue_refused": true, "note_refused": true, sharedNoteStatusKind: true, "output": true, "ran_model": true, "run_usage": true, "rename_task": true, "archive_task": true}
 
 // parkedPrefix marks the broker of a parked message, so it is not sent
 // until its recipient is back.

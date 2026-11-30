@@ -59,7 +59,8 @@ func enableChatCoordinator(tx *sql.Tx, project, task, text string) error {
 
 func enableChatCoordinatorFromNotes(tx *sql.Tx, task, run string) error {
 	rows, err := tx.Query(`SELECT t.project,n.text FROM task_owner_notes n JOIN tasks t ON t.id=n.task_id
- WHERE n.task_id=? AND n.run_id=? AND n.author=? AND t.sender_agent=? AND t.origin_peer IS NULL`, task, run, AudienceOwner, AudienceOwner)
+ WHERE n.task_id=? AND n.run_id=? AND n.author=? AND t.sender_agent=? AND t.origin_peer IS NULL
+ AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=n.op_id)`, task, run, AudienceOwner, AudienceOwner)
 	if err != nil {
 		return err
 	}

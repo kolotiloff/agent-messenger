@@ -146,6 +146,13 @@ func writeProjectSnapshot(ctx context.Context, db *sql.DB, project string, withD
 		if editReceipts {
 			tables = append(tables, struct{ name, where string }{"net_task_edit_receipts", "task_id IN (SELECT id FROM snapshot.tasks)"})
 		}
+		var sharedNotes bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='task_shared_notes')`).Scan(&sharedNotes); err != nil {
+			return err
+		}
+		if sharedNotes {
+			tables = append(tables, struct{ name, where string }{"task_shared_notes", "task_id IN (SELECT id FROM snapshot.tasks)"})
+		}
 		// The feedback journal belongs to the computer. Keep its empty
 		// schema for the same revision triggers on all live files.
 		tables = append(tables, struct{ name, where string }{"feedback", "0"})

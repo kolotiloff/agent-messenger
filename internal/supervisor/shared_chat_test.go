@@ -21,20 +21,22 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			name = "split"
 		}
 		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			a, _ := netComputer(t, ctx, "origin")
 			b, _ := netComputer(t, ctx, "executor")
 			c, _ := netComputer(t, ctx, "reader")
 			if split {
-				if err := a.store.Close(); err != nil {
-					t.Fatal(err)
+				for _, sup := range []*Supervisor{a, b} {
+					if err := sup.store.Close(); err != nil {
+						t.Fatal(err)
+					}
+					if err := core.ActivateProjectStorage(ctx, filepath.Join(sup.root, dbName)); err != nil {
+						t.Fatal(err)
+					}
+					sup.store = mustStore(t, sup.root)
+					t.Cleanup(func() { sup.store.Close() })
 				}
-				if err := core.ActivateProjectStorage(ctx, filepath.Join(a.root, dbName)); err != nil {
-					t.Fatal(err)
-				}
-				a.store = mustStore(t, a.root)
-				t.Cleanup(func() { a.store.Close() })
 			}
 			if err := a.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
 				t.Fatal(err)
@@ -75,7 +77,8 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 				t.Fatalf("expected executor run, got %v: %v", runs, err)
 			}
 			run := runs[0]
-			if _, _, err := b.store.BeginTaskRun(run, "fixture-reservation"); err != nil {
+			firstRun, _, err := b.store.BeginTaskRun(run, "fixture-reservation")
+			if err != nil {
 				t.Fatal(err)
 			}
 			if err := b.store.RecordTaskRunProcess(run, platform.Observation{PID: 7, PGID: 7, StartToken: "fixture", BootID: "fixture"}); err != nil {
@@ -125,6 +128,10 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if page, err := a.store.ReadSharedChat(origin.BrokerID, reader.Self, id, "", "", ""); err != nil || page.State != "ready" {
 				t.Fatalf("origin read: %s %v", page.State, err)
 			}
+			note := core.SharedNote{Task: private, ID: "unpublished-note", Text: "Must not appear"}
+			if result, err := a.store.AcceptSharedNote(origin.BrokerID, reader.Self, note); err != nil || result.State != "refused" {
+				t.Fatalf("unpublished task accepted a note: %+v %v", result, err)
+			}
 			var loops sync.WaitGroup
 			networkCtx, stop := context.WithCancel(ctx)
 			for _, sup := range []*Supervisor{a, b, c} {
@@ -170,6 +177,124 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 				}
 				break
 			}
+
+			note = core.SharedNote{Task: id, ID: "observer-note", Text: "Message from the third computer"}
+			wireID, err := core.NewSessionUUID()
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(sharedChatMessage{Kind: sharedNoteRequest, Task: id, ID: wireID, Note: &note})
+			// No waiter is registered for the first reply. Retrying uses the
+			// same durable operation, with a fresh mailbox request ID.
+			if err := c.server.Send(ctx, reader, origin.Self, "chat-note-request:"+wireID, raw); err != nil {
+				t.Fatal(err)
+			}
+			findNote := func(state string) core.SharedChatPart {
+				t.Helper()
+				deadline := time.Now().Add(4 * time.Second)
+				for time.Now().Before(deadline) {
+					page := read("", "", "")
+					for _, part := range page.Parts {
+						if part.Item.Kind == "note" && part.Item.Text == note.Text && part.Item.State == state {
+							return part
+						}
+					}
+				}
+				t.Fatalf("note did not reach state %s", state)
+				return core.SharedChatPart{}
+			}
+			if queued := findNote("sent"); queued.Item.SenderComputer != "Reader" {
+				t.Fatalf("unexpected sender: %+v", queued)
+			}
+			note.Peer = origin.Self
+			if result, err := c.SendSharedTaskNote(ctx, note); err != nil || result.State != "queued" {
+				t.Fatalf("retry: %+v %v", result, err)
+			}
+			conflict := note
+			conflict.Text = "Different payload"
+			if result, err := c.SendSharedTaskNote(ctx, conflict); err != nil || result.State != "refused" {
+				t.Fatalf("conflicting retry: %+v %v", result, err)
+			}
+			var remoteTask string
+			deadline := time.Now().Add(4 * time.Second)
+			for time.Now().Before(deadline) && remoteTask == "" {
+				window, err := b.store.WindowView("Game", "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, task := range window.Tasks {
+					feed, err := b.store.TaskFeed(task.ID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, item := range feed.Items {
+						if item.Kind == "note" && item.Text == note.Text && item.State == "pending" {
+							remoteTask = task.ID
+						}
+					}
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
+			if remoteTask == "" {
+				t.Fatal("executor did not queue the note")
+			}
+			openWorker := func(run string) *core.Store {
+				t.Helper()
+				db, err := b.store.WorkerTaskDatabase(filepath.Join(b.root, dbName), remoteTask)
+				if err != nil {
+					t.Fatal(err)
+				}
+				worker, err := core.OpenTaskRunStore(ctx, db, run)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { worker.Close() })
+				return worker
+			}
+			firstWorker := openWorker(run)
+			if _, err := firstWorker.ReadTask(run, firstRun.Receipt, true); err != nil {
+				t.Fatal(err)
+			}
+			if err := firstWorker.RecordDisposition(run, firstRun.Receipt, core.DispositionReport, "First turn completed"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.store.FinishTaskRun(run, core.RunEvidence{ExitObserved: true, GroupEmpty: true, ProviderOK: true}); err != nil {
+				t.Fatal(err)
+			}
+			next, err := b.store.NextTaskRunIntents(10)
+			if err != nil || len(next) != 1 {
+				t.Fatalf("next run: %v %v", next, err)
+			}
+			followup, _, err := b.store.BeginTaskRun(next[0], "next-reservation")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := b.store.RecordTaskRunProcess(followup.ID, platform.Observation{PID: 8, PGID: 8, StartToken: "next", BootID: "fixture"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.store.BindTaskSession(followup.ID, session); err != nil {
+				t.Fatal(err)
+			}
+			findNote("sent")
+			brief, err := openWorker(followup.ID).ReadTask(followup.ID, followup.Receipt, false)
+			if err != nil || brief.OwnerNotes != "From computer Reader: "+note.Text {
+				t.Fatalf("worker brief (expected one note): %+v %v", brief, err)
+			}
+			findNote("delivered")
+			feed, err := a.store.TaskFeed(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var count int
+			for _, item := range feed.Items {
+				if item.Kind == "note" {
+					count++
+				}
+			}
+			if count != 1 {
+				t.Fatalf("origin recorded %d notes", count)
+			}
+
 		})
 	}
 }

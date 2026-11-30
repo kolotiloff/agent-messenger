@@ -38,6 +38,14 @@ type SharedChatPage struct {
 
 // SharedChatSource verifies the locally selected route before any network read.
 func (s *Store) SharedChatSource(broker, peer, task string) (string, error) {
+	return s.sharedChatSource(broker, peer, task, false)
+}
+
+func (s *Store) SharedNoteSource(broker, peer, task string) (string, error) {
+	return s.sharedChatSource(broker, peer, task, true)
+}
+
+func (s *Store) sharedChatSource(broker, peer, task string, write bool) (string, error) {
 	state := "unavailable"
 	if !netRef.MatchString(task) || !netRef.MatchString(peer) {
 		return state, nil
@@ -51,7 +59,7 @@ func (s *Store) SharedChatSource(broker, peer, task string) (string, error) {
 		if err != nil || row.ID == "" {
 			return err
 		}
-		if !row.Chat {
+		if !row.Chat || (write && !row.ChatWrite) {
 			state = "unsupported"
 			return nil
 		}
@@ -198,7 +206,7 @@ func sharedChatParts(items []FeedItem) []SharedChatPart {
 		text := strings.ToValidUTF8(message.Text, "\uFFFD")
 		// Include only public message fields; no image IDs, local paths, or tool logs.
 		item := FeedItem{Kind: message.Kind, Author: message.Author, At: message.At, SenderAgent: message.SenderAgent,
-			SenderModel: message.SenderModel, Run: message.Run, Verified: message.Verified}
+			SenderModel: message.SenderModel, SenderComputer: message.SenderComputer, State: message.State, Run: message.Run, Verified: message.Verified}
 		for len(text) > 0 {
 			end := min(len(text), sharedChatPartBytes)
 			for end < len(text) && !utf8.RuneStart(text[end]) {

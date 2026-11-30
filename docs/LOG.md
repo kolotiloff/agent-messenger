@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-156 — Send text in a shared task chat
+
+Codex added the second phase to draft PR #299. A third paired computer sends via the task origin and reuses the executor's next-turn queue. Three loopback clients verified queueing, a lost confirmation and deduplicated retry, the sender name, and executor receipt with both storage layouts. Browser fixtures cover the composer, retained draft, retry, delivery labels and read-only fallback. No signed build or physical-device acceptance run was performed.
+
 ## 2026-11-29 — T-156 — Read task chats from a third computer
 
 Codex implemented read-only transcript pages through the task origin. Three loopback clients verified remote worker text, paging and unchanged or updated responses with both storage layouts. Chromium and WebKit verified opening at the newest message, scroll anchoring, retry and fallback to an older client's report summary. No signed build was produced.

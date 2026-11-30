@@ -13,7 +13,7 @@ import (
 func isProjectResponse(kind string) bool {
 	switch kind {
 	case "accepted", "refused", "event", "answer_refused", "continue_refused",
-		"note_refused", "progress", "ran_model", "output", "image", "run_usage":
+		"note_refused", sharedNoteStatusKind, "progress", "ran_model", "output", "image", "run_usage":
 		return true
 	default:
 		return false

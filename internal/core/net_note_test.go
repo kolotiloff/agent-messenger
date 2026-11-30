@@ -1,9 +1,12 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+
+	brokerapi "github.com/kolotiloff/agent-messenger/internal/broker"
 )
 
 // T-149: the coordinator writes to a worker on another computer; that
@@ -132,6 +135,46 @@ func TestOwnerNoteWaitsForRemoteRun(t *testing.T) {
 	brief, err := p.b.st.ReadTask(next.ID, next.Receipt, false)
 	if err != nil || next.Kind != "note" || brief.OwnerNotes != "Use blue" || brief.HeldReport != "Work complete" {
 		t.Fatalf("continuation: %+v, %+v, %v", next, brief, err)
+	}
+}
+
+func TestSharedNoteDoesNotResumeFinishedExecutor(t *testing.T) {
+	p := newNetPair(t)
+	id := p.startRemote(t, "start", "codex", "Initial work")
+	p.carry(t, true)
+	mirror := p.mirror(t, id)
+	p.carry(t, false)
+	peers := []NetPeer{
+		{ID: "dev-b", Name: "Executor", Age: 1, Version: "0.0.0-preview.86"},
+		{ID: "dev-c", Name: "Observer", Age: 1},
+	}
+	if err := p.a.st.SetNetwork(testBroker, HostPeerID, peers); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.a.st.RecordSharedTaskEdits(testBroker, []NetTask{{ID: id, Edit: &brokerapi.TaskEditRevision{}}}); err != nil {
+		t.Fatal(err)
+	}
+	run := p.b.launch(t, mirror.ID, "019a0000-0000-7000-8000-0000000000b2")
+	p.b.dispose(t, run, DispositionReport, "Finished")
+	if _, err := p.b.st.FinishTaskRun(run.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	// The origin has not yet seen the executor's report.
+	note := SharedNote{Task: id, ID: "late-note", Text: "Late message"}
+	if result, err := p.a.st.AcceptSharedNote(testBroker, "dev-c", note); err != nil || result.State != "queued" {
+		t.Fatalf("origin result: %+v %v", result, err)
+	}
+	in := p.carry(t, true)
+	var body netBody
+	if len(in) != 1 || json.Unmarshal(in[0].Body, &body) != nil || body.Kind != "note" || body.By == AudienceOwner {
+		t.Fatalf("unsupported executor would treat this as an owner follow-up: %+v", body)
+	}
+	p.carry(t, false)
+	if state := noteStates(t, p.a.st, id); state != "undelivered" {
+		t.Fatalf("origin note: %s", state)
+	}
+	if intents, err := p.b.st.NextTaskRunIntents(10); err != nil || len(intents) != 0 {
+		t.Fatalf("late note resumed task: %v %v", intents, err)
 	}
 }
 
