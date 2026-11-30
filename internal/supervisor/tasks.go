@@ -427,7 +427,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				}
 				result.Session = session
 				return nil
-			}, processLine)
+			}, processLine, func() (string, string, error) {
+				return s.store.ClaimSteerNote(runID)
+			}, func(id string) error {
+				return s.store.ConfirmSteerNote(runID, id)
+			})
 			// EOF asks the idle server to exit after its verified turn.
 			_ = codexIn.Close()
 		} else {

@@ -207,7 +207,7 @@ func holdForOwnerNotes(tx *sql.Tx, t Task, r TaskRun) (bool, error) {
 // ownerNotesOf is the owner's notes delivered with a run, oldest first.
 func ownerNotesOf(tx *sql.Tx, run string) (string, error) {
 	rows, err := tx.Query(`SELECT n.text,n.author,COALESCE(s.computer,'') FROM task_owner_notes n
- LEFT JOIN task_shared_notes s ON s.operation=n.op_id WHERE n.run_id=? ORDER BY n.created_at,n.rowid`, run)
+ LEFT JOIN task_shared_notes s ON s.operation=n.op_id WHERE n.run_id=? AND n.state NOT IN ('steer_requested','steer_inflight','steer_unknown','steered') ORDER BY n.created_at,n.rowid`, run)
 	if err != nil {
 		return "", err
 	}
@@ -229,7 +229,7 @@ func ownerNotesOf(tx *sql.Tx, run string) (string, error) {
 }
 
 // ownerNoteItems are the task's notes for the window, in time order.
-func ownerNoteItems(tx *sql.Tx, task string, canDelete bool) ([]FeedItem, error) {
+func ownerNoteItems(tx *sql.Tx, task string, canDelete, canSteer bool) ([]FeedItem, error) {
 	rows, err := tx.Query(`SELECT n.id,n.text,n.state,n.created_at,n.author,n.sender_agent,n.sender_model,COALESCE(s.computer,''),
  CASE WHEN ? AND s.operation IS NULL AND n.author=? AND n.state IN ('pending','queued_remote')
  THEN (SELECT a.payload FROM message_attachments a WHERE a.task_id=n.task_id AND a.op_id=n.op_id) END
@@ -250,6 +250,7 @@ func ownerNoteItems(tx *sql.Tx, task string, canDelete bool) ([]FeedItem, error)
 			it.NoteID = id
 			if it.State == "pending" || it.State == "queued_remote" {
 				it.DeletableNote = id
+				it.SteerableNote = canSteer && len(files) == 0
 			}
 			if len(files) != 0 {
 				if err := json.Unmarshal(files, &it.NoteFiles); err != nil {

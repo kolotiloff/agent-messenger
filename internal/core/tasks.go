@@ -1115,6 +1115,9 @@ func insertTaskRun(tx *sql.Tx, task string, ordinal int, kind, input string, sen
 	// T-085: what the owner wrote while the task worked goes with the next
 	// run of the same conversation, whatever started it.
 	if ordinal > 1 {
+		if _, err := tx.Exec(`UPDATE task_owner_notes SET state='pending',run_id=NULL WHERE task_id=? AND state='steer_requested'`, task); err != nil {
+			return err
+		}
 		if err := notifyPendingOwnerNotes(tx, task, "delivered"); err != nil {
 			return err
 		}
@@ -1961,6 +1964,9 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 		// run open; they are named instead.
 		leftover := ev.ExitObserved && !ev.GroupEmpty && !ev.Cancelled && ev.Leftover != "" && r.Disposition != ""
 		clean := ev.ExitObserved && (ev.GroupEmpty || leftover)
+		if err := closeRunSteers(tx, t.ID, run); err != nil {
+			return err
+		}
 		verified := clean && bound == 1 && ev.ExitCode == 0 && ev.ProviderOK
 		var plainChat, acceptedReply bool
 		if verified && !ev.Cancelled && r.Disposition == "" {
@@ -2672,6 +2678,9 @@ func interruptInheritedTaskRuns(tx *sql.Tx) error {
 	}
 	for _, i := range items {
 		const why = "the client restarted during this run; the outcome is unknown and nothing is retried"
+		if err := closeRunSteers(tx, i.task, i.run); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE task_runs SET state='interrupted',detail=?,finished_at=? WHERE id=?`, why, now(), i.run); err != nil {
 			return err
 		}

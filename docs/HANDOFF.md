@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 adds a short typewriter reveal for new worker text. Saved history renders immediately.
+
 T-156 shows a named loading status while fetching a shared chat, a separate empty state, and a retry status when the source does not respond. The legacy summary shows missing reports in a compact status line. The shared-chat fixture passed in Chromium and WebKit.
 
 Local Mac preview 219 adds compact 24 px message action buttons and displays the recorded sender model in coordinator captions. It includes the personal-chat replies and balanced spacing from build 218. Delivery captions and the recall action use the existing flow.
@@ -60,7 +62,7 @@ T-388 adds `/reasoning` to the new-task picker for local Codex workers when app-
 
 T-384 retains the optional first-run setup behind `data-window-setup`. The shipping window sets it to `off` during owner review. The wizard and its Settings entry stay out of the window even with a pending marker or a saved step. Saved model defaults still load. Switching the flag to `on` restores the full flow, including reopening from General and its existing upgrade behavior. The redesigned agent step checks the chosen local agent and saves an enabled model as the draft default. The wizard opens the first draft before network or notification setup is needed. Chromium and WebKit checked clean startup, dismissal, reopening, keyboard, language, both themes and compact layout with fictional data. An isolated macOS app bundle checked startup, Escape, reopening, both themes, and sizing against a fake client. Build 204 ships with the wizard disabled. Live agents were outside the wizard review.
 
-T-344 is blocked on durable confirmation of same-turn delivery. The Codex worker profile already uses app-server. In Codex 0.170.0, a successful `turn/steer` can precede any correlated user item, and the item can be absent after an app-server restart. A correlated item provides positive evidence once it appears. The protocol exposes no durable outcome for an accepted request whose item never appears. Owner notes still follow D-096. See the [protocol check](LOG.md#2026-11-29--t-344--check-codex-same-turn-delivery).
+T-344 adds an explicit send-now action for an already queued text note on an active Codex worker. A claim is recorded before the request, and a matching user item confirms delivery. The note is never replayed after an uncertain write. Remote steering requires both background clients to support the request. While the newest remote note still awaits queue acknowledgement, the window displays the reason the action is disabled. Other worker adapters and installed two-computer acceptance remain pending.
 
 The expanded release review tracks T-386 and T-346 live acceptance, T-389 file and directory acceptance, T-371 remote task metadata, T-344 live steering, T-388 provider commands, and T-384 first-run setup. Build 203 already carries the Codex app-server stream, mirrored Codex context data, and bounded composer attachments. Tests with fake executors verified partial text before completion and versioned context transport. Real Codex timing on two computers remains open because the Mac registry is held by the active client and an isolated remote environment is unavailable.
 

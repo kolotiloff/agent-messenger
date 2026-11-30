@@ -1233,3 +1233,11 @@ On a paired computer, a queue acknowledgement enables the queue caption and clos
 ## D-311 — Complete an ordinary owner chat turn with its final reply
 
 When the owner opened a personal chat and the worker did not record an explicit disposition, a completed public reply can finish the turn. Require the bound conversation, a successful provider turn, observed exit with code zero, and an empty process group. Revoke the receipt in the same transaction. Use the existing reply storage and delivery so the initiating window keeps the answer and can continue the same session. An explicit report or question takes precedence and carries its attachments and routing. Coordinator assignments and owner chats with coordination enabled require the existing explicit disposition. See T-405.
+
+## D-312 — Type newly streamed worker text
+
+Reveal new worker text in grapheme order over at most 180 ms. A new fragment settles the previous one. Keep the full text in the layout and render saved history immediately. Follow reduced motion and forced colors.
+
+## D-313 — Explicit same-turn delivery for queued messages
+
+Keep ordinary notes queued. A user may choose to send an individual queued text note into an active turn when the worker supports it. Record the attempt before writing to the provider. Confirm only the matching user item. Leave an uncertain result visible and do not replay the note. Recall still returns an unclaimed queued note to the composer.

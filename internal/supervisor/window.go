@@ -219,6 +219,10 @@ func (s *Supervisor) OwnerNote(task, op, text string) error {
 	return s.store.AddOwnerNote(task, op, text)
 }
 
+func (s *Supervisor) SteerOwnerNote(task, note string) error {
+	return s.store.SteerOwnerNote(task, note)
+}
+
 func (s *Supervisor) DeleteOwnerNote(task, note string) error {
 	return s.store.DeleteOwnerNote(task, note)
 }

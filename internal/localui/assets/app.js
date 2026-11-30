@@ -465,7 +465,7 @@
     if(path==='/api/task-start'&&result.detail?.endsWith('update the selected computer to start a coordinator chat there')){
       throw Error(tr('Обновите Kotel на выбранном компьютере, чтобы запустить там чат координатора.'));
     }
-    if(path==='/api/task-note-delete'){
+    if(path==='/api/task-note-delete'||path==='/api/task-note-steer'){
       if(result.state==='unconfirmed'){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
       if(result.state==='rejected'&&result.detail?.startsWith('rejected: '))throw Error(tr(result.detail.slice('rejected: '.length)));
     }
@@ -5451,10 +5451,15 @@
         if(old.matches('p')&&child.matches('p')&&!old.attributes.length&&!child.attributes.length&&
            [...old.childNodes].every(node=>node.nodeType===Node.TEXT_NODE||node.classList?.contains('am-live-text'))&&
            child.childNodes.length===1&&child.firstChild.nodeType===Node.TEXT_NODE){
-          const prior=old.textContent,text=child.textContent;
-          if(prior===text)return true;
-          old.textContent=text;
+          if(old.textContent!==child.textContent)old.textContent=child.textContent;
           return true;
+        }
+        if(old.querySelector('.am-live-text')){
+          const settled=old.cloneNode(true);
+          for(const fragment of settled.querySelectorAll('.am-live-text'))
+            fragment.replaceWith(document.createTextNode(fragment.textContent));
+          settled.normalize();
+          if(settled.isEqualNode(child))return true;
         }
         if(old.tagName!==child.tagName||old.attributes.length||child.attributes.length||
            old.childNodes.length!==1||child.childNodes.length!==1||
@@ -5469,41 +5474,82 @@
   function streamMotion(){
     return matchMedia('(prefers-reduced-motion:no-preference) and (forced-colors:none)').matches;
   }
-  let streamReveals=[];
-  function revealStreamSuffix(block,previous){
-    const pending=[];
-    for(const [i,row] of [...block.children].entries()){
-      if(!row.matches('p,pre'))continue;
-      const prior=previous[i]||'',text=row.textContent;
-      if(text===prior||!text.startsWith(prior))continue;
-      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
-      let offset=prior.length;
-      for(let node=walker.nextNode();node;node=walker.nextNode()){
-        if(offset<node.length&&!node.parentElement.closest('button'))
-          pending.push({node,offset});
-        offset=Math.max(0,offset-node.length);
+  const streamGraphemes=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+  let streamTypingFrame=0,streamTyping=[];
+  function finishStreamTyping(){
+    cancelAnimationFrame(streamTypingFrame);
+    streamTypingFrame=0;
+    for(const {fragment,text} of streamTyping){
+      const parent=fragment.parentNode;
+      if(!parent)continue;
+      fragment.replaceWith(document.createTextNode(text));
+      parent.normalize();
+    }
+    streamTyping=[];
+  }
+  function typeStreamSuffix(thread,previous){
+    const rows=[];
+    for(const block of thread.querySelectorAll('.am-rich[data-streaming]')){
+      const priorRows=previous.get(block.dataset.feedKey)||[];
+      for(const [i,row] of [...block.children].entries()){
+        const prior=priorRows[i]||'',text=row.textContent;
+        if(row.matches('p,pre')&&text.length>prior.length&&text.startsWith(prior)&&text.slice(prior.length).trim())
+          rows.push({row,offset:prior.length});
       }
     }
-    if(!pending.length)return;
-    for(const animation of streamReveals)animation.finish();
-    streamReveals=[];
-    for(const {node,offset} of pending){
-      const tail=offset?node.splitText(offset):node;
-      if(!tail.data.trim())continue;
-      const fragment=el('span',tail.data,'am-live-text');
-      tail.replaceWith(fragment);
-      const animation=fragment.animate([
-        {backgroundSize:'0% 100%, 100% 100%'},
-        {backgroundSize:'150% 100%, 100% 100%'},
-      ],{duration:180,easing:'ease-out',fill:'forwards'});
-      streamReveals.push(animation);
-      const finish=()=>{
-        const parent=fragment.parentNode;
-        if(parent){fragment.replaceWith(tail);parent.normalize();}
-        streamReveals=streamReveals.filter(active=>active!==animation);
-      };
-      animation.finished.then(finish,finish);
+    if(!rows.length){
+      if(streamTyping.length&&!streamTyping.some(({fragment})=>fragment.closest('.am-rich[data-streaming]')&&fragment.isConnected))
+        finishStreamTyping();
+      return;
     }
+    finishStreamTyping();
+    let length=0;
+    for(const {row,offset} of rows){
+      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
+      const tails=[];
+      let remaining=offset;
+      for(let node=walker.nextNode();node;node=walker.nextNode()){
+        if(remaining<node.length&&!node.parentElement.closest('button')){
+          const segments=streamGraphemes.segment(node.data);
+          // A new delta may extend the last grapheme already on screen.
+          const cluster=segments.containing(remaining);
+          const from=cluster.index===remaining?remaining:cluster.index+cluster.segment.length;
+          if(node.data.slice(from).trim())tails.push({node,from});
+        }
+        remaining=Math.max(0,remaining-node.length);
+      }
+      for(const {node,from} of tails){
+        const tail=from?node.splitText(from):node,text=tail.data;
+        const fragment=el('span',undefined,'am-live-text'),visible=document.createTextNode('');
+        // Keep the unread tail in flow so each frame uses the same wrapping.
+        const pending=el('span',text,'am-live-text-pending');
+        fragment.append(visible,pending);
+        tail.replaceWith(fragment);
+        streamTyping.push({fragment,visible,pending,text,segments:streamGraphemes.segment(text),start:length});
+        length+=text.length;
+      }
+    }
+    if(!length)return;
+    const started=performance.now(),duration=Math.min(180,length*12);
+    const first=streamTyping[0].text.search(/\S/u)+1;
+    function advanceStreamTyping(now){
+      if(now>=started+duration||!streamMotion()||
+         !streamTyping.some(({fragment})=>fragment.isConnected&&fragment.closest('.am-rich[data-streaming]'))){
+        finishStreamTyping();
+        return;
+      }
+      const remaining=1-Math.max(0,now-started)/duration;
+      const count=Math.max(first,Math.floor(length*(1-remaining**1.35)));
+      for(const {visible,pending,text,segments,start} of streamTyping){
+        const cluster=count>start&&segments.containing(count-start-1);
+        const offset=count<=start?0:cluster?cluster.index+cluster.segment.length:text.length;
+        if(visible.length===offset)continue;
+        visible.data=text.slice(0,offset);
+        pending.textContent=text.slice(offset);
+      }
+      streamTypingFrame=requestAnimationFrame(advanceStreamTyping);
+    }
+    advanceStreamTyping(started);
   }
   const feedActionText=new WeakMap();
   function keepWorkerArticle(previous,next){
@@ -5684,7 +5730,10 @@
       avatar.append(providerIcon(provider));
       return avatar;
     };
-    const appendDelivery=(group,delivery,actions,note)=>{
+    const latestOwnerNote=feed.items.findLast(it=>it.kind==='note'&&it.author==='owner'&&!it.sender_computer);
+    const awaitingRemoteNote=online&&t.agent==='codex'&&t.state==='running'&&t.remote&&!t.remote.from&&latestOwnerNote?.state==='sent'
+      ?latestOwnerNote:null;
+    const appendDelivery=(group,delivery,actions,note,awaiting)=>{
       const [caption,style]=delivery||['',''];
       const footer=el('div',undefined,'am-message-delivery-footer');
       const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
@@ -5695,13 +5744,41 @@
         remove.title=title;remove.setAttribute('aria-label',title);
         remove.dataset.recallNote=note.note_id;
         if(recallingNotes.get(note.note_id)?.waiting)remove.style.visibility='hidden';
-        remove.append(svgIcon(closeIconPaths));
+        remove.append(svgIcon(['M9 5l-5 5 5 5','M4 10h10a5 5 0 0 1 0 10h-3']));
         remove.addEventListener('click',()=>{
           remove.style.visibility='hidden';
           recallQueuedNote(t.id,note);
         });
         if(caption)label.append(el('span',caption));
         label.append(remove);
+        if(note.steerable_note){
+          const send=el('button',tr('Отправить сейчас'),'am-message-steer');
+          send.type='button';
+          send.disabled=steeringNotes.has(note.note_id);
+          send.addEventListener('click',async()=>{
+            if(steeringNotes.has(note.note_id))return;
+            steeringNotes.add(note.note_id);
+            send.disabled=remove.disabled=true;
+            try{await postAPI('/api/task-note-steer',{task:t.id,note:note.note_id});}
+            catch(error){
+              if(error.state!=='unconfirmed')steeringNotes.delete(note.note_id);
+              if(selectedTask===t.id)$('answer-status').textContent=error.message;
+            }
+            if(selectedTask===t.id){
+              await loadFeed(true);
+              if(!steeringNotes.has(note.note_id)&&send.isConnected)send.disabled=remove.disabled=false;
+            }
+          });
+          if(send.disabled)remove.disabled=true;
+          label.append(send);
+        }
+      }else if(awaiting){
+        const reason=tr('Действие станет доступно, когда компьютер исполнителя с обновлённым Kotel подтвердит очередь.');
+        const send=el('button',tr('Отправить сейчас'),'am-message-steer');
+        send.type='button';
+        send.disabled=true;
+        send.title=label.title=reason;
+        label.append(el('span',caption),send);
       }else{
         label.textContent=caption;
       }
@@ -5710,7 +5787,7 @@
       group.classList.add('am-message-with-delivery');
       group.append(footer);
     };
-    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note)=>{
+    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note,awaiting=false)=>{
       const hasFooter=delivery||note&&online;
       const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
       if(at)time.dateTime=at;
@@ -5744,11 +5821,11 @@
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(hasFooter)appendDelivery(group,delivery,actions,note);
+        if(hasFooter)appendDelivery(group,delivery,actions,note,awaiting);
         else group.append(actions);
       }else{
         (meta||group).append(time);
-        if(hasFooter)appendDelivery(group,delivery,null,note);
+        if(hasFooter)appendDelivery(group,delivery,null,note,awaiting);
       }
     };
     const reportFiles=taskFileSource(t);
@@ -5779,7 +5856,7 @@
       outgoingOccurrences.set(identity,occurrence+1);
       g.dataset.feedKey='outgoing-'+identity+'-'+occurrence;
       if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
-      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,it.author==='owner'&&it.deletable_note&&it.note_id?it:undefined);out.push(g);
+      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,it.author==='owner'&&it.deletable_note&&it.note_id?it:undefined,it===awaitingRemoteNote);out.push(g);
     };
     const workerGroup=at=>{
       if(group)return group;
@@ -5793,7 +5870,8 @@
     const workerStatusHost=at=>lastWorkerContent||workerGroup(at);
     const workerMessages=new Map(),arrivingText=[];
     const streamRows=new Map();
-    if(!fresh&&streamMotion()){
+    const animateIncoming=!fresh&&streamGraphemes&&streamMotion();
+    if(animateIncoming){
       for(const block of thread.querySelectorAll('.am-rich[data-streaming]'))
         streamRows.set(block.dataset.feedKey,[...block.children].map(row=>row.textContent));
     }
@@ -5889,15 +5967,23 @@
         outgoingMessage(it,initialDelivery);continue;
       }
       if(it.kind==='note'){
+        if(it.note_id&&!['pending','queued_remote'].includes(it.state))steeringNotes.delete(it.note_id);
         const queued=it.deletable_note&&it.note_id&&online?[tr('В очереди'),'am-status-wait']:null;
         const delivery={
           pending:queued,
           queued_remote:queued,
+          steer_requested:[tr('Передаём в текущий ход'),'am-status-wait'],
+          steer_inflight:[tr('Передаём в текущий ход'),'am-status-wait'],
+          steer_deferred:[tr('В очереди'),'am-status-wait'],
+          steer_unknown:[tr('Доставка не подтверждена'),'am-status-bad'],
+          steered:null,
           deleting:null,
           delete_refused:[tr('Сообщение уже нельзя вернуть'),'am-status-bad'],
           delete_unknown:[tr('Компьютер исполнителя не подтвердил отзыв сообщения'),'am-status-bad'],
           delivered:null,
-          sent:it.author==='owner'?null:[tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
+          sent:it===awaitingRemoteNote
+            ?[tr('Ожидает подтверждения'),'am-status-wait']
+            :it.author==='owner'?null:[tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
           undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
         };
         outgoingMessage(it,it.state in delivery?delivery[it.state]:[it.state,'am-muted']);continue;
@@ -6017,10 +6103,8 @@
       return next.dataset.feedKey?.startsWith('outgoing-')&&
         (keepOutgoingDelivery(previous,next)||window.taskFiles?.sameHTMLPreviewContent(previous,next));
     });
-    if(!fresh&&streamMotion()){
-      for(const block of thread.querySelectorAll('.am-rich[data-streaming]'))
-        revealStreamSuffix(block,streamRows.get(block.dataset.feedKey)||[]);
-    }
+    if(animateIncoming)typeStreamSuffix(thread,streamRows);
+    else if(streamTyping.length)finishStreamTyping();
     if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
       for(const block of arrivingText){
         if(block.isConnected)block.animate?.([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'});
@@ -6313,6 +6397,7 @@
     const text=[composerMessage(input),names].filter(Boolean).join('\n\n');
     return {text,attachments:groups.flatMap(item=>item.files)};
   }
+  const steeringNotes=new Set();
   const recallStorageKey='messenger-recalling-notes';
   function readRecallingNotes(){
     try{

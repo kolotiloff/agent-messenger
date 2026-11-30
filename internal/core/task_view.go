@@ -224,6 +224,7 @@ type RemoteComputer struct {
 	// computer does not say (before 0.67) or the task is not working.
 	// WorkerOutputAt is when that worker last wrote output.
 	Worker         string `json:"worker,omitempty"`
+	CanSteerNotes  bool   `json:"-"`
 	WorkerOutputAt string `json:"worker_output_at,omitempty"`
 }
 
@@ -286,6 +287,7 @@ func remoteContact(machine, tx *sql.Tx, task string, link netLink, out *RemoteCo
 	if found && age >= 0 {
 		out.LastSeen = time.Now().UTC().Add(-time.Duration(age) * time.Second).Format(time.RFC3339)
 	}
+	out.CanSteerNotes = previewBuild.MatchString(peer.Version) && peerBuildAtLeast(peer.Version, steerNoteSince)
 	out.Lost = broker == "" || broker != link.broker || !found || age < 0 || age > PeerFresh
 	if !out.Lost && peer.Age >= 0 && peer.Age <= PeerFresh {
 		out.Delayed = peer.OutboxDelayedMinutes()
@@ -674,6 +676,7 @@ type FeedItem struct {
 	Verified      bool             `json:"verified"`
 	Audience      string           `json:"audience,omitempty"`
 	State         string           `json:"state,omitempty"`
+	SteerableNote bool             `json:"steerable_note,omitempty"`
 	DeletableNote string           `json:"deletable_note,omitempty"`
 	NoteID        string           `json:"note_id,omitempty"`
 	NoteFiles     []TaskAttachment `json:"note_files,omitempty"`
@@ -830,7 +833,7 @@ func (s *Store) TaskFeed(id string) (TaskFeed, error) {
 				f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: r.detail, At: r.finished, Run: r.ordinal, State: r.state, Verified: true})
 			}
 		}
-		notes, err := ownerNoteItems(tx, id, !t.FromNetwork)
+		notes, err := ownerNoteItems(tx, id, !t.FromNetwork, t.Provider == "codex" && t.Profile == "worker" && f.Task.State == "running")
 		if err != nil {
 			return err
 		}
@@ -865,7 +868,7 @@ func (s *Store) remoteFeed(f *TaskFeed) error {
 	}
 	// T-149: the coordinator's notes sent to the worker there.
 	if err := s.tx(func(tx *sql.Tx) error {
-		notes, err := ownerNoteItems(tx, f.Task.ID, true)
+		notes, err := ownerNoteItems(tx, f.Task.ID, true, f.Task.Agent == "codex" && f.Task.State == "running" && f.Task.Remote.CanSteerNotes && !f.Task.Remote.Lost)
 		f.Items = append(f.Items, notes...)
 		return err
 	}); err != nil {

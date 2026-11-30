@@ -1208,6 +1208,14 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 		if _, err := tx.Exec(`DELETE FROM net_outbox WHERE seq=?`, seq); err != nil {
 			return err
 		}
+		if kind == steerNoteRequest {
+			var b netBody
+			if err := json.Unmarshal([]byte(body), &b); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`UPDATE task_owner_notes SET state='steer_unknown' WHERE task_id=? AND op_id=? AND state='steer_requested'`, task, b.OpID)
+			return err
+		}
 		if kind == noteDeleteRequest {
 			var b netBody
 			if err := json.Unmarshal([]byte(body), &b); err != nil {

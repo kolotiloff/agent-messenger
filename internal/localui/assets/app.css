@@ -696,8 +696,11 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-message-delivery-footer { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); padding-inline-start:var(--am-space-3); contain:inline-size; }
 #am-concept .am-message-delivery-footer .am-message-actions { flex-shrink:0; align-self:center; }
 #am-concept .am-message-delivery { flex:1; min-width:0; overflow-wrap:anywhere; }
-#am-concept .am-message-delivery:has(> .am-close-x) { display:flex; align-items:flex-start; gap:var(--am-space-1); }
+#am-concept .am-message-delivery:has(> :is(.am-close-x,.am-message-steer)) { display:flex; align-items:flex-start; gap:var(--am-space-1); }
 #am-concept .am-message-delivery > span { min-inline-size:0; }
+#am-concept .am-message-delivery > .am-message-steer { align-self:center; padding:0 var(--am-space-1); border:0; background:transparent; color:var(--am-text); font:inherit; }
+#am-concept .am-message-delivery > .am-message-steer:disabled { color:var(--am-muted); }
+#am-concept .am-message-delivery > .am-message-steer:enabled:is(:hover,:focus-visible) { background:var(--am-quiet-hover); }
 #am-concept .am-message-delivery > span + .am-close-x { line-height:inherit; margin-block-start:calc((1lh - var(--am-control-compact)) / 2); }
 #am-concept .am-message-delivery > .am-close-x:focus-visible:not(:hover) { background:transparent; outline:1px solid var(--am-check); outline-offset:-1px; }
 #am-concept .am-message-group:has(> .am-message-actions) .am-message-content > :is(.am-tool,.am-tool-group):last-child { margin-block-end:0; }
@@ -751,15 +754,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-rich p { margin:0 0 var(--am-space-2); }
 #am-concept .am-rich p:last-child { margin-bottom:0; }
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-  #am-concept .am-live-text {
-    -webkit-box-decoration-break:clone;
-    box-decoration-break:clone;
-    background-image:linear-gradient(90deg,currentColor 70%,transparent),
-      linear-gradient(color-mix(in srgb,currentColor 58%,transparent) 0 0);
-    background-repeat:no-repeat;
-    background-clip:text;
-    -webkit-text-fill-color:transparent;
-  }
+  #am-concept .am-rich[data-streaming] .am-live-text-pending { opacity:0; }
 }
 #am-concept :is(.am-tool,.am-tool-group,.am-file-changes) { margin-block-start:var(--am-gap-section); }
 #am-concept :is(.am-tool,.am-tool-group) { margin-block-end:var(--am-gap-section); color:var(--am-muted); }

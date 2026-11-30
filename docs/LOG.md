@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-344 — Send a queued message into the active turn
+
+Added the per-message action and curved recall arrow. A paired-client fixture checks note identity and deduplication, and an app-server fixture checks correlation to the active turn. Installed two-computer acceptance is pending.
+
+## 2026-11-30 — T-397 — Integrate streamed typing
+
+Integrated the typing animation and its browser fixture from the window branch.
+
 ## 2026-11-30 — T-156 — Clarify shared chat loading and availability
 
 Show the source computer during loading and timeout, use a separate confirmed-empty status, and keep a compact missing-report caption for legacy summaries. Chromium and WebKit exercised loading, timeout and retry, empty chat, and legacy summaries.
