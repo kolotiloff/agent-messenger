@@ -5701,6 +5701,8 @@
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
     const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer]);if(signature===feedSignature)return;
     const raw=feed.items||[],items=visibleFeedItems(raw);
+    const openOwnerQuestion=t.state==='waiting_owner'
+      ?items.findLast(it=>it.kind==='question'&&it.verified&&it.audience==='owner'):null;
     const workHistory=completedChatWork(items,t);
     const count=items.filter(it=>it.kind!=='command_end'&&(it.kind!=='thought'||workHistory.has(it))).length,fresh=feedShown!==t.id;
     const scrollTop=thread.scrollTop;
@@ -6153,7 +6155,8 @@
           if(direct){group=null;continue;}
           note=chatStatus(tr('Отчёт отправлен координатору'));
         }
-        else if(it.audience==='owner')note=chatStatus(direct?tr('Вопрос вам'):tr('Вопрос вам, координатор его не видит'),'am-status-wait');
+        else if(it.audience==='owner')note=chatStatus(direct?tr('Вопрос вам'):tr('Вопрос вам, координатор его не видит'),
+          it===openOwnerQuestion?'am-status-wait am-question-wait':'am-status-wait');
         else note=chatStatus(tr('Вопрос координатору'),'am-status-wait');
         if(it.verified&&it.kind==='question'&&index===items.length-1){
           waitingQuestion=t.state===(it.audience==='owner'?'waiting_owner':'waiting_coordinator');

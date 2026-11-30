@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-418 — Match the question caption to the waiting status color
+
+Codex found the earlier color rule in T-411, which was withdrawn from draft PR 309 along with a wording change. Applied the waiting color to the existing open owner question caption. Chromium and WebKit verified the color against the task row in both themes and checked that it returns to neutral after the owner answers. [PR #312](https://github.com/kolotiloff/kotel/pull/312).
+
 ## 2026-11-30 — T-418 — Merge an identical owner question in the transcript
 
 Codex reproduced the duplicate with fictional data. The store returned two rows with identical text and the same run number: one from the worker's public output and one from the recorded question after run verification. The chat's feed renderer now keeps the confirmed question. Chromium and WebKit verified the live update, reopening, preservation of a previous run and distinct progress, and submission through the question endpoint. The Go fixture verified the stored rows and accepted an answer. [PR #312](https://github.com/kolotiloff/kotel/pull/312).

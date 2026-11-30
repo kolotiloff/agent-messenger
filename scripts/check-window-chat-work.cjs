@@ -91,12 +91,26 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await verifyQuestion();
     await page.reload();
     await verifyQuestion();
+    const questionCaption = thread.getByText('Вопрос вам',{exact:true});
+    const color = locator => locator.evaluate(node=>getComputedStyle(node).color);
+    for (const colorScheme of ['light','dark']) {
+      await page.emulateMedia({colorScheme});
+      const waitingColor = await color(page.getByText('Ждёт вашего ответа',{exact:true}).first());
+      assert.equal(await color(questionCaption.last()),waitingColor);
+      assert.notEqual(await color(questionCaption.first()),waitingColor);
+    }
+    await page.emulateMedia({colorScheme:'light'});
     await page.locator('#answer-text').fill('Update config.json.');
     const answerRequest = page.waitForRequest(request=>new URL(request.url()).pathname==='/api/task-answer');
     await page.locator('#answer-send').click();
     const answer = (await answerRequest).postDataJSON();
     assert.equal(answer.question,'fixture-question');
     assert.equal(answer.text,'Update config.json.');
+    questionItems.push(item('answer',13,{run:4,author:'owner',text:answer.text}));
+    chatFeed.task = {...chatFeed.task,state:'running',updated_at:at(13),owner_question:undefined};
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText(answer.text,{exact:true}).waitFor();
+    assert.equal(await color(questionCaption.last()),await color(questionCaption.first()));
     console.log('Verified owner question passed live, after reopening, and on submission');
 
     // A normal reply to the owner can arrive over the network after a
