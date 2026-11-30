@@ -4363,7 +4363,7 @@
       if(raw.includes('\n'))label=tr('Изменить файлы');
     }else if(['grep','glob'].includes(name)){
       kind='search';label=actionTitle(name==='glob'?tr('Найти файлы'):tr('Поиск по запросу'),target);
-    }else if(['websearch','web_search','поиск в интернете'].includes(name)){
+    }else if(['websearch','web_search',"поиск в интернете"].includes(name)){
       kind='webSearch';label=actionTitle(tr('Поиск по запросу'),target);
     }else if(['webfetch','web_fetch'].includes(name)){
       kind='webPage';label=actionTitle(tr('Открыть страницу'),target);
