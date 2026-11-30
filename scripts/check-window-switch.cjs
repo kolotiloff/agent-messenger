@@ -49,7 +49,8 @@ const shots = process.env.SCREENSHOT_DIR;
           }
           if (url.pathname === '/api/task-start') {
             const payload = route.request().postDataJSON();
-            newTask = task('new-chat', payload.project, payload.text, 'running');
+            newTask = {...task('new-chat', payload.project, payload.text, 'running'), model: payload.model};
+            tasks[payload.project].push(newTask);
             return route.fulfill({json: {ok: true, result: newTask.id}});
           }
           if (firstRun && url.pathname === '/api/project-folder') folder = route.request().postDataJSON().folder;
@@ -534,6 +535,14 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.locator('#task-draft-send').click();
       await thread.getByText('Новая проверка потока', {exact: true}).waitFor();
       await waiting.waitFor();
+      const launchedTask = page.locator('#machines .am-sidebar-task').filter({hasText: newTask.title});
+      await launchedTask.getByText('Codex Sol 6.2 Med', {exact: true}).waitFor();
+      const workerModel = thread.locator('.am-meta-author');
+      await workerModel.getByTitle('Выбранная модель: gpt-6.2-sol[effort=medium]').getByText('Sol 6.2 Medium', {exact: true}).waitFor();
+      newTask.ran_model = 'gpt-6.2-astra[effort=high]';
+      await page.evaluate(() => window.messengerRefresh());
+      await launchedTask.getByText('Codex Astra 6.2 High', {exact: true}).waitFor();
+      await workerModel.getByTitle('Модель исполнителя: gpt-6.2-astra[effort=high]').getByText('Astra 6.2 High', {exact: true}).waitFor();
       newTaskItems.push(chunk('Первая часть'));
       await thread.getByText('Первая часть', {exact: true}).waitFor();
       await thread.locator('.am-turn-progress').waitFor({state:'hidden'});
@@ -543,7 +552,6 @@ const shots = process.env.SCREENSHOT_DIR;
       await thread.getByText('Завершает работу', {exact: true}).waitFor();
       assert.equal(await thread.getByText('Первая часть ответа.', {exact: true}).count(), 1);
       Object.assign(newTask, {state: 'done', finished_at: finished});
-      tasks.Frame.push(newTask);
       await thread.locator('.am-turn-progress').waitFor({state: 'hidden'});
       assert((await earlierChats.jsonValue()).every(text => text === newTask.title), 'the main transcript never shows another chat after submission');
       newTask.state = 'running';

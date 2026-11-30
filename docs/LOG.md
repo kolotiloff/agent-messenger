@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-403 — Show the selected model at launch
+
+Codex updated the sidebar task row and executor chat to use the selected model until a reported model is available. Chromium and WebKit fixtures simulate a different reported model and check both labels in the open conversation.
+
 ## 2026-11-29 — T-397 — Remove dots from chat statuses
 
 Removed the separator from completed command captions and the work history duration in both window languages. The browser fixture checks the exact rendered captions.

@@ -1401,7 +1401,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const remoteHead=page.locator('#task-head');
       assert.equal(await remoteList.locator('.am-task-when').getAttribute('datetime'),began);
       remoteRow={...remoteTask,model:'gpt-6.2-sol[effort=low]'};
-      await remoteList.getByText('модель не подтверждена',{exact:true}).waitFor();
+      await remoteList.getByText('Sol 6.2 Low',{exact:true}).waitFor();
       assert.equal(await remoteRunningModel.count(),0);
       // The feed may not yet have a model. All three surfaces take the model
       // and state from the task row, and tick without a new payload.

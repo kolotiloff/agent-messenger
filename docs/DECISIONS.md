@@ -1181,3 +1181,7 @@ A Codex command's completion updates the disclosure at its launch position. Use 
 A running command owns its group's live caption and elapsed time. When it ends, show any still-open reasoning interval. Wait for the first output when no specific phase is known. Between later events the last message or completed action remains visible. A completed reasoning item may supply a public summary for the work history. Private reasoning content stays out of the feed. This refines D-282 and D-299.
 
 A saved report takes over the terminal reply block while the worker exits. The work disclosure becomes available at that point. Its elapsed duration requires a verified finish time. Preserve distinct progress messages in that disclosure, including a streamed commentary message immediately before the report. Report verification and delivery still follow the existing run rules.
+
+## D-301 — Show the selected model on a new task
+
+Show the selected model in the task row and executor chat from launch. As soon as the worker reports a model, both labels use that model. The chat tooltip identifies the selected or reported value. This updates the task display behavior in T-281.

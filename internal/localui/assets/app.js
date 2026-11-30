@@ -1928,9 +1928,9 @@
     const running=active.filter(t=>t.state==='running'),waiting=active.filter(t=>t.state!=='running');
     return {running,waiting,counts:{running:running.length,waiting_owner:waiting.length}};
   }
-  function sidebarTaskModel(task){
+  function sidebarTaskModel(task,requestedModel=''){
     // Shared rows already carry the worker's confirmed model in model.
-    const model=task.shared?task.model:task.ran_model;
+    const model=task.shared?task.model:task.ran_model||requestedModel;
     return model?modelName(model).replace(/ Medium$/,' Med'):'';
   }
   function parallelAgentLine(computer,provider,state,running,waiting,name){
@@ -2450,7 +2450,7 @@
       title.append(t.title);
       const meta=el('span',undefined,'am-small am-muted am-sidebar-task-meta am-task-model-line');
       const details=el('span');
-      const model=sidebarTaskModel(peer?{...t,shared:true}:t);
+      const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const identity=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
       const from=taskStart(t);
       const [status,color,tip,timer]=peer?sharedStatus(t,peer):taskStatus(t);
@@ -3028,12 +3028,12 @@
     return base+effort;
   }
   function taskModelLabel(t){
-    if(t.ran_model)return modelName(t.ran_model);
-    return t.model?tr('модель не подтверждена'):tr('по умолчанию');
+    const model=t.ran_model||t.model;
+    return model?modelName(model):tr('по умолчанию');
   }
   function taskModelDetail(t){
     if(t.ran_model)return tr('Модель исполнителя')+': '+t.ran_model;
-    return t.model?tr('Модель, которую указал координатор')+': '+t.model:tr('Модель по умолчанию');
+    return t.model?tr('Выбранная модель')+': '+t.model:tr('Модель по умолчанию');
   }
   function appendArchiveTask(row,t,name,computer,status,peer){
     row.dataset.motionTask=JSON.stringify([name,peer?.peer||'',t.id]);
