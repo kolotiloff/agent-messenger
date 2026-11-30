@@ -256,6 +256,9 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-field { display:flex; flex-direction:column; gap:var(--am-gap-control); }
 #am-concept .am-field.am-inline-setting { flex-direction:row; align-items:center; justify-content:space-between; }
 #am-concept .am-inline-setting > :last-child { width:min(var(--am-settings-control-width),50%); flex:none; min-width:0; }
+#am-concept .am-notice-dismissal { flex-wrap:wrap; gap:var(--am-gap-content); }
+#am-concept .am-notice-dismissal > .am-access-text { flex-basis:var(--am-settings-control-width); }
+#am-concept .am-notice-dismissal > .am-select-trigger { width:min(100%,18em); }
 #am-concept .am-folder-pick { display:flex; gap:var(--am-gap-control); }
 #am-concept .am-folder-pick button { flex-shrink:0; white-space:nowrap; }
 
@@ -716,8 +719,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 }
 #am-concept[data-chat-font=inter] { --am-ui-font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
 #am-concept[data-chat-font=source-sans] { --am-ui-font:'Source Sans 3',-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
-#am-concept .am-theme-setting:is(.am-chat-font-setting,.am-notice-setting) { --am-settings-control-width:18em; flex-wrap:wrap; }
-#am-concept .am-theme-setting:is(.am-chat-font-setting,.am-notice-setting) > .am-select-trigger { min-width:min(100%,var(--am-settings-control-width)); }
+#am-concept .am-theme-setting.am-chat-font-setting { --am-settings-control-width:18em; flex-wrap:wrap; }
+#am-concept .am-theme-setting.am-chat-font-setting > .am-select-trigger { min-width:min(100%,var(--am-settings-control-width)); }
 #am-concept[data-chat-font=system-readable] { --am-text:light-dark(#252525,#eeeeec); --am-muted:light-dark(#595959,#b5b5b3); }
 #am-concept .am-avatar { display:flex; align-items:center; justify-content:center; width:24px; height:28px; flex-shrink:0; }
 /* The agent's icon sits in the name line, so its text starts at the pane's

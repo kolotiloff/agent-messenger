@@ -716,6 +716,8 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
       const settings = page.locator('#settings-dialog');
+      const noticeDismissal = settings.locator('[aria-controls="notice-dismissal-menu"]');
+      assert.equal(await noticeDismissal.isVisible(), false, 'popup dismissal belongs under Notifications');
       await settings.getByRole('button', {name: 'Озвучка', exact: true}).click();
       await page.evaluate(() => window.kotelConversationAudio({voices: [
         {id: 'installed', name: 'Denis', language: 'ru', installed: true},
@@ -768,6 +770,17 @@ const shots = process.env.SCREENSHOT_DIR;
       });
       await settings.getByRole('button', {name: 'Уведомления', exact: true}).click();
       const notifications = settings.locator('#notifications-page');
+      await noticeDismissal.click();
+      await settings.getByRole('option', {name: 'Закрывать автоматически', exact: true}).click();
+      assert.equal(await notifications.locator('#notice-dismissal').inputValue(), 'automatic');
+      assert.equal(await page.evaluate(() => localStorage.getItem('messenger-notice-dismissal')), 'automatic');
+      const noticeValue = noticeDismissal.locator('.am-select-value');
+      for (const width of [390, 1100]) {
+        await page.setViewportSize({width, height: 700});
+        assert(await noticeValue.evaluate(node => node.scrollWidth <= node.clientWidth), 'the full popup mode must be readable');
+      }
+      await noticeDismissal.click();
+      await settings.getByRole('option', {name: 'Закрывать вручную', exact: true}).click();
       await notifications.getByRole('button', {name: 'Проверить уведомление'}).click();
       assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)),
         {action: 'notification-test', caption: 'Тестовое уведомление от Kotel'});

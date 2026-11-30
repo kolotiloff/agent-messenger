@@ -8833,22 +8833,20 @@
       sections.querySelector('[data-tab=agents]').after(voiceTab);
       views.append($('voice-page'));
     }
-    if(nativeHandlers?.conversationAudio||hasDesktopSpeech){
-      let previous=sections.querySelector('[data-tab=voice]')||sections.querySelector('[data-tab=agents]');
-      for(const [section,label,paths] of [
-        ['speech',tr('Озвучка'),speechPaths],
-        ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
-      ]){
-        if(section==='notifications'&&!nativeHandlers?.conversationAudio)continue;
-        const button=el('button',label,'am-tab');
-        button.type='button';button.dataset.tab=section;
-        button.setAttribute('aria-pressed','false');
-        button.prepend(svgIcon(paths));
-        button.addEventListener('click',()=>show(section));
-        previous.after(button);
-        previous=button;
-        views.append($(section+'-page'));
-      }
+    let previous=sections.querySelector('[data-tab=voice]')||sections.querySelector('[data-tab=agents]');
+    for(const [section,label,paths] of [
+      ['speech',tr('Озвучка'),speechPaths],
+      ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
+    ]){
+      if(section==='speech'&&!nativeHandlers?.conversationAudio&&!hasDesktopSpeech)continue;
+      const button=el('button',label,'am-tab');
+      button.type='button';button.dataset.tab=section;
+      button.setAttribute('aria-pressed','false');
+      button.prepend(svgIcon(paths));
+      button.addEventListener('click',()=>show(section));
+      previous.after(button);
+      previous=button;
+      views.append($(section+'-page'));
     }
     layout.append(sections,views);
     previousBody.replaceWith(layout);
@@ -9564,6 +9562,7 @@
     window.kotelConversationAudio=state;
     if(!paneHost&&nativeAudio){
       const savePreferences=()=>remember(key,JSON.stringify(preferences));
+      $('system-notification-options').hidden=false;
       const testRow=$('notification-test-row'),testStatus=$('notification-test-status');
       testRow.hidden=false;
       $('notification-test').addEventListener('click',()=>{

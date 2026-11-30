@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-401 puts popup dismissal under Notifications in the main settings window. All desktop clients can choose the popup mode there. The existing macOS banner controls are available with the native notification bridge. The browser fixtures checked the saved mode and its placement with and without the bridge.
+
 T-338 uses Kotel in new worker instructions and `kotel_task` for worker tools. Existing transcripts still recognize the former namespace. Cursor updates only the Kotel-managed worker entry. Installer and operational aliases follow D-248.
 
 T-410 removes the model efficiency feature in draft PR 300. The ordinary Statistics report and version 2 task export retain aggregate usage. Old coordinator tool calls and network deliveries have compatibility coverage. An isolated probe resumed completed and archived sessions and answered an open question using databases created by build 204 source, on both SQLite layouts. The signed installer and mixed-version physical devices remain unverified. See D-315.

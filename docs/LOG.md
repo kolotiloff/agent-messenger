@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-401 — Move popup dismissal into Notifications
+
+Codex moved the existing popup mode from General to Notifications. Chromium and WebKit fixtures covered the menu on macOS and without a native bridge, the saved mode and the full selected label in narrow settings.
+
 ## 2026-11-30 — T-338 — Use Kotel in worker prompts and tools
 
 Updated worker and owner-chat prompts and MCP registrations. Cursor migrates managed entries and retains custom entries. The feed still recognizes the previous namespace in saved chat events. The adapter fixture verified profile migration. Part of [PR 300](https://github.com/kolotiloff/kotel/pull/300).

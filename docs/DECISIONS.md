@@ -1063,6 +1063,8 @@ Expose a manual check in General settings, the window menu and a computer’s co
 
 Show the full installed build in each row of the network review. Keep the available release in the status logic, and refresh the installed build when the computer confirms installation.
 
+Keep the popup dismissal preference under Notifications on every desktop client. Show the system banner options only where the native notification bridge is available. Keep the existing popup mode and storage key.
+
 ## D-278 — Sleep modes
 
 Expose system sleep, awake while a local agent runs, and always awake next to Settings. Persist the selected mode locally and release the operating system assertion when its condition ends. See T-392.
