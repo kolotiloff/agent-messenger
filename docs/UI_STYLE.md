@@ -68,7 +68,7 @@ Use adjacent 24 px buttons in every message action row. Leave 8 px between the t
 
 ## Sizes
 
-- Chat activity glyphs use an 18 px box and an 8 px gap before the caption. Keep the glyphs muted on hover and keyboard focus. Active captions use a wider moving highlight that reaches the primary text color and respects reduced motion. An expanded activity list uses one continuous leading rule. The Stop square keeps its 16 px box.
+- Chat activity glyphs use the shared 16 px action icon box and an 8 px gap before the caption. Keep the glyphs muted on hover and keyboard focus. Active captions use a wider moving highlight that reaches the primary text color and respects reduced motion. An expanded activity list uses one continuous leading rule. The Stop square keeps its 16 px box.
 - Controls: `--am-control` 32 (composer controls and drop-down options), `--am-control-compact` 28 (ordinary one-line fields, buttons, tabs and select triggers in the current layout), `--am-control-chip` 24 (buttons inside an error chip).
 - Text: 12 labels and meta, 13 secondary text, 14 body, 16 section and dialog titles (`h3`), 18 page titles (`h2`). Use regular weight for interface labels, titles and author names, with grayscale font smoothing where supported. The task sidebar uses 14 px for Projects, computer names and task titles. Preserve emphasis authored in chat content. Sidebar agent rows and task card metadata use 12 px. Chat content and input use 14 px regular system text with a 21 px line height.
 - Use `--am-list-row-hover` for hover and keyboard focus on sidebar computer headers, task rows, Archive rows and interactive Statistics rows.

@@ -121,7 +121,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
   --am-control:32px;
   --am-control-compact:28px;
   --am-action-icon-size:var(--am-space-4);
-  --am-chat-activity-icon-size:18px;
+  --am-chat-activity-icon-size:var(--am-action-icon-size);
   --am-chat-activity-icon-gap:var(--am-gap-control);
   --am-update-action-icon-size:18px;
   --am-action-icon-stroke:1.75;

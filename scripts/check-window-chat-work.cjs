@@ -175,14 +175,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await commandGroup.locator(':scope > summary').click();
     await history.getByText('Ошибка команды',{exact:true}).waitFor();
     const otherTools=groups.nth(2);
+    const iconLayout=icon=>{
+      const {x,y,width,height}=icon.getBoundingClientRect();
+      const caption=icon.nextElementSibling;
+      const {left,top}=caption.getBoundingClientRect();
+      const lineHeight=parseFloat(getComputedStyle(caption).lineHeight);
+      return [width,height,left-x-width,Math.abs(y+height/2-top-lineHeight/2)<=1,getComputedStyle(icon).strokeWidth];
+    };
+    const compactIcon=[16,16,8,true,'1.75px'];
+    const groupIcon=otherTools.locator(':scope > summary .am-activity-glyph');
+    assert.deepEqual(await groupIcon.evaluate(iconLayout),compactIcon);
     await otherTools.locator(':scope > summary').click();
     await otherTools.getByText('Открыть страницу https://example.org/',{exact:true}).waitFor();
     const toolIcons=otherTools.locator('.am-tool .am-activity-glyph');
-    const dimensions=await toolIcons.evaluateAll(icons=>icons.map(icon=>{
-      const {width,height}=icon.getBoundingClientRect();
-      return [width,height,getComputedStyle(icon).strokeWidth];
-    }));
-    assert.deepEqual(dimensions,Array.from({length:10},()=>[18,18,'1.75px']));
+    assert.equal(await toolIcons.count(),10);
+    for(const icon of await toolIcons.all())assert.deepEqual(await icon.evaluate(iconLayout),compactIcon);
     assert.deepEqual(await otherTools.locator('.am-tool-group-steps').evaluate(steps=>({
       guide:getComputedStyle(steps).borderInlineStartWidth,
       rowGuides:[...steps.children].filter(row=>getComputedStyle(row).borderInlineStartWidth!=='0px').length,

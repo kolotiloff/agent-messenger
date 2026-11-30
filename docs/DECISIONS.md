@@ -1198,6 +1198,8 @@ On 2026-11-30 the owner chose the compact display as the only chat activity layo
 
 2026-11-29, the owner approved lighter activity glyphs and asked for equal visible width and height. Center the painted bounds in an 18 px chat activity box and keep 8 px before the caption. Give each expanded list one continuous leading rule. Show localized labels for built-in calls and retain the tool identifier in the row tooltip. Use three connected modules for connected tools, the terminal glyph for commands, scripts and unknown tools, and one solid rounded square for Stop. Keep the activity rows tied to the existing feed events.
 
+2026-11-30, the owner chose the shared 16 px action icon size for both the group heading and its expanded rows.
+
 ## D-305 — Identify the originating coordinator on cross-chat notes
 
 Owner messages and worker replies start with their content. The task and reply controls already identify the worker and model. Keep the agent and role above notes sent by a recognized coordinator from another chat. Include the originating computer when known, taking it from the task origin for a remotely assigned task and the local computer for an owner-side task.
