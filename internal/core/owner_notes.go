@@ -57,10 +57,13 @@ func addNoteTx(machine, tx *sql.Tx, task, project, opID, text, author string, vi
 		return fmt.Errorf("%w: a message needs an operation id and 1..%d characters", ErrRejected, MaxTaskText)
 	}
 	{
-		var oldTask, oldText string
-		err := tx.QueryRow(`SELECT task_id,text FROM task_owner_notes WHERE op_id=?`, opID).Scan(&oldTask, &oldText)
+		var oldTask, oldText, oldState, oldAuthor string
+		err := tx.QueryRow(`SELECT task_id,text,state,author FROM task_owner_notes WHERE op_id=?`, opID).Scan(&oldTask, &oldText, &oldState, &oldAuthor)
 		if err == nil {
-			if oldTask == task && oldText == text {
+			if oldState == "deleted" {
+				text = deletedNoteFingerprint(text)
+			}
+			if oldTask == task && oldAuthor == author && oldText == text {
 				return nil
 			}
 			return fmt.Errorf("%w: this operation id was used for another message", ErrRejected)
@@ -215,8 +218,8 @@ func ownerNotesOf(tx *sql.Tx, run string) (string, error) {
 }
 
 // ownerNoteItems are the task's notes for the window, in time order.
-func ownerNoteItems(tx *sql.Tx, task string) ([]FeedItem, error) {
-	rows, err := tx.Query(`SELECT text,state,created_at,author,sender_agent,sender_model FROM task_owner_notes WHERE task_id=? ORDER BY created_at,rowid`, task)
+func ownerNoteItems(tx *sql.Tx, task string, canDelete bool) ([]FeedItem, error) {
+	rows, err := tx.Query(`SELECT id,text,state,created_at,author,sender_agent,sender_model FROM task_owner_notes WHERE task_id=? AND state<>'deleted' ORDER BY created_at,rowid`, task)
 	if err != nil {
 		return nil, err
 	}
@@ -224,8 +227,12 @@ func ownerNoteItems(tx *sql.Tx, task string) ([]FeedItem, error) {
 	var out []FeedItem
 	for rows.Next() {
 		it := FeedItem{Kind: "note", Author: AudienceOwner, Verified: true}
-		if err := rows.Scan(&it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel); err != nil {
+		var id string
+		if err := rows.Scan(&id, &it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel); err != nil {
 			return nil, err
+		}
+		if canDelete && it.Author == AudienceOwner && (it.State == "pending" || it.State == "queued_remote") {
+			it.DeletableNote = id
 		}
 		out = append(out, it)
 	}

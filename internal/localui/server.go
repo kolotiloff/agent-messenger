@@ -741,7 +741,7 @@ var serverActions = map[string]bool{"enable": true, "disable": true, "invite": t
 
 func taskMutation(path string) bool {
 	switch path {
-	case "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
+	case "/api/task-note-delete", "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
 		return true
 	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true
@@ -865,6 +865,15 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			cmd = "task-owner-start-with-attachments"
 		}
 		return control.Request{Cmd: cmd, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
+	case "/api/task-note-delete":
+		var in struct {
+			Task string `json:"task"`
+			Note string `json:"note"`
+		}
+		if decoder.Decode(&in) != nil || in.Task == "" || len(in.Task) > 128 || in.Note == "" || len(in.Note) > 128 {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "task-owner-delete-note", MessageID: in.Task, Confirmation: in.Note}, true
 	case "/api/task-answer", "/api/task-note":
 		var in struct {
 			Model       string                `json:"model,omitempty"`

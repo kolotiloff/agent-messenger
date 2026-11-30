@@ -1186,10 +1186,10 @@ func (s *Store) NetDeliveryRefused(message NetOutgoing) error {
 
 func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) error {
 	return s.tx(func(tx *sql.Tx) error {
-		var kind, task, to, msgBroker string
-		err := tx.QueryRow(`SELECT kind,task_id,recipient,broker FROM net_outbox WHERE seq=?
+		var kind, task, to, msgBroker, body string
+		err := tx.QueryRow(`SELECT kind,task_id,recipient,broker,body FROM net_outbox WHERE seq=?
  AND (?='' OR op_id=?) AND (?='' OR broker=?) AND (?='' OR recipient=?)`,
-			seq, opID, opID, broker, broker, recipient, recipient).Scan(&kind, &task, &to, &msgBroker)
+			seq, opID, opID, broker, broker, recipient, recipient).Scan(&kind, &task, &to, &msgBroker, &body)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -1205,6 +1205,14 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM net_outbox WHERE seq=?`, seq); err != nil {
+			return err
+		}
+		if kind == noteDeleteRequest {
+			var b netBody
+			if err := json.Unmarshal([]byte(body), &b); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`UPDATE task_owner_notes SET state='delete_unknown' WHERE task_id=? AND op_id=? AND state='deleting'`, task, b.OpID)
 			return err
 		}
 		if kind == taskEditResultKind || taskMetadataUpdate(kind) {
@@ -1678,6 +1686,8 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "failed", why, "")
 	case "continue_refused":
 		return continueNotRun(tx, t, name+" did not continue the task: "+clip(b.Reason, 2000))
+	case noteStateResponse:
+		return applyNoteState(tx, t.ID, b)
 	case "note_refused":
 		return noteRefused(tx, t, name, b)
 	case "answer_refused":
@@ -1880,7 +1890,7 @@ func NetDescribe(body []byte) (desc string, progress bool) {
 // parkedKinds are the replies of the computer that runs another computer's
 // task. When their recipient is not in the network, they are parked, not
 // dropped (T-146).
-var parkedKinds = map[string]bool{"event": true, "accepted": true, "refused": true, "answer_refused": true, "continue_refused": true, "note_refused": true, "output": true, "ran_model": true, "run_usage": true, "rename_task": true, "archive_task": true}
+var parkedKinds = map[string]bool{"event": true, "accepted": true, "refused": true, "answer_refused": true, "continue_refused": true, "note_refused": true, noteStateResponse: true, "output": true, "ran_model": true, "run_usage": true, "rename_task": true, "archive_task": true}
 
 // parkedPrefix marks the broker of a parked message, so it is not sent
 // until its recipient is back.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-404 — Withdraw queued owner messages
+
+Added the delete action to the message footer and implemented atomic withdrawal from the local executor queue. Paired stores acknowledge both queueing and deletion. Model-free fixtures cover both database layouts, the delivery race and a broker refusal. Chromium and WebKit verify confirmation, waiting feedback and retention of the copy action. The installed app and a physical pair have yet to be tested.
+
 ## 2026-11-29 — T-397 T-403 — Publish build 204
 
 Published [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) from `6a847a3b7503011f7034990e33aafcd956d733e9`. GitHub Actions [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) verified the signed upgrade from build 203 and public channel delivery for Mac ARM64, Windows x64 and ARM64, and Linux x64 and ARM64. The final source passed the full local macOS checks and the focused window fixture in Chromium and WebKit. The three chat modes and model labels ship together with the paired task, attachment, HTML preview, provider command, usage and speech fixes.

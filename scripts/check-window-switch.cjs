@@ -34,6 +34,7 @@ const shots = process.env.SCREENSHOT_DIR;
       let draftMessage = 'Первая задача';
       let archivedFeed, archivedReply;
       let archivePosts = 0;
+      let deletePosts = 0;
       let liveChunks = [], newTask, newTaskItems = [], draftProjectReady = false;
       const followupAt = new Date(Date.parse(began) + 1000).toISOString();
       const chunkAt = new Date(Date.parse(began) + 2000).toISOString();
@@ -55,6 +56,13 @@ const shots = process.env.SCREENSHOT_DIR;
           }
           if (firstRun && url.pathname === '/api/project-folder') folder = route.request().postDataJSON().folder;
           if (url.pathname === '/api/task-archive') archivePosts++;
+          if (url.pathname === '/api/task-note-delete') {
+            assert.deepEqual(route.request().postDataJSON(), {task: 'live', note: 'queued-note'});
+            deletePosts++;
+            const note = liveChunks.find(item => item.deletable_note === 'queued-note');
+            note.state = 'deleting';
+            delete note.deletable_note;
+          }
           if (url.pathname === '/api/task-note' && route.request().postDataJSON().task === 'archive-1') {
             archivedReply = route.request().postDataJSON().text;
             Object.assign(tasks.Frame.find(t => t.id === 'archive-1'), {archived: false, archive_version: 2, can_continue: false, state: 'running'});
@@ -385,6 +393,28 @@ const shots = process.env.SCREENSHOT_DIR;
         const note = thread.locator('.am-message-group').filter({hasText: 'Сообщение ' + state});
         await note.locator('.am-outgoing + .am-message-delivery-footer').getByText(caption, {exact: true}).waitFor();
       }
+      const queued = {kind: 'note', state: 'sent', author: 'owner', text: 'Удаляемое сообщение', at: chunkAt};
+      liveChunks.push(queued);
+      const queuedMessage = thread.locator('.am-message-group').filter({hasText: queued.text});
+      const deleteButton = queuedMessage.getByRole('button', {name: 'Удалить сообщение', exact: true});
+      await queuedMessage.waitFor();
+      assert.equal(await deleteButton.count(), 0, 'no delete action before the remote queue acknowledges a note');
+      queued.state = 'queued_remote';
+      queued.deletable_note = 'queued-note';
+      await queuedMessage.getByText(queued.text).hover();
+      await deleteButton.click();
+      const confirmation = page.getByRole('alertdialog', {name: 'Удалить сообщение?'});
+      await confirmation.getByRole('button', {name: 'Отмена', exact: true}).click();
+      assert.equal(deletePosts, 0);
+      await deleteButton.click();
+      await confirmation.getByRole('button', {name: 'Удалить', exact: true}).click();
+      await queuedMessage.getByText('Ожидаем подтверждения удаления').waitFor();
+      assert.equal(await deleteButton.count(), 0, 'the request leaves the note visible and removes its action');
+      const copy = queuedMessage.getByRole('button', {name: 'Скопировать сообщение', exact: true});
+      assert.equal(await copy.count(), 1, 'copy remains available while waiting for confirmation');
+      liveChunks = liveChunks.filter(item => item !== queued);
+      await queuedMessage.waitFor({state: 'detached'});
+      assert.equal(await thread.getByRole('button', {name: 'Удалить сообщение', exact: true}).count(), 0);
       await page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).click({button: 'right'});
       await page.getByRole('menuitem', {name: 'Открыть во вкладке', exact: true}).click();
       await page.locator('#list-toggle').click();

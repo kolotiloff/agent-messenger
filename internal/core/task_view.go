@@ -684,9 +684,10 @@ type FeedItem struct {
 	Run         int    `json:"run,omitempty"`
 	// Verified is false for a worker's report or question that was not
 	// published because its run failed verification.
-	Verified bool   `json:"verified"`
-	Audience string `json:"audience,omitempty"`
-	State    string `json:"state,omitempty"`
+	Verified      bool   `json:"verified"`
+	Audience      string `json:"audience,omitempty"`
+	State         string `json:"state,omitempty"`
+	DeletableNote string `json:"deletable_note,omitempty"`
 	// Images are the pictures the worker attached to this report or
 	// question (T-175).
 	Images      []TaskImage        `json:"images,omitempty"`
@@ -838,7 +839,7 @@ func (s *Store) TaskFeed(id string) (TaskFeed, error) {
 				f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: r.detail, At: r.finished, Run: r.ordinal, State: r.state, Verified: true})
 			}
 		}
-		notes, err := ownerNoteItems(tx, id)
+		notes, err := ownerNoteItems(tx, id, !t.FromNetwork)
 		if err != nil {
 			return err
 		}
@@ -873,7 +874,7 @@ func (s *Store) remoteFeed(f *TaskFeed) error {
 	}
 	// T-149: the coordinator's notes sent to the worker there.
 	if err := s.tx(func(tx *sql.Tx) error {
-		notes, err := ownerNoteItems(tx, f.Task.ID)
+		notes, err := ownerNoteItems(tx, f.Task.ID, true)
 		f.Items = append(f.Items, notes...)
 		return err
 	}); err != nil {

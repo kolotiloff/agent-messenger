@@ -1189,3 +1189,9 @@ Show the selected model in the task row and executor chat from launch. As soon a
 ## D-302 — Choose how chat work is displayed
 
 Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
+
+## D-303 — Withdraw a queued owner message (T-404)
+
+Offer deletion alongside Copy for an owner note that is still in the queue. Claiming the note for a run and withdrawing it use the same task transaction. A withdrawn note is omitted from the conversation and its payload is cleared. Keep fingerprints for idempotent message submission. The coordinator can already have received the original notice under D-096.
+
+On a paired computer, a queue acknowledgement enables deletion. A delete request leaves the outgoing note visible until the executor confirms the removal. Preserve the note and give feedback if removal is refused or remains unconfirmed. Existing local pending notes are eligible. Older peers and remote notes sent without the queue acknowledgement have no delete action.

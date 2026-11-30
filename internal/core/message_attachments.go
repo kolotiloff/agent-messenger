@@ -62,6 +62,10 @@ func withMessageAttachments(tx *sql.Tx, task, opID, kind, text string, input []T
 	var oldBody []byte
 	err = tx.QueryRow(`SELECT task_id,fingerprint,payload FROM message_attachments WHERE op_id=?`, opID).Scan(&oldTask, &oldFingerprint, &oldBody)
 	if err == nil {
+		if len(oldBody) == 0 {
+			fingerprint = erasedAttachmentFingerprint(fingerprint, body)
+			body = nil
+		}
 		if oldTask == task && oldFingerprint == fingerprint && string(oldBody) == string(body) {
 			// The record was committed together with the message.
 			return nil
@@ -84,6 +88,27 @@ func withMessageAttachments(tx *sql.Tx, task, opID, kind, text string, input []T
 		return fmt.Errorf("%w: unknown task", ErrRejected)
 	}
 	return apply()
+}
+
+// Retain the attachment fingerprint for idempotent submissions while
+// discarding the original payload.
+func eraseNoteAttachments(tx *sql.Tx, task, op string) error {
+	var fingerprint string
+	var body []byte
+	err := tx.QueryRow(`SELECT fingerprint,payload FROM message_attachments WHERE task_id=? AND op_id=?`, task, op).Scan(&fingerprint, &body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE message_attachments SET fingerprint=?,payload=x'' WHERE task_id=? AND op_id=?`,
+		erasedAttachmentFingerprint(fingerprint, body), task, op)
+	return err
+}
+
+func erasedAttachmentFingerprint(fingerprint string, data []byte) string {
+	return fmt.Sprintf("%s:%x", fingerprint, sha256.Sum256(data))
 }
 
 func enqueueTaskMessage(machine, tx *sql.Tx, remote netLink, messageID, task, opID string, body netBody) error {

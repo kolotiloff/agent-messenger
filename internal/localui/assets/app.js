@@ -472,6 +472,10 @@
     if(path==='/api/task-start'&&result.detail?.endsWith('update the selected computer to start a coordinator chat there')){
       throw Error(tr('Обновите Kotel на выбранном компьютере, чтобы запустить там чат координатора.'));
     }
+    if(path==='/api/task-note-delete'){
+      if(result.state==='unconfirmed')throw Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));
+      if(result.state==='rejected'&&result.detail?.startsWith('rejected: '))throw Error(tr(result.detail.slice('rejected: '.length)));
+    }
     if(result.detail){const error=Error(result.detail);error.command=result.command;error.hint=result.hint;throw error;}
     if(response.status===400)throw Error(tr('Проверьте введённые данные.'));
     throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
@@ -5194,6 +5198,11 @@
     if(delivery.textContent!==updated.textContent)delivery.textContent=updated.textContent;
     if(delivery.className!==updated.className)delivery.className=updated.className;
     if(delivery.title!==updated.title)delivery.title=updated.title;
+    const remove=previous.querySelector('[data-delete-note]'),newRemove=next.querySelector('[data-delete-note]');
+    if(remove?.dataset.deleteNote!==newRemove?.dataset.deleteNote){
+      remove?.remove();
+      if(newRemove)previous.querySelector('.am-message-actions')?.append(newRemove);
+    }
     return true;
   }
   function renderFeed(t){
@@ -5354,7 +5363,7 @@
       group.classList.add('am-message-with-delivery');
       group.append(footer);
     };
-    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null)=>{
+    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,deletableNote='')=>{
       const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),taskSidebarPreview?'am-message-time':'');
       if(at)time.dateTime=at;
       if(taskSidebarPreview){
@@ -5387,6 +5396,19 @@
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
+        if(deletableNote&&online){
+          const remove=el('button',undefined,'am-quiet-button');remove.type='button';
+          const label=tr('Удалить сообщение');
+          remove.title=label;remove.setAttribute('aria-label',label);
+          remove.dataset.deleteNote=deletableNote;
+          remove.append(svgIcon(['M4 7h16M9 7V4h6v3','M6 7l1 13h10l1-13M10 10v7m4-7v7']));
+          remove.addEventListener('click',()=>askConfirm(tr('Удалить сообщение?'),
+            tr('Сообщение будет удалено, если исполнитель ещё не забрал его из очереди.'),tr('Удалить'),async()=>{
+              try{await postAPI('/api/task-note-delete',{task:t.id,note:deletableNote});}
+              finally{if(selectedTask===t.id)await loadFeed(true);}
+            }));
+          actions.append(remove);
+        }
         if(delivery)appendDelivery(group,delivery,actions);
         else group.append(actions);
       }else{
@@ -5410,7 +5432,7 @@
       outgoingOccurrences.set(identity,occurrence+1);
       g.dataset.feedKey='outgoing-'+identity+'-'+occurrence;
       if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
-      appendMessageTime(g,meta,it.at,it.text,!!provider,delivery);out.push(g);
+      appendMessageTime(g,meta,it.at,it.text,!!provider,delivery,it.author==='owner'?it.deletable_note:undefined);out.push(g);
     };
     const outgoingOwner=(it,delivery)=>outgoing(it,taskSidebarPreview?'':tr('Вы'),'','','',delivery);
     const outgoingCoordinator=(it,delivery)=>{
@@ -5548,6 +5570,10 @@
       if(it.kind==='note'){
         const delivery={
           pending:[tr('Исполнитель прочитает, только когда закончит текущий ход'),'am-status-wait'],
+          queued_remote:[tr('Поставлено в очередь для исполнителя'),'am-status-wait'],
+          deleting:[tr('Ожидаем подтверждения удаления'),'am-status-wait'],
+          delete_refused:[tr('Сообщение уже нельзя удалить'),'am-status-bad'],
+          delete_unknown:[tr('Компьютер исполнителя не подтвердил удаление'),'am-status-bad'],
           delivered:[tr('Передано исполнителю'),'am-status-good'],
           sent:[it.author==='owner'?tr('Поставлено в очередь для исполнителя'):tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
           undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
