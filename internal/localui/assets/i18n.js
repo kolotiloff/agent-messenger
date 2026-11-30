@@ -679,6 +679,8 @@
   'Отправляем…':'Sending…',
   'Загружаем переписку с {computer}…':'Loading conversation from {computer}…',
   'Загружаем предыдущие сообщения…':'Loading earlier messages…',
+  'Загрузить пропущенные сообщения':'Load missing messages',
+  'Сохранённая копия':'Saved copy',
   'Сообщений пока нет':'No messages yet',
   'Нет ответа от {computer}':'No response from {computer}',
   'Загрузить предыдущие сообщения':'Load earlier messages',

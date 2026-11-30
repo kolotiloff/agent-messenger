@@ -3,9 +3,12 @@ package supervisor
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,7 +30,7 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			b, _ := netComputer(t, ctx, "executor")
 			c, _ := netComputer(t, ctx, "reader")
 			if split {
-				for _, sup := range []*Supervisor{a, b} {
+				for _, sup := range []*Supervisor{a, b, c} {
 					if err := sup.store.Close(); err != nil {
 						t.Fatal(err)
 					}
@@ -38,11 +41,12 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 					t.Cleanup(func() { sup.store.Close() })
 				}
 			}
-			if err := a.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
+			host, _ := netComputer(t, ctx, "dedicated-broker")
+			if err := host.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
 				t.Fatal(err)
 			}
-			for name, sup := range map[string]*Supervisor{"Executor": b, "Reader": c} {
-				invite, err := a.server.Invite(a.server.Status().Host.Addresses[0])
+			for name, sup := range map[string]*Supervisor{"Origin": a, "Executor": b, "Reader": c} {
+				invite, err := host.server.Invite(host.server.Status().Host.Addresses[0])
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -134,10 +138,18 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			}
 			var loops sync.WaitGroup
 			networkCtx, stop := context.WithCancel(ctx)
+			executorCtx, stopExecutor := context.WithCancel(networkCtx)
+			executorDone := make(chan struct{})
+			defer stopExecutor()
 			for _, sup := range []*Supervisor{a, b, c} {
 				loops.Add(1)
 				go func(sup *Supervisor) {
 					defer loops.Done()
+					if sup == b {
+						defer close(executorDone)
+						sup.runNetwork(executorCtx, 75*time.Millisecond)
+						return
+					}
 					sup.runNetwork(networkCtx, 75*time.Millisecond)
 				}(sup)
 			}
@@ -161,21 +173,63 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if early.State != "ready" || early.Start != 0 || early.Parts[0].Item.Text != "First message" {
 				t.Fatalf("unexpected older page: %+v", early)
 			}
+			cached, err := c.CachedSharedTaskChat(origin.Self, id, "")
+			if err != nil || cached.Known != tail.Known || len(cached.Parts) != len(tail.Parts) {
+				t.Fatalf("missing cached tail: %s %v", cached.State, err)
+			}
+			cached, err = c.CachedSharedTaskChat(origin.Self, id, tail.Before)
+			if err != nil || len(cached.Parts) != len(early.Parts) {
+				t.Fatalf("missing earlier page: %s %v", cached.State, err)
+			}
 			if still := read("", tail.Known, tail.After); still.State != "unchanged" || len(still.Parts) != 0 {
 				t.Fatalf("unchanged tail was resent: %+v", still)
+			}
+			waiting := make(chan core.SharedChatPage, 1)
+			go func() {
+				page, _ := c.WatchSharedTaskChat(ctx, origin.Self, id, tail.Known, tail.After)
+				waiting <- page
+			}()
+			tab, closeTab := context.WithCancel(ctx)
+			defer closeTab()
+			closed := make(chan core.SharedChatPage, 1)
+			go func() {
+				page, _ := c.WatchSharedTaskChat(tab, origin.Self, id, tail.Known, tail.After)
+				closed <- page
+			}()
+			until := time.Now().Add(3 * time.Second)
+			for {
+				a.sharedChat.mu.Lock()
+				active := a.sharedChat.watching
+				a.sharedChat.mu.Unlock()
+				c.sharedChat.mu.Lock()
+				joined := false
+				for _, w := range c.sharedChat.open {
+					joined = joined || w.users == 2
+				}
+				c.sharedChat.mu.Unlock()
+				if active == 1 && joined {
+					break
+				}
+				if time.Now().After(until) {
+					t.Fatal("origin never registered a transcript watch")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			closeTab()
+			if page := <-closed; page.State != "timeout" {
+				t.Fatalf("closed tab did not release its wait: %s", page.State)
 			}
 			if err := b.store.AppendTaskRunItem(run, "text_delta", "", " grows", ""); err != nil {
 				t.Fatal(err)
 			}
-			for {
-				got := read("", tail.Known, tail.After)
-				if got.State == "unchanged" && ctx.Err() == nil {
-					continue
+			b.WakeTaskQueues()
+			select {
+			case got := <-waiting:
+				if !got.Watch || got.State != "ready" || len(got.Parts) != 1 || got.Parts[0].ID != tail.Parts[len(tail.Parts)-1].ID || !strings.HasSuffix(got.Parts[0].Item.Text, "response grows") {
+					t.Fatalf("live suffix did not revise the same message: %s", got.State)
 				}
-				if got.State != "ready" || len(got.Parts) != 1 || !strings.HasSuffix(got.Parts[0].Item.Text, "response grows") {
-					t.Fatalf("live suffix: %+v", got)
-				}
-				break
+			case <-time.After(3 * time.Second):
+				t.Fatal("committed text waited for watch expiry")
 			}
 
 			note = core.SharedNote{Task: id, ID: "observer-note", Text: "Message from the third computer"}
@@ -294,7 +348,137 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if count != 1 {
 				t.Fatalf("origin recorded %d notes", count)
 			}
+			stopExecutor()
+			<-executorDone
+			if page := read("", "", ""); page.State != "ready" || len(page.Parts) == 0 {
+				t.Fatal("PC3 could not read the saved mirror after PC1 stopped")
+			}
+
+			if err := host.server.Revoke(reader.Self); err != nil {
+				t.Fatal(err)
+			}
+			deadline = time.Now().Add(4 * time.Second)
+			for {
+				cached, err := c.CachedSharedTaskChat(origin.Self, id, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if cached.State == "missing" {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("revoked reader still has a cached transcript")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
 
 		})
 	}
+}
+
+func TestSharedChatReplyFromSlowBrokerConnection(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	reader, _ := netComputer(t, ctx, "reader")
+	origin, _ := netComputer(t, ctx, "origin")
+	if err := reader.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
+		t.Fatal(err)
+	}
+	address := reader.server.Status().Host.Addresses[0]
+	code, err := reader.server.Invite(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := broker.ParseInvitation(code.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var slow atomic.Bool
+	invite.Address = delayBrokerHandshake(t, address, &slow)
+	if err := origin.server.Connect(ctx, invite.String(), "Origin"); err != nil {
+		t.Fatal(err)
+	}
+	reader.server.ReportPresence(ctx)
+	origin.server.ReportPresence(ctx)
+	reader.server.ReportPresence(ctx)
+	task, _, err := origin.store.StartTask(core.StartTaskRequest{
+		Project: "Game", Provider: "codex", Text: "Shared transcript", OpID: "slow-transcript",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin.round(t, 0)
+	origin.networkRound(ctx)
+	reader.round(t, 0)
+	reader.networkRound(ctx)
+	from, _ := origin.server.Network()
+	to, _ := reader.server.Network()
+	if state, err := reader.store.SharedChatSource(from.BrokerID, from.Self, task); err != nil || state != "ready" {
+		t.Fatalf("reader route: %s %v", state, err)
+	}
+	if page, err := origin.store.ReadSharedChat(from.BrokerID, to.Self, task, "", "", ""); err != nil || page.State != "ready" {
+		t.Fatalf("origin read: %s %v", page.State, err)
+	}
+	slow.Store(true)
+	result := make(chan core.SharedChatPage, 1)
+	go func() {
+		page, _ := reader.SharedTaskChat(ctx, from.Self, task, "", "", "")
+		result <- page
+	}()
+	receive := func(s *Supervisor, n broker.Network) {
+		t.Helper()
+		cursor, err := s.store.NetCursor(n.BrokerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait, stop := context.WithTimeout(ctx, 6*time.Second)
+		defer stop()
+		if ready, err := s.server.WaitInbox(wait, n, cursor); err != nil || !ready {
+			t.Fatalf("inbox did not receive a message: %v", err)
+		}
+		if problem := s.readInbox(wait, n); problem != "" {
+			t.Fatal(problem)
+		}
+	}
+	receive(origin, from)
+	receive(reader, to)
+	page := <-result
+	if page.State != "ready" || len(page.Parts) != 1 || page.Parts[0].Item.Text != "Shared transcript" {
+		t.Fatalf("unexpected transcript: %+v", page)
+	}
+}
+
+// Delay new TLS connections without changing the broker certificate or protocol.
+func delayBrokerHandshake(t *testing.T, address string, slow *atomic.Bool) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			client, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer client.Close()
+				if slow.Load() {
+					time.Sleep(1250 * time.Millisecond)
+				}
+				server, err := net.DialTimeout("tcp", address, time.Second)
+				if err != nil {
+					return
+				}
+				defer server.Close()
+				go func() {
+					defer server.Close()
+					_, _ = io.Copy(server, client)
+				}()
+				_, _ = io.Copy(client, server)
+			}()
+		}
+	}()
+	return listener.Addr().String()
 }

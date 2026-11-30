@@ -304,7 +304,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			// The owner chooses in the system's own dialog.
 			deadline = pickerDeadline
 		}
-		if r.URL.Path == "/api/shared-task-chat" || r.URL.Path == "/api/shared-task-note" {
+		if r.URL.Path == "/api/shared-task-chat" {
+			deadline = 18 * time.Second
+		}
+		if r.URL.Path == "/api/shared-task-note" {
 			deadline = 11 * time.Second
 		}
 		if r.URL.Path == "/api/window-changes" {
@@ -637,9 +640,15 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				http.Error(w, "invalid picture", 400)
 				return
 			}
-		case "/api/shared-task-chat":
+		case "/api/shared-task-chat", "/api/shared-task-chat-cache":
 			q := r.URL.Query()
 			req.Cmd, req.Computer, req.MessageID = "shared-task-chat", q.Get("peer"), q.Get("task")
+			if q.Get("watch") == "1" {
+				req.Action = "watch"
+			}
+			if r.URL.Path == "/api/shared-task-chat-cache" {
+				req.Cmd = "shared-task-chat-cache"
+			}
 			req.Before, req.Confirmation, req.Text = q.Get("before"), q.Get("known"), q.Get("after")
 			if req.Computer == "" || len(req.Computer) > 80 || req.MessageID == "" || len(req.MessageID) > 80 ||
 				len(req.Before) > 64 || len(req.Confirmation) > 32 || len(req.Text) > 64 ||
@@ -653,7 +662,12 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			if r.URL.Query().Has("cursor") {
 				req.Action, req.Before = "delta", r.URL.Query().Get("cursor")
 			}
-			if req.MessageID == "" || len(req.MessageID) > 128 || len(req.Before) > 512 {
+			if r.URL.Query().Get("history") == "1" {
+				req.Action = "history"
+				req.Before = r.URL.Query().Get("before")
+				req.Confirmation = r.URL.Query().Get("version")
+			}
+			if req.MessageID == "" || len(req.MessageID) > 128 || len(req.Before) > 512 || len(req.Confirmation) > 32 {
 				http.Error(w, "invalid task", 400)
 				return
 			}
@@ -704,7 +718,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			status := *response.Status
 			status.Detail = ""
 			writeJSON(w, status)
-		case "overview", "window-view", "project-activity", "task-feed", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
+		case "overview", "window-view", "project-activity", "task-feed", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)

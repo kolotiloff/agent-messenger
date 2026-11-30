@@ -139,3 +139,14 @@ func readTaskEvents(ctx context.Context, db *sql.DB, project, audience string, a
 	}
 	return out, cursor, nil
 }
+
+// HasCoordinatorEvent checks a committed cursor without loading event bodies.
+func (s *Store) HasCoordinatorEvent(ctx context.Context, project string, after int64) (bool, error) {
+	scoped, err := s.projectStore(project)
+	if err != nil {
+		return false, err
+	}
+	var found bool
+	err = scanWindowRevision(ctx, scoped.db, `SELECT EXISTS(SELECT 1 FROM task_events WHERE project=? AND audience=? AND seq>?)`, []any{project, AudienceCoordinator, after}, &found)
+	return found, err
+}

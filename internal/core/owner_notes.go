@@ -246,6 +246,7 @@ func ownerNoteItems(tx *sql.Tx, task string, canDelete, canSteer bool) ([]FeedIt
 		if err := rows.Scan(&id, &it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel, &it.SenderComputer, &files); err != nil {
 			return nil, err
 		}
+		it.sourceID = "note." + id
 		if canDelete && it.Author == AudienceOwner && it.SenderComputer == "" {
 			it.NoteID = id
 			if it.State == "pending" || it.State == "queued_remote" {
@@ -274,17 +275,26 @@ func ownerNoteItems(tx *sql.Tx, task string, canDelete, canSteer bool) ([]FeedIt
 
 // mergeByTime puts each note before the first item that came after it.
 func mergeByTime(items, notes []FeedItem) []FeedItem {
-	for _, n := range notes {
-		at := len(items)
-		sent, _ := time.Parse(time.RFC3339Nano, n.At)
-		for i, it := range items[1:] {
-			recorded, err := time.Parse(time.RFC3339Nano, it.At)
-			if err == nil && recorded.After(sent) {
-				at = i + 1
+	if len(notes) == 0 {
+		return items
+	}
+	// Notes arrive sorted. The first later item for the next note can
+	// never precede the insertion point of the previous note, even when
+	// a run's own timestamps are out of order.
+	result := make([]FeedItem, 0, len(items)+len(notes))
+	result = append(result, items[0])
+	remaining := items[1:]
+	for _, note := range notes {
+		sent, _ := time.Parse(time.RFC3339Nano, note.At)
+		for len(remaining) > 0 {
+			at, err := time.Parse(time.RFC3339Nano, remaining[0].At)
+			if err == nil && at.After(sent) {
 				break
 			}
+			result = append(result, remaining[0])
+			remaining = remaining[1:]
 		}
-		items = append(items[:at], append([]FeedItem{n}, items[at:]...)...)
+		result = append(result, note)
 	}
-	return items
+	return append(result, remaining...)
 }

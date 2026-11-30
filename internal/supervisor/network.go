@@ -344,6 +344,7 @@ func (s *Supervisor) shareTasks(ctx context.Context, n broker.Network) string {
 	if err := s.store.SetNetTasks(out); err != nil {
 		return "общий список задач не записан: " + err.Error()
 	}
+	s.verifyRetainedChats(ctx, n)
 	return ""
 }
 
@@ -361,8 +362,8 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 	// hold back the others (T-137).
 	var full []string
 	problem := ""
-	for round := 0; round < 8; round++ {
-		const batchSize = 50
+	for round := 0; round < 50; round++ {
+		const batchSize = 8
 		pending, err := s.store.NetPendingExcept(n.BrokerID, batchSize, full)
 		if err != nil {
 			return "очередь сообщений не читается: " + err.Error()
@@ -420,6 +421,11 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 		if !fullNow && len(pending) < batchSize {
 			return problem
 		}
+		// The same network loop owns both cursors. Service the inbox
+		// between outbound batches even when progress keeps arriving.
+		if incoming := s.readInbox(ctx, n); incoming != "" {
+			return incoming
+		}
 	}
 	return problem
 }
@@ -431,6 +437,12 @@ func (s *Supervisor) readInbox(ctx context.Context, n broker.Network) string {
 			return "сообщения сети не читаются: " + err.Error()
 		}
 		messages, err := s.server.Inbox(ctx, n, cursor)
+		if errors.Is(err, broker.ErrRevoked) {
+			if clearErr := s.store.DropSharedChatAccess(n.BrokerID, n.Self, ""); clearErr != nil {
+				return clearErr.Error()
+			}
+			s.notifyWindowChanges()
+		}
 		if errors.Is(err, broker.ErrNetworkChanged) {
 			return ""
 		}

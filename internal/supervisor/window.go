@@ -138,6 +138,10 @@ func (s *Supervisor) TaskFeedDelta(id, cursor string) (any, error) {
 	return s.store.TaskFeedDelta(id, cursor)
 }
 
+func (s *Supervisor) ArchivedTaskPage(id, before, known string) (any, error) {
+	return s.store.ArchivedTaskPage(id, before, known)
+}
+
 const windowWatchInterval = 250 * time.Millisecond
 
 func (s *Supervisor) windowChangesSignal() <-chan struct{} {
@@ -430,4 +434,23 @@ func (s *Supervisor) ClearFeedback() (int, int, error) {
 func (s *Supervisor) ExportFeedback() (string, int, error) {
 	path, n, _, err := s.store.ExportFeedback(core.FeedbackDir(s.root), time.Now())
 	return path, n, err
+}
+
+// WaitCoordinatorEvent subscribes before reading the durable project cursor.
+// The caller keeps polling for notices written by independent processes.
+func (s *Supervisor) WaitCoordinatorEvent(ctx context.Context, project string, after int64) error {
+	for {
+		changed := s.windowChangesSignal()
+		ready, err := s.store.HasCoordinatorEvent(ctx, project, after)
+		if ready || err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-s.ctx.Done():
+			return s.ctx.Err()
+		case <-changed:
+		}
+	}
 }

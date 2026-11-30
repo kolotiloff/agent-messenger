@@ -26,8 +26,26 @@ const (
 	MaxSharedReport = 800
 )
 
-const netTasksSchema = `
-CREATE TABLE IF NOT EXISTS net_tasks (
+const sharedChatCacheSchema = `
+CREATE TABLE IF NOT EXISTS shared_chat_readers (
+ broker TEXT NOT NULL, peer TEXT NOT NULL, task TEXT NOT NULL, PRIMARY KEY(broker,peer,task)
+);
+CREATE TABLE IF NOT EXISTS shared_chat_catalog (
+ broker TEXT NOT NULL, peer TEXT NOT NULL, task TEXT NOT NULL, project TEXT NOT NULL,
+ name TEXT NOT NULL, summary TEXT NOT NULL, checked INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(broker,peer,task)
+);
+CREATE TABLE IF NOT EXISTS shared_chat_pages (
+ broker TEXT NOT NULL, peer TEXT NOT NULL, task TEXT NOT NULL, boundary TEXT NOT NULL,
+ page BLOB NOT NULL, PRIMARY KEY(broker,peer,task,boundary)
+);
+CREATE TRIGGER IF NOT EXISTS am_retained_chat_removed AFTER DELETE ON shared_chat_catalog BEGIN
+ INSERT INTO window_revisions(scope,item,revision) VALUES('window','',1)
+ ON CONFLICT(scope,item) DO UPDATE SET revision=revision+1;
+END;
+`
+
+const netTasksSchema = sharedChatCacheSchema + `CREATE TABLE IF NOT EXISTS net_tasks (
  peer TEXT PRIMARY KEY,
  name TEXT NOT NULL,
  age INTEGER NOT NULL,
@@ -195,7 +213,12 @@ func (s *Store) SetNetTasks(peers []NetPeerTasks) error {
 				return err
 			}
 		}
-		return nil
+		// A published list is authoritative for the current read grant.
+		// Evict bytes when its grant expires, including unopened conversations.
+		_, err := tx.Exec(`DELETE FROM shared_chat_pages AS c WHERE NOT EXISTS (SELECT 1 FROM shared_chat_catalog a WHERE a.broker=c.broker AND a.peer=c.peer AND a.task=c.task) AND NOT EXISTS (
+ SELECT 1 FROM net_tasks n, json_each(n.tasks) j WHERE n.peer=c.peer
+ AND json_extract(j.value,'$.id')=c.task AND json_extract(j.value,'$.chat')=1)`)
+		return err
 	})
 }
 
@@ -232,8 +255,13 @@ func (s *Store) HideNetTask(peer, task string) error {
 	if peer == "" || task == "" {
 		return errors.New("task not specified")
 	}
-	_, err := s.db.Exec(`INSERT INTO net_tasks_hidden(peer,task,at) VALUES (?,?,?) ON CONFLICT(peer,task) DO NOTHING`, peer, task, now())
-	return err
+	return s.tx(func(tx *sql.Tx) error {
+		if err := forgetSharedChat(tx, peer, task); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO net_tasks_hidden(peer,task,at) VALUES (?,?,?) ON CONFLICT(peer,task) DO NOTHING`, peer, task, now())
+		return err
+	})
 }
 
 type MirrorTaskEdit struct {
@@ -270,6 +298,9 @@ func projectNetTasks(tx *sql.Tx, project string, split bool, mirrors *map[string
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := appendRetainedChats(tx, project, &all); err != nil {
 		return nil, err
 	}
 	out := []NetPeerTasks{}

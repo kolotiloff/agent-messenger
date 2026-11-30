@@ -23,8 +23,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const part = (n, text = 'Сообщение ' + n) => ({key: String(n), message: n,
       item: {kind: 'text', author: 'worker', text, at}});
     const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
-    let updated = false, failOlder = true;
+    let updated = false, failOlder = true, failInitial = true, offline = false;
     const requests = [], submissions = [];
+    let gap = false;
     let noteState = '';
     const noteText = 'Сообщение с третьего компьютера';
     const notePart = state => ({key: 'note-'+state, message: 30, item: {
@@ -44,6 +45,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         noteState = 'sent';
         return route.fulfill({json: {ok: true, result: {state: 'queued'}}});
       }
+      if (pathname === '/api/shared-task-chat-cache') {
+        if(offline && url.searchParams.get('task')===task.id) return route.fulfill({json:{
+          state:'ready',start:29,known:'cached',parts:[part(29,'Сохранённый ответ с ПК-2')]}});
+        return route.fulfill({json:{state:'missing'}});
+      }
       if (pathname === '/api/shared-task-chat') {
         const q = Object.fromEntries(url.searchParams);
         requests.push(q);
@@ -51,6 +57,17 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (q.task === empty.id) return route.fulfill({json: q.known
           ? {state: 'unchanged'} : {state: 'ready', start: 0, known: 'empty', parts: []}});
         assert.equal(q.task, task.id);
+        if (offline) return route.fulfill({json:{state:'offline'}});
+        if (failInitial) {
+          failInitial = false;
+          return route.fulfill({json: {state: 'timeout'}});
+        }
+        if (gap) {
+          if (q.before === '60.59') return route.fulfill({json: {state:'ready',start:45,before:'45.44',parts:parts(45,60)}});
+          if (q.before === '45.44') return route.fulfill({json: {state:'ready',start:30,before:'30.updated',parts:[notePart('delivered'),...parts(31,45)]}});
+          if (q.known === 'gap') return route.fulfill({json:{state:'unchanged'}});
+          return route.fulfill({json:{state:'ready',start:60,previous:'59',before:'60.59',known:'gap',parts:parts(60,65)}});
+        }
         if (q.before) {
           await new Promise(resolve => setTimeout(resolve, 300));
           if (failOlder) {
@@ -103,7 +120,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await row(task.title).click();
     const thread = page.locator('#thread');
     const message = text => thread.getByText(text, {exact: true});
-    await message('Загружаем переписку с ПК-2…').waitFor();
+    await message('Нет ответа от ПК-2').waitFor();
     await message('Сообщение 29').waitFor();
     assert.equal(await message('Сообщение 0').count(), 0);
     assert.equal(await page.locator('#compose').isVisible(), false);
@@ -153,6 +170,24 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     noteState = 'delivered';
     await bubble.getByText('Передано исполнителю', {exact: true}).waitFor();
     assert.equal(await message(noteText).count(), 1);
+    gap = true;
+    const savedNode = await message('Обновлённый ответ').elementHandle();
+    await message('Сообщение 64').waitFor();
+    await message('Сообщение 45').waitFor();
+    const bridge = thread.getByRole('button', {name:'Загрузить пропущенные сообщения'});
+    await bridge.click();
+    await message('Сообщение 31').waitFor();
+    assert.equal(await bridge.count(),0);
+    assert.equal(await message(noteText).count(),1);
+    assert.equal(await savedNode.evaluate(n=>n.isConnected),true);
+    gap = false;
+    await row(legacy.title).click();
+    offline=true;
+    await row(task.title).click();
+    await message('Сохранённый ответ с ПК-2').waitFor();
+    await message('Нет ответа от ПК-2').waitFor();
+    assert.equal(await message('Сохранённый ответ с ПК-2').count(),1);
+    offline=false;
     await row(empty.title).click();
     await message('Сообщений пока нет').waitFor();
     await row(legacy.title).click();

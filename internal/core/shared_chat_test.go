@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -66,5 +67,106 @@ func TestSharedChatCanonicalReportReplacesStream(t *testing.T) {
 	})
 	if len(parts) != 1 || parts[0].Item.Text != "Final answer" || len(parts[0].Item.Images) != 0 {
 		t.Fatalf("unexpected transcript: %+v", parts)
+	}
+}
+
+func TestSharedChatCacheGrant(t *testing.T) {
+	f := newTaskFixture(t)
+	st := f.st
+	publish := []NetPeerTasks{{Peer: "src", Tasks: []NetTask{{ID: "t", Chat: true}}}}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(st.SetNetwork("broker", "self", nil))
+	check(st.SetNetTasks(publish))
+	page := SharedChatPage{State: "ready", Known: "v1", Parts: []SharedChatPart{{Key: "k1"}, {Key: "k2"}}}
+	check(st.RecordSharedChatPage("broker", "self", "src", "t", "", page))
+	delta := SharedChatPage{State: "ready", Start: 1, Previous: "k1", Known: "v2", Parts: []SharedChatPart{{Key: "revised"}}}
+	check(st.RecordSharedChatPage("broker", "self", "src", "t", "", delta))
+	got, err := st.CachedSharedChat("src", "t", "")
+	check(err)
+	if len(got.Parts) != 2 || got.Parts[1].Key != "revised" || got.Known != "v2" {
+		t.Fatal(got)
+	}
+	check(st.SetNetTasks(nil))
+	check(st.RecordSharedChatPage("broker", "self", "src", "t", "", page))
+	got, err = st.CachedSharedChat("src", "t", "")
+	check(err)
+	if got.State != "missing" {
+		t.Fatal("withdrawn grant exposed stale page")
+	}
+	check(st.SetNetTasks(publish))
+	check(st.RecordSharedChatPage("broker", "self", "src", "t", "", page))
+	check(st.SetNetwork("broker", "replacement", nil))
+	got, err = st.CachedSharedChat("src", "t", "")
+	check(err)
+	if got.State != "missing" {
+		t.Fatal("changed identity retained old grant")
+	}
+}
+
+func TestRetainedChatAfterPublicationExpires(t *testing.T) {
+	f := newTaskFixture(t)
+	st := f.st
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	peers := []NetPeer{{ID: "reader", Age: 0}, {ID: "other", Age: 0}}
+	check(st.SetNetwork("broker", "source", peers))
+	id := f.start(t, "retained", "codex", "Previously opened")
+	tasks, err := st.SharedTasks(time.Now().Add(-time.Hour))
+	check(err)
+	check(st.RecordSharedTaskEdits("broker", tasks))
+	read := func(peer string) string {
+		p, err := st.ReadSharedChat("broker", peer, id, "", "", "")
+		check(err)
+		return p.State
+	}
+	if read("reader") != "ready" {
+		t.Fatal("first authorized read")
+	}
+	check(st.RecordSharedTaskEdits("broker", nil))
+	if read("reader") != "ready" || read("other") != "unavailable" {
+		t.Fatal("aged publication leaked or lost access")
+	}
+	if _, err := st.db.Exec(`UPDATE tasks SET hidden_at=? WHERE id=?`, now(), id); err != nil {
+		t.Fatal(err)
+	}
+	if read("reader") != "unavailable" {
+		t.Fatal("hidden transcript remained readable")
+	}
+
+	check(st.SetNetTasks([]NetPeerTasks{{Peer: "reader", Name: "Source", Tasks: []NetTask{{ID: "saved", Project: "Game", Chat: true, ChatWrite: true}}}}))
+	check(st.RecordSharedChatPage("broker", "source", "reader", "saved", "", SharedChatPage{State: "ready", Retained: true, Known: "v1"}))
+	check(st.SetNetTasks(nil))
+	// Reading many older pages may evict old history. The retained tail
+	// must still open when the source goes away.
+	_, err = st.db.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<515)
+ INSERT INTO shared_chat_pages SELECT 'broker','reader','saved',CAST(i AS TEXT),'{}' FROM n`)
+	check(err)
+	check(st.RecordSharedChatPage("broker", "source", "reader", "saved", "older", SharedChatPage{State: "ready", Retained: true}))
+	reopened, err := Open(f.path)
+	check(err)
+	defer reopened.Close()
+	got, err := reopened.CachedSharedChat("reader", "saved", "")
+	check(err)
+	window, err := reopened.WindowView("Game", "")
+	check(err)
+	if got.Known != "v1" || len(window.Shared) != 1 || window.Shared[0].Tasks[0].ChatWrite {
+		t.Fatal("retained read-only listing did not survive restart")
+	}
+	check(reopened.RecordSharedChatPage("broker", "source", "reader", "saved", "", SharedChatPage{State: "unavailable"}))
+	got, err = reopened.CachedSharedChat("reader", "saved", "")
+	check(err)
+	window, err = reopened.WindowView("Game", "")
+	check(err)
+	if got.State != "missing" || len(window.Shared) != 0 {
+		t.Fatal("revoked copy survived")
 	}
 }

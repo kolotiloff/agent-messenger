@@ -1155,6 +1155,9 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 	defer deadline.Stop()
 	tick := time.NewTicker(coordinatorPoll)
 	defer tick.Stop()
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	defer stopWatch()
+	signal := coordinatorEventSignal(watchCtx, c.dataRoot, c.project, after)
 	for {
 		if c.task != nil {
 			if err := c.task.active(); err != nil {
@@ -1196,6 +1199,8 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 		case <-deadline.C:
 			return c.withWatch(map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": true,
 				"next": fmt.Sprintf("Nothing yet. Call wait again with after=%d.", after)}, after), nil
+		case <-signal:
+			signal = nil
 		case <-tick.C:
 			if hasProgress && time.Since(lastProgress) >= coordinatorProgress {
 				lastProgress = time.Now()

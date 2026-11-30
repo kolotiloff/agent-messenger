@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-156 / T-406 — Retained transcripts and event latency
+
+Codex implemented PC3 read recovery, local snapshots and retained grants, shared subscriptions, paged finished histories and coordinator event wake. Verified the slower TLS case, multiple readers, a disconnected executor and reader revocation on an isolated three-client network. See the [route timings and acceptance checklist](reports/2026-11-30-transcript-latency.md). Physical acceptance and release remain open.
+
 ## 2026-11-30 — T-338 — Use Kotel in worker prompts and tools
 
 Updated worker and owner-chat prompts and MCP registrations. Cursor migrates managed entries and retains custom entries. The feed still recognizes the previous namespace in saved chat events. The adapter fixture verified profile migration. Part of [PR 300](https://github.com/kolotiloff/kotel/pull/300).

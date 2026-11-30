@@ -4196,11 +4196,16 @@
         let draft;
         try{draft=JSON.parse(recall(draftKey));}catch(_){}
         $('shared-note-text').value=draft?.text||'';
-        sharedChat={key,thread,status,list,notice,peer:p.peer,task:t,parts:[],nodes:new Map(),start:0,before:'',known:'',due:0,draftKey,attempt:draft?.attempt};
+        sharedChat={key,thread,status,list,notice,peerOnline:p.age>=0&&p.age<45,peer:p.peer,task:t,parts:[],nodes:new Map(),start:0,before:'',known:'',due:0,draftKey,attempt:draft?.attempt};
         if(sharedChat.attempt)sharedChat.sendStatus='unconfirmed';
         thread.replaceChildren(status,list,notice);
         loadSharedChat(sharedChat);
-      }else sharedChat.task=t;
+      }else{
+        const peerOnline=p.age>=0&&p.age<45;
+        const reconnected=peerOnline&&!sharedChat.peerOnline;
+        sharedChat.task=t;sharedChat.peerOnline=peerOnline;
+        if(reconnected)resumeSharedChatRead();
+      }
       renderSharedComposer(sharedChat);
       toBottomState();
       return;
@@ -4321,15 +4326,30 @@
     return author;
   };
   function renderSharedChatMessages(chat){
-    const date=chat.start===0&&chat.parts.length?conversationDate(chat.task):null;
-    const messages=[];
-    for(const part of chat.parts){
-      const last=messages.at(-1);
-      if(last?.id===part.message){last.text+=part.item.text;last.key+=part.key;}
-      else messages.push({id:part.message,key:part.key,item:part.item,text:part.item.text});
+    const date=(chat.prefixes?.[0]?.start??chat.start)===0&&chat.parts.length?conversationDate(chat.task):null;
+    const messages=[],seen=new Set();
+    for(const segment of [...(chat.prefixes||[]),chat]){
+      if(messages.length)messages.push({gap:true});
+      for(const part of segment.parts){
+        const last=messages.at(-1);
+        const source=part.id||String(part.message);
+        if(last?.source===source){
+          last.text+=part.item.text;last.key+=part.key;
+        }else{
+          // A long message can appear on both sides of an unread gap.
+          const id=seen.has(source)?source+'@'+segment.start:source;
+          seen.add(source);
+          messages.push({source,id,key:part.key,item:part.item,text:part.item.text});
+        }
+      }
     }
     const nodes=new Map(),ordered=date?[date]:[];
     for(const message of messages){
+      if(message.gap){
+        const status=el('div',undefined,'am-shared-chat-status');
+        sharedChatStatus(status,tr('Загрузить пропущенные сообщения'),()=>loadSharedChat(chat,true));
+        ordered.push(status);continue;
+      }
       const {item,id,key,text}=message;
       let node=chat.nodes.get(id);
       if(node?.dataset.chatKey!==key){
@@ -4381,18 +4401,34 @@
       chat.parts.unshift(...(page.parts||[]));chat.start=page.start;chat.before=page.before||'';
     }else{
       const prefix=page.start-chat.start;
-      if(prefix>0&&chat.parts[prefix-1]?.key===page.previous){
+      if(!chat.forceSnapshot&&prefix>0&&chat.parts[prefix-1]?.key===page.previous){
         chat.parts.splice(prefix,chat.parts.length-prefix,...(page.parts||[]));
       }else{
+        if(!chat.forceSnapshot&&chat.parts.length&&page.start>chat.start+chat.parts.length){
+          (chat.prefixes??=[]).push({start:chat.start,parts:chat.parts,before:chat.before});
+          chat.wantOlder=true;
+        }else chat.prefixes=[];
         chat.parts=page.parts||[];chat.start=page.start;chat.before=page.before||'';
       }
-      chat.known=page.known||'';chat.after=page.after||'';
+      chat.forceSnapshot=false;chat.known=page.known||'';chat.after=page.after||'';
+    }
+    while(chat.prefixes?.length){
+      const prefix=chat.prefixes.at(-1);
+      if(chat.start>prefix.start+prefix.parts.length)break;
+      const overlap=chat.start-prefix.start;
+      if(overlap>0){
+        const boundary=chat.start+'.'+prefix.parts[overlap-1]?.key;
+        if(chat.before!==boundary){chat.prefixes=[];break;}
+        chat.parts=prefix.parts.slice(0,overlap).concat(chat.parts);
+        chat.start=prefix.start;chat.before=prefix.before;
+      }
+      chat.prefixes.pop();
     }
     renderSharedChatMessages(chat);
     if(chat.before&&!chat.olderFailed)sharedChatStatus(chat.status,tr('Загрузить предыдущие сообщения'),()=>loadSharedChat(chat,true));
     else if(!chat.before)chat.status.replaceChildren();
     showSharedChatEmpty(chat);
-    const retained=anchor&&chat.nodes.get(Number(anchor.dataset.chatMessage));
+    const retained=anchor&&chat.nodes.get(anchor.dataset.chatMessage);
     if(!older&&atEnd){
       thread.scrollTop=thread.scrollHeight;
     }else if(retained){
@@ -4413,7 +4449,7 @@
     chat.loadingOlder=older;
     const queued=chat.sendStatus==='queued';
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),12000);
+    const timeout=setTimeout(()=>controller.abort(),20000);
     chat.pending=controller;
     const target=older?chat.status:chat.notice;
     if(older)chat.olderFailed=false;
@@ -4422,42 +4458,87 @@
     const params=new URLSearchParams({peer:chat.peer,task:chat.task.id});
     if(older)params.set('before',chat.before);
     else{
-      if(chat.known)params.set('known',chat.known);
+      if(chat.known){params.set('known',chat.known);params.set('watch','1');}
       if(chat.after)params.set('after',chat.after);
     }
+    const cacheRequest=(older||!chat.known)&&(!chat.triedCache||older);
+    let cachedOlder=false;
+    let retryable=true;
     let failureMessage=tr('Переписка недоступна');
     try{
+      if(cacheRequest){
+        chat.triedCache=true;
+        // Older windows and clients can still read from the source on a cache miss.
+        try{
+          const cached=await api('/api/shared-task-chat-cache?'+params,800);
+          if(!sharedChatCurrent(chat))return;
+          if(cached.state==='ready'){
+            applySharedChatPage(chat,cached,older);
+            cachedOlder=older;
+            sharedChatStatus(chat.notice,tr('Сохранённая копия'));
+            if(!older&&chat.known)params.set('known',chat.known);
+            if(!older&&chat.after)params.set('after',chat.after);
+          }
+        }catch(_){}
+        if(!sharedChatCurrent(chat))return;
+      }
       const response=await fetch('/api/shared-task-chat?'+params,{
         headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal
       });
-      if(!response.ok)throw Error('chat unavailable');
+      if(!response.ok){
+        retryable=response.status>=500||[408,429].includes(response.status);
+        throw Error('chat unavailable');
+      }
       const page=await response.json();
       if(!sharedChatCurrent(chat))return;
       if(page.state==='ready'){
-        applySharedChatPage(chat,page,older);
+        if(!cachedOlder)applySharedChatPage(chat,page,older);
+        else showSharedChatEmpty(chat);
       }else if(page.state==='unchanged'){
         showSharedChatEmpty(chat);
       }else if(page.state==='changed'&&older){
-        chat.known='';chat.after='';chat.olderFailed=true;
+        chat.known='';chat.after='';chat.before='';chat.olderFailed=false;chat.olderDue=0;chat.olderDelay=0;chat.prefixes=[];
+        chat.forceSnapshot=true;
         sharedChatStatus(chat.status,tr('Переписка изменилась. Обновить'),()=>{chat.olderFailed=false;loadSharedChat(chat);});
-        chat.due=Infinity;
+        chat.due=0;
+        setTimeout(()=>loadSharedChat(chat),0);
         return;
       }else{
-        if(page.state==='timeout')failureMessage=tr('Нет ответа от {computer}').replace('{computer}',()=>computer);
+        if(['unavailable','unsupported'].includes(page.state)){
+          chat.prefixes=[];chat.parts=[];chat.nodes.clear();chat.list.replaceChildren();chat.status.replaceChildren();
+          chat.before='';chat.known='';chat.after='';chat.olderDue=0;chat.olderDelay=0;chat.due=Infinity;
+        }
+        retryable=['timeout','busy','offline'].includes(page.state);
+        if(page.state==='timeout'||page.state==='offline')failureMessage=tr('Нет ответа от {computer}').replace('{computer}',()=>computer);
         throw Error('chat unavailable');
       }
       if(queued&&!older&&chat.sendStatus==='queued'){
         chat.sendStatus='';
         renderSharedComposer(chat);
       }
-      chat.due=Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
+      if(older){chat.olderDelay=0;chat.olderDue=0;}
+      else chat.retryDelay=0;
+      chat.due=page.watch&&!older?0:Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
+      if(!chat.due)setTimeout(()=>loadSharedChat(chat),0);
     }catch(_){
       if(!sharedChatCurrent(chat))return;
+      if(older&&cachedOlder&&retryable){
+        sharedChatStatus(chat.notice,tr('Сохранённая копия'));
+        chat.olderDue=0;chat.olderDelay=0;
+        return;
+      }
       const failure=chatStatus(failureMessage);
       sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat,older));
       target.prepend(failure);
-      if(older)chat.olderFailed=true;
-      else chat.due=Infinity;
+      const delay=Math.min(30000,2*(older?chat.olderDelay||500:chat.retryDelay||500));
+      if(older){
+        chat.olderFailed=true;
+        chat.olderDelay=retryable?delay:0;
+        chat.olderDue=retryable?Date.now()+delay:0;
+      }else{
+        chat.retryDelay=retryable?delay:0;
+        chat.due=retryable?Date.now()+delay:Infinity;
+      }
     }finally{
       clearTimeout(timeout);
       chat.pending=null;
@@ -4469,7 +4550,14 @@
   }
   function pollSharedChat(){
     const chat=sharedChat;
-    if(chat&&Date.now()>=chat.due)loadSharedChat(chat);
+    if(!chat||chat.pending)return;
+    if(chat.olderDue&&Date.now()>=chat.olderDue&&chat.before)loadSharedChat(chat,true);
+    else if(Date.now()>=chat.due)loadSharedChat(chat);
+  }
+  function resumeSharedChatRead(){
+    if(sharedChat?.retryDelay)sharedChat.due=0;
+    if(sharedChat?.olderDelay)sharedChat.olderDue=Date.now();
+    pollSharedChat();
   }
   // Agent text: fenced ``` blocks become code blocks and `inline` spans become
   // code; everything else stays plain text. Built from DOM nodes, never HTML.
@@ -5590,7 +5678,7 @@
     const thread=$('thread'),head=$('task-head');
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
-    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.items,online,coordinatorComputer]);if(signature===feedSignature)return;
+    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer]);if(signature===feedSignature)return;
     const raw=feed.items||[],items=visibleFeedItems(raw);
     const workHistory=completedChatWork(items,t);
     const count=items.filter(it=>it.kind!=='command_end'&&(it.kind!=='thought'||workHistory.has(it))).length,fresh=feedShown!==t.id;
@@ -5616,7 +5704,7 @@
       }
       return line;
     };
-    const direct=items[0]?.author==='owner';
+    const direct=feed.history_version?!!feed.owner_thread:items[0]?.author==='owner';
     const out=[];let group=null,lastWorkerContent=null,tools=null;
     const appliedFiles=new Map();
     const pending=new Map(), unfinished=new Set(), commandIssues=new Map();
@@ -6098,6 +6186,11 @@
     else if(!head.firstElementChild?.isEqualNode(header))head.replaceChildren(header);
     const date=conversationDate(t,feed);
     if(date)out.unshift(date);
+    if(feed.history_before){
+      const status=el('div',undefined,'am-shared-chat-status');
+      sharedChatStatus(status,tr('Загрузить предыдущие сообщения'),()=>loadOlderLocalFeed());
+      out.unshift(status);
+    }
     if(fresh)thread.replaceChildren(...out);
     else updateFeedChildren(thread,out,(previous,next)=>{
       if(next.dataset.feedKey?.startsWith('worker-'))return keepWorkerArticle(previous,next);
@@ -6954,18 +7047,40 @@
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
   let feedRequest=0,feedInFlight=0;
+  async function loadOlderLocalFeed(){
+    const previous=feed;
+    if(!previous?.history_before||previous.loadingHistory)return;
+    previous.loadingHistory=true;
+    const q=new URLSearchParams({id:previous.task.id,history:'1',version:previous.history_version,before:previous.history_before});
+    try{
+      const page=await api('/api/task?'+q);
+      if(selectedTask!==previous.task.id||feed?.task.id!==previous.task.id||feed.history_before!==previous.history_before||feed.history_version!==previous.history_version)return;
+      if(page.history_state==='changed'||page.history_version!==previous.history_version){await loadFeed(true);return;}
+      const thread=$('thread'),height=thread.scrollHeight,top=thread.scrollTop;
+      feed={...page,items:[...page.items,...previous.items]};
+      renderThread();thread.scrollTop=top+thread.scrollHeight-height;
+    }catch(error){if(feed===previous)showError(error);}
+    finally{previous.loadingHistory=false;}
+  }
   async function loadFeed(full=false){
     const request=++feedRequest;
     if(!selectedTask){feed=null;renderThread();return;}
     const id=selectedTask,name=project;
     const previous=!full&&feed?.task.id===id?feed:null;
     const q=new URLSearchParams({id});
-    if(view?.change_watch)q.set('cursor',previous?.cursor||'');
+    if(finishedStates.includes(selectedTaskRow()?.state)){
+      q.set('history','1');
+      if(previous?.history_version)q.set('version',previous.history_version);
+    }else if(view?.change_watch)q.set('cursor',previous?.cursor||'');
     startWindowWatch();
     feedInFlight=request;
     try{
       const f=await api('/api/task?'+q);
       if(request!==feedRequest||(paneHost&&!embeddedChatVisible)||id!==selectedTask||name!==project||f.task.id!==id)return;
+      if(f.history_state==='unchanged'&&previous){
+        const current=feed?.task.id===id&&feed.history_version===f.history_version?feed:previous;
+        f.items=current.items;f.history_before=current.history_before;
+      }
       if(f.append_from){
         if(!previous||previous.items.length!==f.append_from)return !full&&await loadFeed(true);
         f.items=[...previous.items,...f.items];
@@ -9717,6 +9832,7 @@
   },{passive:true});
   for(const type of ['wheel','pointerdown','keydown'])
     taskThread.addEventListener(type,cancelReplyEndCheck,{capture:true,passive:true});
+  window.addEventListener('online',resumeSharedChatRead);
   setInterval(pollSharedChat,1000);
   $('to-bottom').addEventListener('click',()=>{const t=$('thread');t.scrollTo({top:t.scrollHeight,behavior:'smooth'});});
   // A prefetched transcript may first render in a hidden pane with no layout.
@@ -10092,5 +10208,5 @@
   setInterval(()=>{if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();},2000);
   setInterval(pollActiveFeed,500);
   setInterval(loadDiscovery,60000);setInterval(()=>{if(tab==='stats'&&!document.hidden)loadStats();},15000);
-  document.addEventListener('visibilitychange',()=>{syncTaskPanes();if(document.hidden)return;updateTimers();loadServer();loadProjectActivity();if(tab==='stats')loadStats();});
+  document.addEventListener('visibilitychange',()=>{syncTaskPanes();if(document.hidden)return;resumeSharedChatRead();updateTimers();loadServer();loadProjectActivity();if(tab==='stats')loadStats();});
 })();

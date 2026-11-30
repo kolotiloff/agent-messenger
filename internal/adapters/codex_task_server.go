@@ -36,6 +36,7 @@ type codexTaskTurn struct {
 // task MCP calls first become possible. A terminal event is separate from
 // observing the app-server's exit, which the supervisor still owns.
 type CodexTaskEvents struct {
+	StartupStage func(string)
 	TurnStarted  func()
 	SteerWake    <-chan struct{}
 	ClaimSteer   func() (string, string, error)
@@ -50,6 +51,9 @@ func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version st
 	ctx := context.Background()
 	if _, err := rpc.Call(ctx, "initialize", CodexInitializeParams(version)); err != nil {
 		return err
+	}
+	if events.StartupStage != nil {
+		events.StartupStage("initialized")
 	}
 	if err := rpc.Notify("initialized"); err != nil {
 		return err
@@ -87,6 +91,9 @@ func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version st
 		(s.Resume && thread.Thread.ID != s.Session) || thread.Thread.Status.Type != "idle" || !samePath(thread.Cwd, cwd) ||
 		thread.ApprovalPolicy != "never" || thread.Sandbox.Type != policy {
 		return fmt.Errorf("%w: unexpected worker thread or permissions", ErrCodexProtocol)
+	}
+	if events.StartupStage != nil {
+		events.StartupStage(method)
 	}
 	threadID := thread.Thread.ID
 	if err := bind(threadID); err != nil {

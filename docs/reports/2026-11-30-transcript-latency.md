@@ -1,0 +1,80 @@
+# T-156 / T-406 — Delivery, coordinator wake and transcript latency
+
+## Scope and outcome
+
+The comparison starts at main `79d646486691e1590b063b9df5a96fd31494f105`, which already includes post-commit dispatch/outbox wakeups, broker inbox notification and immediate first-text flush. The branch incorporates the slow-connection read fix from `8f128c2`. The installed Mac shell identified itself as 1.0.18 (226). Measurements use isolated stores, test workers and a local TLS broker on macOS arm64. Installed workers and the public VPS were outside this run.
+
+A task has three distinct milestones. The broker has accepted an operation, the receiving client has committed its effect, and the executor has verified a terminal outcome. A pending or interrupted execution keeps its existing evidence requirements. Reconnecting a transcript reader only retries a read. A user retry of a shared note uses its original durable operation ID.
+
+## Measured routes
+
+Times below are milliseconds, shown as median / p95 (nearest rank). The first four routes used a matched test driver on the two source trees, with a foreground coordinator attached to the client's control socket. The turn fixture runs a fake worker, asks one question and answers it in the same conversation. Its endpoints include the verified result becoming visible to the coordinator. Network and store observations end before browser rendering. All spans use one machine's clock. The 30-second recovery ticker in the two-client delivery fixture stays out of its normal delivery path.
+
+| Route and endpoints | Samples per version | Base | Branch |
+| --- | ---: | ---: | ---: |
+| New task submitted → coordinator receives worker question | 20 | 319.4 / 324.5 | 113.2 / 127.4 |
+| Answer submitted → coordinator receives verified report | 20 | 303.8 / 306.7 | 95.7 / 114.5 |
+| Start of executor finish transaction → originating client's task shows done | 20 | 12 / 12 | 12 / 13 |
+| Worker appends fragment → originating client's feed contains it | 40 | 27 / 27 | 27 / 27 |
+| Archived single local run, 10,000 rows, full feed → indexed last page | 20 | 10.83 / 11.40 | 0.38 / 0.56 |
+| Archived single local run, 100,000 rows, full feed → indexed last page | 20 | 103.49 / 115.88 | 0.35 / 0.50 |
+| Open an active remote task from its origin's local mirror, about 30 entries | 40 | 0.38 / 0.53 | 0.41 / 0.68 |
+| First online PC3 page from PC2 through a separate broker | 40 | 4.48 / 5.84 | 5.35 / 6.79 |
+| Previous online PC3 page on the same route | 40 | 3.44 / 4.05 | 3.94 / 4.77 |
+
+The measurable turn gains in this fixture are 65% and 68% at the median. Executor acknowledgement was 11 / 12 ms on both revisions. Report observation samples the store every 10 ms and the fragment observer every 25 ms. Sub-interval improvements cannot be inferred from those figures. The online PC3 read now includes stable identities and a durable cache write. Its first small page got slightly slower. Offline reopening and recovery after a timeout are separate gains. All sampled routes completed without a missing expected result.
+
+The archive comparison calls both the existing full-feed reader and the indexed reader on the same populated database. A 100-row history took 0.28 / 0.53 ms full and 0.34 / 0.44 ms paged. First indexed reads of 10,000 and 100,000 rows took 0.47 and 0.64 ms, respectively. Previous-page p95 was 0.50 and 0.39 ms. These are stress histories populated directly in SQLite. The production writer has separate per-run allowances for text/tools, preview fragments and activity (400 local visible items and 200 forwarded per run). A stored history cannot recreate provider activity discarded by those limits. A separate 10,000-item / 100-note merge probe reduced median CPU time from about 29 ms to 0.36 ms and allocations from about 158 MB to 3.1 MB per operation.
+
+A separate window probe measured the interval from a click to the first animation frame where the last message intersected the visible transcript viewport. It used the real window assets, mock HTTP responses, 24 short messages and a controlled 100 ms remote delay. On 20 reopens, Chromium went from 106.9 / 107.8 ms to 15.4 / 15.8 ms and WebKit from 114 / 115 ms to 14 / 15 ms. The branch fixture supplies a previously saved local page. A new reader with an empty cache must still wait for the source.
+
+## Read, cache and event contracts
+
+- PC2 serves the committed public conversation in its own database, including the mirror of a remote task. PC3 requests the origin's verified public page through the broker. Opening an archive never launches a worker CLI. Tool internals, private attachment bytes and post-report activity stay out of the shared page.
+- Page cursors validate a numbered boundary with a prefix hash. Durable event identity supplies a message ID, while the revision describes its current public contents. Replacing preview text with the verified report preserves the logical message. A stale boundary asks the reader to reopen the tail. Disjoint tails show a gap, preserve the loaded prefix and allow paging backwards until the two sides meet.
+- The PC3 background client stores the page and durable inbox cursor in the same machine-database transaction. The window can draw the local snapshot, then verify freshness at the source. Previously opened compatible chats keep a read-only catalog entry and a pinned tail snapshot after publication ages out. Up to 512 additional pages share a disk budget. Deep offline scrolling is limited to the pages still on this device. First open on a new reader needs a reachable source.
+- After reconnection the client checks retained access with the source. A confirmed withdrawal or membership revocation forgets the corresponding catalog and pages. A timeout keeps the cached copy. A source verifies membership, publication or a prior reader grant, and current task visibility. Retention does not grant the ability to write to a chat after publication expires.
+- Identical local window watches share one mailbox exchange. Each subscriber can cancel independently. The source registers for changes before checking the revision. Source work has eight total slots and at most two per reader. Mailbox reads have a 15 s budget, page sends have up to 5 s of the remaining budget, the local HTTP proxy has 18 s, and the browser uses 20 s. The broker timestamp allows one second of skew on the remaining read budget. A quiet source watch expires after four seconds and is renewed. Old clients and sources use the existing reads.
+- Source history reads run outside the mailbox consumer. The sender reads its inbox between batches of eight outgoing messages, retaining the single durable cursor and per-recipient order. A coordinator waiting for an event subscribes before querying the durable project cursor. A fallback poll covers older clients and independent writers.
+- Local single-run archives without separate notes use an indexed descending sequence query with one lookahead row. Mixed/multi-run archives and first shared snapshots use the canonical merge and cache versioned pages for finished tasks. Cold reads of these larger mixed archives still scale with the size of the history. The UI loads older pages on demand. A single oversized local item can exceed the normal page target.
+
+## Other timing experiments
+
+A 100-request pinned TLS 1.3 loopback HTTP probe used 100 connections with fresh handshakes (median / p95 1.14 / 1.30 ms) and one with reuse (0.06 / 0.10 ms). This probe uses a test HTTP server and measures the transport only. Kotel's public listener counts each open socket against finite slots. Keep the existing socket policy pending a WAN test with slow clients, revocation and slot pressure.
+
+The shared-chat render probe constructed 24, 120 and 480 short Markdown messages, mounted the real message components and forced layout. With 20 repetitions, initial render + layout p95 was 3.1, 11.3 and 38.4 ms in Chromium and 3, 11 and 41 ms in WebKit. Markdown alone at 24 messages was at or below 1 ms p95 in both engines. Limit initial work to a page and reuse unchanged message elements. Fully expanding hundreds of messages still has a noticeable first layout. This probe does not measure native window presentation, images or a model's first token.
+
+The three worker fixtures also recorded entry into the fake CLI, MCP initialization and the return of its first successful `read_task` (20 runs per adapter). Median entry-to-initialization was 12.1 ms for Claude, 12.0 ms for Codex and 13.0 ms for Cursor. Median initialization-to-read was 21.8–21.9 ms on each fixture. The fixture itself waits 20 ms between early attempts before session binding. These figures exercise the integration paths and do not estimate upstream provider latency.
+
+In a fault-injection run, a SQLite trigger rejected the reader's page insert. On both layouts the transaction left both the cache and mailbox cursor untouched. Retrying the same delivery succeeded, then reopening the database and replaying its sequence preserved the original page. In a second fixture the broker was offline before the first send, then restarted after accepting the retry. Restarting sender and reader, resending the same operation and losing the first read acknowledgement yielded one sequence with one payload. Both experiments passed twice.
+
+## Implementation and acceptance checklist
+
+| Item | Evidence or remaining acceptance |
+| --- | --- |
+| K1. Starting version | Main, related timeout fix and installed shell identified. An injected initial timeout stranded the base window for the fixture's 9 s observation window. Physical client and VPS versions still need collecting for a live comparison. |
+| K2. Route timings | Matched fake-worker, network and store figures above. Add production RTT, synchronized trace uncertainty, first visible frame and first provider event on an isolated physical network. |
+| K3. Recovery | Automatic bounded retry, reconnect/visibility wake, stale response rejection, cached offline display and previous-page recovery. The two browser engines exercise failed reads and an explicitly retried note. |
+| K4. Time budgets | Layered deadlines and bounded source work; slow TLS page reply covered. Test asymmetric WAN delay, skew beyond the tolerance and a saturated broker. |
+| K5. Identity | Public IDs/revisions, backwards-compatible prefix cursors, provisional → verified replacement. The live suffix fixture checks identity. |
+| K6. Bounded SQL | Direct local single-run tail and previous page, filtered shared reads, indexed finished-page caches. Large cold mixed histories and oversized local rows require further work. Profile SQL rows and peak memory on a representative multi-run archive. |
+| K7. History gaps | Browser fixture covers a disjoint tail and two bridge pages, keeps the earlier DOM node and checks for duplicate messages. Store tests walk a complete archive and reject stale boundaries. |
+| K8. Local cache | Both database layouts, durable inbox acknowledgement, reopened database, legacy source, identity change, hide and revoke. The retained tail survives the 512-page eviction threshold. |
+| K9. Rendering | Timings above. Browser fixtures exercise stable reading position, reuse, disclosure, switching and split panes. Very deep expanded histories, image-heavy rich text and native keyboard/search acceptance remain. |
+| K10. Watches | Held read wakes on commit, identical readers share a request, closing one preserves the other. Requests and idle slots are bounded. |
+| K11. Dispatch | Existing post-commit notifications in window/CLI/MCP, incoming traffic, startup recovery and immediate first text. The delivery fixture parks regular exchanges for 30 s. |
+| K12. Coordinator | Indexed project cursor and supervisor wake; the real local control socket is present in the timing fixture. Independent writers retain periodic recovery. |
+| K13. Queue contention | Inbox work between outgoing batches, bounded background history workers, per-recipient order and full-mailbox regression. Deployed VPS saturation remains unmeasured. |
+| K14. First activity | Logs first processed public event/store time and first save failure. First text flush and verified report reconciliation covered. All three providers still need matched real first-visible-event traces. |
+| K15. Network choices | Pinned TLS comparison above. Existing broker notification protocol remains compatible. Reconnection only acknowledges durable data. |
+| K16. CLI startup | Codex initialization, thread start/resume, first public event and verified finish have separate timing points. Fake-worker turns measured. Obtain comparable real process/first task read/first public event traces before changing process reuse or initial input. |
+| K17. Durability | Existing replay, broker, queue, SQLite and run verification suites plus transactional page/cursor and reopened cache checks. An injected SQLite failure and restarts of all three mailbox services passed as described above. Physical power-loss tests remain open. |
+| K18. Three clients | PC3 reads after PC1's network loop stops. A separate local broker revokes the reader and its background client drops its saved copy. This was tested on both database layouts. |
+| K19. Old publications | Explicit owner decision in D-316. The catalog outlives the recent list for previously admitted readers. Other readers cannot open old unpublished chats. Large catalog pagination remains a scaling item. |
+| K20. Delivery | Review branch, source report and isolated checks. Signed artifacts, physical mixed-version acceptance and rollout are separate. |
+
+## Repeat and deploy
+
+Run `bash scripts/check.sh`, `bash scripts/check-builds.sh`, the shared-chat, update-watch, chat-work, switch, task-panes and stability window fixtures with each browser engine, and `KOTEL_HISTORY_SCALE=1 go test ./internal/core -run TestArchivedTranscriptScale -count=1 -v`. Focused network coverage includes `TestTaskTravelsBetweenComputers`, `TestSharedChatAcrossThreeClients`, `TestFullMailboxDoesNotHoldBackOthers` and `TestSharedChatReplyFromSlowBrokerConnection`.
+
+For a physical run, use an independent broker/membership, new worker sessions and separate data directories. Capture send, source commit, mailbox receipt, recipient commit, first observable provider event, coordinator wake and first window frame. Repeat success, cancellation, failure, source offline, reader offline and authenticated revocation. Compare identical endpoints with comparable network load. Roll out the broker with inbox-watch support first, then the task origin/executor and finally the observer windows. Release acceptance needs the actual signed client/broker versions and one tested rollback to the prior binaries.

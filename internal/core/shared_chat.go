@@ -21,13 +21,17 @@ const (
 // SharedChatPart is plain transcript content. Parts of the same message can
 // span pages. Keys bind page boundaries to the actual transcript at the source.
 type SharedChatPart struct {
-	Key     string   `json:"key"`
-	Message int      `json:"message"`
-	Item    FeedItem `json:"item"`
+	ID       string   `json:"id,omitempty"`
+	Revision string   `json:"revision,omitempty"`
+	Key      string   `json:"key"`
+	Message  int      `json:"message"`
+	Item     FeedItem `json:"item"`
 }
 
 type SharedChatPage struct {
 	State    string           `json:"state"`
+	Retained bool             `json:"retained,omitempty"`
+	Watch    bool             `json:"watch,omitempty"`
 	Known    string           `json:"known,omitempty"`
 	After    string           `json:"after,omitempty"`
 	Before   string           `json:"before,omitempty"`
@@ -56,6 +60,9 @@ func (s *Store) sharedChatSource(broker, peer, task string, write bool) (string,
 			return err
 		}
 		row, err := publishedPeerTask(tx, peer, task)
+		if row.ID == "" && err == nil && !write {
+			row, err = retainedChat(tx, broker, peer, task)
+		}
 		if err != nil || row.ID == "" {
 			return err
 		}
@@ -66,6 +73,8 @@ func (s *Store) sharedChatSource(broker, peer, task string, write bool) (string,
 		p, found, err := netPeer(tx, peer)
 		if err == nil && found && !p.Reconnecting && (p.Age >= 0 && p.Age < 45 || p.ContactAge != nil && *p.ContactAge < 45) {
 			state = "ready"
+		} else if err == nil && !write {
+			state = "offline"
 		}
 		return err
 	})
@@ -75,6 +84,10 @@ func (s *Store) sharedChatSource(broker, peer, task string, write bool) (string,
 // ConsumeSharedChatDelivery advances only the mailbox cursor. Reads do not
 // create tasks, modify routes or require durable operation receipts.
 func (s *Store) ConsumeSharedChatDelivery(broker string, seq int64) (bool, error) {
+	return s.consumeChatDelivery(broker, seq, nil)
+}
+
+func (s *Store) consumeChatDelivery(broker string, seq int64, apply func(*sql.Tx) error) (bool, error) {
 	var fresh bool
 	err := s.tx(func(tx *sql.Tx) error {
 		current, err := currentBroker(tx)
@@ -84,6 +97,11 @@ func (s *Store) ConsumeSharedChatDelivery(broker string, seq int64) (bool, error
 		old, err := metaValue(tx, "net_cursor:"+broker)
 		if err != nil || seq <= atoi64(old) {
 			return err
+		}
+		if apply != nil {
+			if err := apply(tx); err != nil {
+				return err
+			}
 		}
 		fresh = true
 		return advanceNetCursor(tx, broker, seq)
@@ -97,23 +115,7 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 	if !netRef.MatchString(task) || !netRef.MatchString(peer) {
 		return refused, nil
 	}
-	var allowed bool
-	err := s.tx(func(tx *sql.Tx) error {
-		current, err := currentBroker(tx)
-		if err != nil || current != broker {
-			return err
-		}
-		p, found, err := netPeer(tx, peer)
-		if err != nil || !found || p.Reconnecting {
-			return err
-		}
-		ids, err := publishedTaskIDs(tx)
-		allowed = err == nil && slices.Contains(ids, task)
-		return err
-	})
-	if err != nil || !allowed {
-		return refused, err
-	}
+	var err error
 	scope := s
 	if s.split != nil {
 		scope, err = s.storeForTask(task)
@@ -126,10 +128,44 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 	}
 	var visible bool
 	err = scope.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM tasks
- WHERE id=? AND origin_peer IS NULL AND hidden_at IS NULL AND (remote_peer IS NULL OR remote_broker=?))`,
+ WHERE id=? AND origin_peer IS NULL AND hidden_at IS NULL AND archive_state<>'removed' AND (remote_peer IS NULL OR remote_broker=?))`,
 		task, broker).Scan(&visible)
 	if err != nil || !visible {
 		return refused, err
+	}
+	var allowed, stalePeer bool
+	err = s.tx(func(tx *sql.Tx) error {
+		current, err := currentBroker(tx)
+		if err != nil || current != broker {
+			return err
+		}
+		p, found, err := netPeer(tx, peer)
+		if err != nil || !found || p.Reconnecting {
+			stalePeer = err == nil
+			return err
+		}
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM shared_chat_readers WHERE broker=? AND peer=? AND task=?)`, broker, peer, task).Scan(&allowed); err != nil || allowed {
+			return err
+		}
+		ids, err := publishedTaskIDs(tx)
+		if err != nil {
+			return err
+		}
+		allowed = slices.Contains(ids, task)
+		if !allowed {
+			return nil
+		}
+		_, err = tx.Exec(`INSERT OR IGNORE INTO shared_chat_readers VALUES(?,?,?)`, broker, peer, task)
+		return err
+	})
+	if stalePeer {
+		return SharedChatPage{State: "busy"}, nil
+	}
+	if err != nil || !allowed {
+		return refused, err
+	}
+	if known == SharedChatAccessCheck {
+		return SharedChatPage{State: "authorized", Retained: true}, nil
 	}
 	position, err := scope.feedPosition(task)
 	if err != nil {
@@ -138,14 +174,48 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 	raw, _ := json.Marshal(position)
 	version := sharedChatKey(raw)
 	if before == "" && known == version {
-		return SharedChatPage{State: "unchanged"}, nil
+		return SharedChatPage{State: "unchanged", Retained: true}, nil
 	}
-	feed, err := scope.TaskFeed(task)
+	var cached SharedChatPage
+	if ok, err := scope.cachedTranscriptPage(task, "shared", version, before, &cached); err != nil {
+		return refused, err
+	} else if ok {
+		return trimCachedTail(cached, after), nil
+	}
+	feed, err := scope.taskFeed(task, true)
 	if err != nil {
 		return refused, err
 	}
-	// If the feed changed during the read, the next refresh rebuilds it.
-	return sharedChatPage(sharedChatParts(feed.Items), before, version, after), nil
+	latest, err := scope.feedPosition(task)
+	if err != nil {
+		return refused, err
+	}
+	if latest != position {
+		return SharedChatPage{State: "busy"}, nil
+	}
+	parts := sharedChatParts(feed.Items)
+	if finishedTask(feed.Task.State) && len(parts) > sharedChatPageParts {
+		var pages []transcriptPage
+		for key := ""; len(pages) < 512; {
+			p := sharedChatPage(parts, key, version, "")
+			p.Retained = true
+			raw, err := json.Marshal(p)
+			if err != nil {
+				return refused, err
+			}
+			pages = append(pages, transcriptPage{key, raw})
+			if p.Before == "" || p.Before == key {
+				break
+			}
+			key = p.Before
+		}
+		if err := scope.saveTranscriptPages(task, "shared", version, pages); err != nil {
+			return refused, err
+		}
+	}
+	page := sharedChatPage(parts, before, version, after)
+	page.Retained = true
+	return page, nil
 }
 
 func sharedChatKey(raw []byte) string {
@@ -185,6 +255,7 @@ func sharedChatParts(items []FeedItem) []SharedChatPart {
 		}
 		if pending.Len() > 0 && (item.Kind == "text" || item.Kind == "report" || item.Kind == "question") &&
 			stream.Run == item.Run && strings.TrimSpace(item.Text) != "" {
+			item.sourceID = stream.sourceID
 			pending.Reset()
 		}
 		flush()
@@ -194,6 +265,7 @@ func sharedChatParts(items []FeedItem) []SharedChatPart {
 		if item.Kind == "report" && len(messages) > 0 {
 			last := messages[len(messages)-1]
 			if last.Kind == "text" && last.Run == item.Run && (last.Title == "final_answer" || strings.TrimSpace(last.Text) == strings.TrimSpace(item.Text)) {
+				item.sourceID = last.sourceID
 				messages = messages[:len(messages)-1]
 			}
 		}
@@ -207,6 +279,13 @@ func sharedChatParts(items []FeedItem) []SharedChatPart {
 		// Include only public message fields; no image IDs, local paths, or tool logs.
 		item := FeedItem{Kind: message.Kind, Author: message.Author, At: message.At, SenderAgent: message.SenderAgent,
 			SenderModel: message.SenderModel, SenderComputer: message.SenderComputer, State: message.State, Run: message.Run, Verified: message.Verified}
+		item.Text = text
+		revisionData, _ := json.Marshal(item)
+		revision := sharedChatKey(revisionData)
+		var id string
+		if message.sourceID != "" {
+			id = sharedChatKey([]byte(message.sourceID))
+		}
 		for len(text) > 0 {
 			end := min(len(text), sharedChatPartBytes)
 			for end < len(text) && !utf8.RuneStart(text[end]) {
@@ -215,7 +294,7 @@ func sharedChatParts(items []FeedItem) []SharedChatPart {
 			item.Text = text[:end]
 			raw, _ := json.Marshal(item)
 			_, _ = prefix.Write(raw)
-			parts = append(parts, SharedChatPart{Key: hex.EncodeToString(prefix.Sum(nil)[:16]), Message: i, Item: item})
+			parts = append(parts, SharedChatPart{ID: id, Revision: revision, Key: hex.EncodeToString(prefix.Sum(nil)[:16]), Message: i, Item: item})
 			text = text[end:]
 		}
 	}
@@ -257,6 +336,18 @@ func sharedChatPage(parts []SharedChatPart, before, version, after string) Share
 	if before == "" && end > 1 {
 		// The final part may grow or be replaced by the verified report.
 		page.After = strconv.Itoa(end-1) + "." + parts[end-2].Key
+	}
+	return page
+}
+
+// A retained tail still accepts the original positional/prefix cursor.
+func trimCachedTail(page SharedChatPage, after string) SharedChatPage {
+	number, key, ok := strings.Cut(after, ".")
+	n, err := strconv.Atoi(number)
+	index := n - page.Start
+	if ok && err == nil && index > 0 && index < len(page.Parts) && page.Parts[index-1].Key == key {
+		page.Start, page.Previous, page.Before = n, key, after
+		page.Parts = page.Parts[index:]
 	}
 	return page
 }

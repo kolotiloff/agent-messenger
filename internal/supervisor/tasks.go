@@ -335,6 +335,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		var outputNoted time.Time
 		finalNoted := false
 		firstText := false
+		var firstStored, firstStoreError sync.Once
 		activeCommands := make(map[string]bool)
 		thinkingID := ""
 		// Batch partial text so the window can follow it without writing
@@ -345,12 +346,18 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		var partialTimer *time.Timer
 		const partialInterval = 60 * time.Millisecond
 		appendItem := func(kind, title, text, description string) {
+			started := time.Now()
 			if err := s.store.AppendTaskRunItem(runID, kind, title, text, description); err == nil {
+				firstStored.Do(func() {
+					journal.Printf("first public %s event processed for %s after %s (store call %s)", kind, task.Provider, time.Since(launched).Round(time.Millisecond), time.Since(started).Round(time.Millisecond))
+				})
 				if task.FromNetwork {
 					s.wakeTaskOutbox()
 				} else {
 					s.notifyWindowChanges()
 				}
+			} else {
+				firstStoreError.Do(func() { journal.Printf("worker feed: failed to save a public %s event for %s", kind, task.Provider) })
 			}
 		}
 		flushPartial := func() {
@@ -472,6 +479,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				result.Session = session
 				return nil
 			}, processLine, adapters.CodexTaskEvents{
+				StartupStage: func(stage string) {
+					journal.Printf("run %s of %s: provider %s after %s", runID, task.ID, stage, time.Since(launched).Round(time.Millisecond))
+				},
 				TurnStarted: func() {
 					journal.Printf("run %s of %s: provider turn started after %s", runID, task.ID, time.Since(launched).Round(time.Millisecond))
 				},

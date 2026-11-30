@@ -659,6 +659,7 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 // Claude app: messages to the worker, the worker's text and tool actions,
 // its questions and report, and the outcome.
 type FeedItem struct {
+	sourceID string // Stable database identity used by shared transcript readers.
 	// Kind: task, answer, note, text, tool, command_start, command_end, question, report, outcome.
 	Kind string `json:"kind"`
 	// Author: coordinator, owner, worker or messenger.
@@ -688,10 +689,14 @@ type FeedItem struct {
 
 // TaskFeed is a task with its feed.
 type TaskFeed struct {
-	Task       WindowTask `json:"task"`
-	Items      []FeedItem `json:"items"`
-	Cursor     string     `json:"cursor,omitempty"`
-	AppendFrom int        `json:"append_from,omitempty"`
+	HistoryBefore  string     `json:"history_before,omitempty"`
+	HistoryVersion string     `json:"history_version,omitempty"`
+	HistoryState   string     `json:"history_state,omitempty"`
+	OwnerThread    bool       `json:"owner_thread,omitempty"`
+	Task           WindowTask `json:"task"`
+	Items          []FeedItem `json:"items"`
+	Cursor         string     `json:"cursor,omitempty"`
+	AppendFrom     int        `json:"append_from,omitempty"`
 }
 
 func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
@@ -742,27 +747,36 @@ func canWindowContinue(t WindowTask, task Task) bool {
 
 // TaskFeed builds the feed of one task.
 func (s *Store) TaskFeed(id string) (TaskFeed, error) {
+	return s.taskFeed(id, false)
+}
+
+func (s *Store) taskFeed(id string, public bool) (TaskFeed, error) {
 	if s.split != nil {
 		project, err := s.storeForTask(id)
 		if err != nil {
 			return TaskFeed{}, err
 		}
-		return project.TaskFeed(id)
+		return project.taskFeed(id, public)
 	}
 	f, t, err := s.taskFeedHeader(id)
 	if err != nil {
 		return f, err
 	}
+	return s.buildTaskFeed(f, t, public, nil)
+}
+
+func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage) (TaskFeed, error) {
+	id := t.ID
 	author := AudienceCoordinator
 	if t.SenderAgent == AudienceOwner {
 		author = AudienceOwner
 	}
-	f.Items = []FeedItem{{Kind: "task", Author: author, Text: t.Text, At: t.CreatedAt, Verified: true, SenderAgent: t.SenderAgent, SenderModel: t.SenderModel}}
+	f.Items = []FeedItem{{sourceID: "task", Kind: "task", Author: author, Text: t.Text, At: t.CreatedAt, Verified: true, SenderAgent: t.SenderAgent, SenderModel: t.SenderModel}}
 	if f.Task.Remote != nil && !f.Task.Remote.From {
-		err = s.remoteFeed(&f)
+		err := s.remoteFeed(&f, public)
 		return f, err
 	}
-	err = s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *sql.Tx) error {
 		runs, err := tx.Query(`SELECT r.id,r.ordinal,r.kind,r.input,r.state,COALESCE(r.disposition,''),COALESCE(r.disposition_text,''),r.created_at,COALESCE(r.finished_at,''),r.detail,
  CASE WHEN r.kind='continue' AND r.sender_agent='owner' THEN 'owner'
  WHEN r.kind='answer' AND r.sender_agent='' THEN COALESCE((SELECT answered_by FROM task_questions q WHERE q.task_id=r.task_id AND q.answer=r.input AND q.state='answered' ORDER BY q.rowid DESC LIMIT 1),'coordinator') ELSE 'coordinator' END, r.sender_agent,r.sender_model
@@ -790,22 +804,45 @@ func (s *Store) TaskFeed(id string) (TaskFeed, error) {
 		}
 		for i, r := range list {
 			if r.kind == "answer" || r.kind == "continue" {
-				f.Items = append(f.Items, FeedItem{Kind: "answer", Author: r.by, Text: r.input, At: r.created, Run: r.ordinal, Verified: true, SenderAgent: r.senderAgent, SenderModel: r.senderModel})
+				f.Items = append(f.Items, FeedItem{sourceID: "input." + r.id, Kind: "answer", Author: r.by, Text: r.input, At: r.created, Run: r.ordinal, Verified: true, SenderAgent: r.senderAgent, SenderModel: r.senderModel})
 			}
-			items, err := tx.Query(`SELECT kind,title,text,description,created_at FROM task_run_items WHERE run_id=? ORDER BY seq`, r.id)
+			query := `SELECT seq,kind,title,text,description,created_at FROM task_run_items WHERE run_id=?` + feedItemFilter(public) + ` ORDER BY seq`
+			args := []any{r.id}
+			if page != nil {
+				// A structural change since the eligibility check restarts the read.
+				if len(list) != 1 {
+					return errArchiveChanged
+				}
+				query = `SELECT * FROM (SELECT seq,kind,title,text,description,created_at FROM task_run_items WHERE run_id=? AND seq<? ORDER BY seq DESC LIMIT 61) ORDER BY seq`
+				args = append(args, page.before)
+			}
+			items, err := tx.Query(query, args...)
 			if err != nil {
 				return err
 			}
 			for items.Next() {
 				var it FeedItem
-				if err := items.Scan(&it.Kind, &it.Title, &it.Text, &it.Description, &it.At); err != nil {
+				var seq int64
+				if err := items.Scan(&seq, &it.Kind, &it.Title, &it.Text, &it.Description, &it.At); err != nil {
 					items.Close()
 					return err
+				}
+				if page != nil {
+					page.seq = append(page.seq, seq)
+				}
+				if public {
+					it.sourceID = fmt.Sprintf("run.%s.%d", r.id, seq)
 				}
 				it.Author, it.Run, it.Verified = "worker", r.ordinal, true
 				f.Items = append(f.Items, it)
 			}
 			items.Close()
+			if err := items.Err(); err != nil {
+				return err
+			}
+			if page != nil && page.older {
+				continue
+			}
 			if r.disposition != "" {
 				kind, audience := "report", ""
 				if r.disposition != DispositionReport {
@@ -826,14 +863,17 @@ func (s *Store) TaskFeed(id string) (TaskFeed, error) {
 				if err != nil {
 					return err
 				}
-				f.Items = append(f.Items, FeedItem{Kind: kind, Author: "worker", Text: r.text, At: at, Run: r.ordinal, Verified: r.state == "finished", Audience: audience, State: r.state, Images: images})
+				f.Items = append(f.Items, FeedItem{sourceID: "outcome." + r.id, Kind: kind, Author: "worker", Text: r.text, At: at, Run: r.ordinal, Verified: r.state == "finished", Audience: audience, State: r.state, Images: images})
 			}
 			switch r.state {
 			case "failed", "blocked", "interrupted", "cancelled":
 				f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: r.detail, At: r.finished, Run: r.ordinal, State: r.state, Verified: true})
 			}
 		}
-		notes, err := ownerNoteItems(tx, id, !t.FromNetwork, t.Provider == "codex" && t.Profile == "worker" && f.Task.State == "running")
+		if page != nil {
+			return nil
+		}
+		notes, err := ownerNoteItems(tx, id, !public && !t.FromNetwork, t.Provider == "codex" && t.Profile == "worker" && f.Task.State == "running")
 		if err != nil {
 			return err
 		}
@@ -847,19 +887,30 @@ func (s *Store) TaskFeed(id string) (TaskFeed, error) {
 // the events it reported: its questions, the answers sent from here, its
 // report and outcome. The worker's own text and tool actions stay on the
 // computer that ran it.
-func (s *Store) remoteFeed(f *TaskFeed) error {
-	if err := s.remoteEvents(f); err != nil {
+func feedItemFilter(public bool) string {
+	if public {
+		return " AND kind IN ('text','text_delta') AND description<>'after_report' AND title<>'work_plan'"
+	}
+	return ""
+}
+
+func (s *Store) remoteFeed(f *TaskFeed, public bool) error {
+	if err := s.remoteEvents(f, public); err != nil {
 		return err
 	}
-	rows, err := s.db.Query(`SELECT kind,title,text,description,created_at FROM remote_task_items WHERE task_id=? ORDER BY seq`, f.Task.ID)
+	rows, err := s.db.Query(`SELECT seq,kind,title,text,description,created_at FROM remote_task_items WHERE task_id=?`+feedItemFilter(public)+` ORDER BY seq`, f.Task.ID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		it := FeedItem{Author: "worker", Verified: true}
-		if err := rows.Scan(&it.Kind, &it.Title, &it.Text, &it.Description, &it.At); err != nil {
+		var seq int64
+		if err := rows.Scan(&seq, &it.Kind, &it.Title, &it.Text, &it.Description, &it.At); err != nil {
 			return err
+		}
+		if public {
+			it.sourceID = fmt.Sprintf("remote.%d", seq)
 		}
 		f.Items = append(f.Items, it)
 	}
@@ -868,7 +919,7 @@ func (s *Store) remoteFeed(f *TaskFeed) error {
 	}
 	// T-149: the coordinator's notes sent to the worker there.
 	if err := s.tx(func(tx *sql.Tx) error {
-		notes, err := ownerNoteItems(tx, f.Task.ID, true, f.Task.Agent == "codex" && f.Task.State == "running" && f.Task.Remote.CanSteerNotes && !f.Task.Remote.Lost)
+		notes, err := ownerNoteItems(tx, f.Task.ID, !public, f.Task.Agent == "codex" && f.Task.State == "running" && f.Task.Remote.CanSteerNotes && !f.Task.Remote.Lost)
 		f.Items = append(f.Items, notes...)
 		return err
 	}); err != nil {
@@ -882,7 +933,7 @@ func (s *Store) remoteFeed(f *TaskFeed) error {
 	return nil
 }
 
-func (s *Store) remoteEvents(f *TaskFeed) error {
+func (s *Store) remoteEvents(f *TaskFeed, public bool) error {
 	// T-175: pictures sent along belong to the report or question that
 	// followed them.
 	pics := map[int][]TaskImage{}
@@ -903,7 +954,7 @@ func (s *Store) remoteEvents(f *TaskFeed) error {
 	if err := picRows.Err(); err != nil {
 		return err
 	}
-	rows, err := s.db.Query(`SELECT audience,kind,text,created_at,sender_agent,sender_model,report_file_changes FROM task_events WHERE task_id=? ORDER BY seq`, f.Task.ID)
+	rows, err := s.db.Query(`SELECT seq,audience,kind,text,created_at,sender_agent,sender_model,report_file_changes FROM task_events WHERE task_id=? ORDER BY seq`, f.Task.ID)
 	if err != nil {
 		return err
 	}
@@ -911,13 +962,15 @@ func (s *Store) remoteEvents(f *TaskFeed) error {
 	disposed := 0
 	for rows.Next() {
 		var audience, kind, text, at, senderAgent, senderModel, fileChanges string
-		if err := rows.Scan(&audience, &kind, &text, &at, &senderAgent, &senderModel, &fileChanges); err != nil {
+		var seq int64
+		if err := rows.Scan(&seq, &audience, &kind, &text, &at, &senderAgent, &senderModel, &fileChanges); err != nil {
 			return err
 		}
 		switch kind {
 		case "question", "report", "late_report":
 			disposed++
 		}
+		start := len(f.Items)
 		switch kind {
 		case "question":
 			f.Items = append(f.Items, FeedItem{Kind: "question", Author: "worker", Text: text, At: at, Verified: true, Audience: audience, State: "finished", Images: pics[disposed]})
@@ -933,6 +986,9 @@ func (s *Store) remoteEvents(f *TaskFeed) error {
 			f.Items = append(f.Items, FeedItem{Kind: "report", Author: "worker", Text: text, At: at, Verified: true, State: "finished", Images: pics[disposed], FileChanges: decodeReportFileChanges(fileChanges)})
 		case "failed", "blocked", "interrupted", "cancelled", "continue_refused":
 			f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: text, At: at, State: kind, Verified: true})
+		}
+		if public && len(f.Items) > start {
+			f.Items[start].sourceID = fmt.Sprintf("event.%d", seq)
 		}
 	}
 	return rows.Err()

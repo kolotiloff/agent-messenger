@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-156 / T-406 review branch `codex/t156-t406-latency` implements retained read-only PC3 chats, local snapshots, watches, bounded archive pages and coordinator event wakeups. The owner chose offline access to previously opened chats until explicit withdrawal, with revalidation on reconnect (D-316). The [latency report](reports/2026-11-30-transcript-latency.md) lists measured routes, compatibility, cold-read limits and remaining physical acceptance. Changes are isolated from the installed client.
+
 T-338 uses Kotel in new worker instructions and `kotel_task` for worker tools. Existing transcripts still recognize the former namespace. Cursor updates only the Kotel-managed worker entry. Installer and operational aliases follow D-248.
 
 T-410 removes the model efficiency feature in draft PR 300. The ordinary Statistics report and version 2 task export retain aggregate usage. Old coordinator tool calls and network deliveries have compatibility coverage. An isolated probe resumed completed and archived sessions and answered an open question using databases created by build 204 source, on both SQLite layouts. The signed installer and mixed-version physical devices remain unverified. See D-315.
