@@ -17,7 +17,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const task = {id: 'shared', project: 'Game', title: 'Чат в сети', agent: 'codex', state: 'running',
       chat: true, chat_write: true, created_at: at};
     const legacy = {...task, id: 'legacy', title: 'Старый клиент', chat: undefined, chat_write: undefined, report: 'Короткий отчёт'};
-    const peer = {peer: 'origin', name: 'Источник', age: 0, tasks: [task, legacy]};
+    const legacyEmpty = {...legacy, id: 'legacy-empty', title: 'Задача без отчёта', report: ''};
+    const empty = {...task, id: 'empty', title: 'Пустая переписка'};
+    const peer = {peer: 'origin', name: 'ПК-2', age: 0, tasks: [task, legacy, legacyEmpty, empty]};
     const part = (n, text = 'Сообщение ' + n) => ({key: String(n), message: n,
       item: {kind: 'text', author: 'worker', text, at}});
     const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
@@ -46,6 +48,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         const q = Object.fromEntries(url.searchParams);
         requests.push(q);
         assert.equal(q.peer, peer.peer);
+        if (q.task === empty.id) return route.fulfill({json: q.known
+          ? {state: 'unchanged'} : {state: 'ready', start: 0, known: 'empty', parts: []}});
         assert.equal(q.task, task.id);
         if (q.before) {
           await new Promise(resolve => setTimeout(resolve, 300));
@@ -70,6 +74,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         }
         if (updated) return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
           after: '29.28', known: 'v2', parts: [...parts(10, 29), {...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
+        await new Promise(resolve => setTimeout(resolve, 500));
         return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
           after: '29.28', known: 'v1', parts: parts(10, 30)}});
       }
@@ -98,13 +103,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await row(task.title).click();
     const thread = page.locator('#thread');
     const message = text => thread.getByText(text, {exact: true});
+    await message('Загружаем переписку с ПК-2…').waitFor();
     await message('Сообщение 29').waitFor();
     assert.equal(await message('Сообщение 0').count(), 0);
     assert.equal(await page.locator('#compose').isVisible(), false);
     assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop < 2));
     await thread.evaluate(node => { node.scrollTop = 0; });
-    await thread.getByRole('status', {name: 'Загружаем переписку…'}).waitFor();
-    await message('Компьютер-источник не ответил').waitFor();
+    await thread.getByRole('status', {name: 'Загружаем предыдущие сообщения…'}).waitFor();
+    await message('Нет ответа от ПК-2').waitFor();
     const retry = thread.getByRole('button', {name: 'Повторить'});
     const anchor = message('Сообщение 10');
     const anchorY = (await anchor.boundingBox()).y;
@@ -147,8 +153,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     noteState = 'delivered';
     await bubble.getByText('Передано исполнителю', {exact: true}).waitFor();
     assert.equal(await message(noteText).count(), 1);
+    await row(empty.title).click();
+    await message('Сообщений пока нет').waitFor();
     await row(legacy.title).click();
     await message(legacy.report).waitFor();
+    await thread.locator('.am-chat-status').getByText('Полная история задачи на ПК-2', {exact: true}).waitFor();
+    await row(legacyEmpty.title).click();
+    await thread.locator('.am-chat-status').getByText('Отчёта пока нет. Полная история задачи на ПК-2', {exact: true}).waitFor();
     const sent = requests.length;
     await page.waitForTimeout(4000);
     assert.equal(requests.length, sent);

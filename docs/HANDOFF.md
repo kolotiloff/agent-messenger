@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-156 shows a named loading status while fetching a shared chat, a separate empty state, and a retry status when the source does not respond. The legacy summary shows missing reports in a compact status line. The shared-chat fixture passed in Chromium and WebKit.
+
 Local Mac preview 219 adds compact 24 px message action buttons and displays the recorded sender model in coordinator captions. It includes the personal-chat replies and balanced spacing from build 218. Delivery captions and the recall action use the existing flow.
 
 Local Mac preview 218 adds T-405 completed replies in personal chats to T-156 shared transcripts and text routing, T-404 queued-note recall, T-401 coordinator marks and T-397 compact activity. T-397 uses the same 48 px gap above and below outgoing bubbles. Hover actions are inset by 8 px within that gap. Delivery captions and recall controls stay in flow. The preview continues to use the installed background client.

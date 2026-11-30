@@ -4207,12 +4207,11 @@
       toBottomState();
       return;
     }
-    const box=el('div',undefined,'am-settings');
-    if(t.report){box.append(el('h3',tr('Начало отчёта')),el('p',t.report,'am-shared-report'));}
-    else box.append(el('p',tr('Отчёта пока нет.'),'am-muted'));
-    box.append(el('p',tr('Полная история задачи — в окне компьютера «')+p.name+'».','am-small am-muted'));
+    const history=tr('Полная история задачи на {computer}').replace('{computer}',()=>p.name);
+    const summary=t.report?el('div',undefined,'am-settings'):chatStatus(tr('Отчёта пока нет.')+' '+history);
+    if(t.report)summary.append(el('h3',tr('Начало отчёта')),el('p',t.report,'am-shared-report'),chatStatus(history));
     const date=conversationDate(t);
-    thread.replaceChildren(...(date?[date,box]:[box]));
+    thread.replaceChildren(...(date?[date,summary]:[summary]));
     $('compose').hidden=true;$('lost-bar').hidden=true;
   }
   function closeSharedChat(){
@@ -4285,13 +4284,17 @@
     if(action){content.type='button';content.addEventListener('click',action);}
     target.replaceChildren(content);
   }
-  function sharedChatLoading(target){
+  function sharedChatLoading(target,computer,older){
     const spinner=el('span',undefined,'am-spinner');
     spinner.setAttribute('aria-hidden','true');
-    const status=el('span',undefined,'am-shared-chat-spinner');
+    const label=older?tr('Загружаем предыдущие сообщения…'):tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer);
+    const status=chatStatus(label,'am-shared-chat-loading');
     status.setAttribute('role','status');
-    status.setAttribute('aria-label',tr('Загружаем переписку…'));
-    status.append(spinner);target.replaceChildren(status);
+    status.setAttribute('aria-label',label);
+    status.prepend(spinner);target.replaceChildren(status);
+  }
+  function showSharedChatEmpty(chat){
+    chat.notice.replaceChildren(...(chat.parts.length?[]:[chatStatus(tr('Сообщений пока нет'))]));
   }
   const messageAvatar=provider=>{
     const avatar=el('div',undefined,'am-avatar');
@@ -4390,7 +4393,7 @@
     renderSharedChatMessages(chat);
     if(chat.before&&!chat.olderFailed)sharedChatStatus(chat.status,tr('Загрузить предыдущие сообщения'),()=>loadSharedChat(chat,true));
     else if(!chat.before)chat.status.replaceChildren();
-    chat.notice.replaceChildren();
+    showSharedChatEmpty(chat);
     const retained=anchor&&chat.nodes.get(Number(anchor.dataset.chatMessage));
     if(!older&&atEnd){
       thread.scrollTop=thread.scrollHeight;
@@ -4416,7 +4419,8 @@
     chat.pending=controller;
     const target=older?chat.status:chat.notice;
     if(older)chat.olderFailed=false;
-    if(older||!chat.parts.length)sharedChatLoading(target);
+    const computer=sharedSelection().p.name;
+    if(older||!chat.known)sharedChatLoading(target,computer,older);
     const params=new URLSearchParams({peer:chat.peer,task:chat.task.id});
     if(older)params.set('before',chat.before);
     else{
@@ -4434,14 +4438,14 @@
       if(page.state==='ready'){
         applySharedChatPage(chat,page,older);
       }else if(page.state==='unchanged'){
-        chat.notice.replaceChildren();
+        showSharedChatEmpty(chat);
       }else if(page.state==='changed'&&older){
         chat.known='';chat.after='';chat.olderFailed=true;
         sharedChatStatus(chat.status,tr('Переписка изменилась. Обновить'),()=>{chat.olderFailed=false;loadSharedChat(chat);});
         chat.due=Infinity;
         return;
       }else{
-        if(page.state==='timeout')failureMessage=tr('Компьютер-источник не ответил');
+        if(page.state==='timeout')failureMessage=tr('Нет ответа от {computer}').replace('{computer}',()=>computer);
         throw Error('chat unavailable');
       }
       if(queued&&!older&&chat.sendStatus==='queued'){
@@ -4451,7 +4455,7 @@
       chat.due=Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
     }catch(_){
       if(!sharedChatCurrent(chat))return;
-      const failure=el('span',failureMessage,'am-muted');
+      const failure=chatStatus(failureMessage);
       sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat,older));
       target.prepend(failure);
       if(older)chat.olderFailed=true;
