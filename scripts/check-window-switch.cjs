@@ -66,7 +66,7 @@ const shots = process.env.SCREENSHOT_DIR;
             assert.deepEqual(route.request().postDataJSON(), {task: 'live', note: 'steered-note'});
             steerPosts++;
             const note = liveChunks.find(item => item.note_id === 'steered-note');
-            note.state = 'steer_unknown';
+            note.state = 'steer_requested';
             delete note.deletable_note;
             return route.fulfill({json:{ok:true}});
           }
@@ -262,7 +262,7 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await draftText.inputValue(), 'Первая задача');
       await draftText.press('Enter');
       rejectDraft();
-      await page.locator('#task-draft-status').getByText('Агент не авторизован.').waitFor();
+      await page.locator('#task-draft-status').getByText('Агент не авторизован', {exact: true}).waitFor();
       assert.equal(draftPosts, 1);
       assert.equal(await sending.count(), 0);
       assert.equal(await draftText.inputValue(), 'Первая задача');
@@ -279,7 +279,7 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(duringRetry[0].width, beforeRetry[0].width);
       assert.equal(await draftSend.isDisabled(), true);
       rejectDraft();
-      await page.locator('#task-draft-status').getByText('Агент не авторизован.').waitFor();
+      await page.locator('#task-draft-status').getByText('Агент не авторизован', {exact: true}).waitFor();
       assert.equal(await draftText.inputValue(), draftMessage);
       assert.equal((await draftField.boundingBox()).height, beforeRetry[0].height);
       assert.equal(await draftSend.isEnabled(), true);
@@ -556,9 +556,27 @@ const shots = process.env.SCREENSHOT_DIR;
       await sendNow.focus();
       assert.equal(await sendNow.evaluate(button => button.matches(':focus-visible')), true);
       assert.equal(await opacity(queuedActions), '1', 'keyboard focus on send reveals the message tools');
+      const bubbleWidth = (await steerMessage.locator('.am-outgoing').boundingBox()).width;
+      const checkCaption = async text => {
+        const caption = steerMessage.getByText(text, {exact:true});
+        await caption.waitFor();
+        const edges = await caption.evaluate(label => {
+          const bubble = label.closest('.am-message-group').querySelector('.am-outgoing').getBoundingClientRect();
+          return {width:bubble.width, offset:bubble.right-label.getBoundingClientRect().right};
+        });
+        assert.equal(edges.width, bubbleWidth, 'the status leaves the short bubble at its content width');
+        assert(Math.abs(edges.offset) < 1, 'the status ends at the right edge of the outgoing bubble');
+      };
       await sendNow.click();
-      await steerMessage.getByText('Доставка не подтверждена', {exact:true}).waitFor();
+      await checkCaption('Отправляем…');
+      assert.equal(await sendNow.count(), 0, 'a sending note cannot be sent again');
+      steered.state = 'steer_inflight';
+      await page.setViewportSize({width: 330, height: 700});
+      await checkCaption('Отправляем…');
+      steered.state = 'steer_unknown';
+      await checkCaption('Доставка не подтверждена');
       assert.equal(await sendNow.count(), 0, 'an uncertain note cannot be sent again');
+      await page.setViewportSize({width: 1100, height: 700});
       assert.equal(steerPosts, 1);
       steered.state = 'steered';
       await steerMessage.locator('.am-message-delivery-footer').waitFor({state:'detached'});
@@ -716,6 +734,8 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
       const settings = page.locator('#settings-dialog');
+      const noticeDismissal = settings.locator('[aria-controls="notice-dismissal-menu"]');
+      assert.equal(await noticeDismissal.isVisible(), false, 'popup dismissal belongs under Notifications');
       await settings.getByRole('button', {name: 'Озвучка', exact: true}).click();
       await page.evaluate(() => window.kotelConversationAudio({voices: [
         {id: 'installed', name: 'Denis', language: 'ru', installed: true},
@@ -768,6 +788,17 @@ const shots = process.env.SCREENSHOT_DIR;
       });
       await settings.getByRole('button', {name: 'Уведомления', exact: true}).click();
       const notifications = settings.locator('#notifications-page');
+      await noticeDismissal.click();
+      await settings.getByRole('option', {name: 'Закрывать автоматически', exact: true}).click();
+      assert.equal(await notifications.locator('#notice-dismissal').inputValue(), 'automatic');
+      assert.equal(await page.evaluate(() => localStorage.getItem('messenger-notice-dismissal')), 'automatic');
+      const noticeValue = noticeDismissal.locator('.am-select-value');
+      for (const width of [390, 1100]) {
+        await page.setViewportSize({width, height: 700});
+        assert(await noticeValue.evaluate(node => node.scrollWidth <= node.clientWidth), 'the full popup mode must be readable');
+      }
+      await noticeDismissal.click();
+      await settings.getByRole('option', {name: 'Закрывать вручную', exact: true}).click();
       await notifications.getByRole('button', {name: 'Проверить уведомление'}).click();
       assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)),
         {action: 'notification-test', caption: 'Тестовое уведомление от Kotel'});

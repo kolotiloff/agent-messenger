@@ -23,7 +23,7 @@ func coordinatorActivityTool(title string) string {
 	switch server {
 	case "kotel", "messenger", "kotel_task", "messenger_task":
 		switch tool {
-		case "start_task", "wait", "task_messages":
+		case "start_task", "continue_task", "wait", "task_messages":
 			return tool
 		}
 	}
@@ -48,7 +48,7 @@ func (s *Store) windowChatCoordinator(task string) (bool, error) {
 			return false, err
 		}
 		switch coordinatorActivityTool(title) {
-		case "start_task":
+		case "start_task", "continue_task":
 			assigned = true
 		case "wait", "task_messages":
 			followedUp = true

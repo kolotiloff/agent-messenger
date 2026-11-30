@@ -105,6 +105,7 @@ func TestWindowCoordinatorMarkFollowsChatActivity(t *testing.T) {
 	}{
 		{"local", "", "Ты координатор проекта.", "messenger_task.start_task", "messenger_task.wait"},
 		{"remote", "dev-b", "Ты координатор проекта Game (Codex).", "kotel.start_task", "kotel.task_messages"},
+		{"remote-continuation", "dev-b", "Продолжай работу над проектом.", "kotel.continue_task", "kotel.wait"},
 		{"legacy-Claude", "", "Проверь статус проекта.", "mcp__messenger__start_task", "mcp__messenger__wait"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -20,10 +20,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const legacyEmpty = {...legacy, id: 'legacy-empty', title: 'Задача без отчёта', report: ''};
     const empty = {...task, id: 'empty', title: 'Пустая переписка'};
     const peer = {peer: 'origin', name: 'ПК-2', age: 0, tasks: [task, legacy, legacyEmpty, empty]};
+    const lost = {...legacy, id: 'lost', title: 'Задача другого компьютера'};
+    const offline = {peer: 'offline', name: 'ПК-3', age: -1, tasks: [lost]};
+    const ownLost = {...lost, id: 'own-lost', title: 'Моя задача на другом компьютере',
+      remote: {id: offline.peer, name: offline.name, lost: true, last_seen: new Date(Date.now() - 120000).toISOString()}};
     const part = (n, text = 'Сообщение ' + n) => ({key: String(n), message: n,
       item: {kind: 'text', author: 'worker', text, at}});
     const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
-    let updated = false, failOlder = true, failInitial = true, offline = false;
+    let updated = false, failOlder = true, failInitial = true, sourceOffline = false;
     const requests = [], submissions = [];
     let gap = false;
     let noteState = '';
@@ -46,7 +50,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         return route.fulfill({json: {ok: true, result: {state: 'queued'}}});
       }
       if (pathname === '/api/shared-task-chat-cache') {
-        if(offline && url.searchParams.get('task')===task.id) return route.fulfill({json:{
+        if(sourceOffline && url.searchParams.get('task')===task.id) return route.fulfill({json:{
           state:'ready',start:29,known:'cached',parts:[part(29,'Сохранённый ответ с ПК-2')]}});
         return route.fulfill({json:{state:'missing'}});
       }
@@ -57,9 +61,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (q.task === empty.id) return route.fulfill({json: q.known
           ? {state: 'unchanged'} : {state: 'ready', start: 0, known: 'empty', parts: []}});
         assert.equal(q.task, task.id);
-        if (offline) return route.fulfill({json:{state:'offline'}});
+        if (sourceOffline) return route.fulfill({json:{state:'offline'}});
         if (failInitial) {
           failInitial = false;
+          await new Promise(resolve => setTimeout(resolve, 300));
           return route.fulfill({json: {state: 'timeout'}});
         }
         if (gap) {
@@ -92,16 +97,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (updated) return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
           after: '29.28', known: 'v2', parts: [...parts(10, 29), {...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
         await new Promise(resolve => setTimeout(resolve, 500));
+        if (failInitial) {
+          failInitial = false;
+          await new Promise(resolve => setTimeout(resolve, 300));
+          return route.fulfill({json: {state: 'timeout'}});
+        }
         return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
           after: '29.28', known: 'v1', parts: parts(10, 30)}});
       }
       const api = {
         '/api/window': {project: 'Game', projects: [{name: 'Game'}], folder: '/fictional/Game',
-          tasks: [], agents: [], shared: [peer], tasks_enabled: true, computer_name: 'Наблюдатель'},
+          tasks: [ownLost], agents: [], shared: [peer, offline], tasks_enabled: true, computer_name: 'Наблюдатель'},
         '/api/onboarding': {pending: false},
         '/api/client-info': {client: 'running', outdated: false},
         '/api/server': {host: {running: false}, member: {connected: true},
-          peers: [{id: peer.peer, name: peer.name, age: 0, agents: []}], updates: []},
+          peers: [peer, offline].map(({peer: id, name, age}) => ({id, name, age, agents: []})), updates: []},
         '/api/project-activity': {project: 'Game'},
         '/api/discovery': {agents: []},
         '/api/machine-order': {order: []},
@@ -117,18 +127,37 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     await page.goto('http://127.0.0.1:18735/#fixture');
     const row = title => page.locator('.am-sidebar-task, #task-list .am-task').filter({hasText: title});
+    const lostLabel = title => row(title).getByText('Связь потеряна', {exact: true});
+    assert.match(await lostLabel(ownLost.title).getAttribute('title'), /^«ПК-3» не на связи с /);
+    assert.equal(await lostLabel(lost.title).getAttribute('title'), '«ПК-3» больше нет в сети');
     await row(task.title).click();
     const thread = page.locator('#thread');
     const message = text => thread.getByText(text, {exact: true});
+    const composer = page.locator('#shared-compose');
+    const retry = thread.getByRole('button', {name: 'Повторить'});
+    const loading = message('Загружаем переписку с ПК-2…');
+    await loading.waitFor();
+    assert.equal(await composer.isVisible(), false, 'hide the composer while opening the chat');
     await message('Нет ответа от ПК-2').waitFor();
+    assert.equal(await composer.isVisible(), false, 'a failed first page leaves the composer hidden');
+    await retry.click();
+    await loading.waitFor();
+    assert.equal(await composer.isVisible(), false, 'keep the composer hidden during retry');
     await message('Сообщение 29').waitFor();
+    await composer.waitFor();
+    const composerStyles = id => page.locator(id + ' .am-compose-field').evaluate(field => {
+      const {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft} = getComputedStyle(field);
+      return {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft};
+    });
+    assert.deepEqual(await composerStyles('#shared-compose'), await composerStyles('#compose'));
+    assert.notEqual((await composerStyles('#shared-compose')).paddingLeft, '0px');
     assert.equal(await message('Сообщение 0').count(), 0);
     assert.equal(await page.locator('#compose').isVisible(), false);
     assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop < 2));
     await thread.evaluate(node => { node.scrollTop = 0; });
     await thread.getByRole('status', {name: 'Загружаем предыдущие сообщения…'}).waitFor();
     await message('Нет ответа от ПК-2').waitFor();
-    const retry = thread.getByRole('button', {name: 'Повторить'});
+    assert.equal(await composer.isVisible(), true, 'a failed older page keeps the loaded chat writable');
     const anchor = message('Сообщение 10');
     const anchorY = (await anchor.boundingBox()).y;
     const anchorNode = await anchor.elementHandle();
@@ -150,7 +179,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const status = page.locator('#shared-note-status');
     await input.fill(noteText);
     await input.press('Enter');
-    await status.getByText('Отправка не подтверждена. Можно повторить без дубликата.').waitFor();
+    await status.getByText('Отправка не подтверждена. Можно повторить без дубликата', {exact: true}).waitFor();
     assert.equal(await input.inputValue(), noteText);
     assert.equal(submissions.length, 1);
     await row(legacy.title).click();
@@ -182,14 +211,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await savedNode.evaluate(n=>n.isConnected),true);
     gap = false;
     await row(legacy.title).click();
-    offline=true;
+    sourceOffline=true;
     await row(task.title).click();
     await message('Сохранённый ответ с ПК-2').waitFor();
     await message('Нет ответа от ПК-2').waitFor();
     assert.equal(await message('Сохранённый ответ с ПК-2').count(),1);
-    offline=false;
+    sourceOffline=false;
     await row(empty.title).click();
     await message('Сообщений пока нет').waitFor();
+    await composer.waitFor();
     await row(legacy.title).click();
     await message(legacy.report).waitFor();
     await thread.locator('.am-chat-status').getByText('Полная история задачи на ПК-2', {exact: true}).waitFor();
@@ -199,8 +229,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.waitForTimeout(4000);
     assert.equal(requests.length, sent);
     assert.equal(await input.isVisible(), false);
+    await page.evaluate(() => localStorage.setItem('messenger-lang', 'en'));
+    await page.reload();
+    for (const task of [ownLost, lost]) {
+      await row(task.title).getByText('Contact lost', {exact: true}).waitFor();
+    }
     assert.deepEqual(errors, []);
-    console.log(engine + ': tail, scroll pagination, retry, stable reading position, live suffix, note retry and delivery, and legacy summary');
+    console.log(engine + ': shared chat, pagination, retry, note delivery, legacy summary, and localized lost-contact captions');
   } finally {
     await browser.close();
   }

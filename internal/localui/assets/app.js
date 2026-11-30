@@ -414,18 +414,18 @@
     const taskNotice=taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0];
     box.hidden=!actionError&&!taskNotice;
     if(taskNotice){
-      const text=taskNotice.state==='committed'?tr('Изменение задачи подтверждено.')
+      const text=taskNotice.state==='committed'?tr('Изменение задачи подтверждено')
         :taskNotice.state==='pending'?taskEditPendingMessage()
         :taskNotice.reason||tr('Действие не подтверждено. Проверьте состояние и повторите.');
       const chip=el('div',undefined,'am-toast');
       chip.setAttribute('role','status');
       chip.title=taskNotice.title;
-      chip.append(el('span',text,'am-toast-text'));
+      chip.append(el('span',statusCaption(text),'am-toast-text'));
       if(taskNotice.state!=='pending')chip.append(toastClose(()=>dismissTaskEditNotice(taskNotice),taskEditAcknowledging));
       box.append(chip);
     }
     if(!actionError)return;
-    const chip=el('div',undefined,'am-toast');chip.append(el('span',actionError.text,'am-toast-text'));if(actionError.hint)chip.title=actionError.hint;
+    const chip=el('div',undefined,'am-toast');chip.append(el('span',statusCaption(actionError.text),'am-toast-text'));if(actionError.hint)chip.title=actionError.hint;
     if(actionError.command){
       const command=actionError.command,copy=el('button',tr('Скопировать команду'));copy.type='button';copy.title=command;
       copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(command);copy.textContent=tr('Скопировано');}catch(_){copy.textContent=tr('Не удалось скопировать');}setTimeout(()=>copy.textContent=tr('Скопировать команду'),2000);});
@@ -433,6 +433,9 @@
     }
     chip.append(toastClose(()=>showError(null)));
     box.append(chip);
+  }
+  function statusCaption(text){
+    return text.trimEnd().replace(/([^.…])\.$/,'$1');
   }
   function toastClose(dismiss,disabled=false){
     const close=el('button','×','am-toast-close');close.type='button';close.disabled=disabled;
@@ -582,7 +585,7 @@
     const end=t.finished_at||t.updated_at,from=taskStart(t);
     // T-126: an open task on a computer this one lost contact with.
     if(t.remote?.lost&&!t.remote.from&&activeStates.includes(t.state))
-      return [tr('Связь потеряна, исход неизвестен'),'am-muted',t.remote.last_seen?'«'+t.remote.name+tr('» не на связи с ')+stamp(t.remote.last_seen):'«'+t.remote.name+tr('» больше нет в сети')];
+      return [tr('Связь потеряна'),'am-muted',t.remote.last_seen?'«'+t.remote.name+tr('» не на связи с ')+stamp(t.remote.last_seen):'«'+t.remote.name+tr('» больше нет в сети')];
     if(activeStates.includes(t.state)&&stopProgress(t)){
       if(t.remote?.silent)return [tr('Остановка не подтверждена'),'am-status-wait'];
       return [tr('Остановка запрошена'),'am-status-wait'];
@@ -609,12 +612,12 @@
     return [t.state,'am-muted'];
   }
   // T-131: another computer's task is known only from that computer's
-  // reports. While it is out of contact, an open task's last state is
-  // stale: say that its outcome is unknown instead of «Работает 10 ч».
+  // reports. While it is out of contact, show the connection status
+  // because an open task's last state is stale.
   function sharedStatus(t,p){
     if(sharedLost(t,p)){
       const since=p.age>=0?stamp(new Date(Date.now()-p.age*1000).toISOString()):'';
-      return [tr('Связь потеряна, исход неизвестен'),'am-muted',since?'«'+p.name+tr('» не на связи с ')+since:'«'+p.name+tr('» больше нет в сети')];
+      return [tr('Связь потеряна'),'am-muted',since?'«'+p.name+tr('» не на связи с ')+since:'«'+p.name+tr('» больше нет в сети')];
     }
     return taskStatus(sharedDisplayTask(t));
   }
@@ -1305,7 +1308,7 @@
   }
   let taskEditNotices=[],taskEditRead=null,taskEditAcknowledging=false,taskEditRetryAt=0;
   const taskEditsSubmitting=new Map();
-  const taskEditPendingMessage=()=>tr('Ожидаем подтверждения изменения от компьютера-источника.');
+  const taskEditPendingMessage=()=>tr('Ожидаем подтверждения изменения от компьютера-источника');
 
   function taskEditTarget(task,peer,name){
     if(peer)return task.edit?{peer:peer.peer,task:task.id,edit:task.edit,finishedAt:task.finished_at}:null;
@@ -3489,7 +3492,8 @@
     if(sending.textContent!==sendingText)sending.textContent=sendingText;
     const status=$('task-draft-status');
     if(!draftSending){
-      status.textContent=draftAttempt?.error||attachmentProblem||(!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):!online?tr('Клиент недоступен'):'');
+      const caption=draftAttempt?.error||attachmentProblem||(!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):!online?tr('Клиент недоступен'):'');
+      status.textContent=statusCaption(caption);
       status.classList.toggle('am-status-bad',!!(draftAttempt?.error||attachmentProblem));
     }
     composerDictation?.sync();
@@ -3542,7 +3546,7 @@
     ['png','image/png'],['jpg','image/jpeg'],['jpeg','image/jpeg'],
     ['webp','image/webp'],['gif','image/gif'],['avif','image/avif'],['bmp','image/bmp'],
   ]);
-  const composerAttachmentLimit=tr('Вложения превышают лимит: 112 КБ или 64 файла и папки.');
+  const composerAttachmentLimit=tr('Вложения превышают лимит: 112 КБ или 64 файла и папки');
   let draftAttachmentContext=0;
   function composerMessage(input){
     return [input.value.trim(),...(composerAttachments.get(input)||[]).map(item=>item.text)].filter(Boolean).join('\n\n');
@@ -3552,8 +3556,8 @@
     const files=attachments.flatMap(item=>item.files||[]);
     const bytes=files.reduce((sum,file)=>sum+(file.data?atob(file.data).length:0),0);
     if(files.length>64||bytes>composerAttachmentBytes)return composerAttachmentLimit;
-    if(input.id==='task-draft-text'&&attachments.some(item=>item.computer!==undefined&&item.computer!==$('task-draft-computer').value))return tr('Вложения находятся на другом компьютере.');
-    return (input.id==='answer-text'?replyContent(input).text:composerMessage(input)).length>input.maxLength?tr('Сообщение с вложениями слишком длинное.'):'';
+    if(input.id==='task-draft-text'&&attachments.some(item=>item.computer!==undefined&&item.computer!==$('task-draft-computer').value))return tr('Вложения находятся на другом компьютере');
+    return (input.id==='answer-text'?replyContent(input).text:composerMessage(input)).length>input.maxLength?tr('Сообщение с вложениями слишком длинное'):'';
   }
   function updateComposerAttachments(input,items){
     composerAttachments.set(input,items);
@@ -3623,10 +3627,10 @@
     const next=[...current];
     for(const item of items){
       if(item.files&&next.some(other=>other.files&&other.name.toLowerCase()===item.name.toLowerCase()))
-        return tr('Вложения с таким именем уже добавлены.');
+        return tr('Вложения с таким именем уже добавлены');
       if(item.files||!next.some(other=>other.text===item.text&&other.computer===item.computer))next.push(item);
     }
-    if(next.length>16)return tr('В одно сообщение можно добавить до 16 вложений.');
+    if(next.length>16)return tr('В одно сообщение можно добавить до 16 вложений');
     updateComposerAttachments(input,next);
     input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
     return '';
@@ -3653,7 +3657,7 @@
     function insert(path,current){
       if(!path||!valid(current))return;
       const {input,trigger}=current;
-      if(/[\r\n\0]/.test(path)){status.textContent=tr('Этот путь нельзя добавить.');return;}
+      if(/[\r\n\0]/.test(path)){status.textContent=tr('Этот путь нельзя добавить');return;}
       const error=addComposerReferences(input,[pathAttachment(path,current.isDraft?current.computer:undefined)]);
       if(error){status.textContent=error;place(trigger);return;}
       menu.hidePopover();
@@ -3716,14 +3720,14 @@
     const report=(input,text)=>{
       const node=$(input.id==='task-draft-text'?'task-draft-status':'answer-status');
       text||=composerAttachmentProblem(input);
-      node.textContent=text;node.classList.toggle('am-status-bad',!!text);
+      node.textContent=statusCaption(text);node.classList.toggle('am-status-bad',!!text);
     };
     function addPaths(input,paths){
       if(!input)return;
-      if(!isLocal(input)){report(input,tr('Укажите путь на компьютере исполнителя через меню вложений.'));return;}
-      if(paths.length>16){report(input,tr('В одно сообщение можно добавить до 16 вложений.'));return;}
+      if(!isLocal(input)){report(input,tr('Укажите путь на компьютере исполнителя через меню вложений'));return;}
+      if(paths.length>16){report(input,tr('В одно сообщение можно добавить до 16 вложений'));return;}
       const eligible=paths.filter(path=>typeof path==='string'&&path.length>0&&path.length<=4096&&!/[\r\n\0]/.test(path));
-      if(eligible.length!==paths.length){report(input,tr('Этот путь нельзя добавить.'));return;}
+      if(eligible.length!==paths.length){report(input,tr('Этот путь нельзя добавить'));return;}
       report(input,addComposerReferences(input,eligible.map(path=>pathAttachment(path,input.id==='task-draft-text'?'':undefined))));
     }
     window.messengerDropFiles=(paths,x,y)=>{
@@ -3740,8 +3744,8 @@
       reset();
       const input=dropTarget();
       if(context!==draftAttachmentContext||input?.id!=='task-draft-text'||!chat.contains(document.elementFromPoint(x,y)))return;
-      const error=result.error==='limit'?tr('Вложения превышают лимит: 112 КБ или 64 файла и папки.'):
-        result.error?tr('Не удалось прочитать выбранные вложения.'):addComposerReferences(input,result.groups||[]);
+      const error=result.error==='limit'?tr('Вложения превышают лимит: 112 КБ или 64 файла и папки'):
+        result.error?tr('Не удалось прочитать выбранные вложения'):addComposerReferences(input,result.groups||[]);
       report(input,error);
     };
     const fileDrop=event=>['Files','text/uri-list'].some(type=>event.dataTransfer.types.includes(type));
@@ -3762,7 +3766,7 @@
         try{
           const items=await readComposerDrop(data);
           if(items.length&&current())report(input,addComposerReferences(input,items));
-        }catch(error){if(current())report(input,error.message||tr('Не удалось прочитать выбранные вложения.'));}
+        }catch(error){if(current())report(input,error.message||tr('Не удалось прочитать выбранные вложения'));}
         return;
       }
       const paths=data.getData('text/uri-list').split(/\r?\n/).flatMap(line=>{
@@ -3773,7 +3777,7 @@
         }catch(_){return [];}
       });
       if(paths.length&&isLocal(input)){addPaths(input,paths);return;}
-      report(input,tr('Перетащите файл из Finder или выберите его через меню вложений.'));
+      report(input,tr('Перетащите файл из Finder или выберите его через меню вложений'));
     });
   }
   async function readComposerDrop(data){
@@ -3784,7 +3788,7 @@
     });
     if(!sources.length)sources.push(...[...data.files].map(file=>({file})));
     let remaining=composerAttachmentBytes,count=0;
-    const limit=()=>Error(tr('Вложения превышают лимит: 112 КБ или 64 файла и папки.'));
+    const limit=()=>Error(tr('Вложения превышают лимит: 112 КБ или 64 файла и папки'));
     const encode=async(file,path)=>{
       if(file.size>remaining)throw limit();
       const bytes=new Uint8Array(await file.arrayBuffer());
@@ -4230,7 +4234,7 @@
   function renderSharedComposer(chat){
     const form=$('shared-compose'),status=$('shared-note-status'),input=$('shared-note-text');
     const running=chat.task.state==='running'&&!chat.task.archived;
-    const show=chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
+    const show=chat.loaded&&chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
     const revealed=form.hidden&&show;
     form.hidden=!show;
     if(!show)return;
@@ -4241,7 +4245,7 @@
       unconfirmed:tr('Отправка не подтверждена. Можно повторить без дубликата.'),
       refused:chat.refusal,
     }[chat.sendStatus]||(!running?tr('Задача сейчас не принимает сообщения.'):'');
-    status.hidden=!label;status.textContent=label;
+    status.hidden=!label;status.textContent=statusCaption(label);
     status.classList.toggle('am-bad-text',chat.sendStatus==='refused');
     const text=input.value.trim();
     $('shared-note-send').disabled=!!chat.sending||!text||(!running&&chat.attempt?.text!==text);
@@ -4492,6 +4496,7 @@
       const page=await response.json();
       if(!sharedChatCurrent(chat))return;
       if(page.state==='ready'){
+        if(!older)chat.loaded=true;
         if(!cachedOlder)applySharedChatPage(chat,page,older);
         else showSharedChatEmpty(chat);
       }else if(page.state==='unchanged'){
@@ -4505,6 +4510,7 @@
         return;
       }else{
         if(['unavailable','unsupported'].includes(page.state)){
+          chat.loaded=false;renderSharedComposer(chat);
           chat.prefixes=[];chat.parts=[];chat.nodes.clear();chat.list.replaceChildren();chat.status.replaceChildren();
           chat.before='';chat.known='';chat.after='';chat.olderDue=0;chat.olderDelay=0;chat.due=Infinity;
         }
@@ -4514,8 +4520,8 @@
       }
       if(queued&&!older&&chat.sendStatus==='queued'){
         chat.sendStatus='';
-        renderSharedComposer(chat);
       }
+      renderSharedComposer(chat);
       if(older){chat.olderDelay=0;chat.olderDue=0;}
       else chat.retryDelay=0;
       chat.due=page.watch&&!older?0:Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
@@ -4928,8 +4934,8 @@
   function stopMessage(progress){
     return {
       sending:tr('Отправляем запрос на остановку…'),
-      queued:tr('Запрос на остановку в очереди. Ждём завершения задачи…'),
-      sent:tr('Запрос на остановку отправлен. Ждём завершения задачи.'),
+      queued:tr('Запрос на остановку в очереди, ждём завершения задачи…'),
+      sent:tr('Запрос на остановку отправлен, ждём завершения задачи'),
     }[progress]||'';
   }
   function renderStopControls(t){
@@ -5656,8 +5662,8 @@
   function keepOutgoingDelivery(previous,next){
     const queue=previous.querySelector('.am-message-queue-actions');
     const nextQueue=next.querySelector('.am-message-queue-actions');
-    if(queue&&nextQueue&&previous.firstElementChild.isEqualNode(next.firstElementChild)){
-      return queue.isEqualNode(nextQueue);
+    if(queue||nextQueue){
+      return Boolean(queue&&nextQueue&&previous.firstElementChild.isEqualNode(next.firstElementChild)&&queue.isEqualNode(nextQueue));
     }
     const delivery=previous.querySelector('.am-message-delivery');
     const updated=next.querySelector('.am-message-delivery');
@@ -5822,7 +5828,7 @@
       return avatar;
     };
     const appendDelivery=(group,delivery,actions,note,showSendNow)=>{
-      const [caption,style]=delivery||['',''];
+      const [caption,style,alignEnd]=delivery||['',''];
       const footer=el('div',undefined,'am-message-delivery-footer');
       let remove;
       if(note&&online){
@@ -5837,8 +5843,8 @@
           recallQueuedNote(t.id,note);
         });
       }
+      if(showSendNow||alignEnd)footer.classList.add('am-message-queue-actions');
       if(showSendNow){
-        footer.classList.add('am-message-queue-actions');
         if(remove){
           actions||=el('div',undefined,'am-message-actions');
           actions.append(remove);
@@ -5853,7 +5859,7 @@
           try{await postAPI('/api/task-note-steer',{task:t.id,note:note.note_id});}
           catch(error){
             if(error.state!=='unconfirmed')steeringNotes.delete(note.note_id);
-            if(selectedTask===t.id)$('answer-status').textContent=error.message;
+            if(selectedTask===t.id)$('answer-status').textContent=statusCaption(error.message);
           }
           if(selectedTask===t.id){
             await loadFeed(true);
@@ -5869,8 +5875,9 @@
           if(caption)label.append(el('span',caption));
           label.append(remove);
         }else label.textContent=caption;
+        if(actions&&alignEnd)footer.append(actions);
         footer.append(label);
-        if(actions)footer.append(actions);
+        if(actions&&!alignEnd)footer.append(actions);
       }
       group.classList.add('am-message-with-delivery');
       group.append(footer);
@@ -6063,10 +6070,10 @@
         const delivery={
           pending:queued,
           queued_remote:queued,
-          steer_requested:[tr('Передаём в текущий ход'),'am-status-wait'],
-          steer_inflight:[tr('Передаём в текущий ход'),'am-status-wait'],
+          steer_requested:[tr('Отправляем…'),'am-status-wait',true],
+          steer_inflight:[tr('Отправляем…'),'am-status-wait',true],
           steer_deferred:[tr('В очереди'),'am-status-wait'],
-          steer_unknown:[tr('Доставка не подтверждена'),'am-status-bad'],
+          steer_unknown:[tr('Доставка не подтверждена'),'am-status-bad',true],
           steered:null,
           deleting:null,
           delete_refused:[tr('Сообщение уже нельзя вернуть'),'am-status-bad'],
@@ -6466,7 +6473,7 @@
     renderAnswerAction();
     const status=$('answer-status');
     if(problem)status.textContent=problem;
-    else if(status.textContent===composerAttachmentLimit||status.textContent===tr('Сообщение с вложениями слишком длинное.'))status.textContent='';
+    else if(status.textContent===composerAttachmentLimit||status.textContent===tr('Сообщение с вложениями слишком длинное'))status.textContent='';
     composerDictation?.sync();
   }
   function renderAnswerAction(){
@@ -6520,7 +6527,7 @@
       else{
         recallingNotes.delete(id);
         saveRecallingNotes();
-        if($('compose').dataset.task===task&&error.message!==tr('Сообщение уже нельзя вернуть'))$('answer-status').textContent=error.message;
+        if($('compose').dataset.task===task&&error.message!==tr('Сообщение уже нельзя вернуть'))$('answer-status').textContent=statusCaption(error.message);
       }
       if(selectedTask===task){feedSignature='';renderThread();}
     }
@@ -8948,22 +8955,20 @@
       sections.querySelector('[data-tab=agents]').after(voiceTab);
       views.append($('voice-page'));
     }
-    if(nativeHandlers?.conversationAudio||hasDesktopSpeech){
-      let previous=sections.querySelector('[data-tab=voice]')||sections.querySelector('[data-tab=agents]');
-      for(const [section,label,paths] of [
-        ['speech',tr('Озвучка'),speechPaths],
-        ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
-      ]){
-        if(section==='notifications'&&!nativeHandlers?.conversationAudio)continue;
-        const button=el('button',label,'am-tab');
-        button.type='button';button.dataset.tab=section;
-        button.setAttribute('aria-pressed','false');
-        button.prepend(svgIcon(paths));
-        button.addEventListener('click',()=>show(section));
-        previous.after(button);
-        previous=button;
-        views.append($(section+'-page'));
-      }
+    let previous=sections.querySelector('[data-tab=voice]')||sections.querySelector('[data-tab=agents]');
+    for(const [section,label,paths] of [
+      ['speech',tr('Озвучка'),speechPaths],
+      ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
+    ]){
+      if(section==='speech'&&!nativeHandlers?.conversationAudio&&!hasDesktopSpeech)continue;
+      const button=el('button',label,'am-tab');
+      button.type='button';button.dataset.tab=section;
+      button.setAttribute('aria-pressed','false');
+      button.prepend(svgIcon(paths));
+      button.addEventListener('click',()=>show(section));
+      previous.after(button);
+      previous=button;
+      views.append($(section+'-page'));
     }
     layout.append(sections,views);
     previousBody.replaceWith(layout);
@@ -9679,6 +9684,7 @@
     window.kotelConversationAudio=state;
     if(!paneHost&&nativeAudio){
       const savePreferences=()=>remember(key,JSON.stringify(preferences));
+      $('system-notification-options').hidden=false;
       const testRow=$('notification-test-row'),testStatus=$('notification-test-status');
       testRow.hidden=false;
       $('notification-test').addEventListener('click',()=>{

@@ -734,6 +734,8 @@ Give the computer name and roles a common text baseline. The labels share a 21 p
 
 The broker reports authenticated contact age separately from agent report age. Both ages continue to increase while the viewer receives no new roster. The computer card and a task's remote contact state can use either fresh signal. Worker state still requires a fresh agent report. Presence reads take a read-only SQLite snapshot. The task list uses a fresh worker entry from the assigned computer for the exact task when confirmation of the launch has yet to arrive. This changes the display and leaves task state, reports and resource ownership under the existing mailbox and supervisor rules.
 
+2026-11-30, the owner shortened the lost-contact status for open remote tasks to «Связь потеряна» (T-126). Keep the detailed contact tooltip and preserve the recorded task state.
+
 ## D-216 — Show available actions in task context menus (T-309)
 
 The task context menu includes Remove from list when the existing removal rules allow it. If no action is available, the menu stays closed. An existing stop request still shows its status.
@@ -1063,6 +1065,8 @@ Expose a manual check in General settings, the window menu and a computer’s co
 
 Show the full installed build in each row of the network review. Keep the available release in the status logic, and refresh the installed build when the computer confirms installation.
 
+Keep the popup dismissal preference under Notifications on every desktop client. Show the system banner options only where the native notification bridge is available. Keep the existing popup mode and storage key.
+
 ## D-278 — Sleep modes
 
 Expose system sleep, awake while a local agent runs, and always awake next to Settings. Persist the selected mode locally and release the operating system assertion when its condition ends. See T-392.
@@ -1198,6 +1202,8 @@ On 2026-11-30 the owner chose the compact display as the only chat activity layo
 
 2026-11-29, the owner approved lighter activity glyphs and asked for equal visible width and height. Center the painted bounds in an 18 px chat activity box and keep 8 px before the caption. Give each expanded list one continuous leading rule. Show localized labels for built-in calls and retain the tool identifier in the row tooltip. Use three connected modules for connected tools, the terminal glyph for commands, scripts and unknown tools, and one solid rounded square for Stop. Keep the activity rows tied to the existing feed events.
 
+2026-11-30, the owner chose the shared 16 px action icon size for both the group heading and its expanded rows.
+
 ## D-305 — Identify the originating coordinator on cross-chat notes
 
 Owner messages and worker replies start with their content. The task and reply controls already identify the worker and model. Keep the agent and role above notes sent by a recognized coordinator from another chat. Include the originating computer when known, taking it from the task origin for a remotely assigned task and the local computer for an owner-side task.
@@ -1218,7 +1224,7 @@ Serve the text from the computer that published the task. Accept reads from a cu
 
 The relay carries requests and replies in the authenticated mailbox. The viewing computer holds its transcript only in the open window. Older brokers and sources keep the summary view. Inline file or HTML actions, attachments, work details, offline history and task control are outside this phase.
 
-While fetching the first page, show a chat status naming its source. Distinguish a confirmed empty transcript from a timed-out request with a retry action. The legacy summary names the computer without quotation marks and identifies a missing report in the same status line.
+While fetching the first page, show a chat status naming its source. Distinguish a confirmed empty transcript from a timed-out request with a retry action. Show the shared composer only after the first confirmed page, including a confirmed empty one. Keep an already loaded chat usable while refreshing or paging older messages. The legacy summary names the computer without quotation marks and identifies a missing report in the same status line.
 
 ## D-309 — Send ordinary text through the shared task origin
 
