@@ -29,6 +29,17 @@ var TaskToolNames = []string{"read_task", "report", "ask", "ask_owner"}
 // ChatCoordinatorToolNames is the project workflow exposed to an opted-in chat.
 var ChatCoordinatorToolNames = []string{"list_agents", "tasks", "start_task", "wait", "answer", "task_messages", "task_output", "task_images"}
 
+// Keep coordination actions in the transcript of an owner-started chat
+// using the built-in server. Worker reporting tools have their own verified
+// feed entries and stay out of the generic tool rows.
+func isCoordinatorActivity(tool string) bool {
+	switch tool {
+	case "start_task", "wait", "task_messages":
+		return true
+	}
+	return false
+}
+
 // TaskWorkerPrompt is the first message of every run. The task itself is read
 // through read_task, after the conversation identity is bound.
 const TaskWorkerPrompt = "You are a worker started by Kotel for one task in this project folder. " +
@@ -618,7 +629,14 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 				name, _ := block["name"].(string)
 				// ToolSearch only loads tool definitions; it means nothing to
 				// the owner.
-				if strings.HasPrefix(name, "mcp__"+TaskServerName+"__") || name == "ToolSearch" {
+				workerTool, builtIn := strings.CutPrefix(name, "mcp__"+TaskServerName+"__")
+				if builtIn {
+					if isCoordinatorActivity(workerTool) {
+						out = append(out, FeedEntry{Kind: "tool", Title: name})
+					}
+					continue
+				}
+				if name == "ToolSearch" {
 					continue
 				}
 				input, _ := block["input"].(map[string]any)
@@ -717,7 +735,7 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 		case "mcp_tool_call":
 			server, _ := item["server"].(string)
 			tool, _ := item["tool"].(string)
-			if server == TaskServerName {
+			if server == TaskServerName && !isCoordinatorActivity(tool) {
 				return nil
 			}
 			out = append(out, FeedEntry{Kind: "tool", Title: server + "." + tool})

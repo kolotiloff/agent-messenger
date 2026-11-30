@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-401 — Mark coordinators from chat activity
+
+The Mac database showed Kotel assignment and reply lookup tool entries in a remote chat with no saved grant. The window now derives the badge and coordinator notification scope from those per-chat entries. The tool event path refreshes the sidebar while the chat is running. Older records identify calls without their outcomes. Focused Go tests and the task-pane fixture in Chromium and WebKit passed. The full macOS check hit a startup test timeout, and that test passed on a standalone race-enabled rerun. The installed app is unchanged.
+
 ## 2026-11-29 — T-397 T-403 — Publish build 204
 
 Published [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) from `6a847a3b7503011f7034990e33aafcd956d733e9`. GitHub Actions [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) verified the signed upgrade from build 203 and public channel delivery for Mac ARM64, Windows x64 and ARM64, and Linux x64 and ARM64. The final source passed the full local macOS checks and the focused window fixture in Chromium and WebKit. The three chat modes and model labels ship together with the paired task, attachment, HTML preview, provider command, usage and speech fixes.

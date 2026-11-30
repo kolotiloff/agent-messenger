@@ -301,7 +301,7 @@ func cursorFeedEntries(e map[string]any) []FeedEntry {
 		case "mcpToolCall":
 			server, _ := args["providerIdentifier"].(string)
 			tool, _ := args["toolName"].(string)
-			if server == TaskServerName {
+			if server == TaskServerName && !isCoordinatorActivity(tool) {
 				return nil
 			}
 			return []FeedEntry{{Kind: "tool", Title: server + "." + tool}}

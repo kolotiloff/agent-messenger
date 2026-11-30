@@ -1108,7 +1108,7 @@ T-396 records a project-local grant when an owner message in a chat running on t
 
 The existing claim still selects one active coordinator per project on each computer. Assignments use the ordinary network route, so questions and reports go to the computer that assigned them. A direct chat reads them through the project's replayable event stream. A stopped turn can read them again when the owner resumes it.
 
-The owner can start that chat on a compatible peer. Only the explicit owner start operation records the grant on the peer and in the originating chat row. An ordinary network assignment cannot acquire the grant from its text. Unsupported peers are rejected before the task is sent. The sidebar marks the saved chat grant. A running coordinator uses the existing wait tool for outstanding assignments and reports their results to the owner.
+The owner can start that chat on a compatible peer. Only the explicit owner start operation records the grant on the peer and in the originating chat row. An ordinary network assignment cannot acquire the grant from its text. Unsupported peers are rejected before the task is sent. A running coordinator uses the existing wait tool for outstanding assignments and reports their results to the owner.
 
 ## D-287 — Keep live progress in the conversation
 
@@ -1128,7 +1128,7 @@ Use the same elapsed-time formatter for every agent and task state. At minute pr
 
 ## D-291 — Keep speech output separate from dictation
 
-Use the system voice by default. The local Mac preview can install offline voices and read individual messages or opted-in replies. Default notifications cover new owner questions while the window is in the background. A coordination mark belongs to the session that has the stored project grant.
+Use the system voice by default. The local Mac preview can install offline voices and read individual messages or opted-in replies. Default notifications cover new owner questions while the window is in the background.
 
 Use the standard green for the coordinator mark immediately before the model icon. Voice download progress updates preserve the action button and its focus.
 
@@ -1189,3 +1189,7 @@ Show the selected model in the task row and executor chat from launch. As soon a
 ## D-302 — Choose how chat work is displayed
 
 Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
+
+## D-303 — Derive the coordinator mark from recorded chat activity
+
+2026-11-29, T-401. Show the green mark and apply coordinator notification scope after an owner-started conversation records both a Kotel assignment tool call and a wait or task message lookup. Read the saved local or forwarded MCP activity so the rule covers earlier conversations. Tool rows from older builds identify the call and carry no outcome. The owner grant still controls access to the built-in coordination tools. The project's active coordinator connection still determines the computer role.

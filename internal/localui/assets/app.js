@@ -644,8 +644,7 @@
   const restartLabel=()=>tr('Клиент перезапустился во время работы; результат неизвестен');
   let paneBoard=null,paneStrip=null,paneToolbar=null,paneGrid=null,paneActive=null,paneDragging=null;
   let pendingPaneSwitch=null;
-  const knownCoordinatorChats=new Set();
-  const isCoordinatorChat=t=>t.chat_coordinator||knownCoordinatorChats.has(t.id);
+  const isCoordinatorChat=t=>t.chat_coordinator;
   let taskWorkspaceCleared=false;
   const narrowPaneLayout=matchMedia('(max-width:780px)');
   let paneTree=null,paneLegacy='',paneDropPreview=null;
@@ -5204,12 +5203,6 @@
     const workHistory=completedChatWork(items,t);
     const workMode=chatWorkSelect.value;
     const detailed=workMode==='detailed',stages=workMode==='stages';
-    const opening=raw.find(item=>item.kind==='task');
-    if(!t.chat_coordinator&&!knownCoordinatorChats.has(t.id)&&opening?.author==='owner'&&
-       /^(?:ты (?:— )?координатор(?: проекта)?|теперь ты координатор(?: проекта)?|you are (?:now )?the coordinator(?: of the project)?)(?:[ \t]*[.,:!\r\n]|\s*$)/iu.test((opening.text||'').trim())){
-      knownCoordinatorChats.add(t.id);
-      (paneHost||window).messengerCoordinatorChat?.(t.id);
-    }
     const count=items.filter(it=>it.kind!=='command_end'&&(it.kind!=='thought'||workHistory.has(it))).length,fresh=feedShown!==t.id;
     const scrollTop=thread.scrollTop;
     const atBottom=fresh||(feedPinned&&scrollTop>0),grew=!fresh&&!atBottom&&count>feedCount;
@@ -9241,7 +9234,6 @@
   }
   conversationAudio=setupConversationAudio();
   if(!paneHost){
-    window.messengerCoordinatorChat=id=>{knownCoordinatorChats.add(id);renderMachines();};
     for(const callback of ['messengerDictationEvent','messengerDictationModels','messengerCancelDictation','kotelConversationAudio']){
       const own=window[callback];
       if(own)window[callback]=(...args)=>{own(...args);forEachPaneWindow(child=>child[callback]?.(...args));};

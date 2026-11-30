@@ -459,3 +459,20 @@ func TestExplicitModelEffortArgs(t *testing.T) {
 		t.Fatal("Cursor accepted a Messenger effort suffix")
 	}
 }
+
+func TestBuiltInCoordinatorToolsAppearInTaskFeed(t *testing.T) {
+	for _, tc := range []struct {
+		provider, event, title string
+	}{
+		{"codex", `{"type":"item.completed","item":{"type":"mcp_tool_call","server":"messenger_task","tool":"start_task"}}`, "messenger_task.start_task"},
+		{"claude", `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__messenger_task__wait","input":{"after":12}}]}}`, "mcp__messenger_task__wait"},
+		{"cursor", `{"type":"tool_call","subtype":"started","tool_call":{"mcpToolCall":{"args":{"providerIdentifier":"messenger_task","toolName":"task_messages"}}}}`, "messenger_task.task_messages"},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			got := TaskFeedEntries(tc.provider, []byte(tc.event))
+			if len(got) != 1 || got[0].Kind != "tool" || got[0].Title != tc.title || got[0].Text != "" {
+				t.Fatalf("coordinator tool entry = %+v", got)
+			}
+		})
+	}
+}

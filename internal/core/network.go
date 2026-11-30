@@ -1653,10 +1653,10 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 			return nil
 		}
 		_, err := tx.Exec(`INSERT INTO remote_task_items(task_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, t.ID, seq+1, b.Event, clip(b.Title, 200), clip(b.Text, maxForwardedItemText), clip(strings.Join(strings.Fields(b.Description), " "), 200), now())
-		if err == nil && activity && t.Provider == "codex" {
-			_, err = tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=?`, t.ID)
+		if err != nil {
+			return err
 		}
-		return err
+		return refreshCoordinatorRow(tx, t.ID, b.Event, b.Title, activity)
 	case "accepted":
 		if _, err := tx.Exec(`UPDATE tasks SET folder=?,remote_task=?,detail=?,updated_at=?,version=version+1 WHERE id=?`, clip(b.Folder, 4096), clip(b.Mirror, 64), "accepted by "+name, now(), t.ID); err != nil {
 			return err

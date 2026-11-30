@@ -89,7 +89,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
           if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
           if(task.id==='game-2')return {...task,remote:undefined,created_at:'',started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
-          if(task.id==='game-4'&&remoteCoordinatorStage)return {...task,state:'running',chat_coordinator:true,updated_at:'2026-11-29T12:55:15Z',remote:{id:'pc1',name:'ПК-1',lost:true}};
+          if(task.id==='game-4'&&remoteCoordinatorStage)return {...task,state:'running',chat_coordinator:remoteCoordinatorStage!=='pending',updated_at:'2026-11-29T12:55:15Z',remote:{id:'pc1',name:'ПК-1',lost:true}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:resumedPrimary?'running':'cancelled',can_continue:!resumedPrimary};
           return task;
         });
@@ -105,7 +105,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           }
           if(json.task.id==='game-4'&&remoteCoordinatorStage){
             const finished=remoteCoordinatorStage==='finished';
-            json.task={...json.task,state:finished?'done':'running',chat_coordinator:true,updated_at:finished?'2026-11-29T12:56:14Z':'2026-11-29T12:55:16Z',
+            json.task={...json.task,state:finished?'done':'running',chat_coordinator:remoteCoordinatorStage!=='pending',updated_at:finished?'2026-11-29T12:56:14Z':'2026-11-29T12:55:16Z',
               can_continue:finished,remote:{id:'pc1',name:'ПК-1',unaccepted:remoteCoordinatorStage==='pending'}};
             json.items=[{kind:'task',author:'owner',text:'Ты координатор проекта. Отправь задачу на Мак.',at:'2026-11-29T12:55:05Z'}];
             if(['partial-first','partial-second'].includes(remoteCoordinatorStage)){
@@ -1172,10 +1172,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     const pendingMetrics=await deliveryMetrics();
     assert.equal(pendingMetrics[2],statusFontSize,'delivery captions use the same type as worker statuses');
-    await page.locator('#machines .am-sidebar-task').filter({hasText:third}).locator('[title="Координатор"]').waitFor();
+    const coordinatorMark=page.locator('#machines .am-sidebar-task').filter({hasText:third}).locator('[title="Координатор"]');
+    assert.equal(await coordinatorMark.count(),0,'the opening directive alone must not add the mark');
     const streamingReply=page.locator('#thread .am-message-content');
     remoteCoordinatorStage='partial-first';
     await streamingReply.getByText('Проверяю',{exact:true}).waitFor();
+    await coordinatorMark.waitFor();
     remoteCoordinatorStage='partial-second';
     await streamingReply.getByText('Проверяю результат',{exact:true}).waitFor();
     remoteCoordinatorStage='finished';

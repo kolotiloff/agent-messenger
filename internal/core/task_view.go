@@ -118,10 +118,8 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		}
 		// A task another computer started shows its progress there too
 		// (D-055), in the same transaction.
-		if activity {
-			if _, err := tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=? AND provider='codex'`, task); err != nil {
-				return err
-			}
+		if err := refreshCoordinatorRow(tx, task, kind, title, activity); err != nil {
+			return err
 		}
 		if runItemLimit(kind, seq, n, deltas, maxForwardedItems) {
 			return nil
@@ -595,20 +593,6 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 	return v, nil
 }
 
-func (s *Store) windowChatCoordinator(task Task) (bool, error) {
-	if task.SenderAgent != AudienceOwner {
-		return false, nil
-	}
-	// Older owner-started chats can have the directive in the opening
-	// message without the persisted grant used by the execution path.
-	if isChatCoordinatorRequest(task.Text) {
-		return true, nil
-	}
-	var coordinator bool
-	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM task_events WHERE task_id=? AND kind=?)`, task.ID, chatCoordinatorEnabled).Scan(&coordinator)
-	return coordinator, err
-}
-
 func (s *Store) unfinishedWindowTasks(project string) ([]WindowTask, error) {
 	return s.windowTaskRows(`WHERE project=? AND hidden_at IS NULL AND (state NOT IN `+finishedWindowStates+` OR `+openConversation+`)
  ORDER BY created_at DESC,rowid DESC`, project)
@@ -636,8 +620,10 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 	for _, t := range tasks {
 		w := WindowTask{ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
 		w.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
-		if w.ChatCoordinator, err = s.windowChatCoordinator(t); err != nil {
-			return nil, err
+		if t.SenderAgent == AudienceOwner {
+			if w.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
+				return nil, err
+			}
 		}
 		w.Archived, w.ArchiveVersion = t.archiveState == archiveStored && finishedTask(t.State), t.archiveVersion
 		// The row shows the model the worker started on (T-202).
@@ -709,8 +695,10 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	}
 	f.Task = WindowTask{ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
 	f.Task.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
-	if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t); err != nil {
-		return f, t, err
+	if t.SenderAgent == AudienceOwner {
+		if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
+			return f, t, err
+		}
 	}
 	f.Task.Archived, f.Task.ArchiveVersion = t.archiveState == archiveStored && finishedTask(t.State), t.archiveVersion
 	if t.OpenQuestion != nil && (t.OpenQuestion.Audience == AudienceOwner || t.SenderAgent == AudienceOwner) {
