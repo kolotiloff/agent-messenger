@@ -19,6 +19,8 @@ var (
 	callWindowProc       = user32.NewProc("CallWindowProcW")
 	setWindowPos         = user32.NewProc("SetWindowPos")
 	getSystemMetrics     = user32.NewProc("GetSystemMetrics")
+	getWindowLong        = user32.NewProc("GetWindowLongW")
+	setWindowLong        = user32.NewProc("SetWindowLongW")
 	isZoomed             = user32.NewProc("IsZoomed")
 	showWindowProc       = user32.NewProc("ShowWindow")
 	releaseCapture       = user32.NewProc("ReleaseCapture")
@@ -28,25 +30,24 @@ var (
 )
 
 const (
-	gwlpWndProc       = ^uintptr(3) // -4
-	wmNCCalcSize      = 0x0083
-	wmNCLButtonDown   = 0x00A1
-	wmSysCommand      = 0x0112
-	wmClose           = 0x0010
-	htCaption         = 2
-	scMinimize        = 0xF020
-	scMaximize        = 0xF030
-	scRestore         = 0xF120
-	smCyFrame         = 33
-	smCxPaddedBorder  = 92
-	swpNoSize         = 0x0001
-	swpNoMove         = 0x0002
-	swpNoZOrder       = 0x0004
-	swpFrameChanged   = 0x0020
-	swpNoActivate     = 0x0010
-	swShowMaximized   = 3
-	swRestore         = 9
-	nccalcsizeParamsW = 1
+	gwlpWndProc     = ^uintptr(3)  // -4
+	gwlStyle        = ^uintptr(15) // -16
+	wsCaption       = 0x00C00000
+	wmNCCalcSize    = 0x0083
+	wmNCLButtonDown = 0x00A1
+	wmSysCommand    = 0x0112
+	wmClose         = 0x0010
+	htCaption       = 2
+	scMinimize      = 0xF020
+	scMaximize      = 0xF030
+	scRestore       = 0xF120
+	swpNoSize       = 0x0001
+	swpNoMove       = 0x0002
+	swpNoZOrder     = 0x0004
+	swpFrameChanged = 0x0020
+	swpNoActivate   = 0x0010
+	swShowMaximized = 3
+	swRestore       = 9
 )
 
 type rect struct{ left, top, right, bottom int32 }
@@ -58,16 +59,16 @@ func framelessProc(hwnd, msg, wp, lp uintptr) uintptr {
 	if ret, handled := trayProc(hwnd, msg, wp, lp); handled {
 		return ret
 	}
-	if msg == wmNCCalcSize && wp == nccalcsizeParamsW {
-		// lp points at memory Windows owns, not at a Go object.
+	if msg == wmNCCalcSize {
+		// Windows passes a RECT directly or as the first field of NCCALCSIZE_PARAMS.
 		r := *(**rect)(unsafe.Pointer(&lp))
-		top := r.top
+		top, bottom := r.top, r.bottom
 		ret, _, _ := callWindowProc.Call(framelessOldProc, hwnd, msg, wp, lp)
 		r.top = top
 		if zoomed, _, _ := isZoomed.Call(hwnd); zoomed != 0 {
-			frame, _, _ := getSystemMetrics.Call(smCyFrame)
-			padding, _, _ := getSystemMetrics.Call(smCxPaddedBorder)
-			r.top += int32(frame + padding)
+			// Use the native bottom inset from this same calculation, in
+			// the window's current coordinate space and DPI.
+			r.top += bottom - r.bottom
 		}
 		return ret
 	}
@@ -83,7 +84,11 @@ func makeFrameless(hwnd windows.HWND) {
 		return
 	}
 	framelessOldProc = old
-	_, _, _ = setWindowPos.Call(uintptr(hwnd), 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
+	h := uintptr(hwnd)
+	// Clear the system caption while retaining the resizable frame.
+	style, _, _ := getWindowLong.Call(h, gwlStyle)
+	_, _, _ = setWindowLong.Call(h, gwlStyle, style&^wsCaption)
+	_, _, _ = setWindowPos.Call(h, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
 }
 
 // windowAction is what the page's controls ask for: minimise, maximise or

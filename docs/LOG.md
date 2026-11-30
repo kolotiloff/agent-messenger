@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-062 — Fix the Windows caption inset
+
+Codex removed the native Windows caption style and corrected both forms of the client rectangle calculation. The maximized top inset now uses the border Windows calculated for the same window. The shared title row measures 44 CSS px in Chromium and WebKit fixtures. The Windows Server 2025 WebView2 preview measured zero native top inset in regular and maximized windows. Native Windows and Ubuntu GTK screenshots show the same 44 px title row. [Capture run](https://github.com/kolotiloff/kotel/actions/runs/46496348896).
+
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
 Combined the latency work with the remote chat and status, notification settings and activity icon changes from PRs 304–306.
