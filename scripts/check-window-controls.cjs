@@ -1390,7 +1390,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.setViewportSize({width:1100,height:600});
       await reply.fill('Use blue');
       await page.locator('#answer-send').click();
-      await page.getByText('Поставлено в очередь для исполнителя',{exact:true}).waitFor();
+      await page.locator('.am-message-group',{hasText:'Use blue'}).getByText('В очереди',{exact:true}).waitFor();
       assert.equal(ownerNotes.length,1);
       assert.equal(ownerNotes[0].task,remoteTask.id);
       assert.equal(ownerNotes[0].text,'Use blue');

@@ -238,7 +238,7 @@ const server = http.createServer(async (request, response) => {
       const thread = notes.get(body?.task);
       const note = thread?.get(body?.note);
       if (!note?.ongoing || Date.now() >= Date.parse(note.item.at) + 10000) {
-        response.writeHead(409, {'Content-Type':'application/json'}).end(JSON.stringify({state:'rejected',detail:'rejected: Сообщение уже нельзя удалить'}));
+        response.writeHead(409, {'Content-Type':'application/json'}).end(JSON.stringify({state:'rejected',detail:'rejected: Сообщение уже нельзя вернуть'}));
       } else {
         thread.delete(body.note);
         response.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({ok:true}));
@@ -264,7 +264,8 @@ const server = http.createServer(async (request, response) => {
         const ongoing=url.pathname==='/api/task-note'&&task?.state==='running';
         thread.set(body.op_id,{
           ongoing,
-          item:{kind:'note',author:'owner',text:body.text,at:new Date().toISOString()},
+          item:{kind:'note',author:'owner',text:body.text,at:new Date().toISOString(),note_id:body.op_id},
+          files:body.attachments,
         });
       }
       notes.set(body.task,thread);
@@ -385,10 +386,10 @@ const server = http.createServer(async (request, response) => {
         const followups=notes.get(fixture.task.id);
         if (followups) {
           const now=Date.now(), appended=[];
-          for (const [id,{ongoing,item}] of followups) {
+          for (const [id,{ongoing,item,files}] of followups) {
             const sent=Date.parse(item.at);
             const pending=ongoing&&now<sent+10000;
-            appended.push({...item,state:pending?'pending':'delivered',...(pending&&{deletable_note:id})});
+            appended.push({...item,state:pending?'pending':'delivered',...(pending&&{deletable_note:id,note_files:files})});
             if(!ongoing)continue;
             if(now>=sent+2000)appended.push({
               kind:'tool',title:'Команда',description:'Проверить изменения в макете',

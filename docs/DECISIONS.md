@@ -1190,8 +1190,8 @@ Show the selected model in the task row and executor chat from launch. As soon a
 
 Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
 
-## D-303 — Withdraw a queued owner message (T-404)
+## D-303 — Recall a queued owner message (T-404)
 
-Show the close icon to the right of the delivery caption for an owner note that is still in the queue. Center the icon on the first line and fill the button background on hover. Claiming the note for a run and withdrawing it use the same task transaction. A withdrawn note is omitted from the conversation and its payload is cleared. Keep fingerprints for idempotent message submission. The coordinator can already have received the original notice under D-096.
+Show the close icon beside the queue caption on a queued owner note. Center the icon on the first line and fill the button background on hover. The click starts recall without a confirmation dialog. The original text and attachments return to the input after successful recall, alongside any text already being composed. Claiming the note for a run and withdrawing it use the same task transaction. The recalled note disappears from the conversation and the queue clears its payload, keeping fingerprints for idempotent submission. The coordinator can already have received the original notice under D-096.
 
-On a paired computer, a queue acknowledgement enables deletion. A delete request leaves the outgoing note visible until the executor confirms the removal. Preserve the note and give feedback if removal is refused or remains unconfirmed. Existing local pending notes are eligible. Older peers and remote notes sent without the queue acknowledgement have no delete action.
+On a paired computer, a queue acknowledgement enables recall. A recall request leaves the outgoing note visible and hides its action until the executor confirms removal. If the executor refuses or has yet to confirm, the note stays visible. Unexpected or late responses cannot create a second send from the input. Existing local pending notes are eligible. Remote notes without a queue acknowledgement have no recall action.

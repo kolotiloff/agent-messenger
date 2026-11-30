@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-404 — Recall a queued message to the input
+
+Codex updated PR #295 to replace the dialog with direct recall. The browser checks local and remote recall, keeping a draft in progress, returning attachments, and preserving a note that reached the executor first. The loopback preview showed the text in the input after clicking.
+
+## 2026-11-29 — T-404 — Shorten the queue caption and tighten its spacing
+
+Codex shortened the local and remote queue captions to “Queued” in PR #295. The footer with the close button now sits 4 px below the bubble. Checked the placement in a 1280-pixel preview and added a spacing assertion to the browser fixture.
+
 ## 2026-11-29 — T-404 — Center the close icon on the first status line
 
 Codex centered the close icon on the first line of the caption in PR #295. The browser fixture measures the icon against the rendered text. Checked the wrapped caption in the 1280-pixel loopback preview.

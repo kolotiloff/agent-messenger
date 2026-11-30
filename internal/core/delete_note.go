@@ -13,7 +13,7 @@ const (
 	noteStateResponse = "note_state"
 )
 
-var errNoteDeleteUnavailable = fmt.Errorf("%w: Сообщение уже нельзя удалить", ErrRejected)
+var errNoteDeleteUnavailable = fmt.Errorf("%w: Сообщение уже нельзя вернуть", ErrRejected)
 
 // DeleteOwnerNote withdraws a queued message. On a remote task the note
 // stays visible until the executor confirms the deletion.

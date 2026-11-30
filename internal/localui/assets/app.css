@@ -687,6 +687,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept :is(.am-meta-model,.am-role) { color:var(--am-muted); font-size:var(--am-text-s); font-weight:400; }
 #am-concept .am-meta-author { min-width:0; }
 #am-concept.am-task-sidebar-preview .am-message-group:has(> :is(.am-message-actions,.am-message-delivery-footer)) { gap:var(--am-gap-control); }
+#am-concept.am-task-sidebar-preview .am-message-group:has(> .am-message-delivery-footer .am-close-x) { gap:var(--am-space-1); }
 #am-concept .am-message-time { color:var(--am-muted); font-size:var(--am-text-xs); line-height:1.35; white-space:nowrap; }
 #am-concept .am-message-actions { display:flex; align-items:center; align-self:flex-start; gap:var(--am-space-1); }
 #am-concept .am-message-actions > time { margin-inline-end:calc((var(--am-control-compact) - var(--am-action-icon-size)) / 2); }

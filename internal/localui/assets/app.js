@@ -473,7 +473,7 @@
       throw Error(tr('Обновите Kotel на выбранном компьютере, чтобы запустить там чат координатора.'));
     }
     if(path==='/api/task-note-delete'){
-      if(result.state==='unconfirmed')throw Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));
+      if(result.state==='unconfirmed'){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
       if(result.state==='rejected'&&result.detail?.startsWith('rejected: '))throw Error(tr(result.detail.slice('rejected: '.length)));
     }
     if(result.detail){const error=Error(result.detail);error.command=result.command;error.hint=result.hint;throw error;}
@@ -4096,7 +4096,7 @@
     $('compose').inert=pending;$('lost-bar').inert=pending;
     // Keep the last complete conversation and its layout until this one is ready.
     if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!feedShown&&!head.firstElementChild)showPane(thread,'loading');return;}
-    if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window});return;}
+    if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window});restoreRecalledNotes();return;}
     $('answer-token-menu').hidePopover();
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';
@@ -5347,21 +5347,21 @@
       }
       return author;
     };
-    const appendDelivery=(group,[caption,style],actions,deletableNote)=>{
+    const appendDelivery=(group,[caption,style],actions,note)=>{
       const footer=el('div',undefined,'am-message-delivery-footer');
       const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
       label.title=caption;
-      if(deletableNote&&online){
+      if(note&&online){
         const remove=el('button',undefined,'am-icon-btn am-close-x');remove.type='button';
-        const title=tr('Удалить сообщение');
+        const title=tr('Вернуть в поле ввода');
         remove.title=title;remove.setAttribute('aria-label',title);
-        remove.dataset.deleteNote=deletableNote;
+        remove.dataset.recallNote=note.note_id;
+        if(recallingNotes.get(note.note_id)?.waiting)remove.style.visibility='hidden';
         remove.append(svgIcon(closeIconPaths));
-        remove.addEventListener('click',()=>askConfirm(tr('Удалить сообщение?'),
-          tr('Сообщение будет удалено, если исполнитель ещё не забрал его из очереди.'),tr('Удалить'),async()=>{
-            try{await postAPI('/api/task-note-delete',{task:t.id,note:deletableNote});}
-            finally{if(selectedTask===t.id)await loadFeed(true);}
-          }));
+        remove.addEventListener('click',()=>{
+          remove.style.visibility='hidden';
+          recallQueuedNote(t.id,note);
+        });
         label.append(el('span',caption),remove);
       }else{
         label.textContent=caption;
@@ -5371,7 +5371,7 @@
       group.classList.add('am-message-with-delivery');
       group.append(footer);
     };
-    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,deletableNote='')=>{
+    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note)=>{
       const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),taskSidebarPreview?'am-message-time':'');
       if(at)time.dateTime=at;
       if(taskSidebarPreview){
@@ -5404,11 +5404,11 @@
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(delivery)appendDelivery(group,delivery,actions,deletableNote);
+        if(delivery)appendDelivery(group,delivery,actions,note);
         else group.append(actions);
       }else{
         meta.append(time);
-        if(delivery)appendDelivery(group,delivery,null,deletableNote);
+        if(delivery)appendDelivery(group,delivery,null,note);
       }
     };
     const reportFiles=taskFileSource(t);
@@ -5427,7 +5427,7 @@
       outgoingOccurrences.set(identity,occurrence+1);
       g.dataset.feedKey='outgoing-'+identity+'-'+occurrence;
       if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
-      appendMessageTime(g,meta,it.at,it.text,!!provider,delivery,it.author==='owner'?it.deletable_note:undefined);out.push(g);
+      appendMessageTime(g,meta,it.at,it.text,!!provider,delivery,it.author==='owner'&&it.deletable_note&&it.note_id?it:undefined);out.push(g);
     };
     const outgoingOwner=(it,delivery)=>outgoing(it,taskSidebarPreview?'':tr('Вы'),'','','',delivery);
     const outgoingCoordinator=(it,delivery)=>{
@@ -5564,13 +5564,13 @@
       }
       if(it.kind==='note'){
         const delivery={
-          pending:[tr('Исполнитель прочитает, только когда закончит текущий ход'),'am-status-wait'],
-          queued_remote:[tr('Поставлено в очередь для исполнителя'),'am-status-wait'],
-          deleting:[tr('Ожидаем подтверждения удаления'),'am-status-wait'],
-          delete_refused:[tr('Сообщение уже нельзя удалить'),'am-status-bad'],
-          delete_unknown:[tr('Компьютер исполнителя не подтвердил удаление'),'am-status-bad'],
+          pending:[tr('В очереди'),'am-status-wait'],
+          queued_remote:[tr('В очереди'),'am-status-wait'],
+          deleting:[tr('В очереди'),'am-status-wait'],
+          delete_refused:[tr('Сообщение уже нельзя вернуть'),'am-status-bad'],
+          delete_unknown:[tr('Компьютер исполнителя не подтвердил отзыв сообщения'),'am-status-bad'],
           delivered:[tr('Передано исполнителю'),'am-status-good'],
-          sent:[it.author==='owner'?tr('Поставлено в очередь для исполнителя'):tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
+          sent:[it.author==='owner'?tr('В очереди'):tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
           undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
         }[it.state]||[it.state,'am-muted'];
         outgoingMessage(it,delivery);continue;
@@ -6001,6 +6001,81 @@
     const text=[composerMessage(input),names].filter(Boolean).join('\n\n');
     return {text,attachments:groups.flatMap(item=>item.files)};
   }
+  const recallStorageKey='messenger-recalling-notes';
+  function readRecallingNotes(){
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(recallStorageKey)||'[]');
+      return new Map(saved.map(([id,recall])=>[id,{...recall,waiting:false}]));
+    }catch(_){return new Map();}
+  }
+  const recallingNotes=paneHost?.messengerRecallingNotes||readRecallingNotes();
+  if(!paneHost)window.messengerRecallingNotes=recallingNotes;
+  function saveRecallingNotes(){
+    try{
+      if(recallingNotes.size)sessionStorage.setItem(recallStorageKey,JSON.stringify([...recallingNotes]));
+      else sessionStorage.removeItem(recallStorageKey);
+    }catch(_){}
+  }
+  async function recallQueuedNote(task,note){
+    const id=note.note_id;
+    if(recallingNotes.get(id)?.waiting)return;
+    const recall={task,note,waiting:true};
+    recallingNotes.set(id,recall);
+    saveRecallingNotes();
+    try{
+      await postAPI('/api/task-note-delete',{task,note:note.deletable_note});
+    }catch(error){
+      if(error.state==='unconfirmed')recall.waiting=false;
+      else{
+        recallingNotes.delete(id);
+        saveRecallingNotes();
+        if($('compose').dataset.task===task&&error.message!==tr('Сообщение уже нельзя вернуть'))$('answer-status').textContent=error.message;
+      }
+      if(selectedTask===task){feedSignature='';renderThread();}
+    }
+    if(selectedTask===task)await loadFeed(true);
+  }
+  function restoreRecalledNotes(){
+    const task=selectedTask,compose=$('compose'),box=$('answer-text');
+    if(!recallingNotes.size||!task||feed?.task.id!==task||answering===task||compose.hidden||compose.inert||compose.dataset.task!==task||box.disabled)return;
+    const notes=feed.items||[];
+    const text=[box.value],attachments=[...(composerAttachments.get(box)||[])];
+    let restored=false,changed=false;
+    for(const [id,recall] of recallingNotes){
+      if(recall.task!==task)continue;
+      // The complete feed keeps every owner note with its ID until recall commits.
+      const current=notes.find(item=>item.note_id===id);
+      if(current){
+        if(!['pending','queued_remote','deleting','delete_unknown'].includes(current.state)){
+          recallingNotes.delete(id);
+          changed=true;
+        }
+        continue;
+      }
+      const groups=new Map();
+      for(const file of recall.note.note_files||[]){
+        const name=file.path.split('/')[0];
+        if(!groups.has(name))groups.set(name,{name,files:[]});
+        groups.get(name).files.push(file);
+      }
+      let message=recall.note.text;
+      const trailer=groups.size&&message.match(/(?:^|\n\n)(?:Вложения|Attachments)\n([^\n]+(?:\n[^\n]+)*)$/);
+      const names=trailer?trailer[1].split('\n'):[];
+      if(trailer&&names.length===groups.size&&new Set(names).size===groups.size&&names.every(name=>groups.has(name))){
+        message=message.slice(0,trailer.index);
+        attachments.push(...names.map(name=>groups.get(name)));
+      }else attachments.push(...groups.values());
+      text.push(message);
+      recallingNotes.delete(id);
+      restored=changed=true;
+    }
+    if(changed)saveRecallingNotes();
+    if(!restored)return;
+    box.value=text.filter(Boolean).join('\n\n');
+    updateComposerAttachments(box,attachments);
+    box.dispatchEvent(new Event('input',{bubbles:true}));
+    box.focus({preventScroll:true});
+  }
   let attachedReplyAttempt;
   async function sendAnswer(){
     const box=$('answer-text');
@@ -6039,7 +6114,7 @@
       const message=attachments.length?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');
       showError({message,command:error.command,hint:error.hint});
     }
-    finally{answering='';renderAnswerAction();composerDictation?.sync();}
+    finally{answering='';restoreRecalledNotes();renderAnswerAction();composerDictation?.sync();}
   }
   // Agent cards (T-061, D-070): the agent's name with a check, settings and
   // an on/off switch; four steps of the same height (program, sign-in, work

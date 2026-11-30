@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -219,7 +220,10 @@ func ownerNotesOf(tx *sql.Tx, run string) (string, error) {
 
 // ownerNoteItems are the task's notes for the window, in time order.
 func ownerNoteItems(tx *sql.Tx, task string, canDelete bool) ([]FeedItem, error) {
-	rows, err := tx.Query(`SELECT id,text,state,created_at,author,sender_agent,sender_model FROM task_owner_notes WHERE task_id=? AND state<>'deleted' ORDER BY created_at,rowid`, task)
+	rows, err := tx.Query(`SELECT n.id,n.text,n.state,n.created_at,n.author,n.sender_agent,n.sender_model,
+ CASE WHEN ? AND n.author=? AND n.state IN ('pending','queued_remote')
+ THEN (SELECT a.payload FROM message_attachments a WHERE a.task_id=n.task_id AND a.op_id=n.op_id) END
+ FROM task_owner_notes n WHERE n.task_id=? AND n.state<>'deleted' ORDER BY n.created_at,n.rowid`, canDelete, AudienceOwner, task)
 	if err != nil {
 		return nil, err
 	}
@@ -228,11 +232,20 @@ func ownerNoteItems(tx *sql.Tx, task string, canDelete bool) ([]FeedItem, error)
 	for rows.Next() {
 		it := FeedItem{Kind: "note", Author: AudienceOwner, Verified: true}
 		var id string
-		if err := rows.Scan(&id, &it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel); err != nil {
+		var files []byte
+		if err := rows.Scan(&id, &it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel, &files); err != nil {
 			return nil, err
 		}
-		if canDelete && it.Author == AudienceOwner && (it.State == "pending" || it.State == "queued_remote") {
-			it.DeletableNote = id
+		if canDelete && it.Author == AudienceOwner {
+			it.NoteID = id
+			if it.State == "pending" || it.State == "queued_remote" {
+				it.DeletableNote = id
+			}
+			if len(files) != 0 {
+				if err := json.Unmarshal(files, &it.NoteFiles); err != nil {
+					return nil, err
+				}
+			}
 		}
 		out = append(out, it)
 	}

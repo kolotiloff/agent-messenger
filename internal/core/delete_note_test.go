@@ -33,8 +33,11 @@ func TestDeleteQueuedOwnerNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	note := ownerNoteForTest(t, f.st, id, "Withdraw me")
-	if note.DeletableNote == "" || note.State != "pending" {
+	if note.DeletableNote == "" || note.NoteID != note.DeletableNote || note.State != "pending" {
 		t.Fatalf("queued note: %+v", note)
+	}
+	if len(note.NoteFiles) != 1 || note.NoteFiles[0].Path != files[0].Path || string(note.NoteFiles[0].Data) != "fixture" {
+		t.Fatalf("queued note files: %+v", note.NoteFiles)
 	}
 	another := f.start(t, "different-task", "claude", "Second task")
 	if err := f.st.DeleteOwnerNote(another, note.DeletableNote); !errors.Is(err, ErrRejected) {
@@ -144,7 +147,7 @@ func TestDeleteOwnerNoteAcrossComputers(t *testing.T) {
 			send("first", "Withdraw me")
 			send("second", "Too late")
 			p.carry(t, true)
-			if note := ownerNoteForTest(t, p.b.st, mirror.ID, "Withdraw me"); note.State != "pending" || note.DeletableNote != "" {
+			if note := ownerNoteForTest(t, p.b.st, mirror.ID, "Withdraw me"); note.State != "pending" || note.DeletableNote != "" || note.NoteID != "" {
 				t.Fatalf("executor can delete sender's note: %+v", note)
 			}
 			p.carry(t, false)
@@ -156,7 +159,7 @@ func TestDeleteOwnerNoteAcrossComputers(t *testing.T) {
 			if err := p.a.st.DeleteOwnerNote(id, first.DeletableNote); err != nil {
 				t.Fatal(err)
 			}
-			if note := ownerNoteForTest(t, p.a.st, id, "Withdraw me"); note.State != "deleting" || note.DeletableNote != "" {
+			if note := ownerNoteForTest(t, p.a.st, id, "Withdraw me"); note.State != "deleting" || note.DeletableNote != "" || note.NoteID != first.DeletableNote {
 				t.Fatalf("note vanished before confirmation: %+v", note)
 			}
 			p.carry(t, true)

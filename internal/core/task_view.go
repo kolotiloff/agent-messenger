@@ -684,10 +684,12 @@ type FeedItem struct {
 	Run         int    `json:"run,omitempty"`
 	// Verified is false for a worker's report or question that was not
 	// published because its run failed verification.
-	Verified      bool   `json:"verified"`
-	Audience      string `json:"audience,omitempty"`
-	State         string `json:"state,omitempty"`
-	DeletableNote string `json:"deletable_note,omitempty"`
+	Verified      bool             `json:"verified"`
+	Audience      string           `json:"audience,omitempty"`
+	State         string           `json:"state,omitempty"`
+	DeletableNote string           `json:"deletable_note,omitempty"`
+	NoteID        string           `json:"note_id,omitempty"`
+	NoteFiles     []TaskAttachment `json:"note_files,omitempty"`
 	// Images are the pictures the worker attached to this report or
 	// question (T-175).
 	Images      []TaskImage        `json:"images,omitempty"`
