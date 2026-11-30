@@ -4330,14 +4330,14 @@
   function commandCaption(command,activity,active){
     const recognized=/^(read|search|list):(.*)$/.exec(activity||'');
     if(recognized){
-      const labels=active?{read:'Читает файл',search:'Ищет',list:'Смотрит папку'}:
-        {read:'Прочитал файл',search:'Выполнил поиск',list:'Просмотрел папку'};
+      const labels=active?{read:tr('Читает файл'),search:tr('Ищет'),list:tr('Смотрит папку')}:
+        {read:tr('Прочитал файл'),search:tr('Выполнил поиск'),list:tr('Просмотрел папку')};
       const name=recognized[1]==='read'?actionFile(recognized[2]):recognized[2];
-      return actionTitle(tr(labels[recognized[1]]),name);
+      return actionTitle(labels[recognized[1]],name);
     }
     const line=command.split(/\r?\n/,1)[0];
     const short=line===command&&line.length<=72?line:line.slice(0,71)+'…';
-    return tr(active?'Выполняется {command}':'Выполнено {command}').replace('{command}',()=>short);
+    return (active?tr('Выполняется {command}'):tr('Выполнено {command}')).replace('{command}',()=>short);
   }
   function isCommandTool(name){return ['bash',"команда",'shell'].includes(name);}
   function toolAction(it){
@@ -5268,7 +5268,7 @@
               ?commandCaption(current,tools.activity,true)
               :(live.size===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(live.size));
           }else if(tools.issues){
-            label=count===1?tr(tools.issue==='declined'?'Команда отклонена':'Ошибка команды'):label+' · '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
+            label=count===1?(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')):label+' · '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
           }else if(!unfinished&&count===1&&tools.command){
             label=commandCaption(tools.command,tools.activity,false);
           }else if(!unfinished&&reads+searches===count){
@@ -5501,7 +5501,7 @@
         if(it.text)appendTool(batch,it.commandResult||{title:'Bash',text:it.text},it.sourceIndex);
         if(it.text&&commandIssues.has(index)){
           const issue=commandIssues.get(index);
-          batch.lines.at(-1).firstElementChild.append(el('span',tr(issue==='declined'?'Команда отклонена':'Ошибка команды'),'am-bad-text'));
+          batch.lines.at(-1).firstElementChild.append(el('span',issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды'),'am-bad-text'));
         }
         if(active||batch.tracked===1)batch.activity=it.description;
         if(active){
