@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-401 moves the 12 px coordinator mark before the sidebar title. A confirmed active turn colors the mark green and runs the existing activity sweep on the session name. Idle coordinators retain the gray role mark.
+T-401 places the 12 px coordinator mark at the trailing edge of the sidebar title line. A confirmed active turn colors the mark with the standard green. Idle coordinators retain the gray role mark, and the session name stays static.
 
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
 

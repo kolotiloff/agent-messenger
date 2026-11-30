@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-401 — Use the standard green for the active coordinator mark
+
+Codex removed motion and color changes from the sidebar session title. The 12 px coordinator mark sits at the trailing edge of the title line and uses the standard green during confirmed work. Long titles truncate before it. [PR 315](https://github.com/kolotiloff/kotel/pull/315).
+
 ## 2026-11-30 — T-401 — Indicate active coordinator turns
 
 Codex moved the small coordinator mark before the title. The mark and title use a green accent during observed work only. Idle sessions retain their neutral role mark. Chromium and WebKit verified the icon spacing, motion preference, and transitions between active and idle states.

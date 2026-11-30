@@ -1282,4 +1282,4 @@ A compatible broker stamps inbox responses with its current time. A recipient ca
 
 ## D-319 — Show when a coordinator session is working (T-401)
 
-Keep the 12 px role mark before the sidebar title with the same gap as the provider mark below. A confirmed running turn colors the mark green and sweeps green over the session name. Waiting, unconfirmed, disconnected and completed turns keep a static gray mark and an ordinary title. The sweep respects reduced motion.
+Place the 12 px role mark at the trailing edge of the sidebar title line. Long titles truncate before the mark. Use the standard green on the mark during a confirmed running turn. Waiting, unconfirmed, disconnected and completed turns keep a gray mark. The title keeps its normal color and remains static in every state.

@@ -780,11 +780,9 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-turn-progress { display:flex; align-items:center; gap:var(--am-gap-control); min-block-size:1lh; }
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
   #am-concept .am-activity-sweep {
-    --am-sweep-base:var(--am-muted);
-    --am-sweep-peak:var(--am-text);
-    --am-activity-highlight:color-mix(in srgb,var(--am-sweep-peak) 45%,var(--am-sweep-base));
+    --am-activity-highlight:color-mix(in srgb,var(--am-text) 45%,var(--am-muted));
     color:transparent;
-    background:linear-gradient(100deg,var(--am-sweep-base) 34%,var(--am-activity-highlight) 44%,var(--am-sweep-peak) 48% 52%,var(--am-activity-highlight) 56%,var(--am-sweep-base) 66%) 100% 0 / 300% 100% no-repeat;
+    background:linear-gradient(100deg,var(--am-muted) 34%,var(--am-activity-highlight) 44%,var(--am-text) 48% 52%,var(--am-activity-highlight) 56%,var(--am-muted) 66%) 100% 0 / 300% 100% no-repeat;
     background-clip:text;
     -webkit-background-clip:text;
     animation:am-activity-sweep 2.2s linear infinite;
@@ -1035,13 +1033,9 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept :is(.am-archive-task-meta,.am-sidebar-task-meta) > .am-provider-icon { margin-block-start:0; margin-inline-end:var(--am-space-1); vertical-align:text-bottom; }
 #am-concept .am-sidebar-coordinator-heading { display:flex; align-items:center; min-width:0; gap:var(--am-space-1); }
 #am-concept .am-sidebar-coordinator-heading .am-sidebar-task-title { min-width:0; }
+#am-concept .am-sidebar-coordinator-heading > .am-session-coordinator { margin-inline-start:auto; }
 #am-concept .am-session-coordinator { color:var(--am-muted); }
-#am-concept .am-coordinator-running .am-session-coordinator { color:light-dark(#157546,#bcf3ce); }
-#am-concept .am-activity-sweep.am-coordinator-session-name {
-  --am-sweep-base:var(--am-sidebar-text);
-  --am-sweep-peak:light-dark(#146d42,#aef1c8);
-  --am-activity-highlight:color-mix(in srgb,var(--am-sweep-peak) 62%,var(--am-sweep-base));
-}
+#am-concept .am-coordinator-running .am-session-coordinator { color:var(--am-good); }
 #am-concept .am-session-coordinator svg { fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
 #am-concept .am-message-content > .am-tool[data-key^="progress-"] > summary + * { margin-block-start:var(--am-gap-control); }
 #am-concept .am-archive-task > .am-task-when { align-self:flex-start; margin-inline-start:0; padding-inline-start:0; color:var(--am-muted); }

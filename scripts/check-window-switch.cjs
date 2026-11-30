@@ -384,33 +384,40 @@ const shots = process.env.SCREENSHOT_DIR;
       await thinking.locator('.am-activity-sweep').waitFor();
       const coordinatorRow = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'});
       const coordinatorMark = coordinatorRow.getByRole('img', {name: 'Координатор'});
-      const coordinatorSweep = coordinatorRow.locator('.am-activity-sweep');
+      const runningCoordinator = coordinatorRow.locator('.am-coordinator-running');
       await coordinatorMark.waitFor();
       const iconLayout = await coordinatorMark.evaluate(mark => {
         const box = node => node.getBoundingClientRect();
-        const title = mark.nextElementSibling;
-        const provider = mark.closest('.am-sidebar-task').querySelector('.am-sidebar-task-meta > .am-provider-icon');
-        const top = box(mark.querySelector('svg')), bottom = box(provider.querySelector('svg'));
-        return {
-          width: top.width, height: top.height, title: title.matches('.am-sidebar-task-title'),
-          sameGap: Math.abs((box(title).left - top.right) - (box(provider.nextElementSibling).left - bottom.right)) < 0.5,
-          alignedIcons: Math.abs(top.left - bottom.left) < 0.5,
+        const title = mark.previousElementSibling;
+        const initial = box(mark);
+        const {width, height} = box(mark.querySelector('svg'));
+        const originalText = title.lastChild.data;
+        title.lastChild.data = originalText.repeat(12);
+        const longTitle = box(title), after = box(mark);
+        const ellipsis = title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis';
+        title.lastChild.data = originalText;
+        return {width, height, ellipsis,
+          afterTitle: title.matches('.am-sidebar-task-title') && after.left > longTitle.right,
+          atEdge: Math.abs(initial.right - box(mark.parentElement).right) < 0.5 && Math.abs(after.right - initial.right) < 0.5,
         };
       });
-      assert.deepEqual(iconLayout, {width: 12, height: 12, title: true, sameGap: true, alignedIcons: true});
+      assert.deepEqual(iconLayout, {width: 12, height: 12, ellipsis: true, afterTitle: true, atEdge: true});
       const markColor = () => coordinatorMark.evaluate(node => getComputedStyle(node).color);
-      const activeMarkColor = scheme === 'dark' ? 'rgb(188, 243, 206)' : 'rgb(21, 117, 70)';
+      const activeMarkColor = scheme === 'dark' ? 'rgb(140, 205, 166)' : 'rgb(35, 116, 73)';
+      const coordinatorTitleStyle = () => coordinatorRow.locator('.am-sidebar-task-title').evaluate(title => {
+        const {color, animationName} = getComputedStyle(title);
+        return {color, animationName, sweep: Boolean(title.querySelector('.am-activity-sweep'))};
+      });
+      const titleStyle = await coordinatorTitleStyle();
+      assert.equal(titleStyle.animationName, 'none');
+      assert.equal(titleStyle.sweep, false);
       const assertIdleCoordinator = async () => {
-        await coordinatorSweep.waitFor({state:'detached'});
+        await runningCoordinator.waitFor({state:'detached'});
         assert.equal(await coordinatorMark.evaluate(node => getComputedStyle(node).color ===
           getComputedStyle(node.closest('.am-sidebar-task').querySelector('.am-sidebar-task-title .am-muted')).color), true);
+        assert.deepEqual(await coordinatorTitleStyle(), titleStyle);
       };
       assert.equal(await markColor(), activeMarkColor);
-      assert.equal(await coordinatorSweep.textContent(), 'Текущий чат');
-      assert.equal(await coordinatorSweep.evaluate(node => getComputedStyle(node).animationName), 'am-activity-sweep');
-      await page.emulateMedia({reducedMotion:'reduce'});
-      assert.equal(await coordinatorSweep.evaluate(node => getComputedStyle(node).animationName), 'none');
-      await page.emulateMedia({reducedMotion:'no-preference'});
       const liveTask = tasks.Frame[0];
       for (const condition of [
         {pending_launch: true}, {quiet: {final_at: chunkAt}}, {state:'waiting_owner'},
@@ -421,7 +428,7 @@ const shots = process.env.SCREENSHOT_DIR;
         for (const key of Object.keys(condition)) delete liveTask[key];
         liveTask.state = 'running';
         await page.evaluate(() => window.messengerRefresh());
-        await coordinatorSweep.waitFor();
+        await runningCoordinator.waitFor();
         assert.equal(await markColor(), activeMarkColor);
       }
       windowUnavailable = true;
@@ -429,7 +436,7 @@ const shots = process.env.SCREENSHOT_DIR;
       await assertIdleCoordinator();
       windowUnavailable = false;
       await page.evaluate(() => window.messengerRefresh());
-      await coordinatorSweep.waitFor();
+      await runningCoordinator.waitFor();
       const chunk = text => ({kind: 'text_delta', at: chunkAt, run: 1, text});
       const ownerReply=thread.locator('.am-message-group').filter({hasText: 'Уточнение владельца.'});
       const replyActions=ownerReply.locator('.am-message-actions');
