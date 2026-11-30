@@ -551,22 +551,23 @@ if (require.main === module) (async()=>{
       window.fixtureCommandEnters=[];
       window.fixtureMessageEnters=[];
       window.fixtureStreamEnters=[];
+      new MutationObserver(records=>{
+        for(const record of records){
+          for(const node of record.addedNodes){
+            if(!node.matches?.('.am-live-text'))continue;
+            const pending=node.querySelector('.am-live-text-pending');
+            if(pending)window.fixtureStreamEnters.push({
+              text:node.textContent,
+              prefix:node.firstChild.textContent,
+              pendingOpacity:getComputedStyle(pending).opacity,
+            });
+          }
+        }
+      }).observe(document.querySelector('#thread'),{childList:true,subtree:true});
       Element.prototype.animate=function(frames,options){
         if(frames[0]?.clipPath)window.fixtureCommandEnters.push(this.textContent);
         if(this.matches('[data-feed-key^="outgoing-"]'))window.fixtureMessageEnters.push(this.querySelector('.am-rich').textContent);
-        const animation=animate.call(this,frames,options);
-        if(this.matches('.am-live-text')){
-          window.fixtureStreamEnters.push({
-            text:this.textContent,delay:options.delay||0,
-            sizes:frames.map(frame=>frame.backgroundSize),
-            gradient:getComputedStyle(this).backgroundImage.includes('linear-gradient'),
-          });
-          if(!window.fixtureFirstReveal){
-            window.fixtureFirstReveal=animation;
-            animation.pause();
-          }
-        }
-        return animation;
+        return animate.call(this,frames,options);
       };
     });
     const cursorThread = cursorPage.locator('#thread');
@@ -635,13 +636,13 @@ if (require.main === module) (async()=>{
     cursorEvent('command_end',{title:'status'});
     cursorEvent('text_delta',{text:' Рабочая копия чистая.'});
     await cursorThread.getByText('Ревизия подтверждена. Рабочая копия чистая.',{exact:true}).waitFor();
+    await cursorThread.locator('.am-live-text').waitFor({state:'detached'});
     const streamEnters=await cursorPage.evaluate(()=>window.fixtureStreamEnters);
-    assert.equal(await cursorPage.evaluate(()=>window.fixtureFirstReveal.playState),'finished');
     assert.deepEqual(streamEnters.map(frame=>frame.text),['Ревизия подтверждена.',' Рабочая копия чистая.']);
     for(const frame of streamEnters){
-      assert.equal(frame.delay,0);
-      assert.deepEqual(frame.sizes,['0% 100%, 100% 100%','150% 100%, 100% 100%']);
-      assert.equal(frame.gradient,true);
+      assert.ok(frame.prefix.length>0&&frame.prefix.length<frame.text.length);
+      assert.ok(frame.text.startsWith(frame.prefix));
+      assert.equal(frame.pendingOpacity,'0');
     }
     await cursorPhase.waitFor({state:'hidden'});
     await commandHeading.getByText('Выполнено 2 команды',{exact:true}).waitFor();
@@ -714,11 +715,15 @@ if (require.main === module) (async()=>{
     assert.equal((await position())[0],before[0],'a new message does not pull a reader to the bottom');
     assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText],'only the newly confirmed message fades in');
     const sentMessage=cursorThread.locator('[data-feed-key^="outgoing-"]').filter({hasText:replyText});
-    await sentMessage.evaluate(node=>{window.fixtureOutgoing=node;window.fixtureCopy=node.querySelector('.am-message-actions button');});
+    await sentMessage.evaluate(node=>{window.fixtureOutgoing=node.querySelector('.am-outgoing');});
+    const deliveryFailure=sentMessage.getByText('Не передано исполнителю',{exact:true});
+    cursorItems.at(-1).state='undelivered';
+    await deliveryFailure.waitFor({state:'attached'});
     cursorItems.at(-1).state='delivered';
-    await sentMessage.getByText('Передано исполнителю',{exact:true}).waitFor({state:'attached'});
-    assert(await sentMessage.evaluate(node=>node===window.fixtureOutgoing&&node.contains(window.fixtureCopy)),
-      'delivery updates keep the message and its actions mounted');
+    await deliveryFailure.waitFor({state:'detached'});
+    assert(await sentMessage.evaluate(node=>node.contains(window.fixtureOutgoing)&&
+      node.querySelector('.am-message-actions time')&&node.querySelector('.am-message-actions button')),
+      'delivery updates preserve the bubble, timestamp and copy action');
     assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText]);
     await cursorPage.context().close();
 
@@ -925,7 +930,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await preview.locator('#thread .am-meta .am-provider-icon svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height];
-      })),[[16,16],[16,16]]);
+      })),[[16,16]]);
       for(const width of [1100,1800]){
         await preview.setViewportSize({width,height:770});
         await preview.waitForFunction(()=>{
@@ -1251,7 +1256,7 @@ if (require.main === module) (async()=>{
           const footer=actions.getBoundingClientRect(), message=body.getBoundingClientRect();
           return {
             fontSize:getComputedStyle(node).fontSize,
-            gap:footer.top-message.bottom,left:footer.left===message.left,right:footer.right===message.right,
+            gap:footer.top+parseFloat(getComputedStyle(actions).paddingBlockStart)-message.bottom,left:footer.left===message.left,right:footer.right===message.right,
             first:actions.firstElementChild===node,
           };
         },outgoing);
@@ -1266,9 +1271,9 @@ if (require.main === module) (async()=>{
         const [time,copy,voice]=actions.querySelectorAll('time,button > svg');
         const bounds=node=>node.getBoundingClientRect();
         return [bounds(copy).left-bounds(time).right,bounds(voice).left-bounds(copy).right];
-      }),[16,16]);
+      }),[12,8]);
       if(process.env.SCREENSHOT_DIR)await workerMessage.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'message-hover.png')});
-      assert.equal(await workerMessage.evaluate(node=>node.getBoundingClientRect().top-node.previousElementSibling.getBoundingClientRect().bottom),24);
+      assert.equal(await workerMessage.evaluate(node=>node.getBoundingClientRect().top-node.previousElementSibling.getBoundingClientRect().bottom),48);
       const settingsDialog=draftPage.getByRole('dialog',{name:'Настройки программы'});
       const settingsOpen=draftPage.locator('#settings-open');
       const settingsNav=settingsDialog.getByRole('navigation',{name:'Разделы'});
@@ -2141,10 +2146,10 @@ if (require.main === module) (async()=>{
       const toolbar=mac.locator('.am-task-toolbar'),projectsRow=mac.locator('.am-project'),nav=mac.locator('#computer-sidebar-toggle');
       const box=await toolbar.boundingBox(),row=await projectsRow.boundingBox(),control=await nav.boundingBox();
       assert.match(await mac.locator('.am-sidebar-task').filter({hasText:'Проверка навигации'}).textContent(),/Ожидает принятия$/);
-      for(const selector of ['.am-outgoing','.am-message:not(.am-outgoing)']){
-        assert.equal(await mac.locator('#thread '+selector+' .am-meta').first().evaluate(n=>
-          n.nextElementSibling.getBoundingClientRect().top-n.getBoundingClientRect().bottom),16);
-      }
+      const outgoingMeta=mac.locator('#thread .am-outgoing .am-meta').first();
+      assert.equal(await outgoingMeta.evaluate(n=>
+        n.nextElementSibling.getBoundingClientRect().top-n.getBoundingClientRect().bottom),16);
+      assert.equal(await mac.locator('#thread .am-message:not(.am-outgoing) .am-meta').count(),0);
       assert.equal(box.height,44);
       const actionBox=await mac.locator('#task-new').boundingBox();
       assert.equal(actionBox.y-(box.y+box.height),16);
