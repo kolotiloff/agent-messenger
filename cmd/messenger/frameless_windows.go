@@ -18,6 +18,7 @@ var (
 	setWindowLongPtr     = user32.NewProc("SetWindowLongPtrW")
 	callWindowProc       = user32.NewProc("CallWindowProcW")
 	setWindowPos         = user32.NewProc("SetWindowPos")
+	getSystemMetrics     = user32.NewProc("GetSystemMetrics")
 	getWindowLong        = user32.NewProc("GetWindowLongW")
 	setWindowLong        = user32.NewProc("SetWindowLongW")
 	isZoomed             = user32.NewProc("IsZoomed")

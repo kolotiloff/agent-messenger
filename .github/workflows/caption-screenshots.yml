@@ -49,6 +49,9 @@ jobs:
           using System.Runtime.InteropServices;
           public static class Capture {
               [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
+              [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+              [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr handle, ref Point point);
+              [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr handle, int index);
               [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr handle, out Rect rect);
               [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr handle, IntPtr hdc, uint flags);
               [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr handle, uint attr, out Rect rect, int size);
@@ -57,7 +60,7 @@ jobs:
           "@
           try {
             $handle = [IntPtr]::Zero
-            for ($i = 0; $i -lt 35 -and $handle -eq [IntPtr]::Zero; $i++) {
+            for ($i = 0; $i -lt 35 -and $app.MainWindowTitle -ne "Kotel"; $i++) {
               Start-Sleep -Seconds 1
               $app.Refresh()
               $handle = $app.MainWindowHandle
@@ -70,6 +73,12 @@ jobs:
               $visible = New-Object Capture+Rect
               if (-not [Capture]::GetWindowRect($handle, [ref]$outer)) { throw "Window bounds unavailable" }
               if ([Capture]::DwmGetWindowAttribute($handle, 9, [ref]$visible, 16) -ne 0) { $visible = $outer }
+              $client = New-Object Capture+Point
+              if (-not [Capture]::ClientToScreen($handle, [ref]$client)) { throw "Client origin unavailable" }
+              $clientInset = $client.Y - $visible.T
+              $captionStyle = [Capture]::GetWindowLongW($handle, -16) -band 0xC00000
+              Write-Host "$state client top inset: $clientInset px, native caption style: $captionStyle"
+              if ($captionStyle -ne 0 -or $clientInset -gt 1) { throw "Unexpected native caption space" }
               $frame = New-Object Drawing.Bitmap ($outer.R-$outer.L), ($outer.B-$outer.T)
               $graphics = [Drawing.Graphics]::FromImage($frame)
               $dc = $graphics.GetHdc()
