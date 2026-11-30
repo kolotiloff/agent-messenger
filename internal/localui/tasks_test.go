@@ -142,15 +142,13 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/usage-stats?period=week&project=Game%2FSite", ""); code != 400 {
 		t.Fatalf("invalid statistics project: %d", code)
 	}
-	for _, path := range []string{"/api/usage-stats", "/api/usage-efficiency"} {
-		if code, _ := do("GET", path+"?period=week&projects=Game&projects=Main%20Site&projects=Tools", ""); code != 200 ||
-			strings.Join(got[len(got)-1].Projects, ",") != "Game,Main Site,Tools" {
-			t.Fatalf("selected projects: %d %+v", code, got[len(got)-1])
-		}
-		for _, scope := range []string{"projects=Game", "projects=Game&projects=Site&projects=Game", "projects=Game&projects=Main%2FSite", "project=Other&projects=Game&projects=Site"} {
-			if code, _ := do("GET", path+"?period=week&"+scope, ""); code != 400 {
-				t.Fatalf("accepted invalid project scope %q: %d", scope, code)
-			}
+	if code, _ := do("GET", "/api/usage-stats?period=week&projects=Game&projects=Main%20Site&projects=Tools", ""); code != 200 ||
+		strings.Join(got[len(got)-1].Projects, ",") != "Game,Main Site,Tools" {
+		t.Fatalf("selected projects: %d %+v", code, got[len(got)-1])
+	}
+	for _, scope := range []string{"projects=Game", "projects=Game&projects=Site&projects=Game", "projects=Game&projects=Main%2FSite", "project=Other&projects=Game&projects=Site"} {
+		if code, _ := do("GET", "/api/usage-stats?period=week&"+scope, ""); code != 400 {
+			t.Fatalf("accepted invalid project scope %q: %d", scope, code)
 		}
 	}
 	if code, _ := do("GET", "/api/usage-stats?period=week&agent=codex&model=gpt-6.2-sol%5Beffort%3Dlow%5D", ""); code != 200 || got[len(got)-1].Provider != "codex" || got[len(got)-1].Model != "gpt-6.2-sol[effort=low]" {
@@ -159,12 +157,8 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/usage-stats?period=week&agent=other", ""); code != 400 {
 		t.Fatalf("unknown agent %d", code)
 	}
-	if code, _ := do("GET", "/api/usage-efficiency?period=week", ""); code != 400 {
-		t.Fatalf("model comparison without a project %d", code)
-	}
-	if code, _ := do("GET", "/api/usage-efficiency?project=Game&period=month&computer=local&agent=codex", ""); code != 200 ||
-		got[len(got)-1].Cmd != "usage-efficiency" || got[len(got)-1].Project != "Game" || got[len(got)-1].Text != "local" {
-		t.Fatalf("model comparison did not pass filters: %d %+v", code, got[len(got)-1])
+	if code, _ := do("GET", "/api/usage-efficiency?project=Game&period=week", ""); code != 404 {
+		t.Fatalf("removed statistics route returned %d", code)
 	}
 	if code, _ := do("GET", "/api/usage-stats?period=week&computer="+strings.Repeat("x", 65), ""); code != 400 {
 		t.Fatalf("long computer %d", code)

@@ -158,7 +158,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err := db.Exec(schema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + netLogsSchema + netAgentVersionsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema + taskAnalyticsSchema); err != nil {
+	if _, err := db.Exec(schema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + netLogsSchema + netAgentVersionsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema); err != nil {
 		db.Close()
 		return nil, err
 	}

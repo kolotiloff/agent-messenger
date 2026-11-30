@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-410 — Retire model efficiency
+
+Removed the report, separate collection, coordinator review workflow and associated export data. Checked the remaining references for cached MCP calls, network delivery and historical storage. A build 204 source fixture supplied completed and archived chats and an open question. The new code resumed each original conversation and preserved task totals and historical records on both SQLite layouts. Browser fixtures exercised ordinary Statistics and JSON export in Chromium and WebKit. Integrated into [draft PR 300](https://github.com/kolotiloff/kotel/pull/300).
+
 ## 2026-11-30 — T-406 — Reduce the streamed text batching interval
 
 Reduced the interval from 150 ms to 60 ms. The first fragment still flushes immediately. [Draft PR 300](https://github.com/kolotiloff/kotel/pull/300).

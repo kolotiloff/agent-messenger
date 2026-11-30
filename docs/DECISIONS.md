@@ -744,6 +744,8 @@ Replace the task-title fallback in expanded computer rows from D-210 and D-213 w
 
 ## D-218 — Export the evidence and measure model efficiency (T-311–T-313)
 
+D-315 retires the model comparison and retains task-level Statistics and export.
+
 Export one versioned JSON file on demand from Statistics. Apply the selected project, local calendar period, computer, agent and model filters. Use the finish time or, when none exists, the last update time. Stream the matching task records known to this computer beyond the ranked window limit. Include task IDs, a remote origin ID when recorded, titles, state, timestamps, duration and task-level usage. Use the last reported model for the model filter when present and fall back to the requested model, as on the page. Keep both identities and their effort levels distinct in the file. An absent usage total or reported model is unknown. Cache reads and writes are parts of input. Reported price, when present, may cover only part of the task. Export adds no background reads, network traffic, or schema migration.
 
 Capture task type and difficulty as optional structured fields on the coordinator's assignment. Keep the labels set before work starts and out of the worker's prompt. Record explicit acceptance or return separately from execution state. Distinguish an implementation mistake, missing scope, unclear assignment, changed requirements, a technical failure and a model limit. Link a replacement task explicitly to its original within that project. Treat an independent follow-up as new work. For older tasks, leave absent labels, reviews and attempt usage unknown.
@@ -1249,3 +1251,9 @@ Notify the local dispatcher, outbox, or window after the corresponding write com
 Wake the active turn when its explicit send request is committed. Ordinary notes retain their existing queue semantics. Publish reports only after existing run verification. Record run start, first public text, and completion timing without adding chat content to the journal.
 
 Flush the first streamed text fragment immediately. Batch subsequent fragments at a 60 ms interval to limit repeated store and network operations.
+
+## D-315 — Retire model efficiency reporting (T-410)
+
+Remove the comparison view, its calculations and API, the coordinator's assignment labels and separate review, and the per-attempt collection and network frames. Keep ordinary task results, reported models, durations and aggregate usage. Statistics exports use schema version 2 and contain task totals.
+
+Continue to accept optional retired fields from an open coordinator chat's cached start schema. Report that the old review tool has been retired when an existing chat calls it. Ignore retired network frames through the inbox's normal acknowledgement path. Allow already queued frames to drain through ordinary delivery. Preserve existing historical records during project snapshots and migration. Fresh stores do not create the retired tables. Saved task and provider session identities use the existing continuation path.

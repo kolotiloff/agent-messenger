@@ -169,9 +169,10 @@ func writeProjectSnapshot(ctx context.Context, db *sql.DB, project string, withD
 			return fmt.Errorf("copy project table %s: %w", table.name, err)
 		}
 	}
+	// Preserve historical records when moving an existing project.
 	for _, name := range []string{"task_assignments", "task_reviews", "task_attempts"} {
-		exists, err := hasAnalyticsTable(ctx, tx, name)
-		if err != nil {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name=?)`, name).Scan(&exists); err != nil {
 			return err
 		}
 		if exists {

@@ -816,7 +816,6 @@ type StartTaskRequest struct {
 	// lock does not launch while an earlier open task with the same lock
 	// runs on the same computer. Empty means no lock.
 	Lock        string
-	Assignment  TaskAssignment
 	Attachments []TaskAttachment
 }
 
@@ -922,9 +921,6 @@ func normalizeStartTask(r StartTaskRequest) (StartTaskRequest, error) {
 	if r.Attachments, err = normalizeTaskAttachments(r.Attachments); err != nil {
 		return r, err
 	}
-	if !r.Assignment.valid() || r.Assignment.OriginalID != "" {
-		return r, fmt.Errorf("%w: invalid task_type, difficulty or retry_of", ErrRejected)
-	}
 	return r, nil
 }
 
@@ -938,20 +934,12 @@ func existingStartTask(tx *sql.Tx, r StartTaskRequest) (string, error) {
 	if old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
 		return id, fmt.Errorf("%w: this operation id was used for a different task", ErrRejected)
 	}
-	assignment, err := readTaskAssignment(tx, id)
-	if err != nil {
-		return id, err
-	}
 	files, err := getTaskAttachments(tx, id)
 	if err != nil {
 		return id, err
 	}
 	if !sameTaskAttachments(files, r.Attachments) {
 		return id, fmt.Errorf("%w: this operation id was used with different attachments", ErrRejected)
-	}
-	assignment.OriginalID = ""
-	if assignment != r.Assignment {
-		return id, fmt.Errorf("%w: this operation id was used with different task metadata", ErrRejected)
 	}
 	return id, nil
 }
@@ -1077,9 +1065,6 @@ func recordLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, origin *ne
 		if _, err := tx.Exec(`UPDATE tasks SET origin_broker=?,origin_peer=?,origin_task=? WHERE id=?`, origin.broker, origin.peer, origin.task, id); err != nil {
 			return "", err
 		}
-	}
-	if _, err := storeTaskAssignment(tx, id, r.Project, r.Assignment, origin != nil); err != nil {
-		return "", err
 	}
 	if err := putTaskAttachments(tx, id, r.Attachments); err != nil {
 		return "", err
@@ -1622,8 +1607,8 @@ AND NOT EXISTS (SELECT 1 FROM task_runs newer WHERE newer.task_id=t.id AND newer
 	if err != nil {
 		return err
 	}
-	if err := recordAttemptModel(tx, run, task, model); err != nil || previous == model {
-		return err
+	if previous == model {
+		return nil
 	}
 	if _, err := tx.Exec(`UPDATE tasks SET ran_model=?,version=version+1 WHERE id=?`, model, task); err != nil {
 		return err
@@ -2034,9 +2019,6 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 		if err := addTaskUsage(tx, t.ID, ev.Usage); err != nil {
 			return err
 		}
-		if err := finishTaskAttempt(tx, t, r, final, ev.Usage); err != nil {
-			return err
-		}
 		// T-087: keep the worker's full last message before any event, so
 		// a task of another computer sends it ahead of its report.
 		if final == "finished" || final == "failed" {
@@ -2058,15 +2040,9 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 			if err := setTaskState(tx, t.ID, "cancelled", "cancelled by request"); err != nil {
 				return err
 			}
-			if err := markAttemptOutcome(tx, t.ID, run); err != nil {
-				return err
-			}
 			return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "cancelled", "the task was cancelled; its report, if any, was not published", "")
 		case "failed":
 			if err := setTaskState(tx, t.ID, "failed", detail); err != nil {
-				return err
-			}
-			if err := markAttemptOutcome(tx, t.ID, run); err != nil {
 				return err
 			}
 			reason, reset := ev.Reason, ev.ResetAt
@@ -2116,9 +2092,6 @@ func publishDisposition(tx *sql.Tx, t Task, r TaskRun, plainReply bool) error {
 	switch r.Disposition {
 	case DispositionReport:
 		if err := setTaskState(tx, t.ID, "done", "reported"); err != nil {
-			return err
-		}
-		if err := markAttemptOutcome(tx, t.ID, r.ID); err != nil {
 			return err
 		}
 		text, err := withOutputNote(tx, t.ID, r.DispositionText)
