@@ -1279,3 +1279,7 @@ A member may request the ordered first inbox batch in its authenticated watch. T
 When the oldest queued operation is ready, the sender may include up to seven following operations for that recipient. It sends a lone operation immediately. Each broker insert checks membership and quotas, commits separately, and wakes the recipient. A response acknowledges the exact stored prefix. The sender removes only that prefix from its local queue. On a lost response the sender uses the original operation identities and the recipient applies each effect once. A legacy broker accepts the single-operation protocol. The executor continues to verify the final report through its ordinary run checks.
 
 A compatible broker stamps inbox responses with its current time. A recipient calculates the age of a read request from that stamp and its broker-assigned enqueue time, then tracks elapsed time locally. A legacy response retains the previous wall-clock calculation.
+
+## D-319 — Reveal queued message actions on hover (T-344)
+
+For an owner message eligible for Send now, keep the compact text action visible. Hover or keyboard focus reveals Copy and the existing recall cross on the same row. Devices without hover show all three actions. After delivery, use the ordinary timestamp and Copy row. Keep read aloud available wherever the ordinary row already supports it.

@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-344 keeps the recall cross and Send now on one visible line beneath an eligible queued owner message, with both controls vertically centered and compact spacing. Hovering Send now brightens the label. Unsent messages hide the ordinary message timestamp and copy action.
+T-344 shows Send now beneath an eligible queued owner message. Hover or keyboard focus reveals Copy and the recall cross on the same line. The ordinary timestamp and Copy return after delivery. See D-319.
 
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
 

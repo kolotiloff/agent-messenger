@@ -5862,7 +5862,8 @@
             if(!steeringNotes.has(note.note_id)&&send.isConnected)send.disabled=remove.disabled=false;
           }
         });
-        footer.append(remove,send);
+        actions.append(remove);
+        footer.append(actions,send);
       }else{
         const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
         if(caption)label.title=caption;
@@ -5880,14 +5881,16 @@
     const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note,awaitingDelivery=false)=>{
       const showSendNow=Boolean(online&&note?.steerable_note);
       const hasFooter=showSendNow||delivery||note&&online;
-      if(showSendNow||awaitingDelivery){
-        if(hasFooter)appendDelivery(group,delivery,null,note,showSendNow);
+      if(awaitingDelivery&&!showSendNow){
+        if(hasFooter)appendDelivery(group,delivery,null,note,false);
         return;
       }
-      const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
-      if(at)time.dateTime=at;
-      if(taskSidebarPreview){
-        time.title=connectionTimestamp(at);
+      let time;
+      if(!showSendNow){
+        time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
+        if(at)time.dateTime=at;
+      }
+      if(taskSidebarPreview||showSendNow){
         const actions=el('div',undefined,'am-message-actions');
         feedActionText.set(actions,text);
         const copy=el('button',undefined,'am-quiet-button');copy.type='button';
@@ -5911,12 +5914,16 @@
           copy.title=status.textContent;
           reset=setTimeout(()=>{delete copy.dataset.copied;copy.title=label;copy.replaceChildren(svgIcon(copyPaths));status.textContent='';},1500);
         });
-        actions.append(time,copy);
-        if(readable&&text?.trim()&&conversationAudio){
+        if(time){
+          time.title=connectionTimestamp(at);
+          actions.append(time);
+        }
+        actions.append(copy);
+        if(!showSendNow&&readable&&text?.trim()&&conversationAudio){
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(hasFooter)appendDelivery(group,delivery,actions,note,false);
+        if(hasFooter)appendDelivery(group,delivery,actions,note,showSendNow);
         else group.append(actions);
       }else{
         (meta||group).append(time);
