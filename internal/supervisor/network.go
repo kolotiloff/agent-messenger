@@ -100,14 +100,18 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 		}
 		return s.store.HasRunningNetworkTasks(ctx)
 	}
-	// The watch only signals readiness. This loop stays the sole consumer
+	// The watch can carry unread messages. This loop stays the sole consumer
 	// of the durable inbox cursor and can send while an inbox request waits.
 	var watched broker.Network
-	var inboxReady <-chan error
+	type watchResult struct {
+		messages []broker.Message
+		err      error
+	}
+	var inboxReady <-chan watchResult
 	var stopWatch context.CancelFunc
 	var watchDone sync.WaitGroup
 	var retryWatchAt time.Time
-	refreshWatch := func() {
+	refreshWatch := func(acknowledge broker.Network) {
 		if s.server == nil {
 			return
 		}
@@ -123,21 +127,28 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 		}
 		watchCtx, cancel := context.WithCancel(ctx)
 		stopWatch = cancel
-		result := make(chan error, 1)
+		result := make(chan watchResult, 1)
 		inboxReady = result
 		watchDone.Add(1)
 		go func() {
 			defer watchDone.Done()
 			defer cancel()
 			cursor, err := s.store.NetCursor(n.BrokerID)
-			for err == nil {
-				ready, waitErr := s.server.WaitInbox(watchCtx, n, cursor)
+			var batch []broker.Message
+			if err == nil && n == acknowledge {
+				// Acknowledge only committed work. The main loop can flush worker
+				// output while this request fetches any intervening messages.
+				batch, err = s.server.Inbox(watchCtx, n, cursor)
+			}
+			for err == nil && len(batch) == 0 {
+				ready, messages, waitErr := s.server.WaitInboxPage(watchCtx, n, cursor)
+				batch = messages
 				err = waitErr
 				if ready {
 					break
 				}
 			}
-			result <- err
+			result <- watchResult{batch, err}
 		}()
 	}
 	defer func() {
@@ -148,17 +159,17 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 	}()
 
 	streaming := fullRound()
-	refreshWatch()
+	refreshWatch(broker.Network{})
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-regular.C:
 			streaming = fullRound()
-			refreshWatch()
+			refreshWatch(broker.Network{})
 		case <-s.networkWake:
 			streaming = fullRound()
-			refreshWatch()
+			refreshWatch(broker.Network{})
 		case <-s.outboxWake:
 			if s.server != nil {
 				if n, ok := s.server.Network(); ok {
@@ -168,7 +179,8 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 					}
 				}
 			}
-		case err := <-inboxReady:
+		case result := <-inboxReady:
+			err := result.err
 			inboxReady = nil
 			if errors.Is(err, broker.ErrNoInboxWatch) {
 				// A broker can be upgraded without changing this network.
@@ -179,12 +191,23 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 				// failures retry the watch on the next regular round.
 				continue
 			}
+			var acknowledge broker.Network
 			if current, ok := s.server.Network(); ok && current == watched {
-				s.setNetworkProblem(s.exchangeNetworkMessages(ctx, current))
+				var problem string
+				if len(result.messages) == 0 {
+					problem = s.exchangeNetworkMessages(ctx, current)
+				} else {
+					problem = s.applyInbox(ctx, current, result.messages)
+					if problem == "" {
+						acknowledge = current
+						problem = s.sendNetworkReplies(ctx, current, "")
+					}
+				}
+				s.setNetworkProblem(problem)
 			}
 			// A failing apply must not spin on the same durable message.
 			if s.networkProblem() == "" {
-				refreshWatch()
+				refreshWatch(acknowledge)
 			}
 		case <-stream.C:
 			if !streaming {
@@ -296,6 +319,10 @@ func (s *Supervisor) exchangeNetworkMessages(ctx context.Context, n broker.Netwo
 	if p := s.readInbox(ctx, n); problem == "" {
 		problem = p
 	}
+	return s.sendNetworkReplies(ctx, n, problem)
+}
+
+func (s *Supervisor) sendNetworkReplies(ctx context.Context, n broker.Network, problem string) string {
 	if p := s.answerLogRequests(n.BrokerID); problem == "" {
 		problem = p
 	}
@@ -449,31 +476,50 @@ func (s *Supervisor) readInbox(ctx context.Context, n broker.Network) string {
 		if err != nil {
 			return "сообщения сети не получены: " + err.Error()
 		}
-		for _, m := range messages {
-			handled, err := s.handleSharedChat(ctx, n, m)
-			if err != nil {
-				return "сообщение сети не применено: " + err.Error()
-			}
-			if handled {
-				continue
-			}
-			if desc, progress := core.NetDescribe(m.Body); !progress {
-				journal.Printf("received from %s: %s", s.peerName(m.From), desc)
-			}
-			if err := s.store.ApplyNet(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); err != nil {
-				return "сообщение сети не применено: " + err.Error()
-			}
-			if core.IsNetSteerRequest(m.Body) {
-				s.tasks.wakeSteer("")
-			}
-		}
-		if len(messages) > 0 {
-			s.wakeTaskDispatch()
-			s.notifyWindowChanges()
+		if problem := s.applyInbox(ctx, n, messages); problem != "" {
+			return problem
 		}
 		if len(messages) < broker.InboxBatch {
 			return ""
 		}
+	}
+	return ""
+}
+
+// applyInbox is called only by the network loop. A periodic read may
+// already have committed part of a watch response while it was in flight.
+func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages []broker.Message) string {
+	if len(messages) == 0 {
+		return ""
+	}
+	cursor, err := s.store.NetCursor(n.BrokerID)
+	if err != nil {
+		return "сообщения сети не читаются: " + err.Error()
+	}
+	for _, m := range messages {
+		if m.Seq <= cursor {
+			continue
+		}
+		handled, err := s.handleSharedChat(ctx, n, m)
+		if err != nil {
+			return "сообщение сети не применено: " + err.Error()
+		}
+		if handled {
+			continue
+		}
+		if desc, progress := core.NetDescribe(m.Body); !progress {
+			journal.Printf("received from %s: %s", s.peerName(m.From), desc)
+		}
+		if err := s.store.ApplyNet(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); err != nil {
+			return "сообщение сети не применено: " + err.Error()
+		}
+		if core.IsNetSteerRequest(m.Body) {
+			s.tasks.wakeSteer("")
+		}
+	}
+	if messages[len(messages)-1].Seq > cursor {
+		s.wakeTaskDispatch()
+		s.notifyWindowChanges()
 	}
 	return ""
 }

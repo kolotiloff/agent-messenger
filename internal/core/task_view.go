@@ -777,10 +777,18 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 		return f, err
 	}
 	err := s.tx(func(tx *sql.Tx) error {
-		runs, err := tx.Query(`SELECT r.id,r.ordinal,r.kind,r.input,r.state,COALESCE(r.disposition,''),COALESCE(r.disposition_text,''),r.created_at,COALESCE(r.finished_at,''),r.detail,
+		runQuery := `SELECT r.id,r.ordinal,r.kind,r.input,r.state,COALESCE(r.disposition,''),COALESCE(r.disposition_text,''),r.created_at,COALESCE(r.finished_at,''),r.detail,
  CASE WHEN r.kind='continue' AND r.sender_agent='owner' THEN 'owner'
  WHEN r.kind='answer' AND r.sender_agent='' THEN COALESCE((SELECT answered_by FROM task_questions q WHERE q.task_id=r.task_id AND q.answer=r.input AND q.state='answered' ORDER BY q.rowid DESC LIMIT 1),'coordinator') ELSE 'coordinator' END, r.sender_agent,r.sender_model
- FROM task_runs r WHERE r.task_id=? ORDER BY r.ordinal`, id)
+ FROM task_runs r WHERE r.task_id=?`
+		runArgs := []any{id}
+		if page == nil {
+			runQuery += " ORDER BY r.ordinal"
+		} else {
+			runQuery += " AND r.ordinal<=? ORDER BY r.ordinal DESC LIMIT 1"
+			runArgs = append(runArgs, page.ordinal)
+		}
+		runs, err := tx.Query(runQuery, runArgs...)
 		if err != nil {
 			return err
 		}
@@ -803,16 +811,31 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 			return err
 		}
 		for i, r := range list {
-			if r.kind == "answer" || r.kind == "continue" {
+			nextKind := ""
+			if page != nil {
+				if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM task_runs WHERE task_id=? AND ordinal<?),
+ COALESCE((SELECT kind FROM task_runs WHERE task_id=? AND ordinal>? ORDER BY ordinal LIMIT 1),'')`, id, r.ordinal, id, r.ordinal).Scan(&page.previous, &nextKind); err != nil {
+					return err
+				}
+				page.ordinal = r.ordinal
+				if page.previous {
+					f.Items = nil
+				} else {
+					page.keys = append(page.keys, -1) // opening task
+				}
+			} else if i+1 < len(list) {
+				nextKind = list[i+1].kind
+			}
+			if (r.kind == "answer" || r.kind == "continue") && (page == nil || page.before > 0) {
+				if page != nil {
+					page.keys = append(page.keys, 0)
+				}
 				f.Items = append(f.Items, FeedItem{sourceID: "input." + r.id, Kind: "answer", Author: r.by, Text: r.input, At: r.created, Run: r.ordinal, Verified: true, SenderAgent: r.senderAgent, SenderModel: r.senderModel})
 			}
 			query := `SELECT seq,kind,title,text,description,created_at FROM task_run_items WHERE run_id=?` + feedItemFilter(public) + ` ORDER BY seq`
 			args := []any{r.id}
 			if page != nil {
-				// A structural change since the eligibility check restarts the read.
-				if len(list) != 1 {
-					return errArchiveChanged
-				}
+				page.journalStart = len(f.Items)
 				query = `SELECT * FROM (SELECT seq,kind,title,text,description,created_at FROM task_run_items WHERE run_id=? AND seq<? ORDER BY seq DESC LIMIT 61) ORDER BY seq`
 				args = append(args, page.before)
 			}
@@ -828,7 +851,8 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 					return err
 				}
 				if page != nil {
-					page.seq = append(page.seq, seq)
+					page.keys = append(page.keys, seq)
+					page.journalRows++
 				}
 				if public {
 					it.sourceID = fmt.Sprintf("run.%s.%d", r.id, seq)
@@ -840,10 +864,10 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 			if err := items.Err(); err != nil {
 				return err
 			}
-			if page != nil && page.older {
-				continue
-			}
-			if r.disposition != "" {
+			if r.disposition != "" && (page == nil || page.before > archiveDisposition) {
+				if page != nil {
+					page.keys = append(page.keys, archiveDisposition)
+				}
 				kind, audience := "report", ""
 				if r.disposition != DispositionReport {
 					kind, audience = "question", AudienceCoordinator
@@ -856,7 +880,7 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 					at = r.created
 				}
 				// A report kept back because the owner wrote meanwhile (T-085).
-				if kind == "report" && i+1 < len(list) && list[i+1].kind == "note" {
+				if kind == "report" && nextKind == "note" {
 					audience = "held"
 				}
 				images, err := queryImages(tx, `SELECT id,name,type,length(data) FROM task_images WHERE run_id=? ORDER BY seq`, r.id)
@@ -867,6 +891,12 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 			}
 			switch r.state {
 			case "failed", "blocked", "interrupted", "cancelled":
+				if page != nil {
+					if page.before <= archiveOutcome {
+						continue
+					}
+					page.keys = append(page.keys, archiveOutcome)
+				}
 				f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: r.detail, At: r.finished, Run: r.ordinal, State: r.state, Verified: true})
 			}
 		}

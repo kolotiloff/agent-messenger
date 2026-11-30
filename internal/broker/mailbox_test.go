@@ -83,6 +83,64 @@ func TestInboxWatchWakesOnlyForRecipientAndLeavesMessageUnread(t *testing.T) {
 	}
 }
 
+func TestInboxWatchPageKeepsMessagesUntilCommittedCursor(t *testing.T) {
+	host, sender, member := joined(t)
+	send, _ := sender.Network()
+	for _, recipient := range []*Service{member, host} {
+		recv, _ := recipient.Network()
+		for _, op := range []string{"first", "second"} {
+			if err := sender.Send(ctx(t), send, recv.Self, recv.Self+op, []byte(`{}`)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ready, first, err := recipient.WaitInboxPage(ctx(t), recv, 0)
+		if err != nil || !ready || len(first) != 2 {
+			t.Fatalf("first page: %v %d %v", ready, len(first), err)
+		}
+		ready, next, err := recipient.WaitInboxPage(ctx(t), recv, first[0].Seq)
+		if err != nil || !ready || len(next) != 1 || next[0].Seq != first[1].Seq {
+			t.Fatalf("next page: %v %v %v", ready, next, err)
+		}
+		replay, err := recipient.Inbox(ctx(t), recv, 0)
+		if err != nil || len(replay) != 2 || replay[0].Seq != first[0].Seq {
+			t.Fatalf("watch advanced cursor: %v %v", replay, err)
+		}
+		remaining, err := recipient.Inbox(ctx(t), recv, first[1].Seq)
+		if err != nil || len(remaining) != 0 {
+			t.Fatalf("commit: %v %v", remaining, err)
+		}
+	}
+}
+
+func TestInboxWatchPageWithReadinessOnlyBroker(t *testing.T) {
+	host, sender, recipient := joined(t)
+	old := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		q.Del("messages")
+		r.URL.RawQuery = q.Encode()
+		host.broker.Handler().ServeHTTP(w, r)
+	}))
+	t.Cleanup(old.Close)
+	pin := sha256.Sum256(old.Certificate().Raw)
+	recipient.mu.Lock()
+	recipient.member.Address = strings.TrimPrefix(old.URL, "https://")
+	recipient.member.Fingerprint = hex.EncodeToString(pin[:])
+	recipient.mu.Unlock()
+	sn, _ := sender.Network()
+	rn, _ := recipient.Network()
+	if err := sender.Send(ctx(t), sn, rn.Self, "readiness", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	ready, batch, err := recipient.WaitInboxPage(ctx(t), rn, 0)
+	if err != nil || !ready || len(batch) != 0 {
+		t.Fatalf("old response: %v %v %v", ready, batch, err)
+	}
+	messages, err := recipient.Inbox(ctx(t), rn, 0)
+	if err != nil || len(messages) != 1 || messages[0].OpID != "readiness" {
+		t.Fatalf("legacy read: %v %v", messages, err)
+	}
+}
+
 func TestInboxWatchOnOlderBrokerLeavesMailboxAvailable(t *testing.T) {
 	host, sender, recipient := joined(t)
 	sn, _ := sender.Network()

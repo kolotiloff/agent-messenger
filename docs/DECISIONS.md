@@ -1263,3 +1263,7 @@ Continue to accept optional retired fields from an open coordinator chat's cache
 ## D-316 — Retain previously opened shared chats until access is withdrawn (T-156)
 
 The recent publication window (seven days or fifty newer tasks) controls discovery. A reader that already opened a chat may keep reading its saved copy offline and request older pages or changes from its origin on reconnect. The origin records the existing reader's grant and checks membership and task visibility on each read. The reader pins a local tail for each retained conversation. Older pages share a bounded cache. The reader revalidates after reconnect and removes saved pages and the catalog entry after a confirmed hide, removal or revocation. A different membership starts without access to previous snapshots. Retention confers read access only. A first open requires a reachable, publishing source.
+
+## D-317 — Allow an unread batch in a broker watch response (T-406)
+
+A member may request the ordered first inbox batch in its authenticated watch. The server reads without deleting and rechecks membership before responding. The single client network loop ignores sequences already committed while the watch was pending. It applies new messages through the ordinary durable consumer. After applying a batch, the client's waiting goroutine fetches and acknowledges using its durable cursor while the network loop remains available to send outgoing work. Plain watches retain the D-314 response, and a client falls back to the ordinary exchange when an older broker supplies readiness alone.

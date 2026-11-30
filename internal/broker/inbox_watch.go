@@ -83,9 +83,10 @@ func (w *inboxWaiters) reserveRemote(peer string, public bool) (func(), bool) {
 }
 
 type inboxNotification struct {
-	BrokerID string `json:"broker_id"`
-	DeviceID string `json:"device_id"`
-	Ready    bool   `json:"ready"`
+	BrokerID string    `json:"broker_id"`
+	DeviceID string    `json:"device_id"`
+	Ready    bool      `json:"ready"`
+	Messages []Message `json:"messages,omitempty"`
 }
 
 // Subscribe before reading the cursor gap to catch a send racing this call.
@@ -140,48 +141,75 @@ func (b *Broker) handleInboxWatch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	out := inboxNotification{BrokerID: b.ID(), DeviceID: d.ID, Ready: ready}
+	if ready && r.URL.Query().Get("messages") == "1" {
+		out.Messages, err = b.peekInbox(d.ID, after)
+		if err != nil {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	if member, err := b.member(d.ID); err != nil || !member {
 		http.Error(w, "device", http.StatusUnauthorized)
 		return
 	}
-	writeJSON(w, http.StatusOK, inboxNotification{BrokerID: b.ID(), DeviceID: d.ID, Ready: ready})
+	writeJSON(w, http.StatusOK, out)
 }
 
 // WaitInbox observes the current network without advancing its durable cursor.
 func (s *Service) WaitInbox(ctx context.Context, n Network, after int64) (bool, error) {
+	ready, _, err := s.waitInboxResponse(ctx, n, after, false)
+	return ready, err
+}
+
+// WaitInboxPage asks for the first unread batch in the watch response.
+// Older brokers return readiness alone. Both forms leave acknowledgements
+// to the ordinary inbox exchange after the recipient commits its effects.
+func (s *Service) WaitInboxPage(ctx context.Context, n Network, after int64) (bool, []Message, error) {
+	return s.waitInboxResponse(ctx, n, after, true)
+}
+
+func (s *Service) waitInboxResponse(ctx context.Context, n Network, after int64, messages bool) (bool, []Message, error) {
 	s.mu.Lock()
 	current, ok := s.networkLocked()
 	if !ok || current != n {
 		s.mu.Unlock()
-		return false, ErrNetworkChanged
+		return false, nil, ErrNetworkChanged
 	}
 	if b := s.broker; b != nil {
 		s.mu.Unlock()
 		ready, err := b.waitInbox(ctx, n.Self, after)
-		if current, ok := s.Network(); !ok || current != n {
-			return false, ErrNetworkChanged
+		var batch []Message
+		if err == nil && ready && messages {
+			batch, err = b.peekInbox(n.Self, after)
 		}
-		return ready, err
+		if current, ok := s.Network(); !ok || current != n {
+			return false, nil, ErrNetworkChanged
+		}
+		return ready, batch, err
 	}
 	c := *s.member
 	s.mu.Unlock()
 
 	var out inboxNotification
 	path := "/v1/inbox-watch?after=" + strconv.FormatInt(after, 10)
+	if messages {
+		path += "&messages=1"
+	}
 	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodGet, c.Address, path, c.DeviceKey, nil, &out)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	switch {
 	case code == http.StatusNotFound:
-		return false, ErrNoInboxWatch
+		return false, nil, ErrNoInboxWatch
 	case code == http.StatusUnauthorized:
-		return false, ErrRevoked
+		return false, nil, ErrRevoked
 	case code != http.StatusOK || out.BrokerID != n.BrokerID || out.DeviceID != n.Self:
-		return false, fmt.Errorf("сервер не сообщил о входящих (код %d)", code)
+		return false, nil, fmt.Errorf("сервер не сообщил о входящих (код %d)", code)
 	}
 	if current, ok := s.Network(); !ok || current != n {
-		return false, ErrNetworkChanged
+		return false, nil, ErrNetworkChanged
 	}
-	return out.Ready, nil
+	return out.Ready, out.Messages, nil
 }

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -134,7 +135,7 @@ func (s *Store) ArchivedTaskPage(id, boundary, known string) (TaskFeed, error) {
 		header.HistoryState = "changed"
 		return header, nil
 	}
-	if !before.Remote && (boundary == "" || strings.HasPrefix(boundary, "r.")) {
+	if !before.Remote && (boundary == "" || strings.HasPrefix(boundary, "r.") || strings.HasPrefix(boundary, "m.")) {
 		result, ok, err := s.archivedRunPage(header, task, before, boundary)
 		if err != nil {
 			return header, err
@@ -194,73 +195,104 @@ func (s *Store) ArchivedTaskPage(id, boundary, known string) (TaskFeed, error) {
 	return header, nil
 }
 
-var errArchiveChanged = errors.New("archive changed while reading")
+// Positive journal keys occupy the range between the optional input (0)
+// and the two terminal records. Run ordinals preserve canonical run order.
+const (
+	archiveDisposition int64 = math.MaxInt64 - 2
+	archiveOutcome     int64 = math.MaxInt64 - 1
+)
 
 type runItemPage struct {
-	before int64
-	older  bool
-	seq    []int64
+	ordinal      int
+	before       int64
+	previous     bool
+	journalStart int
+	journalRows  int
+	keys         []int64
 }
 
-// The common single-run archive has a canonical sequence index. Its tail
-// and previous pages can be read directly even on the very first open.
-func (s *Store) archivedRunPage(header TaskFeed, task Task, pos feedPosition, boundary string) (TaskFeed, bool, error) {
-	var simple bool
-	err := s.db.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM task_runs WHERE task_id=? LIMIT 1 OFFSET 1)
- AND NOT EXISTS(SELECT 1 FROM task_owner_notes WHERE task_id=? AND state<>'deleted')`, task.ID, task.ID).Scan(&simple)
-	if err != nil || !simple {
-		return header, false, err
+func archiveRunBoundary(end int, boundary string) (int, int64, error) {
+	if boundary == "" {
+		return end, math.MaxInt64, nil
 	}
-	p := runItemPage{before: math.MaxInt64, older: boundary != ""}
-	if p.older {
-		p.before, err = strconv.ParseInt(strings.TrimPrefix(boundary, "r."), 10, 64)
-		if err != nil || p.before <= 0 {
-			return header, false, ErrRejected
+	fields := strings.Split(boundary, ".")
+	if len(fields) == 2 && fields[0] == "r" { // previous single-run reader
+		n, err := strconv.ParseInt(fields[1], 10, 64)
+		if err == nil && n > 0 {
+			return end, n, nil
 		}
 	}
-	f, err := s.buildTaskFeed(header, task, false, &p)
-	if errors.Is(err, errArchiveChanged) {
-		return header, false, nil
+	if len(fields) == 3 && fields[0] == "m" {
+		ord, err := strconv.Atoi(fields[1])
+		n, nerr := strconv.ParseInt(fields[2], 10, 64)
+		if err == nil && nerr == nil && ord >= 0 && ord <= end && n >= 0 {
+			return ord, n, nil
+		}
 	}
+	return 0, 0, ErrRejected
+}
+
+func (s *Store) archivedRunPage(header TaskFeed, task Task, pos feedPosition, boundary string) (TaskFeed, bool, error) {
+	var notes bool
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM task_owner_notes WHERE task_id=? AND state<>'deleted')`, task.ID).Scan(&notes); err != nil || notes {
+		return header, false, err
+	}
+	ord, before, err := archiveRunBoundary(pos.Ordinal, boundary)
 	if err != nil {
 		return header, false, err
 	}
-	latest, err := s.feedPosition(task.ID)
-	if err != nil {
-		return header, false, err
-	}
-	if latest != pos {
-		return header, false, nil
-	}
-	// The leading task and possible resumed input are emitted once, on
-	// the oldest page. One extra journal row proves there is an older page.
-	first := 1
-	if len(f.Items) > 1 && f.Items[1].Kind == "answer" {
-		first++
-	}
-	start := 0
-	if len(p.seq) == 61 {
-		start = first + 1
-	}
-	used := 0
-	for i := len(f.Items) - 1; i >= start; i-- {
-		data, err := json.Marshal(f.Items[i])
+	var chunks [][]FeedItem
+	count, used := 0, 64
+	for {
+		page := runItemPage{ordinal: ord, before: before}
+		feed, err := s.buildTaskFeed(header, task, false, &page)
 		if err != nil {
 			return header, false, err
 		}
-		if i < len(f.Items)-1 && used+len(data) > localPageBytes && i >= first && i < first+len(p.seq) {
-			start = i + 1
+		start, floor := len(feed.Items), 0
+		if page.journalRows == 61 {
+			// Keep one row of lookahead between this page and older journal rows.
+			floor = page.journalStart + 1
+		}
+		for start > floor && count < 64 {
+			raw, err := json.Marshal(feed.Items[start-1])
+			if err != nil {
+				return header, false, err
+			}
+			if count > 0 && used+len(raw)+1 > localPageBytes {
+				break
+			}
+			used += len(raw) + 1
+			count++
+			start--
+		}
+		if start < len(feed.Items) {
+			chunks = append(chunks, feed.Items[start:])
+		}
+		if start > 0 {
+			cut := before
+			if start < len(feed.Items) {
+				cut = page.keys[start]
+			}
+			header.HistoryBefore = fmt.Sprintf("m.%d.%d", page.ordinal, cut)
 			break
 		}
-		used += len(data) + 1
-	}
-	if start > 0 {
-		cut := p.seq[start-first-1] + 1
-		if start-first < len(p.seq) {
-			cut = p.seq[start-first]
+		if !page.previous {
+			break
 		}
-		f.HistoryBefore = "r." + strconv.FormatInt(cut, 10)
-		f.Items = f.Items[start:]
+		ord, before = page.ordinal-1, math.MaxInt64
+		if count == 64 || used >= localPageBytes {
+			header.HistoryBefore = fmt.Sprintf("m.%d.%d", ord, before)
+			break
+		}
 	}
-	return f, true, nil
+	latest, err := s.feedPosition(task.ID)
+	if err != nil || latest != pos {
+		return header, false, err
+	}
+	header.Items = make([]FeedItem, 0, count)
+	for i := len(chunks) - 1; i >= 0; i-- {
+		header.Items = append(header.Items, chunks[i]...)
+	}
+	return header, true, nil
 }

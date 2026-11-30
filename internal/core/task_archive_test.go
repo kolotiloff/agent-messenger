@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -171,6 +173,62 @@ func TestArchivedTranscriptPageWalk(t *testing.T) {
 	}
 	if page, err := f.st.ArchivedTaskPage(id, "64", "stale"); err != nil || page.HistoryState != "changed" {
 		t.Fatalf("stale cursor: %v %v", page.HistoryState, err)
+	}
+}
+
+// The indexed walk and the canonical feed must agree even when terminal
+// records or the resumed prompt occupy an entire byte-limited page.
+func TestArchivedRunBoundaries(t *testing.T) {
+	f := newTaskFixture(t)
+	id := f.start(t, "run-pages", "codex", "First")
+	r := f.launch(t, id, "019a0000-0000-7000-8000-000000000001")
+	f.dispose(t, r, DispositionReport, "Held")
+	if _, err := f.st.FinishTaskRun(r.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	for i, kind := range []string{"note", "answer", "continue"} {
+		key := "run-" + strconv.Itoa(i)
+		_, err := f.st.db.Exec(`INSERT INTO task_runs(id,task_id,ordinal,kind,input,receipt,state,created_at)
+ VALUES(?,?,?,?,?,?,'finished',?)`, key, id, i+2, kind, strings.Repeat("a", localPageBytes), key, now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == "note" {
+			continue
+		}
+		_, err = f.st.db.Exec(`WITH RECURSIVE n(i) AS(VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<75)
+ INSERT INTO task_run_items(run_id,seq,kind,title,text,description,created_at)
+ SELECT ?,i,'text','commentary','message '||i,'','2026-01-01T00:00:01Z' FROM n`, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.st.db.Exec(`UPDATE task_runs SET state='failed',disposition='report',disposition_text=?,detail='failure' WHERE id=?`, strings.Repeat("r", localPageBytes), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := f.st.TaskFeed(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, version string
+	var got []FeedItem
+	for i := 0; ; i++ {
+		page, err := f.st.ArchivedTaskPage(id, before, version)
+		if err != nil || len(page.Items) == 0 || len(page.Items) > 64 || i > len(all.Items) {
+			t.Fatalf("page %d: %d items, %v", i, len(page.Items), err)
+		}
+		got = append(page.Items, got...)
+		before, version = page.HistoryBefore, page.HistoryVersion
+		if before == "" {
+			break
+		}
+		if !strings.HasPrefix(before, "m.") {
+			t.Fatalf("expected indexed run cursor, got %s", before)
+		}
+	}
+	if !reflect.DeepEqual(got, all.Items) {
+		t.Fatalf("archive walk differs from canonical feed (%d vs %d items)", len(got), len(all.Items))
 	}
 }
 

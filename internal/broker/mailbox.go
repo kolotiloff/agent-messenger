@@ -158,6 +158,11 @@ func (b *Broker) Inbox(peer string, after int64) ([]Message, error) {
 	if _, err := b.db.Exec(`DELETE FROM messages WHERE recipient=? AND seq<=?`, peer, after); err != nil {
 		return nil, err
 	}
+	return b.peekInbox(peer, after)
+}
+
+// peekInbox reads the same ordered batch without acknowledging any sequence.
+func (b *Broker) peekInbox(peer string, after int64) ([]Message, error) {
 	rows, err := b.db.Query(`SELECT seq,sender,op_id,body,created_at FROM messages WHERE recipient=? AND seq>? ORDER BY seq LIMIT ?`, peer, after, InboxBatch)
 	if err != nil {
 		return nil, err

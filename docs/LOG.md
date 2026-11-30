@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-156 / T-406 — Live route timing and unread watch batches
+
+Codex measured two routes to the installed broker with authenticated status reads. [PR 307](https://github.com/kolotiloff/kotel/pull/307) adds read-only batches to inbox watches and indexed pages across local continuations. The [report](reports/2026-11-30-transcript-latency.md) records route variability, the connection reuse probe, the archive stress case and remaining physical acceptance.
+
 ## 2026-11-30 — T-156 / T-406 — Retained transcripts and event latency
 
 Codex implemented PC3 read recovery, local snapshots and retained grants, shared subscriptions, paged finished histories and coordinator event wake. Verified the slower TLS case, multiple readers, a disconnected executor and reader revocation on an isolated three-client network. See the [route timings and acceptance checklist](reports/2026-11-30-transcript-latency.md). Physical acceptance and release remain open.
