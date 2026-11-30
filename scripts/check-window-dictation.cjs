@@ -168,7 +168,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await voiceSwitch.click();
     await models(ready);
     await page.locator('#settings-close').click();
-    assert.equal(await mic.isEnabled(),true);
+    await mic.locator('xpath=self::button[not(@disabled) and not(@aria-disabled="true")]').waitFor();
     await answer.fill('До после');
     await answer.press('Meta+Shift+KeyD');
     const held=await last();

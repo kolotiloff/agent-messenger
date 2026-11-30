@@ -641,6 +641,7 @@
   const workspacePane=id=>taskPanes.get(id)||filePanes.get(id);
   const workspacePanes=()=>[...taskPanes.values(),...filePanes.values()];
   const savePaneTree=()=>remember('kotel-pane-layout',JSON.stringify(trimPaneTree(paneTree,new Set(taskPanes.keys()))));
+  const restartOutcome='the client restarted during this run; the outcome is unknown and nothing is retried';
   const restartLabel=()=>tr('Клиент перезапустился во время работы; результат неизвестен');
   let paneBoard=null,paneStrip=null,paneToolbar=null,paneGrid=null,paneActive=null,paneDragging=null;
   let pendingPaneSwitch=null;
@@ -5504,10 +5505,6 @@
       return true;
     }
     if(next.classList.contains('am-turn-progress')){
-      const mark=previous.querySelector('.am-activity-mark');
-      const nextMark=next.querySelector('.am-activity-mark');
-      if(mark&&!nextMark)mark.remove();
-      if(!mark&&nextMark)previous.prepend(nextMark);
       const label=previous.lastElementChild;
       label.className=next.lastElementChild.className;
       if(label.textContent!==next.lastElementChild.textContent){
@@ -6158,15 +6155,10 @@
           if(direct){group=null;continue;}
           note=chatStatus(tr('Отчёт отправлен координатору'));
         }
-        else if(it.kind==='question'){
-          const owner=it.audience==='owner';
-          const waiting=index===items.length-1&&t.state===(owner?'waiting_owner':'waiting_coordinator');
-          waitingQuestion=waiting;
-          if(owner){
-            const label=waiting?tr('Ожидает ответа'):tr('Вопрос исполнителя');
-            const caption=direct?label:tr('{status}, координатор не видит вопрос').replace('{status}',()=>label);
-            note=chatStatus(caption,waiting?'am-question-wait am-status-wait':'');
-          }else note=chatStatus(tr('Вопрос координатору'),'am-status-wait');
+        else if(it.audience==='owner')note=chatStatus(direct?tr('Вопрос вам'):tr('Вопрос вам, координатор его не видит'),'am-status-wait');
+        else note=chatStatus(tr('Вопрос координатору'),'am-status-wait');
+        if(it.verified&&it.kind==='question'&&index===items.length-1){
+          waitingQuestion=t.state===(it.audience==='owner'?'waiting_owner':'waiting_coordinator');
         }
         if(it.verified){
           if(taskSidebarPreview)note.title=relativeWhen(it.at,true);
@@ -6180,9 +6172,7 @@
         group=null;
         const cancelled=it.state==='cancelled';
         const overloaded=it.state==='failed'&&capacityFailure(it.text);
-        const busy=it.state==='failed'&&/thread-store conflict:[^\r\n]+already has an active writer/i.test(it.text||'');
-        const failedTitle=busy?tr('Не удалось продолжить чат'):overloaded?tr('Завершение запуска не подтверждено'):
-          !direct&&t.remote&&!t.remote.from?tr('Задача не выполнена'):tr('Запуск завершился с ошибкой');
+        const failedTitle=overloaded?tr('Завершение запуска не подтверждено'):!direct&&t.remote&&!t.remote.from?tr('Задача не выполнена'):tr('Запуск завершился с ошибкой');
         const text={failed:failedTitle,blocked:t.remote&&!t.remote.from?tr('Задача заблокирована: результат на другом компьютере неизвестен'):tr('Задача заблокирована: процесс не завершился полностью'),interrupted:restartLabel(),continue_refused:tr('Не удалось продолжить сессию')}[it.state]||it.state;
         const line=cancelled?chatStatus(tr('Работа остановлена')):chatStatus(text,'am-status-bad');
         if(taskSidebarPreview)line.title=connectionTimestamp(it.at);
@@ -6190,9 +6180,8 @@
         if(cancelled){host.append(line);continue;}
         const note=chatStatus(undefined,'am-status-outcome');
         note.append(line);
-        const why=busy?tr('Сессия Codex уже используется в другом окне или процессе'):
-          (t.remote&&!t.remote.from&&refusalText(it.text,t.remote.name))||failureText(it.text,direct);
-        if(why)note.append(el('p',why));
+        const why=(t.remote&&!t.remote.from&&refusalText(it.text,t.remote.name))||failureText(it.text,direct);if(why)note.append(el('p',why));
+        if(it.text&&it.text!==restartOutcome)note.append(el('p',it.text,'am-small am-muted'));
         host.append(note);
       }
     }
@@ -6296,7 +6285,7 @@
   }
   function turnProgress(t,lastKind,commandVisible,hasOutput,quiet,waitingQuestion){
     if(!activeStates.includes(t.state)||taskUnreachable(t)||(waitingQuestion&&!stopProgress(t)))return null;
-    let text,working=false,showMark=false;
+    let text,working=false;
     if(!online)text=tr('Клиент недоступен');
     else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch){
       const [status,style]=taskStatus(t);
@@ -6313,11 +6302,9 @@
       else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')return null;
       else if(hasOutput)return null;
       else text=tr('Ожидаем ответ');
-      showMark=true;
     }
     const progress=chatStatus(undefined,'am-turn-progress');
     progress.dataset.feedKey='phase';
-    if(showMark)progress.append(activityMark());
     progress.append(el('span',text,'am-turn-phase'+(working?' am-activity-sweep':'')));
     progress.setAttribute('role','status');
     if(t.quiet?.final_at&&quiet?.dataset.showAfter)progress.dataset.hideAfter=quiet.dataset.showAfter;
@@ -6349,7 +6336,7 @@
     if(capacityFailure(text))return tr('Модель перегружена. Провайдер не подтвердил завершение хода.');
     if(/not signed in/.test(text))return tr('Агент не вошёл в аккаунт на этом компьютере. Войдите на вкладке «Агенты».');
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
-    if(/different conversation/.test(text))return tr('Kotel не смог подтвердить сессию агента');
+    if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
     if(/did not report a successful end/.test(text))return tr('Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.');
     if(/the agent finished without a final reply/.test(text))return tr('Агент завершил ход без ответа.');

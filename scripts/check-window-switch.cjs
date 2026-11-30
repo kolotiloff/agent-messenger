@@ -352,48 +352,6 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await deliveryCaption.isVisible(), true);
       assert.equal(await thread.locator('.am-outgoing .am-chat-status').count(), 0);
       assert.equal(await thread.getByText('Ответ записан. Исполнитель продолжит в той же сессии.', {exact: true}).count(), 0);
-      const ownerQuestion = {kind:'question', audience:'owner', verified:true, text:'Проверить также Windows?', at:chunkAt, run:1};
-      liveChunks.push(ownerQuestion);
-      tasks.Frame[0].state = 'waiting_owner';
-      await page.evaluate(() => window.messengerRefresh());
-      const openQuestion = thread.locator('.am-chat-status.am-status-wait').getByText('Ожидает ответа', {exact:true});
-      await openQuestion.waitFor();
-      const questionColor = await openQuestion.evaluate(node => getComputedStyle(node).color);
-      const waitColor = await openQuestion.evaluate(node => {
-        const reference = document.createElement('span');
-        reference.style.color = 'var(--am-wait)';
-        node.append(reference);
-        const color = getComputedStyle(reference).color;
-        reference.remove();
-        return color;
-      });
-      assert.equal(questionColor, waitColor);
-      assert.equal(await thread.locator('.am-turn-progress').count(), 0);
-      liveChunks.push({kind:'answer', author:'owner', text:'Да, проверь Windows.', at:followupAt, run:2});
-      tasks.Frame[0].state = 'running';
-      await page.evaluate(() => window.messengerRefresh());
-      await thread.getByText('Вопрос исполнителя', {exact:true}).waitFor();
-      assert.equal(await openQuestion.count(), 0);
-      const unverified = 'the agent answered in a different conversation than the one Messenger started';
-      liveChunks.push(
-        {kind:'outcome',state:'failed',run:2,at:chunkAt,text:unverified},
-        {kind:'outcome',state:'failed',run:3,at:chunkAt,text:unverified+'; CLI error output: \u001b[31mERROR\u001b[0m thread-store conflict: thread [id] already has an active writer'},
-      );
-      await page.evaluate(() => window.messengerRefresh());
-      await thread.getByText('Сессия Codex уже используется в другом окне или процессе',{exact:true}).waitFor();
-      assert.equal(await thread.getByText('Не удалось продолжить чат',{exact:true}).count(),1);
-      assert.equal(await thread.getByText('Kotel не смог подтвердить сессию агента',{exact:true}).count(),1);
-      assert.doesNotMatch(await thread.innerText(),/CLI error output|thread-store conflict|\u001b/);
-      if (shots) {
-        for (const [kind, label] of [['busy', 'Сессия Codex уже используется'], ['unverified', 'Kotel не смог подтвердить']]) {
-          await thread.locator('.am-status-outcome').filter({hasText:label})
-            .screenshot({path:path.join(shots,`chat-error-${kind}-${scheme}.png`)});
-        }
-      }
-      liveChunks.splice(-4);
-      await page.evaluate(() => window.messengerRefresh());
-      await waiting.waitFor();
-      assert.equal(await thread.locator('.am-turn-progress .am-activity-mark').count(),1);
       const tooltip = page.locator('.am-button-tooltip:popover-open');
       const tooltipSurface = () => tooltip.evaluate(node => {
         const style=getComputedStyle(node);
@@ -461,9 +419,6 @@ const shots = process.env.SCREENSHOT_DIR;
       liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
       const thinking = thread.getByRole('status').filter({hasText: 'Думаю'});
       await thinking.locator('.am-activity-sweep').waitFor();
-      const thoughtMark = thinking.locator('.am-activity-mark');
-      assert.equal(await thoughtMark.isVisible(),true);
-      assert.match(await thoughtMark.evaluate(node=>getComputedStyle(node).maskImage),/activity-mark\.png/);
       const coordinatorMark = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).getByRole('img', {name: 'Координатор'});
       await coordinatorMark.waitFor();
       assert(await coordinatorMark.evaluate(node => node.nextElementSibling?.matches('.am-provider-icon')));

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-411 / T-415 / T-417 — Restore existing status presentation
+
+Codex restored the question caption, turn progress appearance, and outcome text to main at the owner's request. No composer notification or delivery mockups were applied. Draft PR 309 retains the microphone, conversation loading, earlier history pagination, and unified hover hints.
+
 ## 2026-11-30 — T-413 — Use the activity mark when opening chats
 
 Codex replaced the spinner and visible loading caption with the shared muted activity mark when opening conversations. The accessible status label, shared-chat error and retry, and previous conversation during a slow switch remain available. [Draft PR 309](https://github.com/kolotiloff/kotel/pull/309).
