@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 uses the compact chat activity layout for every conversation. The Settings control and its native and split-pane preference wiring are gone. Older saved selections do not affect the transcript. Local 1.0.18 preview build 211 combines this with the changes from build 210.
+
 T-397 keeps command glyphs muted on hover and keyboard focus and improves the moving highlight on active chat captions. The focused fixture verifies stable icon strokes and animated text in Chromium and WebKit. Local 1.0.18 preview build 210 includes these changes with the updated connected-tool glyph and the T-404 queue-caption fix.
 
 T-397 refreshes the activity glyphs and the task Stop button. Chat glyphs use an 18 px box and an 8 px caption gap. Each expanded activity group has one continuous leading rule. Built-in coordinator tools use localized captions in new and saved transcripts. Other connected tools use a readable form of the tool name. Chromium and WebKit verified the activity box, group disclosure and labels. Local 1.0.18 preview build 207 includes these changes with T-401 and T-404.
@@ -16,7 +18,7 @@ T-397 uses commas in command and action counts that include errors. Completed St
 
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.
 
-T-397 is in review on `codex/t397-coordinator-chat-display`. Compact remains the default and shows the latest action in the running group's heading. An active shell command keeps its timer. A coordinator wait appears in the heading when the event arrives, and the worker app server sends one event when the wait begins. Older completed groups use activity summaries. Detailed identifies the active parallel command and starts completed work closed. Stages keeps live progress visible and shows the worker's plan when available. Its completed disclosure contains the action rows. A worker context-compaction event has its own status row.
+T-397 is in review on `codex/t397-coordinator-chat-display`. The compact layout shows the latest action in the running group's heading. An active shell command keeps its timer. A coordinator wait appears in the heading when the event arrives, and the worker app server sends one event when the wait begins. Older completed groups use activity summaries. A worker context-compaction event has its own status row.
 
 The local 1.0.18 window preview build 206 uses source `5fef2c58793f0714c1303511e0c3efdb852b9eee` with T-401 at `e30b6bd4b7e5e202552f61ef680bf8b27a41cfa4` and T-404 at `05201153f64b03c3d6b6c1887785180180ea05da`. The app signature and archive checksum passed. The preview opened an existing remote coordinator chat through the installed background client and displayed the wait in a closed group. The isolated owner-note and coordinator-feed tests passed. Live message recall, coordinator detection in the installed background client and a first wait from the new worker stream remain unverified in the existing chat.
 

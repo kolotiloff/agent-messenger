@@ -1186,9 +1186,9 @@ A saved report takes over the terminal reply block while the worker exits. The w
 
 Show the selected model in the task row and executor chat from launch. As soon as the worker reports a model, both labels use that model. The chat tooltip identifies the selected or reported value. This updates the task display behavior in T-281.
 
-## D-302 — Choose how chat work is displayed
+## D-302 — Use one compact chat activity display
 
-Compact is the default window preference. Each mode uses the same saved feed, keeps live progress messages in order, groups repeated waits and keeps the final reply outside the work disclosure. Detailed adds a separate caption for the active parallel command. Completed work starts collapsed. Stages shows a checklist when the worker emits a structured plan and opens completed work directly to its action rows. Command details remain available from their rows. Context compaction is kept in sequence when the worker emits it.
+On 2026-11-30 the owner chose the compact display as the only chat activity layout and removed the settings choice. Ignore saved display preferences from earlier versions. Keep live progress and context-compaction events in order, show the current action or command timer in the group heading, and keep completed work available in collapsed disclosures above the final reply. Command details remain available from their rows.
 
 ## D-303 — Match the painted size of chat activity glyphs
 

@@ -1,4 +1,4 @@
-// Exercises the three chat-work presentations with a fictional worker feed.
+// Exercises compact chat work with a fictional worker feed.
 const {strict: assert} = require('node:assert');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -27,7 +27,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const preferenceWrites = [];
     await page.exposeFunction('saveWorkPreference', value => { preferenceWrites.push(value); });
     await page.addInitScript(() => {
-      window.messengerPreferences = {};
+      window.messengerPreferences = {'kotel-chat-work-display':'stages'};
+      localStorage.setItem('kotel-chat-work-display','detailed');
       window.webkit = {messageHandlers:{windowPreference:{postMessage:message=>window.saveWorkPreference(message)}}};
     });
     await context.route('**/*', async route => {
@@ -55,14 +56,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
     };
-    const choose = async label => {
-      await openSettings();
-      await page.locator('#settings-dialog').getByRole('button',{name:'Ход работы в чате'}).click();
-      await page.getByRole('option',{name:label,exact:true}).click();
-      await page.locator('#settings-close').click();
-    };
     await thread.getByText('Check the commands.',{exact:true}).waitFor();
-    assert.equal(await page.locator('#chat-work-select').inputValue(),'compact');
+    await openSettings();
+    await page.locator('#settings-dialog').waitFor();
+    assert.equal(await page.locator('#settings-dialog').getByText('Ход работы в чате',{exact:true}).count(),0);
+    await page.locator('#settings-close').click();
     items.push(plan('in_progress',2),
       openCommand('list','ls docs','list:docs'),finish('list','',6),
       openCommand('search','rg --files'),finish('search','',6),
@@ -85,35 +83,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       animation.play();
       return result;
     }),['100% 0px','50% 0px','text','rgba(0, 0, 0, 0)']);
-    assert.equal(await thread.locator('.am-work-plan').count(),0);
+    assert.equal(await thread.getByText('Проверить два шага',{exact:true}).count(),0);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await sweep.evaluate(label=>getComputedStyle(label).animationName),'none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     items.push(item('tool',9,{title:'kotel.wait'}),item('tool',9,{title:'kotel.wait'}));
     const waitHeading=thread.locator('.am-tool-group > summary').filter({hasText:/^Ожидание события$/});
     await waitHeading.waitFor();
     const waitGroup=waitHeading.locator('..');
     assert.equal(await waitGroup.evaluate(group=>group.open),false);
 
-    await choose('Подробно');
-    await thread.getByText('Запущено 2 команды',{exact:true}).waitFor();
-    await thread.getByText('Выполняется Проверка локального окна',{exact:true}).waitFor();
-    assert.equal(await thread.locator('.am-tool-group .am-tool-timer').count(),0);
-    await choose('По этапам');
-    await thread.getByRole('list',{name:'План работы'}).waitFor();
-    await thread.getByText('Выполняются 2 команды',{exact:true}).waitFor();
-    await thread.getByText('Found the instructions.',{exact:true}).waitFor();
-    assert.equal(await history.count(),0);
-    assert.equal(await thread.locator('[role=status].am-activity-sweep').count(),1);
-    const activePlan=thread.getByRole('img',{name:'В работе',exact:true});
-    await activePlan.waitFor();
-    assert.equal(await activePlan.evaluate(icon=>getComputedStyle(icon).animationName),'am-spin');
-    assert.notEqual(await activePlan.evaluate(icon=>getComputedStyle(icon).strokeDasharray),'none');
-    await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal(await activePlan.evaluate(icon=>getComputedStyle(icon).animationName),'none');
-    assert.equal(await sweep.evaluate(label=>getComputedStyle(label).animationName),'none');
-    await page.emulateMedia({reducedMotion:'no-preference'});
     const summary=history.locator(':scope > summary');
     const groups=thread.locator('.am-tool-group');
     const commandGroup=groups.nth(1);
-    if (!(await commandGroup.evaluate(group=>group.open))) await commandGroup.locator(':scope > summary').click();
+    await waitHeading.click();
     await commandGroup.getByText('Выполнить команду sleep',{exact:true}).first().waitFor();
     const commandLabel=commandGroup.getByText('Выполнить команду sleep',{exact:true}).first().locator('..');
     const stroke=label=>label.locator('.am-activity-glyph').evaluate(icon=>getComputedStyle(icon).stroke);
@@ -128,12 +111,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const icons=group=>group.locator('summary .am-activity-glyph path:first-child').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
     const testIcon='M9 3.8h6m-4.6 0v6.1l-4.8 7.4c-.8 1.3.1 2.9 1.7 2.9h9.4c1.6 0 2.5-1.6 1.7-2.9l-4.8-7.4V3.8';
     const readIcon='M12 6c-1.5-1.4-4.3-2-7.3-1.3-.7.2-1.2.8-1.2 1.5v10.4c0 .9.8 1.6 1.7 1.4 2.9-.5 5.1.2 6.8 1.6 1.7-1.4 3.9-2.1 6.8-1.6.9.2 1.7-.5 1.7-1.4V6.2c0-.7-.5-1.3-1.2-1.5-3-.7-5.8-.1-7.3 1.3Zm0 0v13 M6.7 8.5h2.2';
-    assert.deepEqual(await icons(commandGroup),[testIcon,terminal,testIcon]);
+    const [waitIcon,...commandIcons]=await icons(commandGroup);
+    assert.deepEqual(commandIcons,[terminal,testIcon]);
     assert.deepEqual(await icons(groups.first()),[readIcon,'M3.5 8.2V7.1a2.2 2.2 0 0 1 2.2-2.2h3l2.2 2.5h6.9A2.2 2.2 0 0 1 20 9.6v7.2a2.3 2.3 0 0 1-2.3 2.3H6.5a3 3 0 0 1-3-3z M3.7 11.1h16.1',
       'M4.4 10.2a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0Z M14.8 14.5l4.6 4.4',
       readIcon]);
     await commandGroup.getByText('Думал 2 с',{exact:true}).waitFor();
-    assert.equal(await commandGroup.getByText('Ожидание события',{exact:true}).count(),2);
+    assert.equal(await commandGroup.locator('.am-tool-group-steps').getByText('Ожидание события',{exact:true}).count(),2);
     await commandGroup.locator(':scope > summary').click();
     assert.equal(await thread.getByText('Думал 2 с',{exact:true}).isVisible(),false);
     items.push(finish('first','',10),finish('second','failed',11),plan('completed',12),
@@ -147,14 +131,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       item('text',13,{title:'final_answer',text:'Both commands finished.'}));
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
     assert.equal(await history.count(),1);
-    assert.match(await summary.innerText(),/ожидание события.*1 ошибка, \d+ с$/i);
+    assert.match(await summary.innerText(),/^Ход работы \d+ с$/);
+    assert.equal(await history.evaluate(details=>details.open),false);
     await summary.click();
-    assert.equal(await thread.getByRole('img',{name:'Выполнено',exact:true}).count(),1);
-    assert.equal(await history.locator('.am-tool-group').count(),0);
     await history.getByText('Контекст сжат',{exact:true}).waitFor();
-    await choose('Подробно');
     const failedGroupSummary=commandGroup.locator(':scope > summary');
-    await summary.click();
     assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
     await commandGroup.locator(':scope > summary').click();
     await history.getByText('Ошибка команды',{exact:true}).waitFor();
@@ -181,6 +162,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await unknownToolIcon.getAttribute('d'),terminal);
     assert.equal(new Set(allActionIcons).size,12);
     const integrationIcon=otherTools.getByText('Read note',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
+    assert.equal(await integrationIcon.getAttribute('d'),waitIcon);
     assert.equal(await integrationIcon.getAttribute('d'),'M8.8 6h3.5v12H8.8m3.5-6h3.1 M4.65 3.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z M4.65 15.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z M16.65 9.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z');
     await summary.click();
     items.push(item('report',14,{text:'Both commands finished.',verified:true}));
@@ -191,17 +173,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await thread.getByText('Both commands finished.',{exact:true}).count(),1);
     assert.equal(await history.evaluate(details=>details.open),false);
     assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
-    await choose('Компактно');
-    assert.match(await summary.innerText(),/^Ход работы \d+ с$/);
-    assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
-    assert.equal(await history.locator('.am-work-plan').count(),0);
-    assert.deepEqual(preferenceWrites.filter(entry=>entry.key==='kotel-chat-work-display').map(entry=>entry.value),['detailed','stages','detailed','compact']);
-    await choose('По этапам');
     await page.reload();
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
-    assert.equal(await page.locator('#chat-work-select').inputValue(),'stages');
+    assert.match(await summary.innerText(),/^Ход работы \d+ с$/);
+    assert.equal(await history.evaluate(details=>details.open),false);
+    assert.equal(await history.getByText('Проверить два шага',{exact:true}).count(),0);
+    assert.equal(preferenceWrites.some(entry=>entry.key==='kotel-chat-work-display'),false);
     assert.deepEqual(browserErrors,[]);
-    console.log('Chat work modes, disclosures, plan updates, single reply, and preference persistence passed');
+    console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {
     await browser.close();
   }
