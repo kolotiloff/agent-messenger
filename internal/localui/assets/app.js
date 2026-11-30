@@ -4267,7 +4267,7 @@
     folder:{icon:['M3 7h7l2 2h9v10H3z']},
     edit:{icon:['M4 20l4-1L20 7l-3-3L5 16zM15 6l3 3']},
     script:{icon:['M4 5h16v14H4zM7 9l3 3-3 3m5 0h5']},
-    test:{icon:['M4 12l5 5L20 6']},
+    test:{icon:['M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8']},
     tool:{icon:['M8 7l-5 5 5 5m8-10 5 5-5 5']},
     command:{icon:['M4 5h16v14H4zM7 9l3 3-3 3m5 0h5']},
   };
@@ -4279,7 +4279,11 @@
   }
   // Recognize a few common forms. Anything ambiguous keeps a neutral label.
   // The text is display data only and is never evaluated.
-  function commandAction(raw){
+  function commandAction(raw,activity){
+    const [,operation,target]=/^(read|search|list):(.*)$/.exec(activity||'')||[];
+    if(operation==='read')return ['read',actionTitle(tr('Прочитать файл'),actionFile(target))];
+    if(operation==='search')return ['search',actionTitle(tr('Поиск по запросу'),target)];
+    if(operation==='list')return ['folder',actionTitle(tr('Посмотреть файлы в папке'),target)];
     const first=commandText(raw.trim()).split(/\r?\n/,1)[0].trim();
     const words=(first.match(/'(?:[^']*)'|"(?:\\.|[^"\\])*"|&&|\|\||[|;&]|[^\s"'|;&]+/g)||[])
       .map(word=>/^(?:'[^']*'|"(?:\\.|[^"\\])*")$/.test(word)?word.slice(1,-1):word);
@@ -4340,14 +4344,14 @@
     return (active?tr('Выполняется {command}'):tr('Выполнено {command}')).replace('{command}',()=>short);
   }
   function isCommandTool(name){return ['bash',"команда",'shell'].includes(name);}
-  function toolAction(it){
+  function toolAction(it,activity){
     const name=(it.title||'').toLowerCase();
     const raw=it.text||'';
     const target=raw.split('\n',1)[0];
     let kind,label;
     // Names in old feed records include fixed Russian titles.
     if(isCommandTool(name)){
-      [kind,label]=commandAction(raw);
+      [kind,label]=commandAction(raw,activity);
     }else if(name==='read'||name==='readfile'){
       kind='read';label=actionTitle(tr('Прочитать файл'),actionFile(target));
     }else if(['edit','multiedit','write',"изменение файлов","applied_file_change"].includes(name)){
@@ -4387,7 +4391,7 @@
   }
   function toolLine(it,action){
     const isShell=isCommandTool((it.title||'').toLowerCase());
-    const icon=svgIcon(actionKinds[isShell?'command':action.kind].icon);
+    const icon=svgIcon(actionKinds[action.kind].icon);
     icon.classList.add('am-action-icon');
     const row=el(it.text?'details':'div',undefined,'am-tool');
     const label=el(it.text?'summary':'div',undefined,'am-action-label');
@@ -5239,15 +5243,16 @@
     const liveIndices=[...live],lastLive=liveIndices.at(-1);
     const commandStart=liveIndices.length?Math.min(...liveIndices.map(index=>Date.parse(items[index].at)||Infinity)):0;
     const collectTools=key=>tools??={key,lines:[],commandsOnly:true,reads:0,searches:0,unfinished:0,active:0,start:0,tracked:0,issues:0};
-    const appendTool=(batch,it,key)=>{
-      const action=toolAction(it);
+    const appendTool=(batch,it,key,activity)=>{
+      const action=toolAction(it,activity);
       batch.at??=it.at;
-      batch.icon=action.kind;
+      batch.icon=batch.lines.length===0||batch.icon===action.kind?action.kind:null;
       batch.lines.push(addToolLine(it,'t'+key,action));
       if(action.kind==='read')batch.reads++;
       if(action.kind==='search')batch.searches++;
       batch.commandsOnly&&=isCommandTool((it.title||'').toLowerCase());
       if(batch.commandsOnly&&batch.lines.length===1)batch.command=commandText((it.text||'').trim());
+      return action.kind;
     };
     const flushTools=()=>{
       if(tools?.lines.length||tools?.tracked){
@@ -5291,7 +5296,8 @@
             timer.dataset.commandStart=start;
             heading.append(timer);
           }
-          const icon=svgIcon(actionKinds[commandsOnly?'command':(tools.icon||'tool')].icon);
+          const currentKind=active&&!layered&&live.size===1?tools.activeKind:undefined;
+          const icon=svgIcon(actionKinds[currentKind||tools.icon||(commandsOnly?'command':'tool')].icon);
           icon.classList.add('am-action-icon');
           summary.className='am-tool-group-label';
           summary.append(icon,heading);box.append(summary,...lines);host.append(box);
@@ -5500,7 +5506,7 @@
         batch.at??=it.at;
         if(unfinished.has(index))batch.unfinished++;
         const active=index===lastLive;
-        if(it.text)appendTool(batch,it.commandResult||{title:'Bash',text:it.text},it.sourceIndex);
+        const kind=it.text?appendTool(batch,it.commandResult||{title:'Bash',text:it.text},it.sourceIndex,it.description):undefined;
         if(it.text&&commandIssues.has(index)){
           const issue=commandIssues.get(index);
           batch.lines.at(-1).firstElementChild.append(el('span',issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды'),'am-bad-text'));
@@ -5508,6 +5514,7 @@
         if(active||batch.tracked===1)batch.activity=it.description;
         if(active){
           batch.active++;
+          batch.activeKind=kind;
           batch.activeCommand=shortCommand(it.text);
           batch.start=Number.isFinite(commandStart)?commandStart:0;
         }

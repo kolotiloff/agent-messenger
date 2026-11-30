@@ -20,7 +20,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const item = (kind, seconds, fields) => ({kind, at:at(seconds), run:1, ...fields});
     const report = item('report',2,{text:'Earlier result.',verified:true});
     const items = [item('task',0,{author:'owner',text:'Check the commands.'})];
-    const openCommand = (title, text) => item('command_start',5,{title,text});
+    const openCommand = (title, text, description) => item('command_start',5,{title,text,description});
     const finish = (title, text, seconds) => item('command_end',seconds,{title,text});
     const plan = (status, seconds) => item('tool',seconds,{title:'work_plan',
       text:JSON.stringify([{text:'Проверить два шага',status}])});
@@ -63,7 +63,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     };
     await thread.getByText('Check the commands.',{exact:true}).waitFor();
     assert.equal(await page.locator('#chat-work-select').inputValue(),'compact');
-    items.push(plan('in_progress',2),openCommand('first','sleep 4'),openCommand('second','go test ./internal/localui'));
+    items.push(plan('in_progress',2),
+      openCommand('list','ls docs','list:docs'),finish('list','',6),
+      openCommand('search','rg --files'),finish('search','',6),
+      openCommand('read','head -20 README.md','read:README.md'),finish('read','',6),
+      item('text',7,{title:'commentary',text:'Found the instructions.'}),
+      openCommand('first','sleep 4'),openCommand('second','go test ./internal/localui'));
     await thread.getByText('Выполняются 2 команды',{exact:true}).waitFor();
     assert.equal(await thread.locator('[role=status].am-activity-sweep').count(),1);
     assert.equal(await thread.locator('.am-work-plan').count(),0);
@@ -85,22 +90,26 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.emulateMedia({reducedMotion:'no-preference'});
     const summary=history.locator(':scope > summary');
     await summary.click();
-    const commandGroup=history.locator('.am-tool-group');
+    const groups=history.locator('.am-tool-group');
+    const commandGroup=groups.last();
     if (!(await commandGroup.evaluate(group=>group.open))) await commandGroup.locator(':scope > summary').click();
     await commandGroup.getByText('Выполнить команду sleep',{exact:true}).first().waitFor();
     const terminal='M4 5h16v14H4zM7 9l3 3-3 3m5 0h5';
-    const icons=await commandGroup.locator('summary .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
-    assert.deepEqual(icons,[terminal,terminal,terminal]);
+    const icons=group=>group.locator('summary .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    assert.deepEqual(await icons(commandGroup),[terminal,terminal,'M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8']);
+    assert.deepEqual(await icons(groups.first()),[terminal,'M3 7h7l2 2h9v10H3z',
+      'M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
+      'M4 4h5a3 3 0 0 1 3 3v13a4 4 0 0 0-4-2H4zM20 4h-5a3 3 0 0 0-3 3v13a4 4 0 0 1 4-2h4z']);
     await commandGroup.locator(':scope > summary').click();
     await summary.click();
     items.push(finish('first','',10),finish('second','failed',11),plan('completed',12),
       item('text',13,{title:'final_answer',text:'Both commands finished.'}));
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
     assert.equal(await history.count(),1);
-    assert.match(await summary.innerText(),/2 действия · 1 ошибка/);
+    assert.match(await summary.innerText(),/5 действий · 1 ошибка/);
     await summary.click();
     assert.equal(await thread.getByRole('img',{name:'Выполнено',exact:true}).count(),1);
-    await history.locator('.am-tool-group > summary').click();
+    await commandGroup.locator(':scope > summary').click();
     await history.getByText('Ошибка команды',{exact:true}).waitFor();
     await summary.click();
     items.push(item('report',14,{text:'Both commands finished.',verified:true}));
