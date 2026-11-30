@@ -528,13 +528,14 @@ const shots = process.env.SCREENSHOT_DIR;
       const sendNow = steerMessage.getByRole('button', {name:'Отправить сейчас', exact:true});
       await sendNow.waitFor();
       await page.mouse.move(0, 0);
-      const queuedActions = steerMessage.locator('.am-message-actions');
+      const queuedActions = steerMessage.locator('.am-message-delivery-footer');
       const recallQueued = steerMessage.getByRole('button', {name:'Вернуть в поле ввода', exact:true});
-      assert.equal(await opacity(queuedActions), '0', 'queued message tools are hidden until interaction');
+      assert.equal(await opacity(queuedActions), '1', 'queue actions stay visible');
+      assert.equal(await recallQueued.isVisible(), true);
       assert.equal(await steerMessage.locator('.am-message-delivery').count(), 0, 'the send action replaces the queue caption');
-      assert.equal(await queuedActions.locator('time').count(), 1);
-      assert.equal(await queuedActions.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
-      assert.equal(await queuedActions.getByRole('button', {name:'Озвучить', exact:true}).count(), 1);
+      assert.equal(await queuedActions.locator('time').count(), 0);
+      assert.equal(await queuedActions.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 0);
+      assert.equal(await queuedActions.getByRole('button', {name:'Озвучить', exact:true}).count(), 0);
       await steerMessage.evaluate(message => {
         const bubble = message.querySelector('.am-outgoing').getBoundingClientRect();
         const footer = message.querySelector('.am-message-queue-actions').getBoundingClientRect();
@@ -542,20 +543,38 @@ const shots = process.env.SCREENSHOT_DIR;
           throw new Error('The short bubble keeps its own width and shares the footer’s right edge.');
         }
       });
-      const sendBackground = () => sendNow.evaluate(button => getComputedStyle(button).backgroundColor);
-      const idleBackground = await sendBackground();
-      assert.equal(idleBackground, 'rgba(0, 0, 0, 0)');
+      const controlCenters = await queuedActions.locator('button').evaluateAll(buttons =>
+        buttons.map(button => {
+          const {top, height} = button.getBoundingClientRect();
+          return top + height / 2;
+        }));
+      assert.equal(controlCenters.length, 2);
+      assert(Math.abs(controlCenters[0] - controlCenters[1]) < 1, 'the two queue controls share a center line');
+      const sendStyle = () => sendNow.evaluate(button => {
+        const {backgroundColor, color} = getComputedStyle(button);
+        return {backgroundColor, color};
+      });
+      const idle = await sendStyle();
+      assert.equal(idle.backgroundColor, 'rgba(0, 0, 0, 0)');
       if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-idle-${engine}-${scheme}.png`)});
       await steerMessage.locator('.am-outgoing').hover();
-      assert.equal(await opacity(queuedActions), '1', 'hover reveals the message tools');
-      assert.equal(await recallQueued.isEnabled(), true);
-      assert.notEqual(await sendBackground(), idleBackground, 'hover over the bubble adds the send button background');
-      if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-hover-${engine}-${scheme}.png`)});
+      assert.deepEqual(await sendStyle(), idle);
+      await sendNow.hover();
+      await sendNow.evaluate(async button => {
+        await Promise.allSettled(button.getAnimations().map(animation => animation.finished));
+      });
+      const hover = await sendStyle();
+      assert.equal(hover.backgroundColor, idle.backgroundColor);
+      assert.notEqual(hover.color, idle.color);
+      if (scheme === 'dark') assert.equal(hover.color, 'rgb(255, 255, 255)');
+      if (shots) {
+        await steerMessage.screenshot({path:path.join(shots, `queue-hover-${engine}-${scheme}.png`)});
+        await page.screenshot({path:path.join(shots, `queue-window-${engine}-${scheme}.png`)});
+      }
       await page.mouse.move(0, 0);
       await page.keyboard.press('Tab');
       await sendNow.focus();
       assert.equal(await sendNow.evaluate(button => button.matches(':focus-visible')), true);
-      assert.equal(await opacity(queuedActions), '1', 'keyboard focus on send reveals the message tools');
       const bubbleWidth = (await steerMessage.locator('.am-outgoing').boundingBox()).width;
       const checkCaption = async text => {
         const caption = steerMessage.getByText(text, {exact:true});
@@ -569,6 +588,7 @@ const shots = process.env.SCREENSHOT_DIR;
       };
       await sendNow.click();
       await checkCaption('Отправляем…');
+      assert.equal(await steerMessage.locator('time').count(), 0);
       assert.equal(await sendNow.count(), 0, 'a sending note cannot be sent again');
       steered.state = 'steer_inflight';
       await page.setViewportSize({width: 330, height: 700});
@@ -580,6 +600,8 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(steerPosts, 1);
       steered.state = 'steered';
       await steerMessage.locator('.am-message-delivery-footer').waitFor({state:'detached'});
+      assert.equal(await steerMessage.locator('time').count(), 1);
+      assert.equal(await steerMessage.getByRole('button', {name:'Скопировать сообщение'}).count(), 1);
       tasks.Frame[0].remote = {id:'legacy-peer', name:'ПК-2', worker:'running'};
       const unconfirmed = {kind:'note', state:'sent', author:'owner', text:'Вопрос на старую сборку', at:chunkAt};
       liveChunks.push(unconfirmed);
@@ -660,7 +682,7 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await queuedMessage.isVisible(), true, 'the note remains in the chat until the remote acknowledgement');
       assert.equal(await composer.inputValue(), 'Текущий черновик', 'a queued remote request cannot yet restore the note');
       const copy = queuedMessage.getByRole('button', {name: 'Скопировать сообщение', exact: true});
-      assert.equal(await copy.count(), 1, 'copy remains available while waiting for confirmation');
+      assert.equal(await copy.count(), 0, 'a queued note being recalled has no copy action');
       liveChunks = liveChunks.filter(item => item !== queued);
       await queuedMessage.waitFor({state: 'detached'});
       await page.waitForFunction(() => document.querySelector('#answer-text').value === 'Текущий черновик\n\nСообщение для возврата');

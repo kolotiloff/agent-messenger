@@ -5845,10 +5845,6 @@
       }
       if(showSendNow||alignEnd)footer.classList.add('am-message-queue-actions');
       if(showSendNow){
-        if(remove){
-          actions||=el('div',undefined,'am-message-actions');
-          actions.append(remove);
-        }
         const send=el('button',tr('Отправить сейчас'),'am-message-steer');
         send.type='button';
         send.disabled=remove.disabled=steeringNotes.has(note.note_id);
@@ -5866,8 +5862,7 @@
             if(!steeringNotes.has(note.note_id)&&send.isConnected)send.disabled=remove.disabled=false;
           }
         });
-        if(actions)footer.append(actions);
-        footer.append(send);
+        footer.append(remove,send);
       }else{
         const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
         if(caption)label.title=caption;
@@ -5882,9 +5877,13 @@
       group.classList.add('am-message-with-delivery');
       group.append(footer);
     };
-    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note)=>{
+    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note,awaitingDelivery=false)=>{
       const showSendNow=Boolean(online&&note?.steerable_note);
       const hasFooter=showSendNow||delivery||note&&online;
+      if(showSendNow||awaitingDelivery){
+        if(hasFooter)appendDelivery(group,delivery,null,note,showSendNow);
+        return;
+      }
       const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
       if(at)time.dateTime=at;
       if(taskSidebarPreview){
@@ -5913,17 +5912,15 @@
           reset=setTimeout(()=>{delete copy.dataset.copied;copy.title=label;copy.replaceChildren(svgIcon(copyPaths));status.textContent='';},1500);
         });
         actions.append(time,copy);
-        if((readable||showSendNow)&&text?.trim()&&conversationAudio){
+        if(readable&&text?.trim()&&conversationAudio){
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(hasFooter)appendDelivery(group,delivery,actions,note,showSendNow);
+        if(hasFooter)appendDelivery(group,delivery,actions,note,false);
         else group.append(actions);
       }else{
-        const actions=showSendNow?el('div',undefined,'am-message-actions'):null;
-        if(actions)actions.append(time);
-        else (meta||group).append(time);
-        if(hasFooter)appendDelivery(group,delivery,actions,note,showSendNow);
+        (meta||group).append(time);
+        if(hasFooter)appendDelivery(group,delivery,null,note,false);
       }
     };
     const reportFiles=taskFileSource(t);
@@ -5954,7 +5951,12 @@
       outgoingOccurrences.set(identity,occurrence+1);
       g.dataset.feedKey='outgoing-'+identity+'-'+occurrence;
       if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
-      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,it.author==='owner'&&it.deletable_note&&it.note_id?it:undefined);out.push(g);
+      const ownerNote=it.kind==='note'&&it.author==='owner';
+      const awaitingDelivery=ownerNote&&['pending','queued_remote','steer_requested','steer_inflight',
+        'steer_deferred','steer_unknown','deleting','delete_unknown','undelivered'].includes(it.state);
+      const recallable=ownerNote&&it.deletable_note&&it.note_id?it:undefined;
+      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,recallable,awaitingDelivery);
+      out.push(g);
     };
     const workerGroup=at=>{
       if(group)return group;

@@ -2270,3 +2270,7 @@ Reports for each step are in [reports/](reports/). The handoff is in [HANDOFF.md
 - T-338: The owner clarified that even existing coordinators must eventually use the Kotel name. D-248 records the rollout and the conditions for retiring the transitional identifiers.
 
 - T-337: Published Kotel 1.0.13, build 116, at 13:58 UTC on November 27 in the original repository. The [resumed workflow](https://github.com/kolotiloff/agent-messenger/actions/runs/46011237589) verified the same signed assets on all five native targets. Both Linux remote updates retained pairing. Older stock Mac clients found the bridge on their original channel. Fleet installation and the repository rename are pending.
+
+## 2026-11-30 · T-344 · Simplify queued owner message controls
+
+Keep recall and Send now visible together. Use the existing close icon and a muted text button that brightens on hover and keyboard focus. Show ordinary message actions after delivery.
