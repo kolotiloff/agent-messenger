@@ -409,14 +409,20 @@ const shots = process.env.SCREENSHOT_DIR;
         return [bounds.top - previous.getBoundingClientRect().bottom, next.getBoundingClientRect().top - bounds.bottom];
       });
       await page.mouse.move(1, 1);
-      assert.deepEqual(await turnSpacing(), [32, 40]);
+      assert.deepEqual(await turnSpacing(), [32, 32], 'a live tool row and a command leave the same gap around the reply');
       await bubble.hover();
-      assert.deepEqual(await turnSpacing(), [32, 40], 'showing message actions does not move either turn');
+      assert.deepEqual(await turnSpacing(), [32, 32], 'showing message actions does not move either turn');
       if (shots) {
         await bubble.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
         await page.mouse.move(1, 1);
         await thread.screenshot({path: path.join(shots, `chat-turn-spacing-${scheme}.png`)});
       }
+      const plainReply = 'Подготовил ответ.';
+      liveChunks.splice(-2, 2,
+        {kind: 'note', state: 'sent', author: 'owner', text: bubbleText, at: chunkAt},
+        {kind: 'text', text: plainReply, at: chunkAt, run: 1});
+      await thread.getByText(plainReply, {exact: true}).waitFor();
+      assert.deepEqual(await turnSpacing(), [32, 32], 'a saved outgoing note has the same spacing before a text reply');
       liveChunks.splice(-3);
       const noteDelivery = [
         ['pending', null],

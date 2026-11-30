@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-397 — Equal gaps around outgoing messages
+
+Use the standard desktop message spacing on both sides of outgoing bubbles, including beside live activity. The window fixture passed in Chromium and WebKit for live activity and saved notes followed by worker text.
+
 ## 2026-11-30 — T-156 T-404 — Combine shared task chat and queued-note recall
 
 Integrated shared task transcript paging and text delivery with queued owner-note recall in Mac preview 216. Kept shared-note delivery evidence separate from ordinary owner-note acknowledgements.

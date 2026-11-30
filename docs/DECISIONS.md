@@ -1204,7 +1204,7 @@ Position a newly displayed transcript at its end before the first visible frame.
 
 ## D-307 — Share the gap between chat messages with hover actions
 
-On hover-capable desktop windows, use the space between messages for standalone timestamp and action rows. Separate adjacent groups by 32 px and use 40 px after an outgoing bubble before the next worker group. Activity at the edge of a turn shares the group spacing. Keep delivery captions and recall controls in flow.
+On hover-capable desktop windows, use the space between messages for standalone timestamp and action rows. Separate adjacent groups by 32 px on both sides of outgoing bubbles. Activity at the edge of a turn shares the group spacing. Keep delivery captions and recall controls in flow.
 
 ## D-308 — Read shared task chat on demand
 

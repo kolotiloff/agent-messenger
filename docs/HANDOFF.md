@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 uses the same 32 px gap above and below outgoing bubbles beside live activity or worker replies. Delivery captions and recall controls stay in flow. The Chromium and WebKit fixtures measured both states and verified that hover actions do not move them.
+
 Local Mac preview 216 combines the latest chat display with T-156 shared task transcripts and text routing, and T-404 queued owner-note recall. Shared messages retain their originating computer and delivery state. Owner-note recall uses the executor acknowledgement. The local preview uses the installed background client. Shared chat and remote recall require compatible clients on the participating computers.
 
 T-397 uses a softer reply placeholder gray in the light and dark themes. The readable chat preset keeps its stronger contrast. Local Mac preview 215 contains this change.
