@@ -4268,7 +4268,6 @@
     read:{icon:['M4 4h5a3 3 0 0 1 3 3v13a4 4 0 0 0-4-2H4zM20 4h-5a3 3 0 0 0-3 3v13a4 4 0 0 1 4-2h4z']},
     folder:{icon:['M3 7h7l2 2h9v10H3z']},
     edit:{icon:['M4 20l4-1L20 7l-3-3L5 16zM15 6l3 3']},
-    script:{icon:['M6 3h8l4 4v14H6zM14 3v5h4M10 11v6l5-3z']},
     test:{icon:['M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8']},
     subtask:{icon:['M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM20 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM8 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM6 8v9m0-5h10']},
     plan:{icon:['M5 4h14v16H5zM12 9h4m-4 6h4M8 9h.01M8 15h.01']},
@@ -4295,7 +4294,7 @@
     const executable=actionFile(words[0]).replace(/\.exe$/i,'');
     if(/^(?:python(?:3(?:\.\d+)?)?|node|ruby)$/i.test(executable)){
       const lang=/^python/i.test(executable)?'Python':executable==='node'?'Node.js':'Ruby';
-      return ['script',tr('Запустить скрипт {language}').replace('{language}',lang)];
+      return ['command',tr('Запустить скрипт {language}').replace('{language}',lang)];
     }
     if((executable==='go'&&words[1]==='test')||(executable==='pytest')){
       return ['test',tr('Запустить тесты')];
