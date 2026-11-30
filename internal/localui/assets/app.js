@@ -352,7 +352,6 @@
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('focusable','false');
     for(const d of providerPaths[provider]){const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',d);svg.append(path);}wrap.append(svg);return wrap;
   }
-  function notice(node){const n=$('notice');n.replaceChildren();if(node)n.append(node);n.hidden=!node;}
   let token=location.hash.slice(1)||root.dataset.previewToken||'';
   try{if(token)sessionStorage.setItem('messenger-ui-token',token);else token=sessionStorage.getItem('messenger-ui-token')||'';}catch(_){}
   if(location.hash)history.replaceState(null,'',location.pathname);
@@ -400,18 +399,17 @@
     e.command=shutdownCommand();
     return e;
   }
-  // An error of the owner's action stays at the top until it is closed or
+  // An error of the owner's action stays visible until it is closed or
   // the next action succeeds; the 2 s refresh does not hide it.
   let actionError=null;
   function showError(error){actionError=error?{text:error.message,command:error.command||'',hint:error.hint||''}:null;renderToasts();}
-  // A small chip above the input field, like a chat's status chips.
+  // Use the chat footer for conversation actions and the floating notification
+  // layer elsewhere. Agent setup keeps its own action feedback in the dialog.
   function renderToasts(){
     const box=$('toasts');
-    // An agent action must not report its error inside the hidden Tasks tab.
     if($('agent-setup').open)$('agent-setup').querySelector('.am-dialog-body').prepend(box);
-    else if(tab==='tasks'||(taskSidebarPreview&&tab==='stats'))root.querySelector('.am-chat-footer').prepend(box);
-    else if(taskSidebarPreview)$('settings-dialog').querySelector('.am-settings-views').prepend(box);
-    else root.querySelector('.am-main').insertBefore(box,root.querySelector('[data-screen]'));
+    else if(tab==='tasks')root.querySelector('.am-chat-footer').prepend(box);
+    else $('notices').append(box);
     box.replaceChildren();
     const taskNotice=taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0];
     box.hidden=!actionError&&!taskNotice;
@@ -1828,9 +1826,9 @@
       else closeNotice(notice.key);
     },noticeDuration);
   }
-  function addNotice(key,kind,title,text){
+  function addNotice(key,kind,title,text,action=null){
     if(notices.some(n=>n.key===key)||closedNotices()[key])return;
-    const notice={key,kind,title,text:text||''};
+    const notice={key,kind,title,text:text||'',action};
     notices.push(notice);scheduleNoticeClose(notice);
     while(notices.length>noticeLimit)closeNotice(notices[0].key);
     renderNotices();
@@ -1840,7 +1838,7 @@
     const index=notices.findIndex(n=>n.key===key);
     if(index>=0){clearTimeout(notices[index].timer);notices.splice(index,1);}
     if(title){
-      const notice={key,kind,title,text,action};
+      const notice={key,kind,title,text,action:action&&{label:tr('Обновить'),run:action}};
       notices.push(notice);
       if(kind!=='updating'&&!action)scheduleNoticeClose(notice);
       if(notices.length>noticeLimit)closeNotice(notices[0].key);
@@ -1882,7 +1880,7 @@
     const box=$('notices');if(!box)return;
     // Keep notice controls interactive above the modal backdrop. CSS anchors
     // them to the application viewport in either layer.
-    const layer=$('window-setup-dialog')?.open?$('window-setup-dialog'):$('settings-dialog').open?$('settings-dialog'):noticeHome;
+    const layer=['window-setup-dialog','settings-dialog','stats-dialog'].map($).find(dialog=>dialog?.open)||noticeHome;
     if(box.parentNode!==layer)layer.prepend(box);
     const visible=notices.filter(n=>noticeMode!=='off'||n.key==='manual-update-check'||n.key.startsWith('window-setup-test-'));
     const cards=$('notice-cards');
@@ -1899,8 +1897,8 @@
       close.addEventListener('click',()=>closeNotice(n.key));
       card.append(icon,body);
       if(n.action){
-        const button=el('button',tr('Обновить'),'am-notice-action');
-        button.type='button';button.onclick=n.action;card.append(button);
+        const button=el('button',n.action.label,'am-notice-action');
+        button.type='button';button.onclick=n.action.run;card.append(button);
       }
       card.append(close);
       cards.append(card);
@@ -5568,6 +5566,11 @@
     return true;
   }
   function keepOutgoingDelivery(previous,next){
+    const queue=previous.querySelector('.am-message-queue-actions');
+    const nextQueue=next.querySelector('.am-message-queue-actions');
+    if(queue&&nextQueue&&previous.firstElementChild.isEqualNode(next.firstElementChild)){
+      return queue.isEqualNode(nextQueue);
+    }
     const delivery=previous.querySelector('.am-message-delivery');
     const updated=next.querySelector('.am-message-delivery');
     if((!delivery&&!updated)||!(previous.firstElementChild.isEqualNode(next.firstElementChild)||
@@ -5730,65 +5733,63 @@
       avatar.append(providerIcon(provider));
       return avatar;
     };
-    const latestOwnerNote=feed.items.findLast(it=>it.kind==='note'&&it.author==='owner'&&!it.sender_computer);
-    const awaitingRemoteNote=online&&t.agent==='codex'&&t.state==='running'&&t.remote&&!t.remote.from&&latestOwnerNote?.state==='sent'
-      ?latestOwnerNote:null;
-    const appendDelivery=(group,delivery,actions,note,awaiting)=>{
+    const appendDelivery=(group,delivery,actions,note,showSendNow)=>{
       const [caption,style]=delivery||['',''];
       const footer=el('div',undefined,'am-message-delivery-footer');
-      const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
-      if(caption)label.title=caption;
+      let remove;
       if(note&&online){
-        const remove=el('button',undefined,'am-icon-btn am-close-x');remove.type='button';
+        remove=el('button',undefined,'am-icon-btn am-close-x');remove.type='button';
         const title=tr('Вернуть в поле ввода');
         remove.title=title;remove.setAttribute('aria-label',title);
         remove.dataset.recallNote=note.note_id;
         if(recallingNotes.get(note.note_id)?.waiting)remove.style.visibility='hidden';
-        remove.append(svgIcon(['M9 5l-5 5 5 5','M4 10h10a5 5 0 0 1 0 10h-3']));
+        remove.append(svgIcon(closeIconPaths));
         remove.addEventListener('click',()=>{
           remove.style.visibility='hidden';
           recallQueuedNote(t.id,note);
         });
-        if(caption)label.append(el('span',caption));
-        label.append(remove);
-        if(note.steerable_note){
-          const send=el('button',tr('Отправить сейчас'),'am-message-steer');
-          send.type='button';
-          send.disabled=steeringNotes.has(note.note_id);
-          send.addEventListener('click',async()=>{
-            if(steeringNotes.has(note.note_id))return;
-            steeringNotes.add(note.note_id);
-            send.disabled=remove.disabled=true;
-            try{await postAPI('/api/task-note-steer',{task:t.id,note:note.note_id});}
-            catch(error){
-              if(error.state!=='unconfirmed')steeringNotes.delete(note.note_id);
-              if(selectedTask===t.id)$('answer-status').textContent=error.message;
-            }
-            if(selectedTask===t.id){
-              await loadFeed(true);
-              if(!steeringNotes.has(note.note_id)&&send.isConnected)send.disabled=remove.disabled=false;
-            }
-          });
-          if(send.disabled)remove.disabled=true;
-          label.append(send);
+      }
+      if(showSendNow){
+        footer.classList.add('am-message-queue-actions');
+        if(remove){
+          actions||=el('div',undefined,'am-message-actions');
+          actions.append(remove);
         }
-      }else if(awaiting){
-        const reason=tr('Действие станет доступно, когда компьютер исполнителя с обновлённым Kotel подтвердит очередь.');
         const send=el('button',tr('Отправить сейчас'),'am-message-steer');
         send.type='button';
-        send.disabled=true;
-        send.title=label.title=reason;
-        label.append(el('span',caption),send);
+        send.disabled=remove.disabled=steeringNotes.has(note.note_id);
+        send.addEventListener('click',async()=>{
+          if(steeringNotes.has(note.note_id))return;
+          steeringNotes.add(note.note_id);
+          send.disabled=remove.disabled=true;
+          try{await postAPI('/api/task-note-steer',{task:t.id,note:note.note_id});}
+          catch(error){
+            if(error.state!=='unconfirmed')steeringNotes.delete(note.note_id);
+            if(selectedTask===t.id)$('answer-status').textContent=error.message;
+          }
+          if(selectedTask===t.id){
+            await loadFeed(true);
+            if(!steeringNotes.has(note.note_id)&&send.isConnected)send.disabled=remove.disabled=false;
+          }
+        });
+        if(actions)footer.append(actions);
+        footer.append(send);
       }else{
-        label.textContent=caption;
+        const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
+        if(caption)label.title=caption;
+        if(remove){
+          if(caption)label.append(el('span',caption));
+          label.append(remove);
+        }else label.textContent=caption;
+        footer.append(label);
+        if(actions)footer.append(actions);
       }
-      footer.append(label);
-      if(actions)footer.append(actions);
       group.classList.add('am-message-with-delivery');
       group.append(footer);
     };
-    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note,awaiting=false)=>{
-      const hasFooter=delivery||note&&online;
+    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note)=>{
+      const showSendNow=Boolean(online&&note?.steerable_note);
+      const hasFooter=showSendNow||delivery||note&&online;
       const time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
       if(at)time.dateTime=at;
       if(taskSidebarPreview){
@@ -5817,15 +5818,17 @@
           reset=setTimeout(()=>{delete copy.dataset.copied;copy.title=label;copy.replaceChildren(svgIcon(copyPaths));status.textContent='';},1500);
         });
         actions.append(time,copy);
-        if(readable&&text?.trim()&&conversationAudio){
+        if((readable||showSendNow)&&text?.trim()&&conversationAudio){
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(hasFooter)appendDelivery(group,delivery,actions,note,awaiting);
+        if(hasFooter)appendDelivery(group,delivery,actions,note,showSendNow);
         else group.append(actions);
       }else{
-        (meta||group).append(time);
-        if(hasFooter)appendDelivery(group,delivery,null,note,awaiting);
+        const actions=showSendNow?el('div',undefined,'am-message-actions'):null;
+        if(actions)actions.append(time);
+        else (meta||group).append(time);
+        if(hasFooter)appendDelivery(group,delivery,actions,note,showSendNow);
       }
     };
     const reportFiles=taskFileSource(t);
@@ -5856,7 +5859,7 @@
       outgoingOccurrences.set(identity,occurrence+1);
       g.dataset.feedKey='outgoing-'+identity+'-'+occurrence;
       if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
-      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,it.author==='owner'&&it.deletable_note&&it.note_id?it:undefined,it===awaitingRemoteNote);out.push(g);
+      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,it.author==='owner'&&it.deletable_note&&it.note_id?it:undefined);out.push(g);
     };
     const workerGroup=at=>{
       if(group)return group;
@@ -5981,9 +5984,7 @@
           delete_refused:[tr('Сообщение уже нельзя вернуть'),'am-status-bad'],
           delete_unknown:[tr('Компьютер исполнителя не подтвердил отзыв сообщения'),'am-status-bad'],
           delivered:null,
-          sent:it===awaitingRemoteNote
-            ?[tr('Ожидает подтверждения'),'am-status-wait']
-            :it.author==='owner'?null:[tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
+          sent:it.author==='owner'?null:[tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
           undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
         };
         outgoingMessage(it,it.state in delivery?delivery[it.state]:[it.state,'am-muted']);continue;
@@ -6916,18 +6917,40 @@
     copy.hidden=canRestart||!shutdownCommand();
     if(!dialog.open){dialog.showModal();(go.hidden?quit.hidden?copy:quit:go).focus();}
   }
-  function renderNotice(){
-    if(!online){notice(el('p',offlineReason||tr('Клиент Kotel не запущен или не отвечает. Данные не обновляются.')));return;}
-    if(view?.pending_launch>0&&!view.tasks_enabled){notice(el('p',tr('Задачи записаны, но этот клиент не запускает исполнителей: он запущен без разрешения --allow-tasks.')));return;}
-    if(view?.pending_launch>0&&view.paused){
-      const box=el('div',undefined,'am-notice-row');box.append(el('p',tr('Обработка на паузе: новые задачи не запускаются.')));
-      const go=el('button',tr('Продолжить'));go.type='button';go.addEventListener('click',async()=>{go.disabled=true;try{await postAPI('/api/resume',{});showError(null);await refresh();}catch(e){go.disabled=false;showError(e);}});
-      box.append(go);notice(box);return;
-    }
-    notice(null);
+  let windowNoticeKey='',windowNoticeState='',windowNoticeSequence=0;
+  function setWindowNotice(title='',kind='info',detail='',action=null){
+    if(paneHost)return;
+    const state=JSON.stringify([title,kind,detail]);
+    if(state===windowNoticeState)return;
+    const old=notices.findIndex(n=>n.key===windowNoticeKey);
+    if(old>=0){clearTimeout(notices[old].timer);notices.splice(old,1);}
+    windowNoticeState=state;
+    if(title){
+      windowNoticeKey='window-'+noticeSince+'-'+(++windowNoticeSequence);
+      addNotice(windowNoticeKey,kind,title,detail,action);
+    }else if(old>=0)renderNotices();
+  }
+  function renderWindowNotice(){
+    if(view?.pending_launch>0&&!view.tasks_enabled){
+      setWindowNotice(tr('Задачи записаны, но этот клиент не запускает исполнителей: он запущен без разрешения --allow-tasks.'));
+    }else if(view?.pending_launch>0&&view.paused){
+      let resuming=false;
+      setWindowNotice(tr('Обработка на паузе: новые задачи не запускаются.'),'info','',{
+        label:tr('Продолжить'),
+        run:async event=>{
+          if(resuming)return;
+          resuming=true;
+          const button=event.currentTarget;
+          button.disabled=true;
+          try{await postAPI('/api/resume',{});showError(null);await refresh();}
+          catch(error){showError(error);}
+          finally{resuming=false;button.disabled=false;}
+        },
+      });
+    }else setWindowNotice();
   }
   function render(){
-    renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();renderNotice();autoCheck();updateSetupWorkspace();
+    renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();autoCheck();updateSetupWorkspace();
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
   let feedRequest=0,feedInFlight=0;
@@ -7018,7 +7041,21 @@
       const q=new URLSearchParams(requestScope);
       if(windowHistoryScope===requestScope&&view?.history_version)q.set('history_version',view.history_version);
       try{v=await api('/api/window?'+q);}
-      catch(error){if(requestScope!==taskWindowQuery())return;if(!paneHost&&Date.now()-clientInfoAt>5000)loadClientInfo();online=false;offlineReason=error.name==='TimeoutError'||error.name==='TypeError'?tr('Окно потеряло связь с программой Kotel. Закройте окно и откройте снова.'):error.message;if(paneHost){renderThread();if(!feedShown)paneHost.messengerPaneTranscript?.(window.frameElement,false);}else{renderProjects();renderMachines();renderNotice();}return false;}
+      catch(error){
+        if(requestScope!==taskWindowQuery())return;
+        if(!paneHost&&Date.now()-clientInfoAt>5000)loadClientInfo();
+        online=false;
+        offlineReason=error.name==='TimeoutError'||error.name==='TypeError'
+          ?tr('Окно потеряло связь с программой Kotel. Закройте окно и откройте снова.')
+          :error.message;
+        if(paneHost){
+          renderThread();
+          if(!feedShown)paneHost.messengerPaneTranscript?.(window.frameElement,false);
+        }else{
+          renderProjects();renderMachines();setWindowNotice(offlineReason,'bad');
+        }
+        return false;
+      }
       if(requestScope!==taskWindowQuery()||(paneHost&&!embeddedChatVisible))return;
       const cameOnline=!online;
       online=true;lastWindowRefresh=Date.now();offlineReason='';if(!paneHost&&Date.now()-clientInfoAt>10000)loadClientInfo();
@@ -7055,7 +7092,7 @@
         if(paneHost)renderThread();
         else{render();if(taskSidebarPreview)loadSidebarProjects();}
       }
-      else if(cameOnline){if(paneHost)renderThread();else{renderMachines();renderNotice();}}
+      else if(cameOnline){if(paneHost)renderThread();else renderMachines();}
       if(!paneHost){updateOpenAgentLimits();applyTopTaskScope();if(cameOnline){taskEditRetryAt=0;readTaskEditNotices();}}
       // Nothing chosen yet (the first start, or the chosen task went away):
       // show the top task instead of an empty conversation.
@@ -7066,7 +7103,11 @@
       }
       if(!paneHost&&!setupLoaded)loadWindowSetup();
       startWindowWatch();
-    }catch(error){notice(el('p',tr('Окно не смогло показать данные: ')+error.message));}
+      renderWindowNotice();
+    }catch(error){
+      viewSignature='';
+      setWindowNotice(tr('Окно не смогло показать данные: ').trimEnd(),'bad',error.message);
+    }
     finally{refreshing=false;if(refreshQueued||requestScope!==taskWindowQuery()){refreshQueued=false;refresh();}}
   }
   let discovering=false;

@@ -2,8 +2,22 @@ package core
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 )
+
+func TestClaimSteerNoteAfterStoreClose(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "store.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if id, _, err := store.ClaimSteerNote("finished-run"); err == nil || id != "" {
+		t.Fatalf("claim after close: %q %v", id, err)
+	}
+}
 
 func TestSteerRemoteOwnerNoteOnce(t *testing.T) {
 	p := newNetPair(t)

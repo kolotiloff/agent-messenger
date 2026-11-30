@@ -298,8 +298,9 @@ func (s *Store) Close() error {
 	if s == nil || s.db == nil {
 		return nil
 	}
+	// Keep the handle stable for worker callbacks that can overlap shutdown.
+	// The closed database returns an error to those callers.
 	err := s.db.Close()
-	s.db = nil
 	if s.split != nil {
 		err = errors.Join(err, s.split.close())
 	}

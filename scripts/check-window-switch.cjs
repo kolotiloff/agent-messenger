@@ -28,7 +28,8 @@ const shots = process.env.SCREENSHOT_DIR;
         Site: [task('site-1', 'Site', 'Собрать страницу загрузки', 'done')],
         Server: [],
       };
-      let feedDelay = 0, windowDelay = 0;
+      let feedDelay = 0, windowDelay = 0, windowUnavailable = false, windowMalformed = false;
+      let launchState = {}, resumePosts = 0;
       let firstRun = false, desktopPreview = false, folder = '', modelReady = false;
       let draftStart, draftPosts = 0;
       let draftMessage = 'Первая задача';
@@ -42,6 +43,11 @@ const shots = process.env.SCREENSHOT_DIR;
       await context.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (route.request().method() === 'POST') {
+          if (url.pathname === '/api/resume') {
+            resumePosts++;
+            launchState = {};
+            return route.fulfill({json: {ok:true}});
+          }
           if (url.pathname === '/api/task-start' && draftStart) {
             draftPosts++;
             assert.equal(route.request().postDataJSON().text, draftMessage);
@@ -83,6 +89,8 @@ const shots = process.env.SCREENSHOT_DIR;
           return route.fulfill({json: {ok: true}});
         }
         if (url.pathname === '/api/window') {
+          if (windowUnavailable) return route.fulfill({status:503, json:{detail:'Клиент Kotel не запущен или не отвечает. Данные не обновляются.'}});
+          if (windowMalformed) return route.fulfill({json:{}});
           if (firstRun) return route.fulfill({json: {projects: [{name: 'Frame', folder}], project: 'Frame', folder,
             agents: modelReady ? [{agent: 'codex', models: ['gpt-6.2-sol[effort=medium]']}] : [],
             tasks: [], shared: [], computer_name: 'Fixture Mac', tasks_enabled: true}});
@@ -92,7 +100,7 @@ const shots = process.env.SCREENSHOT_DIR;
             folder: '/fictional/' + name, messenger: '/fictional/messenger', data_root: '/fictional/data',
             agents: [{agent: 'codex', cli: '/fictional/codex', models: desktopPreview ? ['gpt-6.2-sol[effort=medium]', 'gpt-6.2-astra[effort=high]'] : []}], tasks: tasks[name], shared: [],
             coordinator: {connected: true, client: 'codex', active: true}, cursor_link: {state: 'connected'},
-            computer_name: 'Fixture Mac', tasks_enabled: true}});
+            computer_name: 'Fixture Mac', tasks_enabled: true, ...launchState}});
         }
         if (url.pathname === '/api/task') {
           if (feedDelay) await wait(feedDelay);
@@ -147,6 +155,22 @@ const shots = process.env.SCREENSHOT_DIR;
       });
       await page.goto('http://messenger.test/#fictional');
       await page.locator('#thread').getByText('Работаю над задачей.').waitFor();
+      const clientNotice = page.locator('#notice-cards').getByText('Клиент Kotel не запущен или не отвечает. Данные не обновляются.');
+      const taskPanelTop = () => page.locator('#task-layout').evaluate(node => node.getBoundingClientRect().top);
+      const connectedTop = await taskPanelTop();
+      windowUnavailable = true;
+      await clientNotice.waitFor();
+      assert.equal(await taskPanelTop(), connectedTop, 'a disconnect does not move the task panel');
+      assert.equal(await page.locator('.am-main > :is(.am-notice,.am-toasts)').count(), 0);
+      windowUnavailable = false;
+      await clientNotice.waitFor({state:'hidden'});
+      launchState = {pending_launch:1, tasks_enabled:false};
+      await page.locator('#notice-cards').getByText(/без разрешения --allow-tasks/).waitFor();
+      launchState = {pending_launch:1, paused:true};
+      const resume = page.locator('#notice-cards').getByRole('button', {name:'Продолжить', exact:true});
+      await resume.click();
+      await resume.waitFor({state:'hidden'});
+      assert.equal(resumePosts, 1);
       const select = async name => {
         await page.locator('[aria-controls="project-select-menu"]').click();
         await page.locator('#project-select-menu').getByRole('option', {name, exact: true}).click();
@@ -275,6 +299,15 @@ const shots = process.env.SCREENSHOT_DIR;
       await current.waitFor();
       const thread = page.locator('#thread');
       await thread.locator('.am-chat-date').waitFor();
+      const toolbarTop = () => page.locator('.am-task-toolbar').evaluate(node => node.getBoundingClientRect().top);
+      const beforeNotice = await toolbarTop();
+      windowMalformed = true;
+      const renderNotice = page.locator('#notice-cards').getByText('Окно не смогло показать данные:', {exact:true});
+      await renderNotice.waitFor();
+      assert.equal(await toolbarTop(), beforeNotice, 'render errors do not move the desktop tabs');
+      assert.equal(await page.locator('.am-main > :is(.am-notice,.am-toasts)').count(), 0);
+      windowMalformed = false;
+      await renderNotice.waitFor({state:'hidden'});
       const assertAtEnd = async (conversation, message) => assert(await conversation.evaluate(node =>
         node.scrollHeight > node.clientHeight && Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop) <= 1), message);
       await assertAtEnd(thread, 'an active chat opens at the end on its first render');
@@ -488,11 +521,41 @@ const shots = process.env.SCREENSHOT_DIR;
         if (caption) await footer.getByText(caption, {exact: true}).waitFor();
         else assert.equal(await footer.count(), 0, 'no queue caption for an old or delivered note');
       }
-      const steered = {kind:'note', state:'pending', author:'owner', text:'Правка к текущей работе',
+      const steered = {kind:'note', state:'pending', author:'owner', text:'Тест.',
         at:chunkAt, note_id:'steered-note', deletable_note:'steered-note', steerable_note:true};
       liveChunks.push(steered);
       const steerMessage = thread.locator('.am-message-group').filter({hasText:steered.text});
       const sendNow = steerMessage.getByRole('button', {name:'Отправить сейчас', exact:true});
+      await sendNow.waitFor();
+      await page.mouse.move(0, 0);
+      const queuedActions = steerMessage.locator('.am-message-actions');
+      const recallQueued = steerMessage.getByRole('button', {name:'Вернуть в поле ввода', exact:true});
+      assert.equal(await opacity(queuedActions), '0', 'queued message tools are hidden until interaction');
+      assert.equal(await steerMessage.locator('.am-message-delivery').count(), 0, 'the send action replaces the queue caption');
+      assert.equal(await queuedActions.locator('time').count(), 1);
+      assert.equal(await queuedActions.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
+      assert.equal(await queuedActions.getByRole('button', {name:'Озвучить', exact:true}).count(), 1);
+      await steerMessage.evaluate(message => {
+        const bubble = message.querySelector('.am-outgoing').getBoundingClientRect();
+        const footer = message.querySelector('.am-message-queue-actions').getBoundingClientRect();
+        if (!(bubble.width < footer.width && Math.abs(bubble.right - footer.right) < 1)) {
+          throw new Error('The short bubble keeps its own width and shares the footer’s right edge.');
+        }
+      });
+      const sendBackground = () => sendNow.evaluate(button => getComputedStyle(button).backgroundColor);
+      const idleBackground = await sendBackground();
+      assert.equal(idleBackground, 'rgba(0, 0, 0, 0)');
+      if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-idle-${engine}-${scheme}.png`)});
+      await steerMessage.locator('.am-outgoing').hover();
+      assert.equal(await opacity(queuedActions), '1', 'hover reveals the message tools');
+      assert.equal(await recallQueued.isEnabled(), true);
+      assert.notEqual(await sendBackground(), idleBackground, 'hover over the bubble adds the send button background');
+      if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-hover-${engine}-${scheme}.png`)});
+      await page.mouse.move(0, 0);
+      await page.keyboard.press('Tab');
+      await sendNow.focus();
+      assert.equal(await sendNow.evaluate(button => button.matches(':focus-visible')), true);
+      assert.equal(await opacity(queuedActions), '1', 'keyboard focus on send reveals the message tools');
       await sendNow.click();
       await steerMessage.getByText('Доставка не подтверждена', {exact:true}).waitFor();
       assert.equal(await sendNow.count(), 0, 'an uncertain note cannot be sent again');
@@ -503,8 +566,8 @@ const shots = process.env.SCREENSHOT_DIR;
       const unconfirmed = {kind:'note', state:'sent', author:'owner', text:'Вопрос на старую сборку', at:chunkAt};
       liveChunks.push(unconfirmed);
       const waitingMessage = thread.locator('.am-message-group').filter({hasText:unconfirmed.text});
-      await waitingMessage.getByText('Ожидает подтверждения', {exact:true}).waitFor();
-      assert.equal(await waitingMessage.getByRole('button', {name:'Отправить сейчас', exact:true}).isDisabled(), true);
+      await waitingMessage.waitFor();
+      assert.equal(await waitingMessage.locator('.am-message-delivery-footer').count(), 0, 'an old remote note has no unconfirmed action');
       liveChunks.pop();
       delete tasks.Frame[0].remote;
       const queuedText = 'Сообщение для возврата';
@@ -546,7 +609,7 @@ const shots = process.env.SCREENSHOT_DIR;
       assert(placement.outsideHoverActions, 'the close button is part of the status');
       assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon is centered on the first line of the status: '+JSON.stringify(placement));
       assert(placement.footerGap === 4 && placement.buttonGap >= 0, 'the queued footer stays close to the bubble without overlapping it: '+JSON.stringify(placement));
-      assert.equal(placement.glyph, 'M9 5l-5 5 5 5', 'recall uses a curved return arrow');
+      assert.equal(placement.glyph, 'M6 6l12 12M18 6L6 18', 'recall uses the close icon');
       taking.state = 'delivered';
       delete taking.deletable_note;
       await takingMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});

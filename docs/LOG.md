@@ -4,7 +4,9 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-30 — T-344 — Send a queued message into the active turn
 
-Added the per-message action and curved recall arrow. A paired-client fixture checks note identity and deduplication, and an app-server fixture checks correlation to the active turn. Installed two-computer acceptance is pending.
+Added the per-message action and recall to the composer. A paired-client fixture checks note identity and deduplication, and an app-server fixture checks correlation to the active turn. Used a persistent send-now action in place of the redundant queue caption. The timestamp and compact copy, read-aloud, and recall actions reveal on hover or keyboard focus. The message bubble keeps its content width, and legacy notes without an acknowledgement have no send-now button. Moved window connectivity, launch and rendering warnings to the notification cards. Browser fixtures cover the delivery row at ordinary and narrower widths, loss and recovery of the client connection, blocked task launches, and resuming from the notification. Installed two-computer acceptance is pending.
+
+The owner requested holding publication while response latency is investigated separately. Removed the legacy in-flow banner and the non-chat action error insertion from the main window. A late queue callback now gets a closed-store error during shutdown.
 
 ## 2026-11-30 — T-397 — Integrate streamed typing
 
