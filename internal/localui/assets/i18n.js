@@ -413,7 +413,7 @@
   '123 456 или am1:…':'123 456 or am1:…',
   'Создать проект':'Create project',
   'Настройки агента':'Agent settings',
-  'Перед первой задачей Kotel добавит в настройки Cursor запись messenger_task. Она даёт доступ к инструментам Kotel только в запущенных им задачах.':'Before the first task, Kotel adds the messenger_task entry to Cursor settings. It provides Kotel tools only to tasks launched by Kotel.',
+  'Перед первой задачей Kotel добавит в настройки Cursor запись kotel_task. Она даёт доступ к инструментам Kotel только в запущенных им задачах.':'Before the first task, Kotel adds the kotel_task entry to Cursor settings. It provides Kotel tools only to tasks launched by Kotel.',
   'Изменения сохраняются сами.':'Changes are saved automatically.',
   'Программа CLI':'CLI program',
   'Каталог профиля':'Profile folder',

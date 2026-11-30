@@ -54,7 +54,7 @@ func EnsureCursorCoordinator(path, messenger, root, project string) error {
 		entry = map[string]json.RawMessage{}
 		entry["type"], _ = json.Marshal("stdio")
 		entry["args"], _ = json.Marshal(CoordinatorArgs(root, project))
-		// As with messenger_task, explicitly forward the worker guard through
+		// As with the worker tools, explicitly forward the worker guard through
 		// Cursor's interpolation. Ordinary coordinator chats leave it empty.
 		entry["env"], _ = json.Marshal(map[string]string{WorkerRunVariable: "${env:" + WorkerRunVariable + "}"})
 	}

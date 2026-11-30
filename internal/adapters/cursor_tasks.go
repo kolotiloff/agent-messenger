@@ -15,7 +15,7 @@ import (
 // Cursor task runs (T-012, D-049).
 //
 // Cursor CLI takes MCP servers only from its own mcp.json, not from the
-// command line. Messenger keeps one entry there, messenger_task, that starts
+// command line. Kotel keeps one entry there that starts
 // `messenger task-mcp --from-env`. The run's database, run ID and receipt
 // reach it through AGENT_MESSENGER_TASK, which the entry passes on with
 // Cursor's ${env:NAME} interpolation. In a Cursor session that Messenger did
@@ -56,10 +56,8 @@ func cursorTaskEntry(messenger string) map[string]any {
 	}
 }
 
-// EnsureCursorTaskServer puts Messenger's entry into a Cursor mcp.json, or
-// leaves the file alone when the entry is already there. Every other entry
-// and key is kept exactly as it was. A file that is not valid JSON is never
-// overwritten: the run does not start.
+// EnsureCursorTaskServer installs Kotel's worker entry and migrates the
+// previous managed entry. Custom entries and invalid files are preserved.
 func EnsureCursorTaskServer(path, messenger string) error {
 	if !filepath.IsAbs(path) || !filepath.IsAbs(messenger) {
 		return errors.New("cursor mcp.json and messenger need absolute paths")
@@ -84,8 +82,16 @@ func EnsureCursorTaskServer(path, messenger string) error {
 		}
 	}
 	want, _ := json.Marshal(cursorTaskEntry(messenger))
-	if current, ok := servers[TaskServerName]; ok && sameJSON(current, want) {
+	current, exists := servers[TaskServerName]
+	if exists && !managedCursorTaskEntry(current) {
+		return fmt.Errorf("%s: MCP server %s is already configured", path, TaskServerName)
+	}
+	migrate := managedCursorTaskEntry(servers[legacyTaskServerName])
+	if exists && !migrate && sameJSON(current, want) {
 		return nil
+	}
+	if migrate {
+		delete(servers, legacyTaskServerName)
 	}
 	servers[TaskServerName] = want
 	encodedServers, _ := json.Marshal(servers)
@@ -121,6 +127,17 @@ func EnsureCursorTaskServer(path, messenger string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
+}
+
+func managedCursorTaskEntry(raw json.RawMessage) bool {
+	var entry struct {
+		Command string `json:"command"`
+	}
+	if json.Unmarshal(raw, &entry) != nil || !filepath.IsAbs(entry.Command) {
+		return false
+	}
+	want, _ := json.Marshal(cursorTaskEntry(entry.Command))
+	return sameJSON(raw, want)
 }
 
 func sameJSON(a, b []byte) bool {
@@ -301,7 +318,7 @@ func cursorFeedEntries(e map[string]any) []FeedEntry {
 		case "mcpToolCall":
 			server, _ := args["providerIdentifier"].(string)
 			tool, _ := args["toolName"].(string)
-			if server == TaskServerName && !isCoordinatorActivity(tool) {
+			if isTaskServer(server) && !isCoordinatorActivity(tool) {
 				return nil
 			}
 			return []FeedEntry{{Kind: "tool", Title: server + "." + tool}}

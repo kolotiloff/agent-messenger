@@ -8,9 +8,11 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-338 uses Kotel in new worker instructions and `kotel_task` for worker tools. Existing transcripts still recognize the former namespace. Cursor updates only the Kotel-managed worker entry. Installer and operational aliases follow D-248.
+
 T-410 removes the model efficiency feature in draft PR 300. The ordinary Statistics report and version 2 task export retain aggregate usage. Old coordinator tool calls and network deliveries have compatibility coverage. An isolated probe resumed completed and archived sessions and answered an open question using databases created by build 204 source, on both SQLite layouts. The signed installer and mixed-version physical devices remain unverified. See D-315.
 
-T-406 wakes dispatch and network delivery after committing task and chat changes. A compatible broker notifies an idle receiving computer, and a compatible active worker is notified when the owner uses the explicit same-turn action. Window watches wake for committed task changes. The first text fragment flushes immediately, and subsequent fragments use a 60 ms batching interval. Legacy brokers and independent writers still have periodic recovery. The draft is held for release approval. Installed two-computer timings still need acceptance.
+T-406 wakes dispatch and network delivery after committing task and chat changes. A compatible broker notifies an idle receiving computer, and a compatible active worker is notified when the owner uses the explicit same-turn action. Window watches wake for committed task changes. The first text fragment flushes immediately, and subsequent fragments use a 60 ms batching interval. Legacy brokers and independent writers still have periodic recovery. The owner approved release as 1.0.18. Installed two-computer timings still need acceptance.
 
 T-397 adds a short typewriter reveal for new worker text. Saved history renders immediately.
 

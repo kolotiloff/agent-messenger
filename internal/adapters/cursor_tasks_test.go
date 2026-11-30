@@ -109,7 +109,7 @@ func TestEnsureCursorTaskServerKeepsTheOwnersEntries(t *testing.T) {
 	}
 	v := read()
 	servers := v["mcpServers"].(map[string]any)
-	if servers["github"].(map[string]any)["command"] != "gh-mcp" || v["other"].(map[string]any)["keep"] != true || servers[TaskServerName].(map[string]any)["command"] != messenger {
+	if servers[legacyTaskServerName].(map[string]any)["command"] != "/old/messenger" || servers["github"].(map[string]any)["command"] != "gh-mcp" || v["other"].(map[string]any)["keep"] != true || servers[TaskServerName].(map[string]any)["command"] != messenger {
 		t.Fatalf("%v", v)
 	}
 	if info, _ := os.Stat(path); runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 {
@@ -132,6 +132,36 @@ func TestEnsureCursorTaskServerKeepsTheOwnersEntries(t *testing.T) {
 		if raw, _ := os.ReadFile(path); string(raw) != bad {
 			t.Fatal("changed")
 		}
+	}
+}
+
+func TestEnsureCursorTaskServerMigratesManagedLegacyEntry(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mcp.json")
+	oldBinary := filepath.Join(dir, "old", "messenger")
+	newBinary := filepath.Join(dir, "kotel")
+	profile := map[string]map[string]map[string]any{
+		"mcpServers": {legacyTaskServerName: cursorTaskEntry(oldBinary)},
+	}
+	raw, err := json.Marshal(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureCursorTaskServer(path, newBinary); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(map[string]map[string]map[string]any{
+		"mcpServers": {TaskServerName: cursorTaskEntry(newBinary)},
+	})
+	if !sameJSON(got, want) {
+		t.Fatalf("profile = %s, want %s", got, want)
 	}
 }
 

@@ -4721,7 +4721,7 @@
       kind=call||name.startsWith('mcp__')?'integration':'command';
       if(call){
         const [,server,tool]=call;
-        if(['kotel','messenger','messenger_task'].includes(server.toLowerCase()))coordinatorTool=tool.toLowerCase();
+        if(['kotel','messenger','kotel_task','messenger_task'].includes(server.toLowerCase()))coordinatorTool=tool.toLowerCase();
         const caption=Object.hasOwn(coordinatorToolCaptions,coordinatorTool)&&coordinatorToolCaptions[coordinatorTool]();
         label=caption||tool.replace(/[_-]+/g,' ').replace(/^./,first=>first.toLocaleUpperCase(amLocale));
         source=it.title;

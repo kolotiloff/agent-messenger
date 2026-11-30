@@ -20,7 +20,7 @@ func TestClaudeTaskArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := joined(args)
-	for _, want := range []string{"\x00--session-id\x00" + testUUID + "\x00", "\x00-p\x00", "mcp__messenger_task__read_task,mcp__messenger_task__report,mcp__messenger_task__ask,mcp__messenger_task__ask_owner", "\"task-mcp\",\"--db\",\"/data/queue.sqlite\",\"--run\",\"run-1\",\"--receipt\",\"r1\"", "\x00--permission-mode\x00acceptEdits\x00"} {
+	for _, want := range []string{"\x00--session-id\x00" + testUUID + "\x00", "\x00-p\x00", "mcp__kotel_task__read_task,mcp__kotel_task__report,mcp__kotel_task__ask,mcp__kotel_task__ask_owner", "\"task-mcp\",\"--db\",\"/data/queue.sqlite\",\"--run\",\"run-1\",\"--receipt\",\"r1\"", "\x00--permission-mode\x00acceptEdits\x00"} {
 		if !strings.Contains(j, want) {
 			t.Errorf("missing %q in %v", want, args)
 		}

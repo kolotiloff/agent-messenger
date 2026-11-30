@@ -21,7 +21,7 @@ func coordinatorActivityTool(title string) string {
 		server, tool, _ = strings.Cut(title, ".")
 	}
 	switch server {
-	case "kotel", "messenger", "messenger_task":
+	case "kotel", "messenger", "kotel_task", "messenger_task":
 		switch tool {
 		case "start_task", "wait", "task_messages":
 			return tool

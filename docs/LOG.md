@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-338 — Use Kotel in worker prompts and tools
+
+Updated worker and owner-chat prompts and MCP registrations. Cursor migrates managed entries and retains custom entries. The feed still recognizes the previous namespace in saved chat events. The adapter fixture verified profile migration. Part of [PR 300](https://github.com/kolotiloff/kotel/pull/300).
+
 ## 2026-11-30 — T-410 — Retire model efficiency
 
 Removed the report, separate collection, coordinator review workflow and associated export data. Checked the remaining references for cached MCP calls, network delivery and historical storage. A build 204 source fixture supplied completed and archived chats and an open question. The new code resumed each original conversation and preserved task totals and historical records on both SQLite layouts. Browser fixtures exercised ordinary Statistics and JSON export in Chromium and WebKit. Integrated into [draft PR 300](https://github.com/kolotiloff/kotel/pull/300).
