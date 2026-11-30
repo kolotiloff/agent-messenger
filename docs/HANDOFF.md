@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-062 removes the native Windows caption style and applies the same top inset in both forms of the frame calculation. Maximized windows derive the top inset from the native bottom border. The shared caption measures 44 CSS px in Chromium and WebKit fixtures at 640 and 1280 px widths. Windows x64, Windows arm64 and Linux x64 compile. The Windows Server 2025 WebView2 preview measured zero native top inset in both regular and maximized windows. Native Windows and Ubuntu GTK screenshots show the same 44 px title row.
+
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
 
 T-406 forwards a contiguous burst of committed operations to the same recipient in one request, up to eight at a time. The oldest available operation leaves immediately. T-156 prepares recent finished transcripts while the source is idle and uses the broker clock to calculate mailbox age. The [remote-turn and archive measurements](reports/2026-11-30-transcript-latency.md#remote-cli-replies-through-a-separate-broker) distinguish worker entry, first public text and verified completion. Old and new broker binaries were exercised through an isolated upgrade and rollback with pending mail. Real remote CLI and signed-client acceptance remain open.
