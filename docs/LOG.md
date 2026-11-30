@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-30 — T-418 — Merge an identical owner question in the transcript
 
-Codex reproduced the duplicate with fictional data. The store returned two rows with identical text and the same run number: one from the worker's public output and one from the recorded question after run verification. The chat's feed renderer now keeps the confirmed question. Chromium and WebKit verified the live update, reopening, preservation of a previous run and distinct progress, and submission through the question endpoint. The Go fixture verified the stored rows and accepted an answer.
+Codex reproduced the duplicate with fictional data. The store returned two rows with identical text and the same run number: one from the worker's public output and one from the recorded question after run verification. The chat's feed renderer now keeps the confirmed question. Chromium and WebKit verified the live update, reopening, preservation of a previous run and distinct progress, and submission through the question endpoint. The Go fixture verified the stored rows and accepted an answer. [PR #312](https://github.com/kolotiloff/kotel/pull/312).
 
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
