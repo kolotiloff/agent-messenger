@@ -57,6 +57,7 @@ type liveRun struct {
 	lastOutput     atomic.Int64 // unix nanoseconds
 	activeCommands atomic.Int32
 	turnEnded      atomic.Bool
+	steerWake      chan struct{}
 }
 
 func (t *taskRuns) started(run, task string) *liveRun {
@@ -65,7 +66,7 @@ func (t *taskRuns) started(run, task string) *liveRun {
 	if t.live == nil {
 		t.live = map[string]*liveRun{}
 	}
-	l := &liveRun{task: task}
+	l := &liveRun{task: task, steerWake: make(chan struct{}, 1)}
 	l.lastOutput.Store(time.Now().UnixNano())
 	t.live[run] = l
 	return l
@@ -75,6 +76,21 @@ func (t *taskRuns) exited(run string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.live, run)
+}
+
+// A network request uses its origin's task ID. Wake all live workers in
+// that case; each worker can only claim notes for its own verified run.
+func (t *taskRuns) wakeSteer(task string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, run := range t.live {
+		if task == "" || run.task == task {
+			select {
+			case run.steerWake <- struct{}{}:
+			default:
+			}
+		}
+	}
 }
 
 // workers are the live workers: task and seconds since their last output.
@@ -110,11 +126,22 @@ func (t *taskRuns) release(id string) {
 	delete(t.running, id)
 }
 
-// A write by a different local process is found by the periodic queue check.
-// Writes handled here can wake the dispatcher immediately.
+func (s *Supervisor) WakeTaskQueues() {
+	s.wakeTaskDispatch()
+	s.wakeTaskOutbox()
+}
+
 func (s *Supervisor) wakeTaskDispatch() {
 	select {
 	case s.taskWake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Supervisor) wakeTaskOutbox() {
+	s.notifyWindowChanges()
+	select {
+	case s.outboxWake <- struct{}{}:
 	default:
 	}
 }
@@ -284,6 +311,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		return
 	}
 	started = true
+	if task.FromNetwork {
+		s.wakeTaskOutbox()
+	}
 	if spec.Resume {
 		_ = s.store.ClearTaskRunModel(runID)
 	}
@@ -304,6 +334,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		bound := false
 		var outputNoted time.Time
 		finalNoted := false
+		firstText := false
 		activeCommands := make(map[string]bool)
 		thinkingID := ""
 		// Batch partial text so the window can follow it without writing
@@ -312,10 +343,19 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		var partial strings.Builder
 		var partialAt time.Time
 		var partialTimer *time.Timer
-		const partialInterval = 150 * time.Millisecond
+		const partialInterval = 60 * time.Millisecond
+		appendItem := func(kind, title, text, description string) {
+			if err := s.store.AppendTaskRunItem(runID, kind, title, text, description); err == nil {
+				if task.FromNetwork {
+					s.wakeTaskOutbox()
+				} else {
+					s.notifyWindowChanges()
+				}
+			}
+		}
 		flushPartial := func() {
 			if partial.Len() > 0 {
-				_ = s.store.AppendTaskRunItem(runID, "text_delta", "", partial.String(), "")
+				appendItem("text_delta", "", partial.String(), "")
 				partial.Reset()
 				partialAt = time.Now()
 			}
@@ -373,6 +413,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 					thinkingID = ""
 				case "text", "text_delta":
 					thinkingID = ""
+					if !firstText && strings.TrimSpace(item.Text) != "" {
+						firstText = true
+						journal.Printf("run %s of %s: first worker text after %s", runID, task.ID, time.Since(launched).Round(time.Millisecond))
+					}
 				}
 				switch item.Kind {
 				case "text_delta":
@@ -410,7 +454,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				flushPartial()
 				partialAt = time.Time{}
 				partialMu.Unlock()
-				_ = s.store.AppendTaskRunItem(runID, item.Kind, item.Title, item.Text, item.Description)
+				appendItem(item.Kind, item.Title, item.Text, item.Description)
 			}
 			if !bound && result.Session != "" {
 				if err := bind(result.Session); err != nil {
@@ -427,7 +471,26 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				}
 				result.Session = session
 				return nil
-			}, processLine)
+			}, processLine, adapters.CodexTaskEvents{
+				TurnStarted: func() {
+					journal.Printf("run %s of %s: provider turn started after %s", runID, task.ID, time.Since(launched).Round(time.Millisecond))
+				},
+				SteerWake: live.steerWake,
+				ClaimSteer: func() (string, string, error) {
+					return s.store.ClaimSteerNote(runID)
+				},
+				ConfirmSteer: func(id string) error {
+					err := s.store.ConfirmSteerNote(runID, id)
+					if err == nil {
+						if task.FromNetwork {
+							s.wakeTaskOutbox()
+						} else {
+							s.notifyWindowChanges()
+						}
+					}
+					return err
+				},
+			})
 			// EOF asks the idle server to exit after its verified turn.
 			_ = codexIn.Close()
 		} else {
@@ -520,7 +583,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		// process it left keeps the output open, which is no failure.
 		readErr = nil
 	}
-	ev := core.RunEvidence{ExitObserved: waitErr == nil, ExitCode: exitCode, Cancelled: cancelled, LastText: result.LastText, FinalText: result.FinalText}
+	ev := core.RunEvidence{ExitObserved: waitErr == nil, ExitCode: exitCode, Cancelled: cancelled, LastText: result.LastText, FinalText: result.FinalText, ReplyText: result.ReplyText}
 	if u := result.Usage; u != nil {
 		ev.Usage = &core.TaskUsage{InputTokens: u.Input, CachedTokens: u.Cached, OutputTokens: u.Output, CacheWriteTokens: u.CacheWrite}
 		if u.HasCost {
@@ -590,7 +653,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		ev.Leftover = leftoverNames(obs.PID, obs.PGID)
 	}
 	final, err := s.store.FinishTaskRun(runID, ev)
-	journal.Printf("run %s of %s: ended %s (exit %d observed %t, empty group %t, provider %t, reason %q, cancelled %t)%s", runID, task.ID, final, ev.ExitCode, ev.ExitObserved, ev.GroupEmpty, ev.ProviderOK, ev.Reason, ev.Cancelled, journalDetail(ev.Detail, err))
+	if err == nil {
+		s.WakeTaskQueues()
+	}
+	journal.Printf("run %s of %s: ended %s (exit %d observed %t, empty group %t, provider %t, reason %q, cancelled %t) after %s%s", runID, task.ID, final, ev.ExitCode, ev.ExitObserved, ev.GroupEmpty, ev.ProviderOK, ev.Reason, ev.Cancelled, time.Since(launched).Round(time.Millisecond), journalDetail(ev.Detail, err))
 	if err != nil {
 		return
 	}
@@ -705,13 +771,18 @@ func agentLimit(r adapters.TaskEventResult) (core.AgentLimit, bool) {
 // runNotStarted records a run that never started, also in the journal.
 func (s *Supervisor) runNotStarted(runID, task, why string) {
 	journal.Printf("run %s of %s: not started: %s", runID, task, why)
-	_ = s.store.TaskRunNotStarted(runID, why)
+	if err := s.store.TaskRunNotStarted(runID, why); err == nil {
+		s.wakeTaskOutbox()
+	}
 }
 
 // finishUnclear closes a run whose start or process is unclear; the store
 // blocks its task.
 func (s *Supervisor) finishUnclear(runID, task string, ev core.RunEvidence) {
 	final, err := s.store.FinishTaskRun(runID, ev)
+	if err == nil {
+		s.WakeTaskQueues()
+	}
 	journal.Printf("run %s of %s: ended %s%s", runID, task, final, journalDetail(ev.Detail, err))
 }
 

@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -52,15 +53,21 @@ func (s *Store) addNote(task, project, opID, text, author string, senders ...Mes
 // here and may be longer.
 func addNoteTx(machine, tx *sql.Tx, task, project, opID, text, author string, viaNet bool, gone WorkerGone, senders ...MessageSender) error {
 	sender := coordinatorSender(author, senders)
+	if len(senders) > 0 {
+		sender.Computer = clip(strings.Join(strings.Fields(senders[0].Computer), " "), MaxComputerName)
+	}
 	text = strings.TrimSpace(text)
 	if opID == "" || (len(opID) > 128 && !viaNet) || text == "" || utf8.RuneCountInString(text) > MaxTaskText {
 		return fmt.Errorf("%w: a message needs an operation id and 1..%d characters", ErrRejected, MaxTaskText)
 	}
 	{
-		var oldTask, oldText string
-		err := tx.QueryRow(`SELECT task_id,text FROM task_owner_notes WHERE op_id=?`, opID).Scan(&oldTask, &oldText)
+		var oldTask, oldText, oldState, oldAuthor string
+		err := tx.QueryRow(`SELECT task_id,text,state,author FROM task_owner_notes WHERE op_id=?`, opID).Scan(&oldTask, &oldText, &oldState, &oldAuthor)
 		if err == nil {
-			if oldTask == task && oldText == text {
+			if oldState == "deleted" {
+				text = deletedNoteFingerprint(text)
+			}
+			if oldTask == task && oldAuthor == author && oldText == text {
 				return nil
 			}
 			return fmt.Errorf("%w: this operation id was used for another message", ErrRejected)
@@ -168,13 +175,17 @@ func addNoteTx(machine, tx *sql.Tx, task, project, opID, text, author string, vi
 		if author == AudienceCoordinator || viaNet {
 			return nil
 		}
-		return ownerNoteEvent(tx, t, text)
+		return ownerNoteEvent(tx, t, text, sender.Computer)
 	}
 }
 
-func ownerNoteEvent(tx *sql.Tx, t Task, text string) error {
+func ownerNoteEvent(tx *sql.Tx, t Task, text, computer string) error {
+	author := "The owner"
+	if computer != "" {
+		author = "Computer " + computer
+	}
 	return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "owner_note",
-		"The owner wrote to this worker; it reads this only when its current run ends (a worker CLI takes no input while it works) and then continues the same task:\n"+text, "")
+		author+" wrote to this worker; it reads this only when its current run ends (a worker CLI takes no input while it works) and then continues the same task:\n"+text, "")
 }
 
 // holdForOwnerNotes keeps a run's report back when the owner wrote while it
@@ -195,18 +206,21 @@ func holdForOwnerNotes(tx *sql.Tx, t Task, r TaskRun) (bool, error) {
 
 // ownerNotesOf is the owner's notes delivered with a run, oldest first.
 func ownerNotesOf(tx *sql.Tx, run string) (string, error) {
-	rows, err := tx.Query(`SELECT text,author FROM task_owner_notes WHERE run_id=? ORDER BY created_at,rowid`, run)
+	rows, err := tx.Query(`SELECT n.text,n.author,COALESCE(s.computer,'') FROM task_owner_notes n
+ LEFT JOIN task_shared_notes s ON s.operation=n.op_id WHERE n.run_id=? AND n.state NOT IN ('steer_requested','steer_inflight','steer_unknown','steered') ORDER BY n.created_at,n.rowid`, run)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
 	var parts []string
 	for rows.Next() {
-		var text, author string
-		if err := rows.Scan(&text, &author); err != nil {
+		var text, author, computer string
+		if err := rows.Scan(&text, &author, &computer); err != nil {
 			return "", err
 		}
-		if author == AudienceCoordinator {
+		if computer != "" {
+			text = "From computer " + computer + ": " + text
+		} else if author == AudienceCoordinator {
 			text = "From the coordinator: " + text
 		}
 		parts = append(parts, text)
@@ -215,8 +229,11 @@ func ownerNotesOf(tx *sql.Tx, run string) (string, error) {
 }
 
 // ownerNoteItems are the task's notes for the window, in time order.
-func ownerNoteItems(tx *sql.Tx, task string) ([]FeedItem, error) {
-	rows, err := tx.Query(`SELECT text,state,created_at,author,sender_agent,sender_model FROM task_owner_notes WHERE task_id=? ORDER BY created_at,rowid`, task)
+func ownerNoteItems(tx *sql.Tx, task string, canDelete, canSteer bool) ([]FeedItem, error) {
+	rows, err := tx.Query(`SELECT n.id,n.text,n.state,n.created_at,n.author,n.sender_agent,n.sender_model,COALESCE(s.computer,''),
+ CASE WHEN ? AND s.operation IS NULL AND n.author=? AND n.state IN ('pending','queued_remote')
+ THEN (SELECT a.payload FROM message_attachments a WHERE a.task_id=n.task_id AND a.op_id=n.op_id) END
+ FROM task_owner_notes n LEFT JOIN task_shared_notes s ON s.operation=n.op_id WHERE n.task_id=? AND n.state<>'deleted' ORDER BY n.created_at,n.rowid`, canDelete, AudienceOwner, task)
 	if err != nil {
 		return nil, err
 	}
@@ -224,8 +241,22 @@ func ownerNoteItems(tx *sql.Tx, task string) ([]FeedItem, error) {
 	var out []FeedItem
 	for rows.Next() {
 		it := FeedItem{Kind: "note", Author: AudienceOwner, Verified: true}
-		if err := rows.Scan(&it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel); err != nil {
+		var id string
+		var files []byte
+		if err := rows.Scan(&id, &it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel, &it.SenderComputer, &files); err != nil {
 			return nil, err
+		}
+		if canDelete && it.Author == AudienceOwner && it.SenderComputer == "" {
+			it.NoteID = id
+			if it.State == "pending" || it.State == "queued_remote" {
+				it.DeletableNote = id
+				it.SteerableNote = canSteer && len(files) == 0
+			}
+			if len(files) != 0 {
+				if err := json.Unmarshal(files, &it.NoteFiles); err != nil {
+					return nil, err
+				}
+			}
 		}
 		out = append(out, it)
 	}

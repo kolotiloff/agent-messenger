@@ -100,15 +100,92 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 		}
 		return s.store.HasRunningNetworkTasks(ctx)
 	}
+	// The watch only signals readiness. This loop stays the sole consumer
+	// of the durable inbox cursor and can send while an inbox request waits.
+	var watched broker.Network
+	var inboxReady <-chan error
+	var stopWatch context.CancelFunc
+	var watchDone sync.WaitGroup
+	var retryWatchAt time.Time
+	refreshWatch := func() {
+		if s.server == nil {
+			return
+		}
+		n, _ := s.server.Network()
+		if n != watched {
+			if stopWatch != nil {
+				stopWatch()
+			}
+			watched, inboxReady, retryWatchAt = n, nil, time.Time{}
+		}
+		if n == (broker.Network{}) || inboxReady != nil || time.Now().Before(retryWatchAt) {
+			return
+		}
+		watchCtx, cancel := context.WithCancel(ctx)
+		stopWatch = cancel
+		result := make(chan error, 1)
+		inboxReady = result
+		watchDone.Add(1)
+		go func() {
+			defer watchDone.Done()
+			defer cancel()
+			cursor, err := s.store.NetCursor(n.BrokerID)
+			for err == nil {
+				ready, waitErr := s.server.WaitInbox(watchCtx, n, cursor)
+				err = waitErr
+				if ready {
+					break
+				}
+			}
+			result <- err
+		}()
+	}
+	defer func() {
+		if stopWatch != nil {
+			stopWatch()
+		}
+		watchDone.Wait()
+	}()
+
 	streaming := fullRound()
+	refreshWatch()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-regular.C:
 			streaming = fullRound()
+			refreshWatch()
 		case <-s.networkWake:
 			streaming = fullRound()
+			refreshWatch()
+		case <-s.outboxWake:
+			if s.server != nil {
+				if n, ok := s.server.Network(); ok {
+					s.setNetworkProblem(s.sendOutbox(ctx, n))
+					if inboxReady == nil {
+						streaming = s.networkProblem() == "" && s.store.HasRunningNetworkTasks(ctx)
+					}
+				}
+			}
+		case err := <-inboxReady:
+			inboxReady = nil
+			if errors.Is(err, broker.ErrNoInboxWatch) {
+				// A broker can be upgraded without changing this network.
+				retryWatchAt = time.Now().Add(time.Minute)
+			}
+			if err != nil {
+				// Ordinary polling continues after a watch error. Transient
+				// failures retry the watch on the next regular round.
+				continue
+			}
+			if current, ok := s.server.Network(); ok && current == watched {
+				s.setNetworkProblem(s.exchangeNetworkMessages(ctx, current))
+			}
+			// A failing apply must not spin on the same durable message.
+			if s.networkProblem() == "" {
+				refreshWatch()
+			}
 		case <-stream.C:
 			if !streaming {
 				continue
@@ -121,7 +198,13 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 				streaming = false
 				continue
 			}
-			problem := s.exchangeNetworkMessages(ctx, n)
+			var problem string
+			if inboxReady == nil {
+				problem = s.exchangeNetworkMessages(ctx, n)
+			} else {
+				// Older local writers may commit without waking the queue.
+				problem = s.sendOutbox(ctx, n)
+			}
 			s.setNetworkProblem(problem)
 			streaming = problem == ""
 		}
@@ -279,7 +362,8 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 	var full []string
 	problem := ""
 	for round := 0; round < 8; round++ {
-		pending, err := s.store.NetPendingExcept(n.BrokerID, 50, full)
+		const batchSize = 50
+		pending, err := s.store.NetPendingExcept(n.BrokerID, batchSize, full)
 		if err != nil {
 			return "очередь сообщений не читается: " + err.Error()
 		}
@@ -333,9 +417,7 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 				return "очередь сообщений не обновлена: " + err.Error()
 			}
 		}
-		// Without a newly full mailbox everything sendable in this batch
-		// went; the rest waits for the next round of the loop.
-		if !fullNow {
+		if !fullNow && len(pending) < batchSize {
 			return problem
 		}
 	}
@@ -356,15 +438,26 @@ func (s *Supervisor) readInbox(ctx context.Context, n broker.Network) string {
 			return "сообщения сети не получены: " + err.Error()
 		}
 		for _, m := range messages {
+			handled, err := s.handleSharedChat(ctx, n, m)
+			if err != nil {
+				return "сообщение сети не применено: " + err.Error()
+			}
+			if handled {
+				continue
+			}
 			if desc, progress := core.NetDescribe(m.Body); !progress {
 				journal.Printf("received from %s: %s", s.peerName(m.From), desc)
 			}
 			if err := s.store.ApplyNet(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); err != nil {
 				return "сообщение сети не применено: " + err.Error()
 			}
+			if core.IsNetSteerRequest(m.Body) {
+				s.tasks.wakeSteer("")
+			}
 		}
 		if len(messages) > 0 {
 			s.wakeTaskDispatch()
+			s.notifyWindowChanges()
 		}
 		if len(messages) < broker.InboxBatch {
 			return ""

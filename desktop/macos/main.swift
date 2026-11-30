@@ -518,7 +518,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var preferencesKey: String {
         "windowPreferences." + (UserDefaults.standard.string(forKey: "dataRoot") ?? "default")
     }
-    private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "messenger-notice-dismissal", "kotel-conversation-audio", "kotel-chat-work-display"]
+    private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "messenger-notice-dismissal", "kotel-conversation-audio"]
     func refreshPageScripts(_ controller: WKUserContentController) {
         let defaults = UserDefaults.standard
         let savedTheme = defaults.string(forKey: "appearance") ?? "system"

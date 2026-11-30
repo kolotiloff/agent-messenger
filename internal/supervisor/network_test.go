@@ -50,7 +50,7 @@ func netComputer(t *testing.T, ctx context.Context, name string) (*Supervisor, s
 	}
 	svc := broker.NewService(ctx, mkdir(t, filepath.Join(root, "server-"+name)))
 	t.Cleanup(svc.Close)
-	sup := &Supervisor{store: st, server: svc, root: root, ctx: ctx}
+	sup := &Supervisor{store: st, server: svc, root: root, ctx: ctx, outboxWake: make(chan struct{}, 1)}
 	svc.SetPresence(sup.presence)
 	return sup, folder
 }
@@ -98,13 +98,54 @@ func TestTaskTravelsBetweenComputers(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The idle clients have no streaming timer. Park their regular exchanges
+	// for 30 seconds so the start and acknowledgement must wake the loops.
+	streamCtx, stopStream := context.WithCancel(ctx)
+	var loops sync.WaitGroup
+	for _, sup := range []*Supervisor{a, b} {
+		loops.Add(1)
+		go func(sup *Supervisor) {
+			defer loops.Done()
+			sup.runNetwork(streamCtx, 30*time.Second)
+		}(sup)
+	}
+	defer func() {
+		stopStream()
+		loops.Wait()
+	}()
+	deadline := time.Now().Add(8 * time.Second)
+	for _, sup := range []*Supervisor{a, b} {
+		for {
+			sup.net.mu.Lock()
+			rounds := sup.net.round
+			sup.net.mu.Unlock()
+			if rounds >= 2 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("network loop did not start")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	sentAt := time.Now()
 	id, _, err := a.store.StartTask(core.StartTaskRequest{Project: "Game", OpID: "op1", Computer: bID, Provider: "codex", Text: "Build level 1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.networkRound(ctx) // sends the start
-	b.networkRound(ctx) // accepts it, sends accepted
-	a.networkRound(ctx) // applies accepted
+	a.WakeTaskQueues() // the coordinator wakes the queue after the store commit
+	deadline = time.Now().Add(8 * time.Second)
+	for {
+		task, _ := a.store.TaskByID(id)
+		if task.State == "running" && task.Folder == folderB {
+			t.Logf("start through executor acknowledgement: %s", time.Since(sentAt).Round(time.Millisecond))
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the idle computer did not accept the task promptly: %+v", task)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if p := a.networkProblem() + b.networkProblem(); p != "" {
 		t.Fatalf("network problem %q", p)
 	}
@@ -157,23 +198,12 @@ func TestTaskTravelsBetweenComputers(t *testing.T) {
 		if !a.store.HasRunningNetworkTasks(ctx) || !b.store.HasRunningNetworkTasks(ctx) {
 			t.Fatal("both sides should recognize the running task")
 		}
-		streamCtx, stopStream := context.WithCancel(ctx)
-		var loops sync.WaitGroup
-		for _, sup := range []*Supervisor{a, b} {
-			loops.Add(1)
-			go func(sup *Supervisor) {
-				defer loops.Done()
-				sup.runNetwork(streamCtx, 30*time.Second)
-			}(sup)
-		}
-		defer func() {
-			stopStream()
-			loops.Wait()
-		}()
 		for _, text := range []string{"First", " fragment"} {
+			storedAt := time.Now()
 			if err := b.store.AppendTaskRunItem(r.ID, "text_delta", "", text, ""); err != nil {
 				t.Fatal(err)
 			}
+			b.wakeTaskOutbox()
 			deadline := time.Now().Add(8 * time.Second)
 			for {
 				feed, err := a.store.TaskFeed(id)
@@ -186,6 +216,7 @@ func TestTaskTravelsBetweenComputers(t *testing.T) {
 					if feed.Task.State != "running" {
 						t.Fatalf("first heard about the fragment in state %q", feed.Task.State)
 					}
+					t.Logf("fragment in the originating feed: %s", time.Since(storedAt).Round(time.Millisecond))
 					break
 				}
 				if time.Now().After(deadline) {
@@ -198,11 +229,25 @@ func TestTaskTravelsBetweenComputers(t *testing.T) {
 	if err := b.store.RecordDisposition(r.ID, r.Receipt, core.DispositionReport, "Level 1 is built"); err != nil {
 		t.Fatal(err)
 	}
+	reportAt := time.Now()
 	if _, err := b.store.FinishTaskRun(r.ID, core.RunEvidence{ExitObserved: true, GroupEmpty: true, ProviderOK: true}); err != nil {
 		t.Fatal(err)
 	}
-	b.networkRound(ctx)
-	a.networkRound(ctx)
+	b.WakeTaskQueues()
+	deadline = time.Now().Add(8 * time.Second)
+	for {
+		task, _ := a.store.TaskByID(id)
+		if task.State == "done" {
+			t.Logf("verified report in the originating feed: %s", time.Since(reportAt).Round(time.Millisecond))
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the verified report did not arrive promptly: %+v", task)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	stopStream()
+	loops.Wait()
 	task, _ = a.store.TaskByID(id)
 	if task.State != "done" {
 		t.Fatalf("report did not arrive: %+v", task)

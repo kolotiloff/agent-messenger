@@ -816,13 +816,13 @@ type StartTaskRequest struct {
 	// lock does not launch while an earlier open task with the same lock
 	// runs on the same computer. Empty means no lock.
 	Lock        string
-	Assignment  TaskAssignment
 	Attachments []TaskAttachment
 }
 
 // MessageSender identifies the coordinator chat that wrote one task message.
 type MessageSender struct {
 	Agent, Model string
+	Computer     string
 }
 
 func coordinatorSender(by string, senders []MessageSender) MessageSender {
@@ -921,9 +921,6 @@ func normalizeStartTask(r StartTaskRequest) (StartTaskRequest, error) {
 	if r.Attachments, err = normalizeTaskAttachments(r.Attachments); err != nil {
 		return r, err
 	}
-	if !r.Assignment.valid() || r.Assignment.OriginalID != "" {
-		return r, fmt.Errorf("%w: invalid task_type, difficulty or retry_of", ErrRejected)
-	}
 	return r, nil
 }
 
@@ -937,20 +934,12 @@ func existingStartTask(tx *sql.Tx, r StartTaskRequest) (string, error) {
 	if old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
 		return id, fmt.Errorf("%w: this operation id was used for a different task", ErrRejected)
 	}
-	assignment, err := readTaskAssignment(tx, id)
-	if err != nil {
-		return id, err
-	}
 	files, err := getTaskAttachments(tx, id)
 	if err != nil {
 		return id, err
 	}
 	if !sameTaskAttachments(files, r.Attachments) {
 		return id, fmt.Errorf("%w: this operation id was used with different attachments", ErrRejected)
-	}
-	assignment.OriginalID = ""
-	if assignment != r.Assignment {
-		return id, fmt.Errorf("%w: this operation id was used with different task metadata", ErrRejected)
 	}
 	return id, nil
 }
@@ -1077,9 +1066,6 @@ func recordLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, origin *ne
 			return "", err
 		}
 	}
-	if _, err := storeTaskAssignment(tx, id, r.Project, r.Assignment, origin != nil); err != nil {
-		return "", err
-	}
 	if err := putTaskAttachments(tx, id, r.Attachments); err != nil {
 		return "", err
 	}
@@ -1114,7 +1100,15 @@ func insertTaskRun(tx *sql.Tx, task string, ordinal int, kind, input string, sen
 	// T-085: what the owner wrote while the task worked goes with the next
 	// run of the same conversation, whatever started it.
 	if ordinal > 1 {
-		notes, err := tx.Exec(`UPDATE task_owner_notes SET state='delivered',run_id=? WHERE task_id=? AND state='pending'`, run, task)
+		if _, err := tx.Exec(`UPDATE task_owner_notes SET state='pending',run_id=NULL WHERE task_id=? AND state='steer_requested'`, task); err != nil {
+			return err
+		}
+		if err := notifyPendingOwnerNotes(tx, task, "delivered"); err != nil {
+			return err
+		}
+		notes, err := tx.Exec(`UPDATE task_owner_notes SET run_id=?, state=CASE
+ WHEN EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id) THEN 'sent'
+ ELSE 'delivered' END WHERE task_id=? AND state='pending'`, run, task)
 		if err != nil {
 			return err
 		}
@@ -1351,6 +1345,12 @@ func setTaskState(tx *sql.Tx, task, state, detail string) error {
 	// nothing sends them again by itself (T-085).
 	switch state {
 	case "done", "failed", "cancelled", "blocked", "interrupted":
+		if err := notifyPendingOwnerNotes(tx, task, "undelivered"); err != nil {
+			return err
+		}
+		if err := updateSharedNotes(tx, task, "", "undelivered"); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE task_owner_notes SET state='undelivered' WHERE task_id=? AND state='pending'`, task); err != nil {
 			return err
 		}
@@ -1607,8 +1607,8 @@ AND NOT EXISTS (SELECT 1 FROM task_runs newer WHERE newer.task_id=t.id AND newer
 	if err != nil {
 		return err
 	}
-	if err := recordAttemptModel(tx, run, task, model); err != nil || previous == model {
-		return err
+	if previous == model {
+		return nil
 	}
 	if _, err := tx.Exec(`UPDATE tasks SET ran_model=?,version=version+1 WHERE id=?`, model, task); err != nil {
 		return err
@@ -1760,6 +1760,10 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 		if err != nil {
 			return err
 		}
+		plainChat, err := plainOwnerChat(tx, t)
+		if err != nil {
+			return err
+		}
 		b = TaskBrief{TaskID: t.ID, Project: t.Project, Folder: t.Folder, Title: t.Title, Task: t.Text, Run: r.Ordinal}
 		if err := tx.QueryRow(`SELECT rules FROM tasks WHERE id=?`, t.ID).Scan(&b.Rules); err != nil {
 			return err
@@ -1793,6 +1797,9 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 				b.Task = ""
 			}
 			b.Note = ownerNoteTaskNote
+			if plainChat {
+				b.Note = "This run continues the same conversation. Take the latest owner_notes into account when replying. The previous reply is in held_report."
+			}
 			_ = tx.QueryRow(`SELECT COALESCE(disposition_text,'') FROM task_runs WHERE task_id=? AND ordinal=?`, t.ID, r.Ordinal-1).Scan(&b.HeldReport)
 		}
 		if b.Attachments, err = getTaskAttachments(tx, t.ID); err != nil {
@@ -1807,13 +1814,21 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 		if b.OwnerNotes != "" && r.Kind != "note" {
 			b.Note = strings.TrimSpace(b.Note + " " + ownerNotesAlsoNote)
 		}
-		if t.SenderAgent == AudienceOwner {
+		if plainChat {
+			b.Note = strings.TrimSpace(b.Note + " This is a direct conversation with the owner. Answer their latest message in their language with a normal final assistant message.")
+		} else if t.SenderAgent == AudienceOwner {
 			b.Note = strings.TrimSpace(b.Note + " This is a direct conversation with the owner. Answer their latest message in their language. " +
 				"For a conversational question, put the actual answer in report.text. Skip task receipts, delivery confirmations and boilerplate about files or tests. " +
 				"For requested work, report the result and relevant checks. Use ask_owner for clarification. The owner sees the report as your reply.")
 		}
-		_, err = tx.Exec(`UPDATE task_runs SET read_seen=1 WHERE id=?`, run)
-		return err
+		seen, err := tx.Exec(`UPDATE task_runs SET read_seen=1 WHERE id=? AND read_seen=0`, run)
+		if err != nil || b.OwnerNotes == "" {
+			return err
+		}
+		if count, err := seen.RowsAffected(); err != nil || count == 0 {
+			return err
+		}
+		return updateSharedNotes(tx, t.ID, run, "delivered")
 	})
 	return b, err
 }
@@ -1884,6 +1899,8 @@ type RunEvidence struct {
 	LastText string
 	// FinalText is the worker's last message in full (T-087).
 	FinalText string
+	// ReplyText is the completed public reply, when the provider supplied one.
+	ReplyText string
 	// Usage is what the run spent, when its provider reported it (T-058).
 	// It only informs the owner.
 	Usage *TaskUsage
@@ -1895,7 +1912,8 @@ type RunEvidence struct {
 
 // FinishTaskRun verifies a run in one transaction: it revokes the receipt,
 // and publishes the disposition only when identity, provider completion, exit
-// 0, an empty group and exactly one disposition are all present. A cleanly
+// 0, an empty group and exactly one disposition are all present. An ordinary
+// owner chat may supply its disposition as a completed public reply. A cleanly
 // observed but invalid run fails the task; unclear evidence blocks it. It
 // returns the run's final state; "finished", "failed" and "cancelled" mean the
 // process group was observed empty, or the worker's own exit was observed
@@ -1931,7 +1949,26 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 		// run open; they are named instead.
 		leftover := ev.ExitObserved && !ev.GroupEmpty && !ev.Cancelled && ev.Leftover != "" && r.Disposition != ""
 		clean := ev.ExitObserved && (ev.GroupEmpty || leftover)
-		valid := clean && bound == 1 && ev.ExitCode == 0 && ev.ProviderOK && r.Disposition != ""
+		if err := closeRunSteers(tx, t.ID, run); err != nil {
+			return err
+		}
+		verified := clean && bound == 1 && ev.ExitCode == 0 && ev.ProviderOK
+		var plainChat, acceptedReply bool
+		if verified && !ev.Cancelled && r.Disposition == "" {
+			plainChat, err = plainOwnerChat(tx, t)
+			if err != nil {
+				return err
+			}
+			if reply := strings.TrimSpace(ev.ReplyText); plainChat && reply != "" {
+				// Reuse the existing saved reply and delivery path, including
+				// queued owner notes and reports to the initiating computer.
+				r.Disposition, r.DispositionText = DispositionReport, clip(reply, MaxTaskOutput)
+				if _, err := tx.Exec(`UPDATE task_runs SET disposition=?,disposition_text=? WHERE id=?`, r.Disposition, r.DispositionText, run); err != nil {
+					return err
+				}
+				acceptedReply = true
+			}
+		}
 		group := "empty group"
 		if leftover {
 			group = "worker exited, left running: " + ev.Leftover
@@ -1944,9 +1981,15 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 		case ev.Cancelled:
 			final = "cancelled"
 			detail = "cancelled; the process exited"
-		case valid:
+		case verified && r.Disposition != "":
 			final = "finished"
 			detail = "verified: identity, completion, exit 0, " + group + ", one " + r.Disposition
+			if acceptedReply {
+				detail = "verified: identity, completion, exit 0, " + group + ", final reply"
+			}
+		case plainChat:
+			final = "failed"
+			detail = "the agent finished without a final reply"
 		case leftover:
 			final = "failed"
 			detail = failedRunWhy(ev, bound == 1, r.Disposition) + fmt.Sprintf(" (exit %d, identity %t, provider %t, disposition %q, %s)", ev.ExitCode, bound == 1, ev.ProviderOK, r.Disposition, group)
@@ -1958,7 +2001,10 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 			detail += "; " + ev.Detail
 		}
 		if final == "failed" && r.Disposition == "" && ev.LastText != "" {
-			detail += "; no report; last worker message: " + ev.LastText
+			if !plainChat {
+				detail += "; no report"
+			}
+			detail += "; last worker message: " + ev.LastText
 		}
 		if err := setRunState(tx, run, final, detail, "running", "launching"); err != nil {
 			return err
@@ -1973,13 +2019,14 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 		if err := addTaskUsage(tx, t.ID, ev.Usage); err != nil {
 			return err
 		}
-		if err := finishTaskAttempt(tx, t, r, final, ev.Usage); err != nil {
-			return err
-		}
 		// T-087: keep the worker's full last message before any event, so
 		// a task of another computer sends it ahead of its report.
 		if final == "finished" || final == "failed" {
-			if err := saveTaskOutput(tx, t.ID, r.Ordinal, ev.FinalText); err != nil {
+			output := ev.FinalText
+			if acceptedReply {
+				output = r.DispositionText
+			}
+			if err := saveTaskOutput(tx, t.ID, r.Ordinal, output); err != nil {
 				return err
 			}
 		}
@@ -1988,20 +2035,14 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 			if held, err := holdForOwnerNotes(tx, t, r); err != nil || held {
 				return err
 			}
-			return publishDisposition(tx, t, r)
+			return publishDisposition(tx, t, r, acceptedReply)
 		case "cancelled":
 			if err := setTaskState(tx, t.ID, "cancelled", "cancelled by request"); err != nil {
-				return err
-			}
-			if err := markAttemptOutcome(tx, t.ID, run); err != nil {
 				return err
 			}
 			return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "cancelled", "the task was cancelled; its report, if any, was not published", "")
 		case "failed":
 			if err := setTaskState(tx, t.ID, "failed", detail); err != nil {
-				return err
-			}
-			if err := markAttemptOutcome(tx, t.ID, run); err != nil {
 				return err
 			}
 			reason, reset := ev.Reason, ev.ResetAt
@@ -2047,13 +2088,10 @@ func bound4000(text string) string {
 	return text
 }
 
-func publishDisposition(tx *sql.Tx, t Task, r TaskRun) error {
+func publishDisposition(tx *sql.Tx, t Task, r TaskRun, plainReply bool) error {
 	switch r.Disposition {
 	case DispositionReport:
 		if err := setTaskState(tx, t.ID, "done", "reported"); err != nil {
-			return err
-		}
-		if err := markAttemptOutcome(tx, t.ID, r.ID); err != nil {
 			return err
 		}
 		text, err := withOutputNote(tx, t.ID, r.DispositionText)
@@ -2072,6 +2110,9 @@ func publishDisposition(tx *sql.Tx, t Task, r TaskRun) error {
 		changes, err := runReportFileChanges(tx, r.ID)
 		if err != nil {
 			return err
+		}
+		if plainReply && t.FromNetwork {
+			text = clipNetworkTaskText(text)
 		}
 		return insertTaskEventWithChanges(tx, t.Project, t.ID, AudienceCoordinator, "report", text, "", changes)
 	case DispositionAsk, DispositionAskOwner:
@@ -2610,6 +2651,9 @@ func interruptInheritedTaskRuns(tx *sql.Tx) error {
 	}
 	for _, i := range items {
 		const why = "the client restarted during this run; the outcome is unknown and nothing is retried"
+		if err := closeRunSteers(tx, i.task, i.run); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE task_runs SET state='interrupted',detail=?,finished_at=? WHERE id=?`, why, now(), i.run); err != nil {
 			return err
 		}

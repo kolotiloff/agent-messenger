@@ -145,6 +145,7 @@ func (b *Broker) Send(from, to, opID string, body []byte) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	b.inboxWaiters.notify(to)
 	if changed {
 		b.updates.changed()
 	}

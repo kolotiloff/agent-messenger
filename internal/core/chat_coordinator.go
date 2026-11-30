@@ -11,6 +11,68 @@ import (
 const chatCoordinatorEnabled = "chat_coordinator_enabled"
 const chatCoordinatorStartKind = "start_chat_coordinator"
 
+// coordinatorActivityTool recognizes saved MCP tool entries from the
+// built-in coordinator and the current and legacy project connections.
+func coordinatorActivityTool(title string) string {
+	var server, tool string
+	if name, ok := strings.CutPrefix(title, "mcp__"); ok {
+		server, tool, _ = strings.Cut(name, "__")
+	} else {
+		server, tool, _ = strings.Cut(title, ".")
+	}
+	switch server {
+	case "kotel", "messenger", "kotel_task", "messenger_task":
+		switch tool {
+		case "start_task", "wait", "task_messages":
+			return tool
+		}
+	}
+	return ""
+}
+
+// windowChatCoordinator uses the transcript for this conversation. Older
+// tool entries carry the call name without its result, so require evidence
+// of both assigning and following up before displaying the activity mark.
+func (s *Store) windowChatCoordinator(task string) (bool, error) {
+	rows, err := s.db.Query(`SELECT i.title FROM task_runs r
+ JOIN task_run_items i ON i.run_id=r.id WHERE r.task_id=? AND i.kind='tool'
+ UNION SELECT title FROM remote_task_items WHERE task_id=? AND kind='tool'`, task, task)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	var assigned, followedUp bool
+	for rows.Next() {
+		var title string
+		if err := rows.Scan(&title); err != nil {
+			return false, err
+		}
+		switch coordinatorActivityTool(title) {
+		case "start_task":
+			assigned = true
+		case "wait", "task_messages":
+			followedUp = true
+		}
+		if assigned && followedUp {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
+// Coordination items can change the sidebar while the run stays active.
+func refreshCoordinatorRow(tx *sql.Tx, task, kind, title string, activity bool) error {
+	if kind == "tool" && coordinatorActivityTool(title) != "" {
+		_, err := tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=? AND sender_agent=?`, task, AudienceOwner)
+		return err
+	}
+	if activity {
+		_, err := tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=? AND provider='codex'`, task)
+		return err
+	}
+	return nil
+}
+
 func peerReadsChatCoordinator(version string) bool {
 	if previewBuild.MatchString(version) {
 		return peerBuildAtLeast(version, 184)
@@ -59,7 +121,8 @@ func enableChatCoordinator(tx *sql.Tx, project, task, text string) error {
 
 func enableChatCoordinatorFromNotes(tx *sql.Tx, task, run string) error {
 	rows, err := tx.Query(`SELECT t.project,n.text FROM task_owner_notes n JOIN tasks t ON t.id=n.task_id
- WHERE n.task_id=? AND n.run_id=? AND n.author=? AND t.sender_agent=? AND t.origin_peer IS NULL`, task, run, AudienceOwner, AudienceOwner)
+ WHERE n.task_id=? AND n.run_id=? AND n.author=? AND t.sender_agent=? AND t.origin_peer IS NULL
+ AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=n.op_id)`, task, run, AudienceOwner, AudienceOwner)
 	if err != nil {
 		return err
 	}
@@ -80,6 +143,17 @@ func enableChatCoordinatorFromNotes(tx *sql.Tx, task, run string) error {
 		return err
 	}
 	return enableChatCoordinator(tx, project, task, directive)
+}
+
+// plainOwnerChat identifies conversations that can finish with a normal reply.
+func plainOwnerChat(tx *sql.Tx, t Task) (bool, error) {
+	if t.SenderAgent != AudienceOwner || t.Profile != "worker" {
+		return false, nil
+	}
+	var coordinator bool
+	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM task_events WHERE task_id=? AND kind=?)`,
+		t.ID, chatCoordinatorEnabled).Scan(&coordinator)
+	return !coordinator, err
 }
 
 // ChatCoordinatorRun checks the owner's grant in the same database as the

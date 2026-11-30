@@ -20,7 +20,7 @@ func TestClaudeTaskArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := joined(args)
-	for _, want := range []string{"\x00--session-id\x00" + testUUID + "\x00", "\x00-p\x00", "mcp__messenger_task__read_task,mcp__messenger_task__report,mcp__messenger_task__ask,mcp__messenger_task__ask_owner", "\"task-mcp\",\"--db\",\"/data/queue.sqlite\",\"--run\",\"run-1\",\"--receipt\",\"r1\"", "\x00--permission-mode\x00acceptEdits\x00"} {
+	for _, want := range []string{"\x00--session-id\x00" + testUUID + "\x00", "\x00-p\x00", "mcp__kotel_task__read_task,mcp__kotel_task__report,mcp__kotel_task__ask,mcp__kotel_task__ask_owner", "\"task-mcp\",\"--db\",\"/data/queue.sqlite\",\"--run\",\"run-1\",\"--receipt\",\"r1\"", "\x00--permission-mode\x00acceptEdits\x00"} {
 		if !strings.Contains(j, want) {
 			t.Errorf("missing %q in %v", want, args)
 		}
@@ -48,17 +48,40 @@ func TestClaudeTaskArgs(t *testing.T) {
 }
 
 func TestOwnerChatTaskPromptRequestsOnePublicAnswer(t *testing.T) {
-	for _, spec := range []TaskRunSpec{{OwnerChat: true}, {OwnerChat: true, CoordinatorDB: "coordinator.db"}} {
-		prompt := taskPrompt(spec)
-		if !strings.Contains(prompt, "normal visible assistant message") || !strings.Contains(prompt, "Copy that reply verbatim") || !strings.Contains(prompt, "end the turn silently") {
-			t.Fatalf("chat prompt lacks single-answer instructions: %s", prompt)
-		}
+	prompt := taskPrompt(TaskRunSpec{OwnerChat: true})
+	if !strings.Contains(prompt, "normal final assistant message") || strings.Contains(prompt, "Copy that reply verbatim") {
+		t.Fatalf("direct chat prompt: %s", prompt)
+	}
+	coordinator := taskPrompt(TaskRunSpec{OwnerChat: true, CoordinatorDB: "coordinator.db"})
+	if !strings.Contains(coordinator, "Copy that reply verbatim") || !strings.Contains(coordinator, "end the turn silently") {
+		t.Fatalf("coordinator chat prompt: %s", coordinator)
 	}
 	if got := taskPrompt(TaskRunSpec{Profile: ProfileMessengerOnly, OwnerChat: true}); got != TaskTestPrompt {
 		t.Fatalf("test worker prompt changed: %s", got)
 	}
 	if got := taskPrompt(TaskRunSpec{}); got != TaskWorkerPrompt {
 		t.Fatalf("delegated worker prompt changed: %s", got)
+	}
+}
+
+func TestTaskReplyText(t *testing.T) {
+	var codex TaskEventResult
+	ParseTaskEvent("codex", []byte(`{"type":"item.text_delta","delta":"A partial reply"}`), &codex)
+	ParseTaskEvent("codex", []byte(`{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Looking."}}`), &codex)
+	if codex.ReplyText != "" || codex.LastText != "Looking." {
+		t.Fatalf("progress became a reply: %+v", codex)
+	}
+	ParseTaskEvent("codex", []byte(`{"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"What should I check?"}}`), &codex)
+	ParseTaskEvent("codex", []byte(`{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Done streaming."}}`), &codex)
+	if codex.ReplyText != "What should I check?" || codex.LastText != "Done streaming." {
+		t.Fatalf("lost the final reply: %+v", codex)
+	}
+	for _, provider := range []string{"claude", "cursor"} {
+		var result TaskEventResult
+		ParseTaskEvent(provider, []byte(`{"type":"result","subtype":"success","result":"What should I check?"}`), &result)
+		if !result.Completed || result.ReplyText != "What should I check?" {
+			t.Fatalf("%s reply: %+v", provider, result)
+		}
 	}
 }
 
@@ -233,6 +256,25 @@ func TestTaskFeedWorkPlans(t *testing.T) {
 	clipped := workPlanEntry(large, "step")
 	if len(clipped) != 1 || len(clipped[0].Text) > 950 || !json.Valid([]byte(clipped[0].Text)) {
 		t.Fatalf("invalid bounded plan: %+v", clipped)
+	}
+}
+
+func TestCodexTaskFeedShowsCoordinatorWaitOnceAtStart(t *testing.T) {
+	var got []FeedEntry
+	stream := codexTaskStream{write: func(raw []byte) { got = append(got, TaskFeedEntries("codex", raw)...) }}
+	wait := json.RawMessage(`{"type":"mcpToolCall","id":"wait-1","server":"kotel","tool":"wait"}`)
+	stream.item("item/started", wait)
+	want := FeedEntry{Kind: "tool", Title: "kotel.wait"}
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("wait start: %+v", got)
+	}
+	stream.item("item/completed", wait)
+	if len(got) != 1 {
+		t.Fatalf("duplicate wait: %+v", got)
+	}
+	stream.item("item/completed", json.RawMessage(`{"type":"mcpToolCall","id":"wait-2","server":"messenger","tool":"wait"}`))
+	if len(got) != 2 || got[1] != want {
+		t.Fatalf("wait completion without start: %+v", got)
 	}
 }
 
@@ -457,5 +499,22 @@ func TestExplicitModelEffortArgs(t *testing.T) {
 	s.Model = "grok-4.7[effort=high]"
 	if _, err := TaskArgs(s); err == nil {
 		t.Fatal("Cursor accepted a Messenger effort suffix")
+	}
+}
+
+func TestBuiltInCoordinatorToolsAppearInTaskFeed(t *testing.T) {
+	for _, tc := range []struct {
+		provider, event, title string
+	}{
+		{"codex", `{"type":"item.completed","item":{"type":"mcp_tool_call","server":"messenger_task","tool":"start_task"}}`, "messenger_task.start_task"},
+		{"claude", `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__messenger_task__wait","input":{"after":12}}]}}`, "mcp__messenger_task__wait"},
+		{"cursor", `{"type":"tool_call","subtype":"started","tool_call":{"mcpToolCall":{"args":{"providerIdentifier":"messenger_task","toolName":"task_messages"}}}}`, "messenger_task.task_messages"},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			got := TaskFeedEntries(tc.provider, []byte(tc.event))
+			if len(got) != 1 || got[0].Kind != "tool" || got[0].Title != tc.title || got[0].Text != "" {
+				t.Fatalf("coordinator tool entry = %+v", got)
+			}
+		})
 	}
 }

@@ -304,10 +304,13 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			// The owner chooses in the system's own dialog.
 			deadline = pickerDeadline
 		}
+		if r.URL.Path == "/api/shared-task-chat" || r.URL.Path == "/api/shared-task-note" {
+			deadline = 11 * time.Second
+		}
 		if r.URL.Path == "/api/window-changes" {
 			deadline = 15 * time.Second
 		}
-		if r.URL.Path == "/api/usage-export" || r.URL.Path == "/api/usage-efficiency" {
+		if r.URL.Path == "/api/usage-export" {
 			deadline = 20 * time.Second
 		}
 		// A long route must still be able to write its answer.
@@ -327,7 +330,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				return
 			}
 			limit := int64(64 << 10)
-			if r.URL.Path == "/api/task-start" || r.URL.Path == "/api/task-answer" || r.URL.Path == "/api/task-note" {
+			if r.URL.Path == "/api/task-start" || r.URL.Path == "/api/task-answer" || r.URL.Path == "/api/task-note" || r.URL.Path == "/api/shared-task-note" {
 				// Include task text, escaping and base64 attachment overhead.
 				limit = 512 << 10
 			}
@@ -596,11 +599,11 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				http.Error(w, "invalid task list filter", 400)
 				return
 			}
-		case "/api/usage-stats", "/api/usage-efficiency":
-			req.Cmd = strings.TrimPrefix(r.URL.Path, "/api/")
+		case "/api/usage-stats":
+			req.Cmd = "usage-stats"
 			req.Project = r.URL.Query().Get("project")
 			req.Projects = r.URL.Query()["projects"]
-			if !core.ValidUsageProjects(req.Project, req.Projects, req.Cmd == "usage-stats") {
+			if !core.ValidUsageProjects(req.Project, req.Projects, true) {
 				http.Error(w, "invalid project", http.StatusBadRequest)
 				return
 			}
@@ -632,6 +635,16 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			req.MessageID = r.URL.Query().Get("id")
 			if req.MessageID == "" || len(req.MessageID) > 64 {
 				http.Error(w, "invalid picture", 400)
+				return
+			}
+		case "/api/shared-task-chat":
+			q := r.URL.Query()
+			req.Cmd, req.Computer, req.MessageID = "shared-task-chat", q.Get("peer"), q.Get("task")
+			req.Before, req.Confirmation, req.Text = q.Get("before"), q.Get("known"), q.Get("after")
+			if req.Computer == "" || len(req.Computer) > 80 || req.MessageID == "" || len(req.MessageID) > 80 ||
+				len(req.Before) > 64 || len(req.Confirmation) > 32 || len(req.Text) > 64 ||
+				(req.Before != "" && (req.Confirmation != "" || req.Text != "")) {
+				http.Error(w, "invalid chat page", 400)
 				return
 			}
 		case "/api/task":
@@ -691,7 +704,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			status := *response.Status
 			status.Detail = ""
 			writeJSON(w, status)
-		case "overview", "window-view", "project-activity", "task-feed", "task-history", "window-changes", "server", "usage-stats", "usage-efficiency":
+		case "overview", "window-view", "project-activity", "task-feed", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)
@@ -741,9 +754,9 @@ var serverActions = map[string]bool{"enable": true, "disable": true, "invite": t
 
 func taskMutation(path string) bool {
 	switch path {
-	case "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
+	case "/api/task-note-delete", "/api/task-note-steer", "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
 		return true
-	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
+	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/shared-task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true
 	}
 	return false
@@ -757,6 +770,12 @@ func validTaskHistoryFilter(agent, computer string) bool {
 
 func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bool) {
 	switch path {
+	case "/api/shared-task-note":
+		var note core.SharedNote
+		if decoder.Decode(&note) != nil || !note.Valid() || note.Peer == "" || len(note.Peer) > 64 {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "shared-task-note", Computer: note.Peer, MessageID: note.Task, Confirmation: note.ID, Text: note.Text}, true
 	case "/api/codex-composer-commands":
 		var input *struct {
 			Project string `json:"project"`
@@ -865,6 +884,19 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			cmd = "task-owner-start-with-attachments"
 		}
 		return control.Request{Cmd: cmd, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
+	case "/api/task-note-delete", "/api/task-note-steer":
+		var in struct {
+			Task string `json:"task"`
+			Note string `json:"note"`
+		}
+		if decoder.Decode(&in) != nil || in.Task == "" || len(in.Task) > 128 || in.Note == "" || len(in.Note) > 128 {
+			return control.Request{}, false
+		}
+		cmd := "task-owner-delete-note"
+		if path == "/api/task-note-steer" {
+			cmd = "task-owner-steer-note"
+		}
+		return control.Request{Cmd: cmd, MessageID: in.Task, Confirmation: in.Note}, true
 	case "/api/task-answer", "/api/task-note":
 		var in struct {
 			Model       string                `json:"model,omitempty"`

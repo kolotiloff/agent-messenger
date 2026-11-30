@@ -200,6 +200,7 @@ type netBody struct {
 	Task             string           `json:"task"`
 	Project          string           `json:"project,omitempty"`
 	Agent            string           `json:"agent,omitempty"`
+	NoteComputer     string           `json:"note_computer,omitempty"`
 	SenderAgent      string           `json:"sender_agent,omitempty"`
 	SenderModel      string           `json:"sender_model,omitempty"`
 	Title            string           `json:"title,omitempty"`
@@ -246,8 +247,6 @@ type netBody struct {
 	// Lines is how many log lines a log request asks for (T-057).
 	Lines     int    `json:"lines,omitempty"`
 	CheckedAt string `json:"checked_at,omitempty"`
-	// Optional analytics never participates in decoding a task message.
-	Analytics json.RawMessage `json:"analytics,omitempty"`
 }
 
 // netOpID is the broker's rule for an operation id. An id built from
@@ -784,17 +783,6 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	if err := insertTaskEvent(tx, r.Project, id, AudienceLog, "started", title, ""); err != nil {
 		return "", err
 	}
-	a, err := storeTaskAssignment(tx, id, r.Project, r.Assignment, false)
-	if err != nil {
-		return "", err
-	}
-	var analytics json.RawMessage
-	if a != (TaskAssignment{}) {
-		analytics, err = json.Marshal(a)
-		if err != nil {
-			return "", err
-		}
-	}
 	// An older executor must never run a restricted request with its own defaults.
 	kind := "start"
 	if r.Access != "" {
@@ -812,7 +800,7 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	if err := putTaskAttachments(tx, id, r.Attachments); err != nil {
 		return "", err
 	}
-	return id, enqueueNetFrom(tx, self, cfg.broker, r.Computer, "start."+id, id, netBody{Kind: kind, Attachments: r.Attachments, Access: r.Access, Task: id, Project: r.Project, Agent: r.Provider, Title: title, Text: r.Text, Model: r.Model, CoordinatorModel: cfg.centralModels, ByOwner: r.ByOwner, Rules: r.Rules, Lock: r.Lock, SenderAgent: sender, SenderModel: senderModel, Analytics: analytics})
+	return id, enqueueNetFrom(tx, self, cfg.broker, r.Computer, "start."+id, id, netBody{Kind: kind, Attachments: r.Attachments, Access: r.Access, Task: id, Project: r.Project, Agent: r.Provider, Title: title, Text: r.Text, Model: r.Model, CoordinatorModel: cfg.centralModels, ByOwner: r.ByOwner, Rules: r.Rules, Lock: r.Lock, SenderAgent: sender, SenderModel: senderModel})
 }
 
 // answerRemoteTask sends an answer to the computer that runs the task.
@@ -933,23 +921,14 @@ func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, questio
 		return err
 	}
 	var duration *int64
-	var analytics json.RawMessage
 	if finished.Valid && (state == "done" || state == "failed" || state == "cancelled") {
 		started, err := taskStartedAt(tx, task)
 		if err != nil {
 			return err
 		}
 		duration = taskDurationMS(started, finished.String)
-		var run string
-		err = tx.QueryRow(`SELECT run_id FROM task_attempts WHERE task_id=? AND outcome_at=? ORDER BY ordinal DESC LIMIT 1`, task, finished.String).Scan(&run)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if run != "" {
-			analytics, _ = json.Marshal(run)
-		}
 	}
-	return enqueueNet(tx, o.broker, o.peer, "event."+id, task, netBody{Kind: "event", Task: o.task, State: state, Detail: clip(detail, 2000), Audience: audience, Event: kind, Text: text, Question: question, Failure: reason.String, Reset: reset.String, Usage: usage, DurationMS: duration, Analytics: analytics, FileChanges: changes})
+	return enqueueNet(tx, o.broker, o.peer, "event."+id, task, netBody{Kind: "event", Task: o.task, State: state, Detail: clip(detail, 2000), Audience: audience, Event: kind, Text: text, Question: question, Failure: reason.String, Reset: reset.String, Usage: usage, DurationMS: duration, FileChanges: changes})
 }
 
 // ---- sending ----
@@ -1186,10 +1165,10 @@ func (s *Store) NetDeliveryRefused(message NetOutgoing) error {
 
 func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) error {
 	return s.tx(func(tx *sql.Tx) error {
-		var kind, task, to, msgBroker string
-		err := tx.QueryRow(`SELECT kind,task_id,recipient,broker FROM net_outbox WHERE seq=?
+		var kind, task, to, msgBroker, body, storedOp string
+		err := tx.QueryRow(`SELECT kind,task_id,recipient,broker,body,op_id FROM net_outbox WHERE seq=?
  AND (?='' OR op_id=?) AND (?='' OR broker=?) AND (?='' OR recipient=?)`,
-			seq, opID, opID, broker, broker, recipient, recipient).Scan(&kind, &task, &to, &msgBroker)
+			seq, opID, opID, broker, broker, recipient, recipient).Scan(&kind, &task, &to, &msgBroker, &body, &storedOp)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -1205,6 +1184,22 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM net_outbox WHERE seq=?`, seq); err != nil {
+			return err
+		}
+		if kind == steerNoteRequest {
+			var b netBody
+			if err := json.Unmarshal([]byte(body), &b); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`UPDATE task_owner_notes SET state='steer_unknown' WHERE task_id=? AND op_id=? AND state='steer_requested'`, task, b.OpID)
+			return err
+		}
+		if kind == noteDeleteRequest {
+			var b netBody
+			if err := json.Unmarshal([]byte(body), &b); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`UPDATE task_owner_notes SET state='delete_unknown' WHERE task_id=? AND op_id=? AND state='deleting'`, task, b.OpID)
 			return err
 		}
 		if kind == taskEditResultKind || taskMetadataUpdate(kind) {
@@ -1228,6 +1223,9 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 		}
 		if kind == "update_cancel_request" {
 			return applyUpdateCancellationResult(tx, netLink{broker: msgBroker, peer: to, task: task}, netBody{State: UpdateFailed, Text: "the computer is no longer in the network"})
+		}
+		if kind == "note" && strings.HasPrefix(storedOp, "note.shn-") {
+			return applySharedNoteStatus(tx, task, strings.TrimPrefix(storedOp, "note."), "undelivered")
 		}
 		var project, state string
 		if err := tx.QueryRow(`SELECT project,state FROM tasks WHERE id=?`, task).Scan(&project, &state); err != nil {
@@ -1418,8 +1416,9 @@ func claimNetDelivery(tx *sql.Tx, broker string, m NetIncoming) (bool, error) {
 
 func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 	var b netBody
+	// Claim and acknowledge retired usage frames without applying a task change.
 	// Ignore IDs that cannot travel back in a reply.
-	valid := json.Unmarshal(m.Body, &b) == nil && netRef.MatchString(b.Task) &&
+	valid := json.Unmarshal(m.Body, &b) == nil && b.Kind != "run_usage" && netRef.MatchString(b.Task) &&
 		(b.Question == "" || netRef.MatchString(b.Question))
 	if b.Kind == "start_with_attachments" {
 		valid = valid && len(b.Attachments) > 0 && ValidTaskAccess(b.Access)
@@ -1529,10 +1528,6 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 	}
 	if r.Attachments, err = normalizeTaskAttachments(b.Attachments); err != nil {
 		return r, err
-	}
-	var assignment TaskAssignment
-	if json.Unmarshal(b.Analytics, &assignment) == nil && assignment.valid() {
-		r.Assignment = assignment
 	}
 	lock, lockOK := normalizeLock(b.Lock)
 	r.Lock = lock
@@ -1653,10 +1648,10 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 			return nil
 		}
 		_, err := tx.Exec(`INSERT INTO remote_task_items(task_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, t.ID, seq+1, b.Event, clip(b.Title, 200), clip(b.Text, maxForwardedItemText), clip(strings.Join(strings.Fields(b.Description), " "), 200), now())
-		if err == nil && activity && t.Provider == "codex" {
-			_, err = tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=?`, t.ID)
+		if err != nil {
+			return err
 		}
-		return err
+		return refreshCoordinatorRow(tx, t.ID, b.Event, b.Title, activity)
 	case "accepted":
 		if _, err := tx.Exec(`UPDATE tasks SET folder=?,remote_task=?,detail=?,updated_at=?,version=version+1 WHERE id=?`, clip(b.Folder, 4096), clip(b.Mirror, 64), "accepted by "+name, now(), t.ID); err != nil {
 			return err
@@ -1678,6 +1673,10 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "failed", why, "")
 	case "continue_refused":
 		return continueNotRun(tx, t, name+" did not continue the task: "+clip(b.Reason, 2000))
+	case noteStateResponse:
+		return applyNoteState(tx, t.ID, b)
+	case sharedNoteStatusKind:
+		return applySharedNoteStatus(tx, t.ID, b.OpID, b.State)
 	case "note_refused":
 		return noteRefused(tx, t, name, b)
 	case "answer_refused":
@@ -1794,12 +1793,6 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		}
 	}
 	if b.State == "done" || b.State == "failed" || b.State == "cancelled" {
-		var run string
-		if json.Unmarshal(b.Analytics, &run) == nil && netRef.MatchString(run) {
-			if err := markAttemptOutcome(tx, t.ID, run); err != nil {
-				return err
-			}
-		}
 		duration := b.DurationMS
 		if duration != nil && (*duration < 0 || *duration > (1<<63-1)/int64(time.Millisecond)) {
 			duration = nil
@@ -1880,7 +1873,7 @@ func NetDescribe(body []byte) (desc string, progress bool) {
 // parkedKinds are the replies of the computer that runs another computer's
 // task. When their recipient is not in the network, they are parked, not
 // dropped (T-146).
-var parkedKinds = map[string]bool{"event": true, "accepted": true, "refused": true, "answer_refused": true, "continue_refused": true, "note_refused": true, "output": true, "ran_model": true, "run_usage": true, "rename_task": true, "archive_task": true}
+var parkedKinds = map[string]bool{"event": true, "accepted": true, "refused": true, "answer_refused": true, "continue_refused": true, "note_refused": true, noteStateResponse: true, sharedNoteStatusKind: true, "output": true, "ran_model": true, "run_usage": true, "rename_task": true, "archive_task": true}
 
 // parkedPrefix marks the broker of a parked message, so it is not sent
 // until its recipient is back.

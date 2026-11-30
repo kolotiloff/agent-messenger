@@ -44,6 +44,33 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/task?id=task-1", ""); code != 200 || got[1].Cmd != "task-feed" || got[1].MessageID != "task-1" {
 		t.Fatalf("task %d %+v", code, got)
 	}
+	if code, _ := do("GET", "/api/shared-task-chat?peer=host&task=task-1&known=version&after=2.key", ""); code != 200 {
+		t.Fatalf("shared chat %d", code)
+	}
+	req := got[len(got)-1]
+	if req.Cmd != "shared-task-chat" || req.Computer != "host" || req.MessageID != "task-1" ||
+		req.Confirmation != "version" || req.Text != "2.key" {
+		t.Fatalf("shared chat request: %+v", req)
+	}
+	if code, _ := do("GET", "/api/shared-task-chat?peer=host&task=task-1&before=2.key&known=version", ""); code != 400 {
+		t.Fatalf("mixed shared chat cursors: %d", code)
+	}
+	if code, body := do("POST", "/api/shared-task-note", `{"peer":"host","task":"task-1","op_id":"note-1","text":"Hello"}`); code != 200 || !strings.Contains(body, `"result"`) {
+		t.Fatalf("shared note %d %s", code, body)
+	}
+	req = got[len(got)-1]
+	if req.Cmd != "shared-task-note" || req.Computer != "host" || req.MessageID != "task-1" || req.Confirmation != "note-1" || req.Text != "Hello" {
+		t.Fatalf("shared note request: %+v", req)
+	}
+	for _, payload := range []string{
+		`{"peer":"host","task":"task-1","op_id":"note-1","text":" "}`,
+		`{"peer":"host","task":"task-1","text":"Hello"}`,
+		`{"peer":"host","task":"task-1","op_id":"note-1","text":"Hello","attachments":[]}`,
+	} {
+		if code, _ := do("POST", "/api/shared-task-note", payload); code != 400 {
+			t.Fatalf("invalid shared note: %d", code)
+		}
+	}
 	if code, _ := do("POST", "/api/codex-composer-commands", `{"project":"Game","model":"model[effort=medium]"}`); code != 200 ||
 		got[len(got)-1].Cmd != "codex-composer-commands" || got[len(got)-1].Project != "Game" || got[len(got)-1].Model != "model[effort=medium]" {
 		t.Fatalf("composer capability %d %+v", code, got[len(got)-1])
@@ -115,15 +142,13 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/usage-stats?period=week&project=Game%2FSite", ""); code != 400 {
 		t.Fatalf("invalid statistics project: %d", code)
 	}
-	for _, path := range []string{"/api/usage-stats", "/api/usage-efficiency"} {
-		if code, _ := do("GET", path+"?period=week&projects=Game&projects=Main%20Site&projects=Tools", ""); code != 200 ||
-			strings.Join(got[len(got)-1].Projects, ",") != "Game,Main Site,Tools" {
-			t.Fatalf("selected projects: %d %+v", code, got[len(got)-1])
-		}
-		for _, scope := range []string{"projects=Game", "projects=Game&projects=Site&projects=Game", "projects=Game&projects=Main%2FSite", "project=Other&projects=Game&projects=Site"} {
-			if code, _ := do("GET", path+"?period=week&"+scope, ""); code != 400 {
-				t.Fatalf("accepted invalid project scope %q: %d", scope, code)
-			}
+	if code, _ := do("GET", "/api/usage-stats?period=week&projects=Game&projects=Main%20Site&projects=Tools", ""); code != 200 ||
+		strings.Join(got[len(got)-1].Projects, ",") != "Game,Main Site,Tools" {
+		t.Fatalf("selected projects: %d %+v", code, got[len(got)-1])
+	}
+	for _, scope := range []string{"projects=Game", "projects=Game&projects=Site&projects=Game", "projects=Game&projects=Main%2FSite", "project=Other&projects=Game&projects=Site"} {
+		if code, _ := do("GET", "/api/usage-stats?period=week&"+scope, ""); code != 400 {
+			t.Fatalf("accepted invalid project scope %q: %d", scope, code)
 		}
 	}
 	if code, _ := do("GET", "/api/usage-stats?period=week&agent=codex&model=gpt-6.2-sol%5Beffort%3Dlow%5D", ""); code != 200 || got[len(got)-1].Provider != "codex" || got[len(got)-1].Model != "gpt-6.2-sol[effort=low]" {
@@ -132,12 +157,8 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/usage-stats?period=week&agent=other", ""); code != 400 {
 		t.Fatalf("unknown agent %d", code)
 	}
-	if code, _ := do("GET", "/api/usage-efficiency?period=week", ""); code != 400 {
-		t.Fatalf("model comparison without a project %d", code)
-	}
-	if code, _ := do("GET", "/api/usage-efficiency?project=Game&period=month&computer=local&agent=codex", ""); code != 200 ||
-		got[len(got)-1].Cmd != "usage-efficiency" || got[len(got)-1].Project != "Game" || got[len(got)-1].Text != "local" {
-		t.Fatalf("model comparison did not pass filters: %d %+v", code, got[len(got)-1])
+	if code, _ := do("GET", "/api/usage-efficiency?project=Game&period=week", ""); code != 404 {
+		t.Fatalf("removed statistics route returned %d", code)
 	}
 	if code, _ := do("GET", "/api/usage-stats?period=week&computer="+strings.Repeat("x", 65), ""); code != 400 {
 		t.Fatalf("long computer %d", code)
@@ -178,6 +199,11 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code != 200 || last.Cmd != "task-owner-note" || last.MessageID != "task-1" || last.Confirmation != "op-n" || last.Text != "Use blue" {
 		t.Fatalf("note %d %+v", code, last)
 	}
+	code, _ = do("POST", "/api/task-note-delete", `{"task":"task-1","note":"note-1"}`)
+	last = got[len(got)-1]
+	if code != 200 || last.Cmd != "task-owner-delete-note" || last.MessageID != "task-1" || last.Confirmation != "note-1" {
+		t.Fatalf("delete note %d %+v", code, last)
+	}
 	// A client older than the window does not know the command: the window
 	// is told so instead of showing the client's raw error.
 	outdated = true
@@ -190,6 +216,8 @@ func TestTaskWindowRoutes(t *testing.T) {
 	}
 	before := len(got)
 	for _, bad := range []struct{ path, body string }{
+		{"/api/task-note-delete", `{"task":"task-1"}`},
+		{"/api/task-note-delete", `{"task":"task-1","note":"note-1","extra":1}`},
 		{"/api/task-answer", `{"task":"task-1","question":"q-1","text":"yes"}`},
 		{"/api/task-answer", `{"task":"task-1","question":"q-1","op_id":"o","text":"yes","extra":1}`},
 		{"/api/task-note", `{"task":"task-1","text":"x"}`},

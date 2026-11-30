@@ -71,6 +71,30 @@ func TestSharedTaskLists(t *testing.T) {
 	}
 }
 
+func TestSharedTaskWritingFallsBackToReading(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var input sharedRequest
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || len(input.Tasks) != 1 || input.Tasks[0].ChatWrite {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if !input.Tasks[0].Chat {
+			t.Error("read capability was dropped along with write")
+		}
+		writeJSON(w, http.StatusOK, sharedResponse{BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"})
+	}))
+	defer server.Close()
+	fingerprint := sha256.Sum256(server.Certificate().Raw)
+	conn := Connection{Address: strings.TrimPrefix(server.URL, "https://"), Fingerprint: hex.EncodeToString(fingerprint[:]), BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"}
+	tasks := []SharedTask{{ID: "task-1", Project: "Game", Title: "Work", Agent: "codex", State: "running",
+		CreatedAt: "2026-11-19T09:19:00Z", Chat: true, ChatWrite: true}}
+	if _, err := PostSharedTasks(ctx(t), conn, tasks); err != nil || calls.Load() != 2 || !tasks[0].ChatWrite {
+		t.Fatalf("legacy broker read fallback: %d posts, %v", calls.Load(), err)
+	}
+}
+
 func TestSharedTaskDetailsWithLegacyBroker(t *testing.T) {
 	const brokerID = "brk-0000000000000000"
 	const deviceID = "dev-0000000000000000"
@@ -96,14 +120,14 @@ func TestSharedTaskDetailsWithLegacyBroker(t *testing.T) {
 	conn := Connection{Address: strings.TrimPrefix(server.URL, "https://"), Fingerprint: hex.EncodeToString(fingerprint[:]), BrokerID: brokerID, DeviceID: deviceID}
 	tasks := []SharedTask{
 		{ID: "task-1", Project: "Game", Title: "Work", Agent: "codex", State: "running",
-			CreatedAt: "2026-11-19T09:19:00Z", StartedAt: "2026-11-19T09:20:00Z", Model: "gpt-6.2-sol[effort=medium]", KeepOpen: true, Edit: &TaskEditRevision{Title: 3, Archive: 1}},
+			CreatedAt: "2026-11-19T09:19:00Z", StartedAt: "2026-11-19T09:20:00Z", Model: "gpt-6.2-sol[effort=medium]", KeepOpen: true, Edit: &TaskEditRevision{Title: 3, Archive: 1}, Chat: true},
 		{ID: "task-2", Project: "Game", Title: "Follow-up", Agent: "codex", State: "running",
 			CreatedAt: "2026-11-19T09:21:00Z", PendingLaunch: true, WaitsForLock: "shared cache"},
 	}
-	if _, err := PostSharedTasks(ctx(t), conn, tasks); err != nil || calls.Load() != 5 {
+	if _, err := PostSharedTasks(ctx(t), conn, tasks); err != nil || calls.Load() != 6 {
 		t.Fatalf("legacy broker fallback: %d posts, %v", calls.Load(), err)
 	}
-	if tasks[0].Edit == nil || !tasks[0].KeepOpen || tasks[0].Model == "" || tasks[0].StartedAt == "" || !tasks[1].PendingLaunch || tasks[1].WaitsForLock == "" {
+	if !tasks[0].Chat || tasks[0].Edit == nil || !tasks[0].KeepOpen || tasks[0].Model == "" || tasks[0].StartedAt == "" || !tasks[1].PendingLaunch || tasks[1].WaitsForLock == "" {
 		t.Fatal("fallback modified the caller's snapshot")
 	}
 }

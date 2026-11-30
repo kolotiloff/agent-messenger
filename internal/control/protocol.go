@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
@@ -125,6 +126,17 @@ func Call(root string, request Request) (Response, error) {
 	return response, err
 }
 
+// NotifyTaskQueues is a best-effort wake after an independent writer commits.
+// Older or absent supervisors can still pick up the durable queue later.
+func NotifyTaskQueues(root string) {
+	if root == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, _ = CallContext(ctx, root, Request{Cmd: "task-queue-wake"})
+}
+
 // CallContext lets diagnostic/front-end callers bound an unresponsive socket.
 // It never turns a timeout into proof that the supervisor or a CLI stopped.
 func CallContext(ctx context.Context, root string, request Request) (Response, error) {
@@ -178,7 +190,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "window-changes" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" || request.Cmd == "codex-composer-commands" {
+			if request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -199,6 +211,13 @@ func dispatch(handler Handler, request Request) Response {
 
 func dispatchContext(ctx context.Context, handler Handler, request Request) Response {
 	switch request.Cmd {
+	case "task-queue-wake":
+		h, ok := handler.(interface{ WakeTaskQueues() })
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		h.WakeTaskQueues()
+		return Response{OK: true}
 	case "codex-composer-commands":
 		h, ok := handler.(interface {
 			CodexComposerCommands(context.Context, string, string) (adapters.CodexComposerCommands, error)
@@ -411,22 +430,6 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: "view unavailable"}
 		}
 		return Response{OK: true, Overview: raw}
-	case "usage-efficiency":
-		h, ok := handler.(interface {
-			UsageEfficiency(context.Context, string, []string, string, string, string, string) (any, error)
-		})
-		if !ok {
-			return Response{Error: "неизвестная команда"}
-		}
-		value, err := h.UsageEfficiency(ctx, request.Project, request.Projects, request.Alias, request.Text, request.Provider, request.Model)
-		if err != nil {
-			return Response{Error: err.Error()}
-		}
-		raw, err := json.Marshal(value)
-		if err != nil {
-			return Response{Error: "statistics unavailable"}
-		}
-		return Response{OK: true, Overview: raw}
 	case "usage-stats":
 		var value any
 		var err error
@@ -548,6 +551,28 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "task-owner-steer-note":
+		h, ok := handler.(interface {
+			SteerOwnerNote(string, string) error
+		})
+		if !ok {
+			return Response{Error: "steering queued messages requires an updated background client"}
+		}
+		if err := h.SteerOwnerNote(request.MessageID, request.Confirmation); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
+	case "task-owner-delete-note":
+		h, ok := handler.(interface {
+			DeleteOwnerNote(string, string) error
+		})
+		if !ok {
+			return Response{Error: "deleting queued messages requires an updated background client"}
+		}
+		if err := h.DeleteOwnerNote(request.MessageID, request.Confirmation); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case "task-owner-note":
 		h, ok := handler.(interface {
 			OwnerNote(string, string, string) error
@@ -623,6 +648,37 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "shared-task-note":
+		h, ok := handler.(interface {
+			SendSharedTaskNote(context.Context, core.SharedNote) (core.SharedNoteResult, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		result, err := h.SendSharedTaskNote(ctx, core.SharedNote{
+			Peer: request.Computer, Task: request.MessageID, ID: request.Confirmation, Text: request.Text,
+		})
+		if err != nil {
+			result = core.SharedNoteResult{State: "unconfirmed"}
+		}
+		raw, _ := json.Marshal(result)
+		return Response{OK: true, Overview: raw}
+	case "shared-task-chat":
+		h, ok := handler.(interface {
+			SharedTaskChat(context.Context, string, string, string, string, string) (core.SharedChatPage, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		page, err := h.SharedTaskChat(ctx, request.Computer, request.MessageID, request.Before, request.Confirmation, request.Text)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(page)
+		if err != nil {
+			return Response{Error: "view unavailable"}
+		}
+		return Response{OK: true, Overview: raw}
 	case "task-metadata", "task-metadata-status":
 		h, ok := handler.(interface {
 			RequestTaskEdit(core.TaskEdit) (core.TaskEditStatus, error)

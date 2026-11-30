@@ -158,7 +158,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err := db.Exec(schema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + netLogsSchema + netAgentVersionsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema + taskAnalyticsSchema); err != nil {
+	if _, err := db.Exec(schema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + netLogsSchema + netAgentVersionsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -298,8 +298,9 @@ func (s *Store) Close() error {
 	if s == nil || s.db == nil {
 		return nil
 	}
+	// Keep the handle stable for worker callbacks that can overlap shutdown.
+	// The closed database returns an error to those callers.
 	err := s.db.Close()
-	s.db = nil
 	if s.split != nil {
 		err = errors.Join(err, s.split.close())
 	}

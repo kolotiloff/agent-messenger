@@ -45,6 +45,7 @@ jobs:
             BROWSER_ENGINE="$engine" node scripts/check-window-speech-races.cjs
             BROWSER_ENGINE="$engine" node scripts/check-window-task-panes.cjs
             BROWSER_ENGINE="$engine" node scripts/check-window-task-metadata.cjs
+            BROWSER_ENGINE="$engine" node scripts/check-window-shared-chat.cjs
           done
 
   desktop-speech:

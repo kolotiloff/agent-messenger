@@ -118,10 +118,8 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		}
 		// A task another computer started shows its progress there too
 		// (D-055), in the same transaction.
-		if activity {
-			if _, err := tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=? AND provider='codex'`, task); err != nil {
-				return err
-			}
+		if err := refreshCoordinatorRow(tx, task, kind, title, activity); err != nil {
+			return err
 		}
 		if runItemLimit(kind, seq, n, deltas, maxForwardedItems) {
 			return nil
@@ -226,6 +224,7 @@ type RemoteComputer struct {
 	// computer does not say (before 0.67) or the task is not working.
 	// WorkerOutputAt is when that worker last wrote output.
 	Worker         string `json:"worker,omitempty"`
+	CanSteerNotes  bool   `json:"-"`
 	WorkerOutputAt string `json:"worker_output_at,omitempty"`
 }
 
@@ -288,6 +287,7 @@ func remoteContact(machine, tx *sql.Tx, task string, link netLink, out *RemoteCo
 	if found && age >= 0 {
 		out.LastSeen = time.Now().UTC().Add(-time.Duration(age) * time.Second).Format(time.RFC3339)
 	}
+	out.CanSteerNotes = previewBuild.MatchString(peer.Version) && peerBuildAtLeast(peer.Version, steerNoteSince)
 	out.Lost = broker == "" || broker != link.broker || !found || age < 0 || age > PeerFresh
 	if !out.Lost && peer.Age >= 0 && peer.Age <= PeerFresh {
 		out.Delayed = peer.OutboxDelayedMinutes()
@@ -595,20 +595,6 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 	return v, nil
 }
 
-func (s *Store) windowChatCoordinator(task Task) (bool, error) {
-	if task.SenderAgent != AudienceOwner {
-		return false, nil
-	}
-	// Older owner-started chats can have the directive in the opening
-	// message without the persisted grant used by the execution path.
-	if isChatCoordinatorRequest(task.Text) {
-		return true, nil
-	}
-	var coordinator bool
-	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM task_events WHERE task_id=? AND kind=?)`, task.ID, chatCoordinatorEnabled).Scan(&coordinator)
-	return coordinator, err
-}
-
 func (s *Store) unfinishedWindowTasks(project string) ([]WindowTask, error) {
 	return s.windowTaskRows(`WHERE project=? AND hidden_at IS NULL AND (state NOT IN `+finishedWindowStates+` OR `+openConversation+`)
  ORDER BY created_at DESC,rowid DESC`, project)
@@ -636,8 +622,10 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 	for _, t := range tasks {
 		w := WindowTask{ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
 		w.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
-		if w.ChatCoordinator, err = s.windowChatCoordinator(t); err != nil {
-			return nil, err
+		if t.SenderAgent == AudienceOwner {
+			if w.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
+				return nil, err
+			}
 		}
 		w.Archived, w.ArchiveVersion = t.archiveState == archiveStored && finishedTask(t.State), t.archiveVersion
 		// The row shows the model the worker started on (T-202).
@@ -674,19 +662,24 @@ type FeedItem struct {
 	// Kind: task, answer, note, text, tool, command_start, command_end, question, report, outcome.
 	Kind string `json:"kind"`
 	// Author: coordinator, owner, worker or messenger.
-	Author      string `json:"author"`
-	SenderAgent string `json:"sender_agent,omitempty"`
-	SenderModel string `json:"sender_model,omitempty"`
-	Title       string `json:"title,omitempty"`
-	Description string `json:"description,omitempty"`
-	Text        string `json:"text"`
-	At          string `json:"at"`
-	Run         int    `json:"run,omitempty"`
+	Author         string `json:"author"`
+	SenderComputer string `json:"sender_computer,omitempty"`
+	SenderAgent    string `json:"sender_agent,omitempty"`
+	SenderModel    string `json:"sender_model,omitempty"`
+	Title          string `json:"title,omitempty"`
+	Description    string `json:"description,omitempty"`
+	Text           string `json:"text"`
+	At             string `json:"at"`
+	Run            int    `json:"run,omitempty"`
 	// Verified is false for a worker's report or question that was not
 	// published because its run failed verification.
-	Verified bool   `json:"verified"`
-	Audience string `json:"audience,omitempty"`
-	State    string `json:"state,omitempty"`
+	Verified      bool             `json:"verified"`
+	Audience      string           `json:"audience,omitempty"`
+	State         string           `json:"state,omitempty"`
+	SteerableNote bool             `json:"steerable_note,omitempty"`
+	DeletableNote string           `json:"deletable_note,omitempty"`
+	NoteID        string           `json:"note_id,omitempty"`
+	NoteFiles     []TaskAttachment `json:"note_files,omitempty"`
 	// Images are the pictures the worker attached to this report or
 	// question (T-175).
 	Images      []TaskImage        `json:"images,omitempty"`
@@ -709,8 +702,10 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	}
 	f.Task = WindowTask{ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
 	f.Task.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
-	if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t); err != nil {
-		return f, t, err
+	if t.SenderAgent == AudienceOwner {
+		if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
+			return f, t, err
+		}
 	}
 	f.Task.Archived, f.Task.ArchiveVersion = t.archiveState == archiveStored && finishedTask(t.State), t.archiveVersion
 	if t.OpenQuestion != nil && (t.OpenQuestion.Audience == AudienceOwner || t.SenderAgent == AudienceOwner) {
@@ -838,7 +833,7 @@ func (s *Store) TaskFeed(id string) (TaskFeed, error) {
 				f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: r.detail, At: r.finished, Run: r.ordinal, State: r.state, Verified: true})
 			}
 		}
-		notes, err := ownerNoteItems(tx, id)
+		notes, err := ownerNoteItems(tx, id, !t.FromNetwork, t.Provider == "codex" && t.Profile == "worker" && f.Task.State == "running")
 		if err != nil {
 			return err
 		}
@@ -873,7 +868,7 @@ func (s *Store) remoteFeed(f *TaskFeed) error {
 	}
 	// T-149: the coordinator's notes sent to the worker there.
 	if err := s.tx(func(tx *sql.Tx) error {
-		notes, err := ownerNoteItems(tx, f.Task.ID)
+		notes, err := ownerNoteItems(tx, f.Task.ID, true, f.Task.Agent == "codex" && f.Task.State == "running" && f.Task.Remote.CanSteerNotes && !f.Task.Remote.Lost)
 		f.Items = append(f.Items, notes...)
 		return err
 	}); err != nil {

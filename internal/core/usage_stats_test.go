@@ -51,12 +51,6 @@ func TestSelectedProjectStatsAndActivity(t *testing.T) {
 				len(stats.Recent) != 2 || stats.Recent[0].Project != "Game" {
 				t.Fatalf("incorrect selected-project statistics: %+v, %v", stats, err)
 			}
-			groups, err := tc.store.UsageEfficiency(ctx, f.path, since, "", UsageFilter{Projects: filter.Projects})
-			if err != nil || !slices.ContainsFunc(groups, func(g modelEfficiency) bool { return g.Project == "Game" }) ||
-				!slices.ContainsFunc(groups, func(g modelEfficiency) bool { return g.Project == "Site" }) ||
-				slices.ContainsFunc(groups, func(g modelEfficiency) bool { return g.Project == "Other" }) {
-				t.Fatalf("incorrect selected-project efficiency: %+v, %v", groups, err)
-			}
 			game, err := tc.store.ProjectActivity("Game")
 			if err != nil || game.Project != "Game" || len(game.Tasks) != 1 || game.Tasks[0].ID != active {
 				t.Fatalf("incorrect Game activity: %+v, %v", game, err)

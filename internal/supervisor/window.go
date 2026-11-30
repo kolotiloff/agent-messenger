@@ -140,6 +140,24 @@ func (s *Supervisor) TaskFeedDelta(id, cursor string) (any, error) {
 
 const windowWatchInterval = 250 * time.Millisecond
 
+func (s *Supervisor) windowChangesSignal() <-chan struct{} {
+	s.windowMu.Lock()
+	defer s.windowMu.Unlock()
+	if s.windowChanged == nil {
+		s.windowChanged = make(chan struct{})
+	}
+	return s.windowChanged
+}
+
+func (s *Supervisor) notifyWindowChanges() {
+	s.windowMu.Lock()
+	defer s.windowMu.Unlock()
+	if s.windowChanged != nil {
+		close(s.windowChanged)
+		s.windowChanged = nil
+	}
+}
+
 // WaitWindowChanges holds a lightweight request open until a committed
 // change is visible. Writers may be independent MCP processes.
 func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, window, feed string) (any, error) {
@@ -151,6 +169,7 @@ func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, w
 	defer ticker.Stop()
 	current := core.WindowChanges{Window: window, Feed: feed}
 	for {
+		changed := s.windowChangesSignal()
 		change, err := s.store.WindowChanges(ctx, project, task)
 		if ctx.Err() != nil {
 			return current, nil
@@ -160,6 +179,7 @@ func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, w
 		}
 		current = change
 		select {
+		case <-changed:
 		case <-ticker.C:
 		case <-ctx.Done():
 			return change, nil
@@ -199,7 +219,7 @@ func (s *Supervisor) OwnerStartTaskWithAttachments(project, computer, provider, 
 		Project: project, Computer: computer, Provider: provider, Model: model, OpID: op, Text: text, ByOwner: true, Access: access, Attachments: files,
 	})
 	if err == nil {
-		s.wakeTaskDispatch()
+		s.WakeTaskQueues()
 	}
 	return id, err
 }
@@ -209,21 +229,42 @@ func (s *Supervisor) OwnerAnswer(task, question, op, text string) error {
 	if err := s.store.WindowAnswer(task, question, op, text); err != nil {
 		return err
 	}
-	s.wakeTaskDispatch()
+	s.WakeTaskQueues()
 	return nil
 }
 
 // OwnerNote keeps the owner's message to a working task; the worker gets it
 // when its current run ends (T-085, T-148).
 func (s *Supervisor) OwnerNote(task, op, text string) error {
-	return s.store.AddOwnerNote(task, op, text)
+	err := s.store.AddOwnerNote(task, op, text)
+	if err == nil {
+		s.wakeTaskOutbox()
+	}
+	return err
+}
+
+func (s *Supervisor) SteerOwnerNote(task, note string) error {
+	err := s.store.SteerOwnerNote(task, note)
+	if err == nil {
+		s.wakeTaskOutbox()
+		s.tasks.wakeSteer(task)
+	}
+	return err
+}
+
+func (s *Supervisor) DeleteOwnerNote(task, note string) error {
+	err := s.store.DeleteOwnerNote(task, note)
+	if err == nil {
+		s.wakeTaskOutbox()
+	}
+	return err
 }
 
 func (s *Supervisor) OwnerContinueWithSettings(task, op, text string, options core.TaskContinuation, files []core.TaskAttachment) error {
 	if err := s.store.ContinueFromWindow(task, op, text, options, files); err != nil {
 		return err
 	}
-	s.wakeTaskDispatch()
+	s.WakeTaskQueues()
 	return nil
 }
 
@@ -231,7 +272,7 @@ func (s *Supervisor) OwnerMessageWithAttachments(task, question, op, text string
 	if err := s.store.AddOwnerMessageWithAttachments(task, question, op, text, files); err != nil {
 		return err
 	}
-	s.wakeTaskDispatch()
+	s.WakeTaskQueues()
 	return nil
 }
 
@@ -288,24 +329,6 @@ func (s *Supervisor) ExportUsage(ctx context.Context, project string, projects [
 	}
 	return s.store.WriteUsageExport(ctx, filepath.Join(s.root, dbName), core.FeedbackDir(s.root), since, at, computer,
 		core.UsageFilter{Project: project, Projects: projects, Agent: agent, Model: model})
-}
-
-// UsageEfficiency returns comparable model groups on the user's request.
-func (s *Supervisor) UsageEfficiency(ctx context.Context, project string, projects []string, period, computer, agent, model string) (any, error) {
-	since, err := usagePeriodStart(period, time.Now())
-	if err != nil {
-		return nil, err
-	}
-	groups, err := s.store.UsageEfficiency(ctx, filepath.Join(s.root, dbName), since, computer,
-		core.UsageFilter{Project: project, Projects: projects, Agent: agent, Model: model})
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{"project": project, "groups": groups[:min(len(groups), 100)], "total_groups": len(groups)}
-	if len(projects) != 0 {
-		out["projects"] = projects
-	}
-	return out, nil
 }
 
 func usagePeriodStart(period string, at time.Time) (time.Time, error) {
@@ -383,6 +406,9 @@ func (s *Supervisor) HideNetTask(peer, task string) error {
 // is signalled by the client's cancel watcher and verified like any run.
 func (s *Supervisor) CancelTask(id string) error {
 	_, err := s.store.CancelTask(id)
+	if err == nil {
+		s.wakeTaskOutbox()
+	}
 	if errors.Is(err, core.ErrWorkerMayRun) {
 		return errors.New("Задача не закрыта: процесс исполнителя на этом компьютере, возможно, ещё работает или о нём нет данных. Задача осталась как была.")
 	}

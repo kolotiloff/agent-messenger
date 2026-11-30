@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/mcp"
 )
@@ -178,6 +179,7 @@ func runTaskCommand(root string, args []string) (bool, error) {
 		defer st.Close()
 		err = st.AnswerTask(*task, *question, *op, *text, core.AudienceOwner)
 		if err == nil {
+			control.NotifyTaskQueues(root)
 			fmt.Println("ответ записан; задача продолжится в том же разговоре")
 		}
 		return true, err
@@ -194,6 +196,7 @@ func runTaskCommand(root string, args []string) (bool, error) {
 		defer st.Close()
 		state, err := st.CancelTask(*task)
 		if err == nil {
+			control.NotifyTaskQueues(root)
 			fmt.Println("state=" + state)
 		}
 		return true, err

@@ -28,12 +28,14 @@ const shots = process.env.SCREENSHOT_DIR;
         Site: [task('site-1', 'Site', 'Собрать страницу загрузки', 'done')],
         Server: [],
       };
-      let feedDelay = 0, windowDelay = 0;
+      let feedDelay = 0, windowDelay = 0, windowUnavailable = false, windowMalformed = false;
+      let launchState = {}, resumePosts = 0;
       let firstRun = false, desktopPreview = false, folder = '', modelReady = false;
       let draftStart, draftPosts = 0;
       let draftMessage = 'Первая задача';
       let archivedFeed, archivedReply;
       let archivePosts = 0;
+      let deletePosts = 0, steerPosts = 0;
       let liveChunks = [], newTask, newTaskItems = [], draftProjectReady = false;
       const followupAt = new Date(Date.parse(began) + 1000).toISOString();
       const chunkAt = new Date(Date.parse(began) + 2000).toISOString();
@@ -41,6 +43,11 @@ const shots = process.env.SCREENSHOT_DIR;
       await context.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (route.request().method() === 'POST') {
+          if (url.pathname === '/api/resume') {
+            resumePosts++;
+            launchState = {};
+            return route.fulfill({json: {ok:true}});
+          }
           if (url.pathname === '/api/task-start' && draftStart) {
             draftPosts++;
             assert.equal(route.request().postDataJSON().text, draftMessage);
@@ -55,6 +62,26 @@ const shots = process.env.SCREENSHOT_DIR;
           }
           if (firstRun && url.pathname === '/api/project-folder') folder = route.request().postDataJSON().folder;
           if (url.pathname === '/api/task-archive') archivePosts++;
+          if (url.pathname === '/api/task-note-steer') {
+            assert.deepEqual(route.request().postDataJSON(), {task: 'live', note: 'steered-note'});
+            steerPosts++;
+            const note = liveChunks.find(item => item.note_id === 'steered-note');
+            note.state = 'steer_unknown';
+            delete note.deletable_note;
+            return route.fulfill({json:{ok:true}});
+          }
+          if (url.pathname === '/api/task-note-delete') {
+            const {task, note: id} = route.request().postDataJSON();
+            assert.equal(task, 'live');
+            deletePosts++;
+            const note = liveChunks.find(item => item.deletable_note === id);
+            assert(note, 'only a note with a recall action may be recalled');
+            if (note.state === 'pending') liveChunks = liveChunks.filter(item => item !== note);
+            else {
+              note.state = 'deleting';
+              delete note.deletable_note;
+            }
+          }
           if (url.pathname === '/api/task-note' && route.request().postDataJSON().task === 'archive-1') {
             archivedReply = route.request().postDataJSON().text;
             Object.assign(tasks.Frame.find(t => t.id === 'archive-1'), {archived: false, archive_version: 2, can_continue: false, state: 'running'});
@@ -62,6 +89,8 @@ const shots = process.env.SCREENSHOT_DIR;
           return route.fulfill({json: {ok: true}});
         }
         if (url.pathname === '/api/window') {
+          if (windowUnavailable) return route.fulfill({status:503, json:{detail:'Клиент Kotel не запущен или не отвечает. Данные не обновляются.'}});
+          if (windowMalformed) return route.fulfill({json:{}});
           if (firstRun) return route.fulfill({json: {projects: [{name: 'Frame', folder}], project: 'Frame', folder,
             agents: modelReady ? [{agent: 'codex', models: ['gpt-6.2-sol[effort=medium]']}] : [],
             tasks: [], shared: [], computer_name: 'Fixture Mac', tasks_enabled: true}});
@@ -71,7 +100,7 @@ const shots = process.env.SCREENSHOT_DIR;
             folder: '/fictional/' + name, messenger: '/fictional/messenger', data_root: '/fictional/data',
             agents: [{agent: 'codex', cli: '/fictional/codex', models: desktopPreview ? ['gpt-6.2-sol[effort=medium]', 'gpt-6.2-astra[effort=high]'] : []}], tasks: tasks[name], shared: [],
             coordinator: {connected: true, client: 'codex', active: true}, cursor_link: {state: 'connected'},
-            computer_name: 'Fixture Mac', tasks_enabled: true}});
+            computer_name: 'Fixture Mac', tasks_enabled: true, ...launchState}});
         }
         if (url.pathname === '/api/task') {
           if (feedDelay) await wait(feedDelay);
@@ -86,6 +115,7 @@ const shots = process.env.SCREENSHOT_DIR;
             ...(id === 'live' ? [{kind: 'accepted', text: 'ПК-1', at: began}] : []),
             {kind: 'text', text: 'Работаю над задачей.', at: began, run: 1},
             ...(id === 'live' || id === 'archive-1' ? [{kind: 'answer', author: 'owner', text: 'Уточнение владельца.', at: followupAt}] : []),
+            ...(id === 'archive-1' ? [{kind: 'text', text: 'Длинная история. '.repeat(400), at: chunkAt, run: 2}] : []),
             ...(id === 'archive-1' && archivedReply ? [{kind: 'answer', author: 'owner', text: archivedReply, at: chunkAt}] : []),
             ...(id === 'live' ? liveChunks : []),
           ]}});
@@ -125,6 +155,22 @@ const shots = process.env.SCREENSHOT_DIR;
       });
       await page.goto('http://messenger.test/#fictional');
       await page.locator('#thread').getByText('Работаю над задачей.').waitFor();
+      const clientNotice = page.locator('#notice-cards').getByText('Клиент Kotel не запущен или не отвечает. Данные не обновляются.');
+      const taskPanelTop = () => page.locator('#task-layout').evaluate(node => node.getBoundingClientRect().top);
+      const connectedTop = await taskPanelTop();
+      windowUnavailable = true;
+      await clientNotice.waitFor();
+      assert.equal(await taskPanelTop(), connectedTop, 'a disconnect does not move the task panel');
+      assert.equal(await page.locator('.am-main > :is(.am-notice,.am-toasts)').count(), 0);
+      windowUnavailable = false;
+      await clientNotice.waitFor({state:'hidden'});
+      launchState = {pending_launch:1, tasks_enabled:false};
+      await page.locator('#notice-cards').getByText(/без разрешения --allow-tasks/).waitFor();
+      launchState = {pending_launch:1, paused:true};
+      const resume = page.locator('#notice-cards').getByRole('button', {name:'Продолжить', exact:true});
+      await resume.click();
+      await resume.waitFor({state:'hidden'});
+      assert.equal(resumePosts, 1);
       const select = async name => {
         await page.locator('[aria-controls="project-select-menu"]').click();
         await page.locator('#project-select-menu').getByRole('option', {name, exact: true}).click();
@@ -243,7 +289,7 @@ const shots = process.env.SCREENSHOT_DIR;
       desktopPreview = true;
       liveChunks = [];
       tasks.Frame = [
-        task('live', 'Frame', 'Текущий чат', 'running'),
+        {...task('live', 'Frame', 'Текущий чат', 'running'), chat_coordinator: true},
         {...task('archive-1', 'Frame', 'Мой архивный чат', 'done'), archived: true, archive_version: 1, can_continue: true},
         {...task('archive-2', 'Frame', 'Архивный чат с другого компьютера', 'done'), remote: {from: true, id: 'pc1', name: 'ПК-1'}},
       ];
@@ -253,6 +299,18 @@ const shots = process.env.SCREENSHOT_DIR;
       await current.waitFor();
       const thread = page.locator('#thread');
       await thread.locator('.am-chat-date').waitFor();
+      const toolbarTop = () => page.locator('.am-task-toolbar').evaluate(node => node.getBoundingClientRect().top);
+      const beforeNotice = await toolbarTop();
+      windowMalformed = true;
+      const renderNotice = page.locator('#notice-cards').getByText('Окно не смогло показать данные:', {exact:true});
+      await renderNotice.waitFor();
+      assert.equal(await toolbarTop(), beforeNotice, 'render errors do not move the desktop tabs');
+      assert.equal(await page.locator('.am-main > :is(.am-notice,.am-toasts)').count(), 0);
+      windowMalformed = false;
+      await renderNotice.waitFor({state:'hidden'});
+      const assertAtEnd = async (conversation, message) => assert(await conversation.evaluate(node =>
+        node.scrollHeight > node.clientHeight && Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop) <= 1), message);
+      await assertAtEnd(thread, 'an active chat opens at the end on its first render');
       const delivery = thread.locator('.am-message-delivery-footer');
       const outgoingActions = delivery.locator('.am-message-actions');
       const deliveryCaption = delivery.getByText('Принято на компьютере ПК-1');
@@ -286,6 +344,7 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.deepEqual(await chatWidths(), idleWidths);
       await page.mouse.move(1, 1);
       assert.equal(await opacity(outgoingActions), '0');
+      await thread.evaluate(node => { node.scrollTop = 0; });
       await page.waitForFunction(() => {
         const thread = document.querySelector('#thread');
         const date = thread.firstElementChild;
@@ -341,27 +400,66 @@ const shots = process.env.SCREENSHOT_DIR;
       const box=await ownerText.boundingBox();
       await ownerText.dispatchEvent('pointermove',{pointerType:'mouse',clientX:box.x+box.width/2,clientY:box.y+box.height/2,bubbles:true});
       assert.equal(await opacity(replyActions),'1','a pointer event reveals actions even without CSS hover');
-      liveChunks.push(chunk('Часть первая'));
-      await thread.getByText('Часть первая', {exact: true}).waitFor();
+      await page.evaluate(() => {
+        const requestFrame = requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = callback => {
+          if (callback.name !== 'advanceStreamTyping') return requestFrame(callback);
+          // Keep the live tail unfinished even when the fixture polls slowly.
+          const scheduledAt = performance.now();
+          window.advanceTypingFrame = elapsed => callback(scheduledAt + elapsed);
+          return requestFrame(() => {});
+        };
+      });
+      const firstChunk = '👩🏽‍💻 Часть первая';
+      const secondChunk = ' и вторая.';
+      const liveParagraph = thread.locator('.am-rich[data-streaming] p');
+      const liveTail = liveParagraph.locator('.am-live-text-pending');
+      liveChunks.push(chunk(firstChunk));
+      await thread.getByText(firstChunk, {exact: true}).waitFor();
       await thinking.waitFor({state: 'hidden'});
       assert.equal(await opacity(replyActions),'1','a refresh keeps the owner reply actions under a stationary pointer');
-      liveChunks.push(chunk(' и вторая.'));
-      await thread.getByText('Часть первая и вторая.', {exact: true}).waitFor();
+      assert.equal(await liveTail.evaluate(tail => tail.previousSibling.data), '👩🏽‍💻', 'the first grapheme appears intact immediately');
+      assert.equal(await opacity(liveTail), '0');
+      await page.evaluate(() => window.advanceTypingFrame(70));
+      assert(await liveTail.evaluate(tail => tail.previousSibling.length > '👩🏽‍💻'.length && tail.textContent.length > 0),
+        'an intermediate frame reveals more text with some letters still pending');
+      const originalParagraph = await liveParagraph.elementHandle();
+      liveChunks.push(chunk(secondChunk));
+      await thread.getByText(firstChunk + secondChunk, {exact: true}).waitFor();
+      assert.equal(await liveParagraph.evaluate((paragraph, original) => paragraph === original, originalParagraph), true);
+      assert.equal(await liveTail.evaluate(tail => tail.parentNode.previousSibling.data + tail.previousSibling.data),
+        firstChunk + ' и', 'a new delta completes the previous text before it starts typing');
+      const liveHeight = await liveParagraph.evaluate(node => node.offsetHeight);
+      await page.evaluate(() => window.advanceTypingFrame(250));
+      assert.equal(await liveTail.count(), 0);
+      assert.equal(await liveParagraph.innerText(), firstChunk + secondChunk);
+      assert.equal(await liveParagraph.evaluate(node => node.offsetHeight), liveHeight, 'settling preserves the message height');
       assert.equal(await thread.evaluate(el => el.scrollTop), 0, 'feed refresh keeps the start of the chat visible');
       await page.setViewportSize({width: 1100, height: 1300});
       await page.waitForFunction(() => {
         const thread = document.getElementById('thread');
         return thread.scrollHeight === thread.clientHeight && thread.scrollTop === 0;
       });
+      await page.emulateMedia({reducedMotion: 'reduce'});
       liveChunks.push(chunk(' Новая строка.'.repeat(900)));
       await thread.getByText(/Часть первая и вторая\. Новая строка/).waitFor();
+      assert.equal(await liveTail.count(), 0, 'reduced motion displays newly streamed text immediately');
       assert(await thread.evaluate(el => el.scrollHeight > el.clientHeight), 'the short chat now overflows');
-      assert.equal(await thread.evaluate(el => el.scrollTop), 0, 'new output preserves the opening date as the chat starts overflowing');
+      await assertAtEnd(thread, 'new output follows the end when the previous transcript fit in the window');
+      await thread.evaluate(node => { node.scrollTop = 100; });
+      liveChunks.push(chunk(' Последняя строка.'));
+      await thread.getByText(/Последняя строка\.$/).waitFor();
+      assert.equal(await thread.evaluate(node => node.scrollTop), 100, 'new output keeps the reading position above the end');
       liveChunks.pop();
-      await thread.getByText('Часть первая и вторая.', {exact: true}).waitFor();
+      liveChunks.pop();
+      await thread.getByText(firstChunk + secondChunk, {exact: true}).waitFor();
+      await page.emulateMedia({reducedMotion: 'no-preference'});
       await page.setViewportSize({width: 1100, height: 700});
       const workerMessage=thread.locator('.am-message-group').filter({hasText:'Работаю над задачей.'});
       const workerActions=workerMessage.locator('.am-message-actions');
+      const actionPositions=await workerActions.locator('button').evaluateAll(buttons=>buttons.map(button=>[button.offsetLeft,button.offsetWidth]));
+      assert.equal(actionPositions[1][0]-actionPositions[0][0],24,'message action buttons sit directly next to one another');
+      assert(actionPositions.every(([,width])=>width===24));
       await workerMessage.getByText('Работаю над задачей.').hover();
       assert.equal(await opacity(workerActions),'1','the worker message reveals its actions');
       const playback = workerMessage.getByRole('button', {name: 'Озвучить', exact: true});
@@ -372,10 +470,45 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.evaluate(playing => window.kotelConversationAudio({playing, paused: true}), message);
       await thread.getByRole('button', {name: 'Продолжить озвучку', exact: true}).click();
       assert.deepEqual(await page.evaluate(() => window.audioActions.slice(-2)), [{action: 'pause', id: message}, {action: 'resume', id: message}]);
+      const bubbleText = 'Проверь отступы вокруг сообщения.';
+      liveChunks.push({kind: 'command_start', title: 'Shell', text: 'npm test', at: chunkAt, run: 1},
+        {kind: 'answer', author: 'owner', text: bubbleText, at: chunkAt},
+        {kind: 'tool', title: 'kotel.wait', text: '', at: chunkAt, run: 1});
+      const bubble = thread.getByText(bubbleText, {exact: true});
+      await bubble.waitFor();
+      const turnSpacing = () => bubble.evaluate(node => {
+        const group = node.closest('.am-message-group');
+        const bounds = group.querySelector('.am-outgoing').getBoundingClientRect();
+        const previous = group.previousElementSibling.querySelector('.am-message-content > :last-child');
+        const next = group.nextElementSibling.querySelector('.am-message-content > :first-child');
+        return [bounds.top - previous.getBoundingClientRect().bottom, next.getBoundingClientRect().top - bounds.bottom];
+      });
+      await page.mouse.move(1, 1);
+      assert.deepEqual(await turnSpacing(), [48, 48], 'a live tool row and a command leave the same gap around the reply');
+      await bubble.hover();
+      assert.deepEqual(await turnSpacing(), [48, 48], 'showing message actions does not move either turn');
+      const actionInsets = await bubble.evaluate(node => {
+        const group = node.closest('.am-message-group').previousElementSibling;
+        const action = group.querySelector('.am-message-actions > button').getBoundingClientRect();
+        return [action.top - group.getBoundingClientRect().bottom, node.closest('.am-outgoing').getBoundingClientRect().top - action.bottom];
+      });
+      assert.deepEqual(actionInsets, [8, 16], 'worker actions have space above and below the controls');
+      if (shots) {
+        await bubble.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
+        await page.mouse.move(1, 1);
+        await thread.screenshot({path: path.join(shots, `chat-turn-spacing-${scheme}.png`)});
+      }
+      const plainReply = 'Подготовил ответ.';
+      liveChunks.splice(-2, 2,
+        {kind: 'note', state: 'sent', author: 'owner', text: bubbleText, at: chunkAt},
+        {kind: 'text', text: plainReply, at: chunkAt, run: 1});
+      await thread.getByText(plainReply, {exact: true}).waitFor();
+      assert.deepEqual(await turnSpacing(), [48, 48], 'a saved outgoing note has the same spacing before a text reply');
+      liveChunks.splice(-3);
       const noteDelivery = [
-        ['pending', 'Исполнитель прочитает, только когда закончит текущий ход'],
-        ['sent', 'Поставлено в очередь для исполнителя'],
-        ['delivered', 'Передано исполнителю'],
+        ['pending', null],
+        ['sent', null],
+        ['delivered', null],
         ['undelivered', 'Не передано исполнителю'],
       ];
       for (const [state] of noteDelivery) {
@@ -383,8 +516,159 @@ const shots = process.env.SCREENSHOT_DIR;
       }
       for (const [state, caption] of noteDelivery) {
         const note = thread.locator('.am-message-group').filter({hasText: 'Сообщение ' + state});
-        await note.locator('.am-outgoing + .am-message-delivery-footer').getByText(caption, {exact: true}).waitFor();
+        await note.waitFor();
+        const footer = note.locator('.am-message-delivery-footer');
+        if (caption) await footer.getByText(caption, {exact: true}).waitFor();
+        else assert.equal(await footer.count(), 0, 'no queue caption for an old or delivered note');
       }
+      const steered = {kind:'note', state:'pending', author:'owner', text:'Тест.',
+        at:chunkAt, note_id:'steered-note', deletable_note:'steered-note', steerable_note:true};
+      liveChunks.push(steered);
+      const steerMessage = thread.locator('.am-message-group').filter({hasText:steered.text});
+      const sendNow = steerMessage.getByRole('button', {name:'Отправить сейчас', exact:true});
+      await sendNow.waitFor();
+      await page.mouse.move(0, 0);
+      const queuedActions = steerMessage.locator('.am-message-actions');
+      const recallQueued = steerMessage.getByRole('button', {name:'Вернуть в поле ввода', exact:true});
+      assert.equal(await opacity(queuedActions), '0', 'queued message tools are hidden until interaction');
+      assert.equal(await steerMessage.locator('.am-message-delivery').count(), 0, 'the send action replaces the queue caption');
+      assert.equal(await queuedActions.locator('time').count(), 1);
+      assert.equal(await queuedActions.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
+      assert.equal(await queuedActions.getByRole('button', {name:'Озвучить', exact:true}).count(), 1);
+      await steerMessage.evaluate(message => {
+        const bubble = message.querySelector('.am-outgoing').getBoundingClientRect();
+        const footer = message.querySelector('.am-message-queue-actions').getBoundingClientRect();
+        if (!(bubble.width < footer.width && Math.abs(bubble.right - footer.right) < 1)) {
+          throw new Error('The short bubble keeps its own width and shares the footer’s right edge.');
+        }
+      });
+      const sendBackground = () => sendNow.evaluate(button => getComputedStyle(button).backgroundColor);
+      const idleBackground = await sendBackground();
+      assert.equal(idleBackground, 'rgba(0, 0, 0, 0)');
+      if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-idle-${engine}-${scheme}.png`)});
+      await steerMessage.locator('.am-outgoing').hover();
+      assert.equal(await opacity(queuedActions), '1', 'hover reveals the message tools');
+      assert.equal(await recallQueued.isEnabled(), true);
+      assert.notEqual(await sendBackground(), idleBackground, 'hover over the bubble adds the send button background');
+      if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-hover-${engine}-${scheme}.png`)});
+      await page.mouse.move(0, 0);
+      await page.keyboard.press('Tab');
+      await sendNow.focus();
+      assert.equal(await sendNow.evaluate(button => button.matches(':focus-visible')), true);
+      assert.equal(await opacity(queuedActions), '1', 'keyboard focus on send reveals the message tools');
+      await sendNow.click();
+      await steerMessage.getByText('Доставка не подтверждена', {exact:true}).waitFor();
+      assert.equal(await sendNow.count(), 0, 'an uncertain note cannot be sent again');
+      assert.equal(steerPosts, 1);
+      steered.state = 'steered';
+      await steerMessage.locator('.am-message-delivery-footer').waitFor({state:'detached'});
+      tasks.Frame[0].remote = {id:'legacy-peer', name:'ПК-2', worker:'running'};
+      const unconfirmed = {kind:'note', state:'sent', author:'owner', text:'Вопрос на старую сборку', at:chunkAt};
+      liveChunks.push(unconfirmed);
+      const waitingMessage = thread.locator('.am-message-group').filter({hasText:unconfirmed.text});
+      await waitingMessage.waitFor();
+      assert.equal(await waitingMessage.locator('.am-message-delivery-footer').count(), 0, 'an old remote note has no unconfirmed action');
+      liveChunks.pop();
+      delete tasks.Frame[0].remote;
+      const queuedText = 'Сообщение для возврата';
+      const queued = {kind: 'note', state: 'sent', author: 'owner', text: queuedText, at: chunkAt, note_id: 'queued-note'};
+      liveChunks.push(queued);
+      const queuedMessage = thread.locator('.am-message-group').filter({hasText: queuedText});
+      const recallLabel = 'Вернуть в поле ввода';
+      const deleteButton = queuedMessage.getByRole('button', {name: recallLabel, exact: true});
+      await queuedMessage.waitFor();
+      assert.equal(await deleteButton.count(), 0, 'no delete action before the remote queue acknowledges a note');
+      assert.equal(await queuedMessage.getByRole('button', {name:'Отправить сейчас', exact:true}).filter({visible:true}).and(queuedMessage.locator('button:enabled')).count(), 0);
+      queued.state = 'queued_remote';
+      queued.deletable_note = 'queued-note';
+      await deleteButton.waitFor();
+      await queuedMessage.getByText('В очереди', {exact: true}).waitFor();
+      const taking = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
+        text: 'Локальное сообщение в очереди', note_id: 'taking-note', deletable_note: 'taking-note'};
+      liveChunks.push(taking);
+      const takingMessage = thread.locator('.am-message-group').filter({hasText: taking.text});
+      const takingButton = takingMessage.getByRole('button', {name: recallLabel, exact: true});
+      await takingMessage.getByText('В очереди', {exact: true}).waitFor();
+      const placement = await takingButton.evaluate(button => {
+        const caption = button.previousElementSibling;
+        const range = document.createRange();
+        range.selectNodeContents(caption);
+        const firstLine = range.getClientRects()[0];
+        const icon = button.querySelector('svg').getBoundingClientRect();
+        const footer = button.closest('.am-message-delivery-footer');
+        const bubble = footer.previousElementSibling.getBoundingClientRect();
+        return {
+          gap: button.getBoundingClientRect().left - caption.getBoundingClientRect().right,
+          footerGap: footer.getBoundingClientRect().top - bubble.bottom,
+          buttonGap: button.getBoundingClientRect().top - bubble.bottom,
+          centerOffset: (icon.top + icon.bottom - firstLine.top - firstLine.bottom) / 2,
+          glyph: button.querySelector('path').getAttribute('d'),
+          outsideHoverActions: !button.closest('.am-message-actions'),
+        };
+      });
+      assert(placement.outsideHoverActions, 'the close button is part of the status');
+      assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon is centered on the first line of the status: '+JSON.stringify(placement));
+      assert(placement.footerGap === 4 && placement.buttonGap >= 0, 'the queued footer stays close to the bubble without overlapping it: '+JSON.stringify(placement));
+      assert.equal(placement.glyph, 'M6 6l12 12M18 6L6 18', 'recall uses the close icon');
+      taking.state = 'delivered';
+      delete taking.deletable_note;
+      await takingMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
+      assert.equal(await takingMessage.getByRole('button', {name: 'Скопировать сообщение', exact: true}).count(), 1);
+      const buttonBackground = () => deleteButton.evaluate(button => getComputedStyle(button).backgroundColor);
+      const clearBackground = await buttonBackground();
+      assert.equal(clearBackground, 'rgba(0, 0, 0, 0)', 'the close button starts without a fill');
+      const checkBackground = (hovered) => page.waitForFunction(({clearBackground, hovered}) => {
+        const button = document.querySelector('[data-recall-note="queued-note"]');
+        return button && (getComputedStyle(button).backgroundColor !== clearBackground) === hovered;
+      }, {clearBackground, hovered});
+      await deleteButton.hover();
+      await checkBackground(true);
+      await page.mouse.move(0, 0);
+      await checkBackground(false);
+      const accepted = {kind: 'note', state: 'queued_remote', author: 'owner', at: chunkAt,
+        text: 'Сообщение передано после ожидания', note_id: 'accepted-note', deletable_note: 'accepted-note'};
+      liveChunks.push(accepted);
+      const acceptedMessage = thread.locator('.am-message-group').filter({hasText: accepted.text});
+      await acceptedMessage.getByRole('button', {name: recallLabel, exact: true}).waitFor();
+      await acceptedMessage.getByText('В очереди', {exact: true}).waitFor();
+      accepted.state = 'delivered';
+      delete accepted.deletable_note;
+      await acceptedMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
+      const composer = page.locator('#answer-text');
+      await composer.fill('Текущий черновик');
+      await deleteButton.click();
+      await deleteButton.waitFor({state: 'hidden'});
+      assert.equal(await page.getByRole('alertdialog').count(), 0, 'recall does not ask for confirmation');
+      assert.equal(await queuedMessage.isVisible(), true, 'the note remains in the chat until the remote acknowledgement');
+      assert.equal(await composer.inputValue(), 'Текущий черновик', 'a queued remote request cannot yet restore the note');
+      const copy = queuedMessage.getByRole('button', {name: 'Скопировать сообщение', exact: true});
+      assert.equal(await copy.count(), 1, 'copy remains available while waiting for confirmation');
+      liveChunks = liveChunks.filter(item => item !== queued);
+      await queuedMessage.waitFor({state: 'detached'});
+      await page.waitForFunction(() => document.querySelector('#answer-text').value === 'Текущий черновик\n\nСообщение для возврата');
+      assert.equal(deletePosts, 1);
+      await composer.fill('');
+      const local = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
+        text: 'Вернуть файл\n\nВложения\nnotes.txt', note_id: 'local-note', deletable_note: 'local-note',
+        note_files: [{path: 'notes.txt', data: 'aGk='}]};
+      liveChunks.push(local);
+      const localMessage = thread.locator('.am-message-group').filter({hasText: 'Вернуть файл'});
+      await localMessage.getByRole('button', {name: recallLabel, exact: true}).click();
+      await localMessage.waitFor({state: 'detached'});
+      assert.equal(await composer.inputValue(), 'Вернуть файл');
+      await page.getByRole('button', {name: 'Убрать вложение notes.txt'}).click();
+      await composer.fill('');
+      const taken = {kind: 'note', state: 'queued_remote', author: 'owner', at: chunkAt,
+        text: 'Уже забрано исполнителем', note_id: 'taken-note', deletable_note: 'taken-note'};
+      liveChunks.push(taken);
+      const takenMessage = thread.locator('.am-message-group').filter({hasText: taken.text});
+      const takenButton = takenMessage.getByRole('button', {name: recallLabel, exact: true});
+      await takenButton.click();
+      await takenButton.waitFor({state: 'hidden'});
+      taken.state = 'delete_refused';
+      await takenMessage.getByText('Сообщение уже нельзя вернуть').waitFor();
+      assert.equal(await composer.inputValue(), '', 'an unconfirmed recall never becomes an editable copy');
+      assert.equal(await thread.getByRole('button', {name: recallLabel, exact: true}).count(), 0);
       await page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).click({button: 'right'});
       await page.getByRole('menuitem', {name: 'Открыть во вкладке', exact: true}).click();
       await page.locator('#list-toggle').click();
@@ -400,6 +684,7 @@ const shots = process.env.SCREENSHOT_DIR;
       releaseArchive();
       const own = page.locator('[data-task-pane="archive-1"]').frameLocator('iframe');
       await own.getByText('Задача: Мой архивный чат', {exact: true}).waitFor();
+      await assertAtEnd(own.locator('#thread'), 'the prefetched archive pane appears at the end');
       const inPane=own.locator('.am-message-group').filter({hasText:'Уточнение владельца.'});
       await inPane.getByText('Уточнение владельца.').hover();
       assert.equal(await opacity(inPane.locator('.am-message-actions')),'1','hover also works in a separate chat pane');
@@ -537,12 +822,11 @@ const shots = process.env.SCREENSHOT_DIR;
       await waiting.waitFor();
       const launchedTask = page.locator('#machines .am-sidebar-task').filter({hasText: newTask.title});
       await launchedTask.getByText('Codex Sol 6.2 Med', {exact: true}).waitFor();
-      const workerModel = thread.locator('.am-meta-author');
-      await workerModel.getByTitle('Выбранная модель: gpt-6.2-sol[effort=medium]').getByText('Sol 6.2 Medium', {exact: true}).waitFor();
+      assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-meta-author').count(), 0);
       newTask.ran_model = 'gpt-6.2-astra[effort=high]';
       await page.evaluate(() => window.messengerRefresh());
       await launchedTask.getByText('Codex Astra 6.2 High', {exact: true}).waitFor();
-      await workerModel.getByTitle('Модель исполнителя: gpt-6.2-astra[effort=high]').getByText('Astra 6.2 High', {exact: true}).waitFor();
+      assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-meta-author').count(), 0);
       newTaskItems.push(chunk('Первая часть'));
       await thread.getByText('Первая часть', {exact: true}).waitFor();
       await thread.locator('.am-turn-progress').waitFor({state:'hidden'});

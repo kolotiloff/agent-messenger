@@ -103,6 +103,7 @@ func TestUsageExportReadsOneProjectWithoutWaitingForWriters(t *testing.T) {
 				}
 				var payload struct {
 					Metadata struct {
+						Version  int      `json:"schema_version"`
 						Project  string   `json:"project"`
 						Projects []string `json:"projects"`
 						Since    string   `json:"since"`
@@ -112,7 +113,7 @@ func TestUsageExportReadsOneProjectWithoutWaitingForWriters(t *testing.T) {
 				if err := json.Unmarshal(data, &payload); err != nil {
 					t.Fatal(err)
 				}
-				if len(payload.Tasks) != want || payload.Metadata.Project != filter.Project ||
+				if payload.Metadata.Version != 2 || len(payload.Tasks) != want || payload.Metadata.Project != filter.Project ||
 					!slices.Equal(payload.Metadata.Projects, filter.Projects) || payload.Metadata.Since != since.Format(time.RFC3339) {
 					t.Fatal("incorrect export metadata or task count")
 				}

@@ -280,6 +280,42 @@ func TestCodexTaskStreamsBeforeCompletion(t *testing.T) {
 	waitNoTaskReservations(t)
 }
 
+func TestCodexPersonalChatAcceptsFinalAppServerReply(t *testing.T) {
+	h := newTaskHarness(t, "plain-chat-reply", AdapterLauncher{AllowTasks: true})
+	defer h.stop()
+	cli, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.st.SetComputerAgent("codex", cli, "", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := h.st.StartTask(core.StartTaskRequest{
+		Project: "Game", Provider: "codex", OpID: "direct", Text: "тестовый запрос раз 2-3", ByOwner: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.waitState(id, "done")
+	feed, err := h.st.TaskFeed(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := feed.Items[len(feed.Items)-1]
+	if !feed.Task.CanContinue || !feed.Task.KeepOpen || last.Kind != "report" || !last.Verified || last.Text != "Что именно проверить?" {
+		t.Fatalf("direct chat: %+v", feed)
+	}
+
+	assigned := h.startTask("assignment", "codex", "Check the menu")
+	h.waitState(assigned, "failed")
+	events := coordinatorEvents(t, h.st)
+	lastEvent := events[len(events)-1]
+	if lastEvent.TaskID != assigned || lastEvent.Kind != "failed" || !strings.Contains(lastEvent.Text, "ended without sending its report") {
+		t.Fatalf("coordinator events: %+v", events)
+	}
+	waitNoTaskReservations(t)
+}
+
 func TestTaskWorkerReportsAndIsVerified(t *testing.T) {
 	for _, provider := range []string{"claude", "codex", "cursor"} {
 		t.Run(provider, func(t *testing.T) {

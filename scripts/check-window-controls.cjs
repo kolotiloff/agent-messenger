@@ -698,7 +698,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const olderStat = {...stat,id:'old-2',title:'Проверить производительность сцены',at:'2026-11-18T10:10:00',tokens:18200000,duration_ms:10800000,duration_estimated:true};
       const untimedStat = {...stat,id:'old-3',title:'Уточнить настройки агента',at:'2026-11-18T09:00:00',tokens:3400000,duration_ms:undefined};
       const otherStat = {...stat,id:'other-1',title:'Собрать сайт',project:'Site',tokens:700};
-      let holdFrameStats, frameStatsRequested, exportedStats, comparedStats, holdEfficiency;
+      let holdFrameStats, frameStatsRequested, exportedStats;
       const localTask = {id:'local-task',title:'Local task',project:'Frame',agent:'codex',state:'running',created_at:began,started_at:began,model:'gpt-6.2-sol[effort=low]',ran_model:'gpt-6.2-sol[effort=medium]'};
       let localRow = localTask;
       let siteTask = {...localTask,id:'site-task',project:'Site',title:'Site worker task',
@@ -745,15 +745,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (pathname === '/api/usage-export') {
           exportedStats=route.request().postDataJSON();
           return route.fulfill({json:{ok:true,result:{path:'/fictional/messenger-statistics.json',tasks:125}}});
-        }
-        if (pathname === '/api/usage-efficiency') {
-          comparedStats=Object.fromEntries(searchParams);
-          if (!searchParams.get('agent')) {
-            if(holdEfficiency)await holdEfficiency;
-            return route.fulfill({json:{project,total_groups:0,groups:[]}});
-          }
-          return route.fulfill({json:{project,total_groups:1,groups:[{agent:'codex',model:'gpt-6.2-sol[effort=high]',task_type:'bug_fix',difficulty:'simple',tasks:5,reviewed:4,accepted:3,first_pass_known:4,first_pass_accepted:2,
-            accepted_new_input_plus_output:{samples:2,mean:125000,median:125000,p90:150000},accepted_active_runtime_ms:{samples:0},time_to_acceptance_ms:{samples:1,mean:60000,median:60000,p90:60000}}]}});
         }
         if (pathname === '/api/usage-stats') {
           if (project === 'Site') return route.fulfill({json:{
@@ -1108,14 +1099,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       };
       await chooseStatsOption('agent','Codex');
       await chooseStatsOption('model','Sol 6.2 High');
-      assert.equal(comparedStats,undefined,'efficiency is queried only on demand');
-      const compareButton=page.getByRole('button',{name:'Эффективность',exact:true});
       const exportButton=page.getByRole('button',{name:'Экспорт JSON',exact:true});
-      for (const button of [compareButton,exportButton]) {
-        await button.locator('svg').waitFor();
-        assert.equal(await button.innerText(),'');
-        assert.equal(await button.getAttribute('title'),await button.getAttribute('aria-label'));
-      }
+      await exportButton.locator('svg').waitFor();
+      assert.equal(await exportButton.innerText(),'');
+      assert.equal(await exportButton.getAttribute('title'),await exportButton.getAttribute('aria-label'));
       const statsToolbar=page.locator('.am-stats-head');
       for (const width of [1100,600]) {
         await page.setViewportSize({width,height:600});
@@ -1128,98 +1115,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         const spaceBelow=toolbar.y-dividerBottom;
         assert(Math.abs(spaceAbove-spaceBelow)<=1,'spacing around the tab divider is balanced');
         const filters=await statsToolbar.locator('.am-stats-scope').boundingBox();
-        const compare=await compareButton.boundingBox();
         const exportAction=await exportButton.boundingBox();
         assert(Math.abs(exportAction.x+exportAction.width-toolbar.x-toolbar.width)<=1,'statistics actions stay at the right edge');
-        assert(compare.x+compare.width<=exportAction.x && Math.abs(compare.y-exportAction.y)<=1,'statistics actions stay together');
-        assert.deepEqual([compare.width,compare.height,exportAction.width,exportAction.height],[28,28,28,28]);
+        assert.deepEqual([exportAction.width,exportAction.height],[28,28]);
         if(width===1100) {
-          assert(filters.x+filters.width<=compare.x && Math.abs(filters.y+filters.height/2-compare.y-compare.height/2)<=1,'statistics actions are centered on the filter row');
+          assert(filters.x+filters.width<=exportAction.x && Math.abs(filters.y+filters.height/2-exportAction.y-exportAction.height/2)<=1,'statistics actions are centered on the filter row');
         } else {
-          assert(filters.y+filters.height<=compare.y || filters.x+filters.width<=compare.x,'statistics actions do not overlap the wrapped filters');
+          assert(filters.y+filters.height<=exportAction.y || filters.x+filters.width<=exportAction.x,'statistics actions do not overlap the wrapped filters');
         }
       }
       await page.setViewportSize({width:1100,height:600});
-      await compareButton.click();
-      const compared=page.locator('#stats-efficiency-grid .am-efficiency-row');
-      await compared.getByText('Codex Sol 6.2 High',{exact:true}).waitFor();
-      assert.equal(await compareButton.getAttribute('aria-expanded'),'true');
-      await page.locator('#stats-efficiency-grid .am-efficiency-cohort').getByText('Исправление, простая задача',{exact:true}).waitFor();
-      const tableHeader=page.locator('#stats-efficiency-grid > thead th').first();
-      const cohortHeader=page.locator('#stats-efficiency-grid .am-efficiency-cohort th').first();
-      assert.equal(await tableHeader.evaluate(node=>getComputedStyle(node).paddingBottom),
-        await cohortHeader.evaluate(node=>getComputedStyle(node).paddingTop),'efficiency headers share the vertical inset around the rule');
-      const acceptedRate=compared.locator('td').nth(0);
-      const firstPassRate=compared.locator('td').nth(1);
-      assert.equal(await acceptedRate.innerText(),'75%');
-      assert.equal(await firstPassRate.innerText(),'50%');
-      await acceptedRate.hover();
-      assert.equal(await compared.getByRole('tooltip').count(),0);
-      assert.equal(await compared.locator('td').nth(2).innerText(),'125 тыс.');
-      const more=compared.getByRole('button',{name:'Codex Sol 6.2 High, 5 задач'}),efficiencyDetails=page.locator('#stats-efficiency-detail-0');
-      const modelName=more.locator('.am-efficiency-model-name'),groupCount=more.getByText(', 5 задач',{exact:true});
-      const modelAndCount=await more.evaluate(button=>Array.from(button.querySelectorAll('.am-efficiency-model > span'),span=>{
-        const style=getComputedStyle(span);
-        return {font:style.font,color:style.color,top:span.getBoundingClientRect().top};
-      }));
-      assert.equal(modelAndCount[0].font,modelAndCount[1].font,'model and count use the same typography');
-      assert.equal(modelAndCount[0].top,modelAndCount[1].top,'model and count share a line');
-      assert.notEqual(modelAndCount[0].color,modelAndCount[1].color,'the count is muted');
-      await page.mouse.move(0,0);
-      assert.equal(await more.locator('svg').count(),0,'the model row has no disclosure arrow');
-      const cohortLabel=compared.locator('xpath=preceding-sibling::tr[contains(@class,"am-efficiency-cohort")]').first().locator('th');
-      const cohortTextLeft=await cohortLabel.evaluate(node=>{
-        const range=document.createRange();
-        range.selectNodeContents(node);
-        return range.getBoundingClientRect().left;
-      });
-      assert((await modelName.boundingBox()).x>cohortTextLeft,'the model label is indented from the group heading');
-      await page.setViewportSize({width:600,height:600});
-      const countBox=await groupCount.boundingBox(),modelCell=await more.boundingBox();
-      assert(countBox.x+countBox.width<=modelCell.x+modelCell.width+1,'the count stays inside the model cell when space is tight');
-      await page.setViewportSize({width:1100,height:600});
-      assert.equal(await efficiencyDetails.isVisible(),false);
-      await more.press('Enter');
-      assert.equal(await more.getAttribute('aria-expanded'),'true');
-      await efficiencyDetails.getByText('150 тыс.',{exact:true}).waitFor();
-      await efficiencyDetails.getByText('Принято: 3/4, С первого раза: 2/4',{exact:false}).waitFor();
-      await efficiencyDetails.getByRole('columnheader',{name:'Порог для 90%'}).waitFor();
-      for (const width of [1100,600]) {
-        await page.setViewportSize({width,height:600});
-        const insets=await efficiencyDetails.evaluate(detail=>{
-          const summary=detail.previousElementSibling.getBoundingClientRect();
-          const model=detail.previousElementSibling.querySelector('.am-efficiency-model-name').getBoundingClientRect();
-          const box=detail.querySelector('.am-efficiency-breakdown').getBoundingClientRect();
-          const metrics=detail.querySelector('.am-efficiency-metrics').getBoundingClientRect();
-          const note=detail.querySelector('p').getBoundingClientRect();
-          return [box.left-summary.left,summary.right-box.right,metrics.left-model.left,
-            metrics.left-box.left,box.right-metrics.right,metrics.top-box.top,box.bottom-note.bottom];
-        });
-        const expected=[16,0,0,12,12,12,12];
-        assert(insets.every((inset,i)=>Math.abs(inset-expected[i])<0.5),
-          `efficiency insets at ${width}px were ${insets.join(', ')}, expected ${expected.join(', ')}`);
-      }
-      await page.setViewportSize({width:1100,height:600});
-      const runtime=efficiencyDetails.getByRole('row',{name:/Активная работа/});
-      assert.equal(await runtime.locator('td').first().innerText(),'—');
-      await more.click();
-      assert.equal(await efficiencyDetails.isVisible(),false);
-      assert.deepEqual(comparedStats,{project:'Frame',period:'month',computer:'dev-1',agent:'codex',model:'gpt-6.2-sol[effort=high]'});
       await exportButton.click();
       await page.locator('#stats-export-status').getByText(/125 задач.*messenger-statistics\.json/).waitFor();
       assert.deepEqual(exportedStats,{project:'Frame',period:'month',computer:'dev-1',agent:'codex',model:'gpt-6.2-sol[effort=high]'});
-      let releaseEfficiency;
-      holdEfficiency=new Promise(resolve=>{releaseEfficiency=resolve;});
-      try{
-        await chooseStatsOption('agent','Все агенты');
-        await page.locator('#stats-efficiency-status').getByText('Загрузка статистики…',{exact:true}).waitFor();
-        assert.equal(await page.locator('#stats-efficiency-table').isVisible(),false);
-      }finally{releaseEfficiency();holdEfficiency=null;}
-      await page.getByText('В этом периоде нет исходных задач для сравнения.',{exact:true}).waitFor();
-      assert.equal(await compared.count(),0,'old model groups must disappear after the report reloads');
-      assert.equal(await compareButton.getAttribute('aria-expanded'),'true');
-      assert.deepEqual(comparedStats,{project:'Frame',period:'month',computer:'dev-1',agent:'',model:''});
-      await compareButton.click();
+      await chooseStatsOption('agent','Все агенты');
       await page.locator('[data-period=week]').click();
       if(unfilteredComputer)await runner.press('Enter');
       await page.locator('[data-tab=project]').click();
@@ -1302,8 +1211,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await followUp.locator('strong').textContent(),'Cursor');
       assert.equal(await followUp.locator('.am-avatar .am-provider-icon[data-provider=cursor]').isVisible(),true);
       const unknownSender = page.locator('#thread .am-outgoing').filter({hasText:'Earlier follow-up from unknown sender'});
-      assert.equal(await unknownSender.locator('strong').textContent(),'Координатор');
-      assert.equal(await page.locator('#thread .am-message:not(.am-outgoing) .am-meta-model').first().textContent(),'Sol 6.2 Medium');
+      assert.equal(await unknownSender.locator('.am-meta-author').textContent(),'Координатор');
+      assert.equal(await page.locator('#thread .am-message:not(.am-outgoing) .am-meta-model').count(),0);
       assert.match(await page.locator('#task-head').innerText(),/Codex \(Sol 6\.2 Medium\)/);
       const closedTime=page.locator('#thread .am-chat-status').filter({hasText:'Отчёт отправлен координатору'}).locator('time');
       assert.equal(await closedTime.getAttribute('datetime'),ended);
@@ -1322,7 +1231,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         await actionGroup.locator(':scope > summary').click();
       }
       const timer=actionGroup.locator('.am-tool-timer');
-      assert.match(await timer.innerText(),/^1 мин \d{1,2} с$/);
+      assert.match((await timer.innerText()).trim(),/^1 мин \d{1,2} с$/);
       const label=actionGroup.getByRole('status').getByText("Выполняется rg --files | rg 'RuntimePanelUtils\\.cs$'",{exact:true});
       const fontSize=locator=>locator.evaluate(node=>getComputedStyle(node).fontSize);
       const color=locator=>locator.evaluate(node=>getComputedStyle(node).color);
@@ -1342,7 +1251,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await timer.count(),0,'the latest command group owns the live status');
       assert.equal(await page.locator('#thread .am-tool-timer').count(),1);
       commandFinished=true;
-      const finishedLabel=actionGroup.getByText('Выполнено 5 команд',{exact:true});
+      const finishedLabel=actionGroup.getByText('Поиск, чтение файлов, просмотр папок, 1 команда',{exact:true});
       await finishedLabel.waitFor();
       assert.equal(await color(finishedLabel),await color(toolGroups.nth(1).locator('.am-tool-timer')));
       await page.emulateMedia({reducedMotion:'no-preference'});
@@ -1362,13 +1271,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.deepEqual(await actionGroup.evaluate(node=>{
         const group=getComputedStyle(node),row=getComputedStyle(node.querySelector('.am-tool'));
         return [group.marginBlockStart,group.marginBlockEnd,row.marginBlockStart,row.paddingBlockStart];
-      }),['16px','16px','4px','4px']);
+      }),['16px','16px','0px','4px']);
       assert.deepEqual(await labels.allInnerTexts(),['Найти файл RuntimePanelUtils.cs','Найти упоминания Mouse и UIOwnsKeys в файле FreeCamera.cs','Прочитать шаги ручной проверки','Посмотреть файлы в папке Infantry/Client','Запустить скрипт Python']);
       assert.equal(await labels.locator('svg').count(),5);
       await labels.nth(1).click();
       assert.equal(await actionGroup.locator('details[open] pre').innerText(),"cm cat FreeCamera.cs#cs:3474 | rg -n -C 2 'Mouse|UIOwnsKeys'");
       mixedActions=true;
-      await actionGroup.getByText('6 действий',{exact:true}).waitFor();
+      await actionGroup.getByText('Прочитать файл ProjectSettings.asset',{exact:true}).waitFor();
+      assert.equal(await actionGroup.locator('.am-tool-group-title').innerText(),'Поиск, чтение файлов, просмотр папок, 1 команда');
       if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'frameless.png')});
       await page.locator('.am-task-title',{hasText:remoteTask.title}).click();
       const reply = page.locator('#answer-text');
@@ -1390,7 +1300,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.setViewportSize({width:1100,height:600});
       await reply.fill('Use blue');
       await page.locator('#answer-send').click();
-      await page.getByText('Поставлено в очередь для исполнителя',{exact:true}).waitFor();
+      const sentNote=page.locator('.am-message-group',{hasText:'Use blue'});
+      await sentNote.waitFor();
+      assert.equal(await sentNote.locator('.am-message-delivery-footer').count(),0);
       assert.equal(ownerNotes.length,1);
       assert.equal(ownerNotes[0].task,remoteTask.id);
       assert.equal(ownerNotes[0].text,'Use blue');

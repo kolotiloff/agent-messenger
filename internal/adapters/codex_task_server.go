@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
@@ -34,7 +35,14 @@ type codexTaskTurn struct {
 // process group. It binds the exact session before starting the turn, when
 // task MCP calls first become possible. A terminal event is separate from
 // observing the app-server's exit, which the supervisor still owns.
-func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version string, bind func(string) error, emit func([]byte)) error {
+type CodexTaskEvents struct {
+	TurnStarted  func()
+	SteerWake    <-chan struct{}
+	ClaimSteer   func() (string, string, error)
+	ConfirmSteer func(string) error
+}
+
+func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version string, bind func(string) error, emit func([]byte), events CodexTaskEvents) error {
 	rpc := NewCodexRPC(in, out)
 	// Keep draining shutdown output until the worker exits or the
 	// supervisor closes its pipe. A full pipe could prevent normal exit.
@@ -117,20 +125,74 @@ func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version st
 		return fmt.Errorf("%w: worker turn has no identity", ErrCodexProtocol)
 	}
 	stream.turn = started.Turn.ID
+	if events.TurnStarted != nil {
+		events.TurnStarted()
+	}
 	for _, frame := range pending {
 		if stream.accept(frame) {
 			return nil
 		}
 	}
-	for frame := range rpc.frames {
-		if frame.hasID() {
-			return fmt.Errorf("%w: unexpected worker server request or response", ErrCodexProtocol)
+	return stream.readTurn(rpc, events)
+}
+
+func (s *codexTaskStream) readTurn(rpc *CodexRPC, events CodexTaskEvents) error {
+	ticker := time.NewTicker(350 * time.Millisecond)
+	defer ticker.Stop()
+	requests := make(map[string]bool)
+	notes := make(map[string]bool)
+	for {
+		select {
+		case frame, ok := <-rpc.frames:
+			if !ok {
+				return fmt.Errorf("app-server stopped before ending the worker turn: %w", rpc.readErr())
+			}
+			if frame.hasID() {
+				id := string(frame.ID)
+				if frame.Method != "" || !requests[id] {
+					return fmt.Errorf("%w: unexpected worker server request or response", ErrCodexProtocol)
+				}
+				delete(requests, id)
+				// The response acknowledges the request. Only the user item
+				// establishes that the input made it into the turn.
+				continue
+			}
+			if frame.Method == "item/completed" && len(notes) != 0 {
+				var item struct {
+					ThreadID, TurnID string
+					Item             struct{ Type, ClientID string }
+				}
+				if json.Unmarshal(frame.Params, &item) == nil && item.ThreadID == s.thread &&
+					item.TurnID == s.turn && item.Item.Type == "userMessage" && notes[item.Item.ClientID] {
+					if events.ConfirmSteer(item.Item.ClientID) == nil {
+						delete(notes, item.Item.ClientID)
+					}
+				}
+			}
+			if s.accept(frame) {
+				return nil
+			}
+			continue
+		case <-events.SteerWake:
+		case <-ticker.C:
 		}
-		if stream.accept(frame) {
-			return nil
+		if events.ClaimSteer == nil || rpc.closed {
+			continue
+		}
+		id, text, err := events.ClaimSteer()
+		if err != nil || id == "" {
+			continue
+		}
+		rpc.next++
+		notes[id] = true
+		err = rpc.write(map[string]any{"id": rpc.next, "method": "turn/steer", "params": map[string]any{
+			"threadId": s.thread, "expectedTurnId": s.turn, "clientUserMessageId": id,
+			"input": []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}},
+		}})
+		if err == nil {
+			requests[fmt.Sprint(rpc.next)] = true
 		}
 	}
-	return fmt.Errorf("app-server stopped before ending the worker turn: %w", rpc.readErr())
 }
 
 func codexTaskNotification(method string) bool {
@@ -148,6 +210,7 @@ type codexTaskStream struct {
 	liveUsage    bool
 	baseline     *codexTokenCounts
 	usage        *codexTokenCounts
+	waits        map[string]struct{}
 }
 
 type codexTokenCounts struct {
@@ -285,6 +348,26 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 	if json.Unmarshal(raw, &item) != nil {
 		return
 	}
+	// A coordinator wait can run for minutes. Publish it when it starts and
+	// keep the completion from duplicating the same action in the transcript.
+	wait := item.Type == "mcpToolCall" && isCoordinatorWait(item.Server, item.Tool)
+	if wait && item.ID != "" {
+		if _, seen := s.waits[item.ID]; seen {
+			if method == "item/completed" {
+				delete(s.waits, item.ID)
+			}
+			return
+		}
+		if method == "item/started" {
+			if s.waits == nil {
+				s.waits = make(map[string]struct{})
+			}
+			s.waits[item.ID] = struct{}{}
+			s.emit(map[string]any{"type": "coordinator.wait_started"})
+			return
+		}
+		item.Server = CoordinatorServerName
+	}
 	event := map[string]any{"type": "item.completed"}
 	if method == "item/started" {
 		if item.Type != "commandExecution" && item.Type != "reasoning" {
@@ -317,6 +400,8 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 		event["item"] = map[string]any{"type": "mcp_tool_call", "server": item.Server, "tool": item.Tool}
 	case "webSearch":
 		event["item"] = map[string]any{"type": "web_search", "query": item.Query}
+	case "contextCompaction":
+		event["item"] = map[string]any{"type": "context_compaction"}
 	default:
 		return
 	}

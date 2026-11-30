@@ -16,7 +16,7 @@ import (
 
 // taskWorkerFixture imitates a Claude (`-p`) or Codex (`exec`) worker run. It
 // is not a model. It reports its conversation ID as the real CLIs do, starts
-// the messenger_task MCP server named in its arguments, calls read_task, and
+// the Kotel worker MCP server named in its arguments, calls read_task, and
 // ends according to mode. Every run appends its argv and working directory to
 // $MESSENGER_TASK_LOG.
 func taskWorkerFixture(mode string) int {
@@ -61,14 +61,14 @@ func taskWorkerFixture(mode string) int {
 				} `json:"mcpServers"`
 			}
 			_ = json.Unmarshal([]byte(args[i+1]), &cfg)
-			server := cfg.MCPServers["messenger_task"]
+			server := cfg.MCPServers[adapters.TaskServerName]
 			command, mcpArgs = server.Command, server.Args
 		case args[i] == "-c" && i+1 < len(args):
 			key, value, _ := strings.Cut(args[i+1], "=")
 			switch key {
-			case "mcp_servers.messenger_task.command":
+			case "mcp_servers." + adapters.TaskServerName + ".command":
 				_ = json.Unmarshal([]byte(value), &command)
-			case "mcp_servers.messenger_task.args":
+			case "mcp_servers." + adapters.TaskServerName + ".args":
 				_ = json.Unmarshal([]byte(value), &mcpArgs)
 			}
 		}
@@ -92,7 +92,7 @@ func taskWorkerFixture(mode string) int {
 			} `json:"mcpServers"`
 		}
 		_ = json.Unmarshal(raw, &cfg)
-		entry := cfg.MCPServers["messenger_task"]
+		entry := cfg.MCPServers[adapters.TaskServerName]
 		command, mcpArgs = entry.Command, entry.Args
 		for _, name := range []string{"HOME", "PATH", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "LOCALAPPDATA"} {
 			if v, ok := os.LookupEnv(name); ok {
@@ -335,6 +335,13 @@ func taskWorkerFixture(mode string) int {
 			emit(map[string]any{"type": "result", "subtype": "success", "is_error": true, "session_id": session, "result": "Claude AI usage limit reached|1762538400"})
 		}
 		return 1
+	case "plain-chat-reply":
+		if !ok || !appServer {
+			return 7
+		}
+		notify("item/completed", map[string]any{"item": map[string]any{
+			"type": "agentMessage", "id": "reply", "phase": "final_answer", "text": "Что именно проверить?",
+		}})
 	case "no-disposition":
 	case "two-dispositions":
 		tool("report", map[string]any{"text": "first"})

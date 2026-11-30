@@ -89,7 +89,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
           if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
           if(task.id==='game-2')return {...task,remote:undefined,created_at:'',started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
-          if(task.id==='game-4'&&remoteCoordinatorStage)return {...task,state:'running',chat_coordinator:true,updated_at:'2026-11-29T12:55:15Z',remote:{id:'pc1',name:'ПК-1',lost:true}};
+          if(task.id==='game-4'&&remoteCoordinatorStage)return {...task,state:'running',chat_coordinator:remoteCoordinatorStage!=='pending',updated_at:'2026-11-29T12:55:15Z',remote:{id:'pc1',name:'ПК-1',lost:true}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:resumedPrimary?'running':'cancelled',can_continue:!resumedPrimary};
           return task;
         });
@@ -105,7 +105,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           }
           if(json.task.id==='game-4'&&remoteCoordinatorStage){
             const finished=remoteCoordinatorStage==='finished';
-            json.task={...json.task,state:finished?'done':'running',chat_coordinator:true,updated_at:finished?'2026-11-29T12:56:14Z':'2026-11-29T12:55:16Z',
+            json.task={...json.task,state:finished?'done':'running',chat_coordinator:remoteCoordinatorStage!=='pending',updated_at:finished?'2026-11-29T12:56:14Z':'2026-11-29T12:55:16Z',
               can_continue:finished,remote:{id:'pc1',name:'ПК-1',unaccepted:remoteCoordinatorStage==='pending'}};
             json.items=[{kind:'task',author:'owner',text:'Ты координатор проекта. Отправь задачу на Мак.',at:'2026-11-29T12:55:05Z'}];
             if(['partial-first','partial-second'].includes(remoteCoordinatorStage)){
@@ -341,6 +341,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.setViewportSize({...compact,height:compact.height+overflow-24});
     await firstThread.evaluate(async node=>{
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const remaining=node.scrollHeight-node.clientHeight-node.scrollTop;
+      if(Math.abs(remaining)>=1)throw Error(`The resized chat lost the latest message: remaining=${remaining}`);
+      node.scrollTop=0;
       const date=node.firstElementChild;
       const dateBox=date.getBoundingClientRect();
       const above=dateBox.top-node.getBoundingClientRect().top;
@@ -384,10 +387,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await content(first).getByText('Тесты прошли. 2',{exact:false}).waitFor();
     assert.equal(await firstThread.evaluate(node=>node.scrollTop),0,'a live refresh keeps the chat at its start');
     assert.equal(await date.evaluate(node=>node.getBoundingClientRect().top),dateTopAtStart);
-    await firstThread.evaluate(node=>{node.scrollTop=24;});
     await tabChip(third).click();
     await tabChip(first).click();
-    assert.equal(await firstThread.evaluate(node=>node.scrollTop),0,'returning to a tab restores the gap around a partly exposed opening date');
+    await content(first).getByText('Тесты прошли. 2',{exact:false}).waitFor();
+    assert.equal(await firstThread.locator('#conversation-date').count(),1);
     await page.setViewportSize(viewport);
     assert.equal(await content(first).getByText(/Tokens of this task so far/).count(),0);
     assert.equal(await content(first).locator('.am-disposition .am-file-link').count(),0);
@@ -566,7 +569,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const feed=content(title).locator('#thread');
       const header=await cell(title).locator(':scope > .am-pane-header').boundingBox();
       const scrollBox=await feed.boundingBox();
-      assert(Math.abs(scrollBox.y-header.y-header.height)<1,'the thread starts below its own tab');
+      assert(scrollBox.y>=header.y+header.height-1,'the thread starts below its own tab');
       const dateLayout=await feed.evaluate(async node=>{
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         node.scrollTop=0;
@@ -1142,7 +1145,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         parseFloat(style.marginBlockStart),
         note.closest('article').querySelectorAll('.am-meta').length
       ];
-    }),['am-tool-group',16,16,1]);
+    }),['am-tool-group',16,16,0]);
     assert(!await page.getByText(/its report, if any/).count());
     await page.locator('#answer-text[placeholder="Продолжить в этой сессии…"]').waitFor();
     assert(await primary.isEnabled());
@@ -1160,7 +1163,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await thinking.waitFor();
     const statusFontSize=await thinking.evaluate(note=>getComputedStyle(note.closest('.am-chat-status')).fontSize);
     assert(await stopped.evaluate(note=>note.closest('article').nextElementSibling.querySelector('.am-outgoing').textContent.includes('Продолжи проверку')));
-    assert.equal(await thinking.evaluate(note=>note.closest('article').querySelectorAll('.am-meta').length),1);
+    assert.equal(await thinking.evaluate(note=>note.closest('article').querySelectorAll('.am-meta').length),0);
     remoteCoordinatorStage='pending';
     const delivery=page.locator('#thread .am-message-delivery-footer').first();
     await delivery.getByText('Ждём подтверждения от ПК-1',{exact:true}).waitFor();
@@ -1172,10 +1175,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     const pendingMetrics=await deliveryMetrics();
     assert.equal(pendingMetrics[2],statusFontSize,'delivery captions use the same type as worker statuses');
-    await page.locator('#machines .am-sidebar-task').filter({hasText:third}).locator('[title="Координатор"]').waitFor();
+    const coordinatorMark=page.locator('#machines .am-sidebar-task').filter({hasText:third}).locator('[title="Координатор"]');
+    assert.equal(await coordinatorMark.count(),0,'the opening directive alone must not add the mark');
     const streamingReply=page.locator('#thread .am-message-content');
     remoteCoordinatorStage='partial-first';
     await streamingReply.getByText('Проверяю',{exact:true}).waitFor();
+    await coordinatorMark.waitFor();
     remoteCoordinatorStage='partial-second';
     await streamingReply.getByText('Проверяю результат',{exact:true}).waitFor();
     remoteCoordinatorStage='finished';

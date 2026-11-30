@@ -96,13 +96,13 @@ function withPreviewExample(task, examples) {
 
 // Fictional results for exercising all report filters in the same preview.
 const sampleResults = [
-  ['game','game-3','Звуки меню','pc2','ПК-2','codex','gpt-6.2-sol[effort=medium]',0,4100000,1200000,200000,12,true],
-  ['tools','tools-done','Готовый отчёт','local','Мак','claude','claude-opus-4-8',0,180000,84000,12000,33,true],
-  ['tools','tools-old','Старый отчёт','linux','Ноут-Linux','codex','gpt-6.2-astra[effort=high]',2,92000,40000,3200,9,false],
-].map(([project,id,title,key,computer,agent,model,days,input,cached,output,minutes,accepted])=>{
+  ['game','game-3','Звуки меню','pc2','ПК-2','codex','gpt-6.2-sol[effort=medium]',0,4100000,1200000,200000,12],
+  ['tools','tools-done','Готовый отчёт','local','Мак','claude','claude-opus-4-8',0,180000,84000,12000,33],
+  ['tools','tools-old','Старый отчёт','linux','Ноут-Linux','codex','gpt-6.2-astra[effort=high]',2,92000,40000,3200,9],
+].map(([project,id,title,key,computer,agent,model,days,input,cached,output,minutes])=>{
   const at=new Date(Date.now()-(days*24*60+25)*60000);
   return {project,id,title,key,computer,agent,model,at:at.toISOString(),duration_ms:minutes*60000,
-    accepted,input_tokens:input,cached_tokens:cached,output_tokens:output,tokens:input+output};
+    input_tokens:input,cached_tokens:cached,output_tokens:output,tokens:input+output};
 });
 const previewCompleted = row => {
   const started=new Date(Date.parse(row.at)-row.duration_ms).toISOString();
@@ -139,18 +139,6 @@ function reportInputs(params){
 }
 function previewReport(url){
   const {projects,computer,agent,model,scope,rows}=reportInputs(url.searchParams);
-  if(url.pathname==='/api/usage-efficiency'){
-    const sample=value=>({samples:1,mean:value,median:value,p90:value});
-    const groups=rows.map(row=>({project:url.searchParams.has('projects')?row.project:undefined,
-      agent:row.agent,model:row.model,task_type:'feature',difficulty:'medium',tasks:1,
-      reviewed:Number(row.accepted),accepted:Number(row.accepted),first_pass_known:Number(row.accepted),
-      first_pass_accepted:Number(row.accepted),
-      ...(row.accepted?{
-        accepted_new_input_plus_output:sample(row.tokens-row.cached_tokens),
-        accepted_active_runtime_ms:sample(row.duration_ms),time_to_acceptance_ms:sample(row.duration_ms+60000)
-      }:{})}));
-    return {...projects,groups,total_groups:groups.length};
-  }
   const by=(items,key,name=key)=>Array.from(new Set(items.map(row=>row[key])),value=>{
     const matches=items.filter(row=>row[key]===value);
     return {key:value,name:matches[0][name],this:value==='local',...totals(matches)};
@@ -233,6 +221,18 @@ const server = http.createServer(async (request, response) => {
         .end(JSON.stringify({ ok: true, result: newTasks.get(body.op_id).task.id }));
       return;
     }
+    if (request.method === 'POST' && url.pathname === '/api/task-note-delete') {
+      const body = await json(request).catch(() => null);
+      const thread = notes.get(body?.task);
+      const note = thread?.get(body?.note);
+      if (!note?.ongoing || Date.now() >= Date.parse(note.item.at) + 10000) {
+        response.writeHead(409, {'Content-Type':'application/json'}).end(JSON.stringify({state:'rejected',detail:'rejected: Сообщение уже нельзя вернуть'}));
+      } else {
+        thread.delete(body.note);
+        response.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({ok:true}));
+      }
+      return;
+    }
     if (request.method === 'POST' && ['/api/task-note','/api/task-answer'].includes(url.pathname)) {
       const length=Number(request.headers['content-length']);
       const body=length>0&&length<=262144?await json(request).catch(()=>null):null;
@@ -252,7 +252,8 @@ const server = http.createServer(async (request, response) => {
         const ongoing=url.pathname==='/api/task-note'&&task?.state==='running';
         thread.set(body.op_id,{
           ongoing,
-          item:{kind:'note',author:'owner',text:body.text,at:new Date().toISOString()},
+          item:{kind:'note',author:'owner',text:body.text,at:new Date().toISOString(),note_id:body.op_id},
+          files:body.attachments,
         });
       }
       notes.set(body.task,thread);
@@ -317,7 +318,7 @@ const server = http.createServer(async (request, response) => {
         response.writeHead(404).end();
         return;
       }
-      if (url.pathname === '/api/usage-stats' || url.pathname === '/api/usage-efficiency') {
+      if (url.pathname === '/api/usage-stats') {
         response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(previewReport(url)));
         return;
       }
@@ -373,9 +374,10 @@ const server = http.createServer(async (request, response) => {
         const followups=notes.get(fixture.task.id);
         if (followups) {
           const now=Date.now(), appended=[];
-          for (const {ongoing,item} of followups.values()) {
+          for (const [id,{ongoing,item,files}] of followups) {
             const sent=Date.parse(item.at);
-            appended.push({...item,state:ongoing&&now<sent+10000?'pending':'delivered'});
+            const pending=ongoing&&now<sent+10000;
+            appended.push({...item,state:pending?'pending':'delivered',...(pending&&{deletable_note:id,note_files:files})});
             if(!ongoing)continue;
             if(now>=sent+2000)appended.push({
               kind:'tool',title:'Команда',description:'Проверить изменения в макете',

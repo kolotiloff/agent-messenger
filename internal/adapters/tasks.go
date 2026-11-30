@@ -21,7 +21,13 @@ const (
 )
 
 // TaskServerName is the MCP server name of the worker tools.
-const TaskServerName = "messenger_task"
+const TaskServerName = "kotel_task"
+
+const legacyTaskServerName = "messenger_task"
+
+func isTaskServer(name string) bool {
+	return name == TaskServerName || name == legacyTaskServerName
+}
 
 // TaskToolNames are the worker tools, in the order a run uses them.
 var TaskToolNames = []string{"read_task", "report", "ask", "ask_owner"}
@@ -29,21 +35,34 @@ var TaskToolNames = []string{"read_task", "report", "ask", "ask_owner"}
 // ChatCoordinatorToolNames is the project workflow exposed to an opted-in chat.
 var ChatCoordinatorToolNames = []string{"list_agents", "tasks", "start_task", "wait", "answer", "task_messages", "task_output", "task_images"}
 
+// Keep coordination actions in the transcript of an owner-started chat
+// using the built-in server. Worker reporting tools have their own verified
+// feed entries and stay out of the generic tool rows.
+func isCoordinatorActivity(tool string) bool {
+	switch tool {
+	case "start_task", "wait", "task_messages":
+		return true
+	}
+	return false
+}
+
+const taskBrandingPrompt = " Refer to this product as Kotel when talking to the owner."
+
 // TaskWorkerPrompt is the first message of every run. The task itself is read
 // through read_task, after the conversation identity is bound.
 const TaskWorkerPrompt = "You are a worker started by Kotel for one task in this project folder. " +
-	"First call the messenger_task tool read_task silently to get the task (and, on a resumed run, the answer to your question). " +
+	"First call the " + TaskServerName + " tool read_task silently to get the task (and, on a resumed run, the answer to your question). " +
 	"Do the work with your normal tools, following this project's own instructions and the owner's rules that read_task returns. " +
 	"If you changed or created files and the project is under version control, commit (or check in) your work before you report: that is how it reaches the project and the other computers. " +
 	"If you cannot commit (files locked by another agent, the copy is behind the server, a conflict) and cannot fix it within your task's limits, do not report: use ask to describe the problem and what you tried, so this conversation stays open; when the answer comes, try again. " +
-	"End this run with exactly one messenger_task call: report (the task is done; at most 8 short lines on what you did and what was verified, " +
+	"End this run with exactly one " + TaskServerName + " call: report (the task is done; at most 8 short lines on what you did and what was verified, " +
 	"with the change id, tests and files in their own fields; put longer details in a file in the project and list its path), " +
 	"ask (a question for the coordinator) or ask_owner (a question for the owner), then stop. " +
-	"Do not call any messenger_task tool after that."
+	"Do not call any " + TaskServerName + " tool after that." + taskBrandingPrompt
 
 // TaskTestPrompt is the first message in the messenger-only profile, which
 // has no other tools.
-const TaskTestPrompt = "Kotel test run. Use ONLY the messenger_task tools: call read_task, then exactly one of report, ask or ask_owner, then stop."
+const TaskTestPrompt = "Kotel test run. Use ONLY the " + TaskServerName + " tools: call read_task, then exactly one of report, ask or ask_owner, then stop."
 
 // ChatCoordinatorInstructions describe the opt-in workflow for a direct chat.
 const ChatCoordinatorInstructions = "The owner enabled coordination for this conversation. First call read_task to read their request. " +
@@ -59,16 +78,24 @@ const ChatCoordinatorInstructions = "The owner enabled coordination for this con
 
 func taskPrompt(spec TaskRunSpec) string {
 	if spec.CoordinatorDB != "" {
-		return ChatCoordinatorInstructions + ownerReplyPrompt
+		return ChatCoordinatorInstructions + ownerReplyPrompt + taskBrandingPrompt
 	}
 	if spec.Profile == ProfileMessengerOnly {
 		return TaskTestPrompt
 	}
 	if spec.OwnerChat {
-		return TaskWorkerPrompt + ownerReplyPrompt
+		return directChatPrompt + taskBrandingPrompt
 	}
 	return TaskWorkerPrompt
 }
+
+const directChatPrompt = "You are replying directly to the owner in a Kotel conversation. " +
+	"First call the " + TaskServerName + " tool read_task silently to read their message and project rules. " +
+	"Follow the project's instructions and the owner's rules. Answer in the owner's language with a normal final assistant message. " +
+	"Ask conversational clarifications in that message. Use ask_owner if you need Kotel to pause the work for a decision. " +
+	"If you created or changed files under version control, commit (or check in) your work before presenting the result. " +
+	"If you cannot check in, explain what blocked you and what you tried. " +
+	"Use report when you need to deliver structured results or attachments."
 
 const ownerReplyPrompt = " Stream the complete formatted reply to the owner once as a normal visible assistant message before calling report. " +
 	"Copy that reply verbatim into report, including its formatting. After report, end the turn silently; the owner already has the reply."
@@ -269,6 +296,8 @@ type TaskEventResult struct {
 	// FinalText is the worker's last message in full (up to FinalTextLimit
 	// characters), kept so a long final answer is never lost (T-087).
 	FinalText string
+	// ReplyText is completed public reply text, excluding explicit progress messages.
+	ReplyText string
 	// Usage is what the run spent, when the provider reported it (T-058).
 	Usage *Usage
 	// Model is the model the CLI said it runs on, from its start event
@@ -309,6 +338,13 @@ func (r *TaskEventResult) noteText(text string) {
 	r.LastText = text
 }
 
+func (r *TaskEventResult) noteReply(text string) {
+	if strings.TrimSpace(text) != "" {
+		r.noteText(text)
+		r.ReplyText = r.FinalText
+	}
+}
+
 // taskNow is the clock used to read "try again at 6:12 PM"; tests replace it.
 var taskNow = time.Now
 
@@ -341,7 +377,7 @@ func ParseTaskEvent(provider string, line []byte, r *TaskEventResult) {
 		switch kind {
 		case "result":
 			if text, _ := e["result"].(string); text != "" {
-				r.noteText(text)
+				r.noteReply(text)
 			}
 			claudeUsage(e, r)
 			subtype, _ := e["subtype"].(string)
@@ -399,7 +435,12 @@ func ParseTaskEvent(provider string, line []byte, r *TaskEventResult) {
 		case "item.completed":
 			if item, _ := e["item"].(map[string]any); item["type"] == "agent_message" {
 				text, _ := item["text"].(string)
-				r.noteText(text)
+				phase, _ := item["phase"].(string)
+				if phase == "" || phase == "final_answer" {
+					r.noteReply(text)
+				} else {
+					r.noteText(text)
+				}
 			}
 		case "turn.completed":
 			codexUsage(e, r)
@@ -444,6 +485,10 @@ func appendCommandEvent(out []FeedEntry, kind string, id any) []FeedEntry {
 		return append(out, FeedEntry{Kind: kind, Title: key})
 	}
 	return out
+}
+
+func isCoordinatorWait(server, tool string) bool {
+	return tool == "wait" && (server == CoordinatorServerName || server == legacyCoordinatorName)
 }
 
 // Store explicit plan snapshots as tool feed entries. Keep each snapshot
@@ -618,7 +663,15 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 				name, _ := block["name"].(string)
 				// ToolSearch only loads tool definitions; it means nothing to
 				// the owner.
-				if strings.HasPrefix(name, "mcp__"+TaskServerName+"__") || name == "ToolSearch" {
+				mcpName, isMCP := strings.CutPrefix(name, "mcp__")
+				server, workerTool, hasTool := strings.Cut(mcpName, "__")
+				if isMCP && hasTool && isTaskServer(server) {
+					if isCoordinatorActivity(workerTool) {
+						out = append(out, FeedEntry{Kind: "tool", Title: name})
+					}
+					continue
+				}
+				if name == "ToolSearch" {
 					continue
 				}
 				input, _ := block["input"].(map[string]any)
@@ -634,6 +687,9 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 			}
 		}
 	case "codex":
+		if e["type"] == "coordinator.wait_started" {
+			return []FeedEntry{{Kind: "tool", Title: CoordinatorServerName + ".wait"}}
+		}
 		if e["type"] == "turn.plan_updated" {
 			return workPlanEntry(e["plan"], "step")
 		}
@@ -717,13 +773,15 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 		case "mcp_tool_call":
 			server, _ := item["server"].(string)
 			tool, _ := item["tool"].(string)
-			if server == TaskServerName {
+			if isTaskServer(server) && !isCoordinatorActivity(tool) {
 				return nil
 			}
 			out = append(out, FeedEntry{Kind: "tool", Title: server + "." + tool})
 		case "web_search":
 			query, _ := item["query"].(string)
 			out = append(out, FeedEntry{Kind: "tool", Title: "Поиск в интернете", Text: query})
+		case "context_compaction":
+			out = append(out, FeedEntry{Kind: "tool", Title: "context_compaction"})
 		}
 	}
 	return out

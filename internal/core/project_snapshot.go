@@ -146,6 +146,13 @@ func writeProjectSnapshot(ctx context.Context, db *sql.DB, project string, withD
 		if editReceipts {
 			tables = append(tables, struct{ name, where string }{"net_task_edit_receipts", "task_id IN (SELECT id FROM snapshot.tasks)"})
 		}
+		var sharedNotes bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='task_shared_notes')`).Scan(&sharedNotes); err != nil {
+			return err
+		}
+		if sharedNotes {
+			tables = append(tables, struct{ name, where string }{"task_shared_notes", "task_id IN (SELECT id FROM snapshot.tasks)"})
+		}
 		// The feedback journal belongs to the computer. Keep its empty
 		// schema for the same revision triggers on all live files.
 		tables = append(tables, struct{ name, where string }{"feedback", "0"})
@@ -162,9 +169,10 @@ func writeProjectSnapshot(ctx context.Context, db *sql.DB, project string, withD
 			return fmt.Errorf("copy project table %s: %w", table.name, err)
 		}
 	}
+	// Preserve historical records when moving an existing project.
 	for _, name := range []string{"task_assignments", "task_reviews", "task_attempts"} {
-		exists, err := hasAnalyticsTable(ctx, tx, name)
-		if err != nil {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name=?)`, name).Scan(&exists); err != nil {
 			return err
 		}
 		if exists {

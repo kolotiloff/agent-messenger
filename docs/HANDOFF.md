@@ -8,11 +8,47 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-338 uses Kotel in new worker instructions and `kotel_task` for worker tools. Existing transcripts still recognize the former namespace. Cursor updates only the Kotel-managed worker entry. Installer and operational aliases follow D-248.
+
+T-410 removes the model efficiency feature in draft PR 300. The ordinary Statistics report and version 2 task export retain aggregate usage. Old coordinator tool calls and network deliveries have compatibility coverage. An isolated probe resumed completed and archived sessions and answered an open question using databases created by build 204 source, on both SQLite layouts. The signed installer and mixed-version physical devices remain unverified. See D-315.
+
+T-406 wakes dispatch and network delivery after committing task and chat changes. A compatible broker notifies an idle receiving computer, and a compatible active worker is notified when the owner uses the explicit same-turn action. Window watches wake for committed task changes. The first text fragment flushes immediately, and subsequent fragments use a 60 ms batching interval. Legacy brokers and independent writers still have periodic recovery. The owner approved release as 1.0.18. Installed two-computer timings still need acceptance.
+
+T-397 adds a short typewriter reveal for new worker text. Saved history renders immediately.
+
+T-156 shows a named loading status while fetching a shared chat, a separate empty state, and a retry status when the source does not respond. The legacy summary shows missing reports in a compact status line. The shared-chat fixture passed in Chromium and WebKit.
+
+Local Mac preview 219 adds compact 24 px message action buttons and displays the recorded sender model in coordinator captions. It includes the personal-chat replies and balanced spacing from build 218. Delivery captions and the recall action use the existing flow.
+
+Local Mac preview 218 adds T-405 completed replies in personal chats to T-156 shared transcripts and text routing, T-404 queued-note recall, T-401 coordinator marks and T-397 compact activity. T-397 uses the same 48 px gap above and below outgoing bubbles. Hover actions are inset by 8 px within that gap. Delivery captions and recall controls stay in flow. The preview continues to use the installed background client.
+
+Local Mac preview 216 combines the latest chat display with T-156 shared task transcripts and text routing, and T-404 queued owner-note recall. Shared messages retain their originating computer and delivery state. Owner-note recall uses the executor acknowledgement. The local preview uses the installed background client. Shared chat and remote recall require compatible clients on the participating computers.
+
+T-397 uses a softer reply placeholder gray in the light and dark themes. The readable chat preset keeps its stronger contrast. Local Mac preview 215 contains this change.
+
+T-397 reduces the space around outgoing messages. Desktop hover actions use the existing gap, and activity at the boundary of a turn shares the message spacing. Local Mac preview 214 contains the change. The window fixture verified the measured gaps and stable layout on hover in Chromium and WebKit.
+
+T-397 opens newly displayed conversations at the latest messages, including active tasks and prefetched archive tabs. Live output follows the end while the reader is there and preserves the position when the reader scrolls up. Local Mac preview 213 contains the change. The window transition fixture passed in Chromium and WebKit.
+
+T-397 removes repeated author headings from worker replies and adds the originating computer to cross-chat coordinator notes. Local 1.0.18 preview build 212 includes this display change on top of build 211. Task chat replication is being developed separately and is outside this preview.
+
+T-397 uses the compact chat activity layout for every conversation. The Settings control and its native and split-pane preference wiring are gone. Older saved selections do not affect the transcript. Local 1.0.18 preview build 211 combines this with the changes from build 210.
+
+T-397 keeps command glyphs muted on hover and keyboard focus and improves the moving highlight on active chat captions. The focused fixture verifies stable icon strokes and animated text in Chromium and WebKit. Local 1.0.18 preview build 210 includes these changes with the updated connected-tool glyph and the T-404 queue-caption fix.
+
+T-397 refreshes the activity glyphs and the task Stop button. Chat glyphs use an 18 px box and an 8 px caption gap. Each expanded activity group has one continuous leading rule. Built-in coordinator tools use localized captions in new and saved transcripts. Other connected tools use a readable form of the tool name. Chromium and WebKit verified the activity box, group disclosure and labels. Local 1.0.18 preview build 207 includes these changes with T-401 and T-404.
+
+T-397 uses commas in command and action counts that include errors. Completed Stages summaries also separate the duration with a comma when the summary includes an action count. Unknown tools use the existing terminal icon. Chromium and WebKit verified the failure captions in all three modes and the fallback icon. Queued for the next release.
+
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.
 
-T-397 adds saved Compact, Detailed and Stages displays to chat settings. Compact is the default. All modes use the same transcript. Detailed shows the active command separately during parallel work and opens completed work on first display. Stages shows the worker's plan when available, with an animated ring on the active step.
+T-397 is in review on `codex/t397-coordinator-chat-display`. The compact layout shows the latest action in the running group's heading. An active shell command keeps its timer. A coordinator wait appears in the heading when the event arrives, and the worker app server sends one event when the wait begins. Older completed groups use activity summaries. A worker context-compaction event has its own status row.
+
+The local 1.0.18 window preview build 206 uses source `5fef2c58793f0714c1303511e0c3efdb852b9eee` with T-401 at `e30b6bd4b7e5e202552f61ef680bf8b27a41cfa4` and T-404 at `05201153f64b03c3d6b6c1887785180180ea05da`. The app signature and archive checksum passed. The preview opened an existing remote coordinator chat through the installed background client and displayed the wait in a closed group. The isolated owner-note and coordinator-feed tests passed. Live message recall, coordinator detection in the installed background client and a first wait from the new worker stream remain unverified in the existing chat.
 
 T-403 shows the selected model immediately in the task row and executor chat. Both use the worker's reported model as soon as it arrives. Chromium and WebKit fixtures cover the transition with a different model while the same chat stays open. The change ships in build 204.
+
+T-405 accepts a verified final assistant reply in ordinary owner chats, including replies from another computer. The chat stays open for the next message in the same session. Coordinator assignments and owner chats with coordination enabled still require an explicit report or question. A fake Codex app-server and paired-client fixtures reproduce the report-free reply and check routing and continuation. Installed Mac-to-Windows acceptance and publication are pending.
 
 T-397 uses 12 window icons for 13 activity categories, including scripts, web search, page opening, subtasks and connected tools. The shared action renderer uses them in all three chat modes. Shell commands and scripts share the terminal icon. Script rows retain their own descriptions. Release workflows 120 through 123 stopped before publication during the activity icon review. The fixed web search title in the saved feed stays independent of the window language. The chat displays events already delivered by each worker adapter.
 
@@ -32,7 +68,7 @@ T-388 adds `/reasoning` to the new-task picker for local Codex workers when app-
 
 T-384 retains the optional first-run setup behind `data-window-setup`. The shipping window sets it to `off` during owner review. The wizard and its Settings entry stay out of the window even with a pending marker or a saved step. Saved model defaults still load. Switching the flag to `on` restores the full flow, including reopening from General and its existing upgrade behavior. The redesigned agent step checks the chosen local agent and saves an enabled model as the draft default. The wizard opens the first draft before network or notification setup is needed. Chromium and WebKit checked clean startup, dismissal, reopening, keyboard, language, both themes and compact layout with fictional data. An isolated macOS app bundle checked startup, Escape, reopening, both themes, and sizing against a fake client. Build 204 ships with the wizard disabled. Live agents were outside the wizard review.
 
-T-344 is blocked on durable confirmation of same-turn delivery. The Codex worker profile already uses app-server. In Codex 0.170.0, a successful `turn/steer` can precede any correlated user item, and the item can be absent after an app-server restart. A correlated item provides positive evidence once it appears. The protocol exposes no durable outcome for an accepted request whose item never appears. Owner notes still follow D-096. See the [protocol check](LOG.md#2026-11-29--t-344--check-codex-same-turn-delivery).
+T-344 adds an explicit send-now action for an already queued text note on an active Codex worker. A claim is recorded before the request, and a matching user item confirms delivery. The note is never replayed after an uncertain write. Remote steering requires both background clients to support the request. The window shows the action only for notes that the executor reports as eligible. The right-aligned send-now action replaces the queue caption. The timestamp, copy, read aloud, and recall appear on hover or keyboard focus, and the send button gains a quiet fill. Recall uses a close icon. Window connectivity, launch and render warnings use the standard notifications. Action errors outside the chat and agent setup also use the floating layer. Publication is on hold at the owner’s request until the separate response-latency work is ready. Other worker adapters and installed two-computer acceptance remain pending.
 
 The expanded release review tracks T-386 and T-346 live acceptance, T-389 file and directory acceptance, T-371 remote task metadata, T-344 live steering, T-388 provider commands, and T-384 first-run setup. Build 203 already carries the Codex app-server stream, mirrored Codex context data, and bounded composer attachments. Tests with fake executors verified partial text before completion and versioned context transport. Real Codex timing on two computers remains open because the Mac registry is held by the active client and an isolated remote environment is unavailable.
 

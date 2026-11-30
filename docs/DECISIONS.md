@@ -744,6 +744,8 @@ Replace the task-title fallback in expanded computer rows from D-210 and D-213 w
 
 ## D-218 — Export the evidence and measure model efficiency (T-311–T-313)
 
+D-315 retires the model comparison and retains task-level Statistics and export.
+
 Export one versioned JSON file on demand from Statistics. Apply the selected project, local calendar period, computer, agent and model filters. Use the finish time or, when none exists, the last update time. Stream the matching task records known to this computer beyond the ranked window limit. Include task IDs, a remote origin ID when recorded, titles, state, timestamps, duration and task-level usage. Use the last reported model for the model filter when present and fall back to the requested model, as on the page. Keep both identities and their effort levels distinct in the file. An absent usage total or reported model is unknown. Cache reads and writes are parts of input. Reported price, when present, may cover only part of the task. Export adds no background reads, network traffic, or schema migration.
 
 Capture task type and difficulty as optional structured fields on the coordinator's assignment. Keep the labels set before work starts and out of the worker's prompt. Record explicit acceptance or return separately from execution state. Distinguish an implementation mistake, missing scope, unclear assignment, changed requirements, a technical failure and a model limit. Link a replacement task explicitly to its original within that project. Treat an independent follow-up as new work. For older tasks, leave absent labels, reviews and attempt usage unknown.
@@ -923,6 +925,8 @@ The owner approved the rounded golden tile with a black pot, tilted lid raised o
 Build 116 preserves the existing integrations so installed clients can update. The owner wants the old names retired from the active product, including existing MCP coordinators. Migrate app-managed entries on reconnect, preserve permissions and conversation identity, and resolve custom entries or name collisions with their owner. Verify one tool namespace and successful calls for each actual coordinator before removing its old aliases. Apply the same acceptance to the CLI, installers, services, paths and current downloads. Retire an alias when every dependent installation and offline profile has migrated. Preserve Git history, previously signed releases and the user's existing messages.
 
 The directory move is a separate step in the signed transition. Fresh profiles use the new Kotel directory. Existing profiles keep one physical data directory and one supervisor lock shared by both paths. Move the complete directory on the same volume, including SQLite and its sidecar files, device keys, the pending event queue and the untouched run registry. Quiesce the old desktop app, services and MCP sessions before the move, hold the migration lock across the handoff and defer while a run is active or blocked. A restart must distinguish a completed move from two conflicting directories. Keep the old path as a temporary alias and check the previous signed build, the new build and rollback against the same data. Verify device identity, project access, chat history and pending events on a pilot before enabling the move across the fleet. Change the GitHub address and retire aliases only after the installed clients can resolve the signed update and their coordinator connections have been verified, including computers that were offline during the rollout.
+
+The worker profile uses `kotel_task` for each new launch, including launches resuming an existing chat. Cursor migrates only the prior Kotel-managed worker entry. Saved events continue to recognize the previous name. Coordinator profile names and operational paths follow their existing migration plan.
 
 ## D-249 — Worker reply actions and default archive width
 
@@ -1186,6 +1190,72 @@ A saved report takes over the terminal reply block while the worker exits. The w
 
 Show the selected model in the task row and executor chat from launch. As soon as the worker reports a model, both labels use that model. The chat tooltip identifies the selected or reported value. This updates the task display behavior in T-281.
 
-## D-302 — Choose how chat work is displayed
+## D-302 — Use one compact chat activity display
 
-Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
+On 2026-11-30 the owner chose the compact display as the only chat activity layout and removed the settings choice. Ignore saved display preferences from earlier versions. Keep live progress and context-compaction events in order, show the current action or command timer in the group heading, and keep completed work available in collapsed disclosures above the final reply. Command details remain available from their rows.
+
+## D-303 — Match the painted size of chat activity glyphs
+
+2026-11-29, the owner approved lighter activity glyphs and asked for equal visible width and height. Center the painted bounds in an 18 px chat activity box and keep 8 px before the caption. Give each expanded list one continuous leading rule. Show localized labels for built-in calls and retain the tool identifier in the row tooltip. Use three connected modules for connected tools, the terminal glyph for commands, scripts and unknown tools, and one solid rounded square for Stop. Keep the activity rows tied to the existing feed events.
+
+## D-305 — Identify the originating coordinator on cross-chat notes
+
+Owner messages and worker replies start with their content. The task and reply controls already identify the worker and model. Keep the agent and role above notes sent by a recognized coordinator from another chat. Include the originating computer when known, taking it from the task origin for a remotely assigned task and the local computer for an owner-side task.
+
+Show the coordinator's model when it was recorded on the message. Use the same display format as other model labels. Older messages and clients may supply only the agent name.
+
+## D-306 — Open conversations at the latest messages
+
+Position a newly displayed transcript at its end before the first visible frame. Apply the same rule to live, completed and archived tasks. A prefetched pane positions its transcript once its layout becomes available. Keep the reading position when the user scrolls up or switches back to a retained tab. Follow arriving messages when the reader is already at the end.
+
+## D-307 — Share the gap between chat messages with hover actions
+
+On hover-capable desktop windows, use the space between messages for standalone timestamp and action rows. Separate adjacent groups by 48 px on both sides of outgoing bubbles and by 32 px elsewhere. Activity at the edge of a turn shares the group spacing. Inset standalone actions by 8 px where they appear next to an outgoing bubble. Keep delivery captions and recall controls in flow.
+
+## D-308 — Read shared task chat on demand
+
+Serve the text from the computer that published the task. Accept reads from a current paired computer for a task in the origin's latest publication, while the task is still visible there. The project window opens its shared task at the latest messages. Pages are limited to 64 KiB with a cursor tied to the transcript prefix. An unchanged feed returns a small acknowledgement. A changed feed supplies the affected suffix when its cursor still matches.
+
+The relay carries requests and replies in the authenticated mailbox. The viewing computer holds its transcript only in the open window. Older brokers and sources keep the summary view. Inline file or HTML actions, attachments, work details, offline history and task control are outside this phase.
+
+While fetching the first page, show a chat status naming its source. Distinguish a confirmed empty transcript from a timed-out request with a retry action. The legacy summary names the computer without quotation marks and identifies a missing report in the same status line.
+
+## D-309 — Send ordinary text through the shared task origin
+
+A paired computer sends ordinary text to the computer that published the running task. The origin checks the paired sender and current publication. It records the outcome and queues the note in one project transaction. A retry from the same peer with the same task, operation ID and text receives the stored decision. The receiver supplies the author name from the authenticated peer record.
+
+The note follows the existing owner-note queue to the assigned worker. The origin confirms queue acceptance. The executor confirms delivery when the worker requests its brief with the note. If the task stops before handing over a queued note, the executor reports that outcome. An executor that supports notes but predates delivery confirmations treats the text as a coordinator note, so the same late message cannot resume a finished task. The chat keeps queue acceptance until there is evidence of another outcome.
+
+The composer keeps the draft after an unconfirmed response and uses the same operation ID for a retry of the same text. It sends only on user action. The shared-task list advertises write support separately from read support. A relay that understands only the first transcript protocol keeps read access. Replies to specific worker questions, attachments and task controls remain separate.
+
+## D-310 — Recall a queued owner message (T-404)
+
+Show the queue caption on an owner note while recall is available, including when the note waits in a paired computer's queue. Center the close icon on the first line and fill the button background on hover. The click starts recall without a confirmation dialog. The original text and attachments return to the input after successful recall, alongside any text already being composed. Claiming the note for a run and withdrawing it use the same task transaction. The recalled note disappears from the conversation and the queue clears its payload, keeping fingerprints for idempotent submission. The coordinator can already have received the original notice under D-096.
+
+On a paired computer, a queue acknowledgement enables the queue caption and close icon together. An outgoing owner note without an acknowledgement and a delivered note have no delivery caption. A recall request leaves the outgoing note visible and hides its action until the executor confirms removal. If the executor refuses or has yet to confirm, the note stays visible. Unexpected or late responses cannot create a second send from the input.
+
+## D-311 — Complete an ordinary owner chat turn with its final reply
+
+When the owner opened a personal chat and the worker did not record an explicit disposition, a completed public reply can finish the turn. Require the bound conversation, a successful provider turn, observed exit with code zero, and an empty process group. Revoke the receipt in the same transaction. Use the existing reply storage and delivery so the initiating window keeps the answer and can continue the same session. An explicit report or question takes precedence and carries its attachments and routing. Coordinator assignments and owner chats with coordination enabled require the existing explicit disposition. See T-405.
+
+## D-312 — Type newly streamed worker text
+
+Reveal new worker text in grapheme order over at most 180 ms. A new fragment settles the previous one. Keep the full text in the layout and render saved history immediately. Follow reduced motion and forced colors.
+
+## D-313 — Explicit same-turn delivery for queued messages
+
+Keep ordinary notes queued. A user may choose to send an individual queued text note into an active turn when the worker supports it. Record the attempt before writing to the provider. Confirm only the matching user item. Leave an uncertain result visible and do not replay the note. Recall still returns an unclaimed queued note to the composer.
+
+## D-314 — Wake delivery after committing task changes
+
+Notify the local dispatcher, outbox, or window after the corresponding write commits. The broker offers an authenticated readiness request scoped to the receiving device and its last applied sequence. Readiness carries no task content and cannot acknowledge delivery. The client's existing mailbox exchange remains responsible for order, application, and deduplication. Keep periodic recovery for older brokers, failed requests, and independent writers. Limit concurrent idle requests so live writes have connection capacity.
+
+Wake the active turn when its explicit send request is committed. Ordinary notes retain their existing queue semantics. Publish reports only after existing run verification. Record run start, first public text, and completion timing without adding chat content to the journal.
+
+Flush the first streamed text fragment immediately. Batch subsequent fragments at a 60 ms interval to limit repeated store and network operations.
+
+## D-315 — Retire model efficiency reporting (T-410)
+
+Remove the comparison view, its calculations and API, the coordinator's assignment labels and separate review, and the per-attempt collection and network frames. Keep ordinary task results, reported models, durations and aggregate usage. Statistics exports use schema version 2 and contain task totals.
+
+Continue to accept optional retired fields from an open coordinator chat's cached start schema. Report that the old review tool has been retired when an existing chat calls it. Ignore retired network frames through the inbox's normal acknowledgement path. Allow already queued frames to drain through ordinary delivery. Preserve existing historical records during project snapshots and migration. Fresh stores do not create the retired tables. Saved task and provider session identities use the existing continuation path.

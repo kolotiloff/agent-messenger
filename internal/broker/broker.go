@@ -106,8 +106,9 @@ type Broker struct {
 	failedAt map[string][]time.Time
 
 	// The current short invitation and its open exchanges (T-052).
-	updates updateSignal
-	pair    pairState
+	updates      updateSignal
+	pair         pairState
+	inboxWaiters inboxWaiters
 }
 
 // Device is a registered device.
@@ -684,6 +685,7 @@ func (c *slotConn) Close() error {
 // database right after.
 func (b *Broker) Serve(ctx context.Context, ln net.Listener) error {
 	server := &http.Server{Handler: b.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0)}
+	server.BaseContext = func(net.Listener) context.Context { return ctx }
 	server.SetKeepAlivesEnabled(false)
 	stopped := make(chan struct{})
 	served := make(chan struct{})
@@ -809,6 +811,7 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/send", b.handleSend)
 	mux.HandleFunc("/v1/update-watch", b.handleUpdateWatch)
 	mux.HandleFunc("/v1/inbox", b.handleInbox)
+	mux.HandleFunc("/v1/inbox-watch", b.handleInboxWatch)
 	return mux
 }
 

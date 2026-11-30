@@ -66,10 +66,6 @@ function reply(url,p,available){
       recent:scope.map(name=>({...tasks[name][0],...usage(1,visibleCounts[name]),at:iso(1)}))
     };
   }
-  if(url.pathname==='/api/usage-efficiency'){
-    const names=url.searchParams.getAll('projects');
-    return {...(names.length?{projects:names}:{project:p}),groups:[],total_groups:0};
-  }
   if(url.pathname==='/api/usage-export')return {ok:true,result:{path:'/fixtures/statistics.json',tasks:2}};
   return {};
 }
@@ -283,12 +279,12 @@ if (require.main === module) (async()=>{
     const status=personalThread.locator('.am-turn-progress');
     await status.getByText('Ждёт запуска',{exact:true}).waitFor();
     assert.equal(await status.evaluate(node=>node.parentElement.className),'am-message-content');
-    assert.match(await status.locator('xpath=ancestor::article').locator('.am-meta').textContent(),/Claude/);
+    assert.equal(await status.locator('xpath=ancestor::article').locator('.am-meta').count(),0);
     assert.equal(await personalPage.locator('.am-chat-footer .am-turn-progress').count(),0);
     const outgoing=personalThread.locator('.am-outgoing');
     assert.equal(await outgoing.filter({hasText:'Личный чат'}).locator('.am-meta').count(),0);
     assert.equal(await outgoing.filter({hasText:'Сообщение без имени'}).locator('.am-meta').count(),0);
-    assert.match(await outgoing.filter({hasText:'Сообщение агента'}).locator('.am-meta').textContent(),/Codex, координатор/);
+    assert.equal(await outgoing.filter({hasText:'Сообщение агента'}).locator('.am-meta-author').textContent(),'Codex, координатор с Мак');
     personal={...personal,pending_launch:false};
     replyItems=[];
     await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
@@ -303,7 +299,7 @@ if (require.main === module) (async()=>{
       {kind:'command_end',title:'env',at:iso(0)},
     );
     const completedGroup=personalThread.locator('.am-tool-group');
-    await completedGroup.getByText('Выполнено 2 команды',{exact:true}).waitFor();
+    await completedGroup.locator(':scope > summary').getByText('Выполнить команду go',{exact:true}).waitFor();
     await status.waitFor({state:'hidden'});
     replyItems.push({kind:'command_start',title:'fixture',text:'go test ./...',at:iso(0.1)});
     const liveCommand=personalThread.locator('.am-tool-group').filter({has:personalPage.locator('.am-tool-timer')});
@@ -318,7 +314,7 @@ if (require.main === module) (async()=>{
       {kind:'tool',title:'Команда',text:'go test ./...',at:iso(0)},
       {kind:'command_end',title:'fixture',at:iso(0)},
     );
-    await completedGroup.getByText('Выполнено 3 команды',{exact:true}).waitFor();
+    await completedGroup.locator(':scope > summary').getByText('Запустить тесты',{exact:true}).waitFor();
     await status.waitFor({state:'hidden'});
     replyItems=[{kind:'text_delta',run:1,at:iso(0),text:'Первый'}];
     await personalThread.getByText('Первый',{exact:true}).waitFor();
@@ -457,8 +453,8 @@ if (require.main === module) (async()=>{
     await mixedGroup.locator(':scope > summary').click();
     codexEvent('tool',{title:'Команда',text:codexCommand,description:'Проверить следующий набор'});
     codexEvent('command_end',{title:'run-1/item-second'});
-    await mixedGroup.getByText('2 действия',{exact:true}).waitFor();
-    assert.equal(await mixedGroup.getByText('Проверить следующий набор',{exact:true}).isVisible(),true);
+    await mixedGroup.locator(':scope > summary').getByText('Проверить следующий набор',{exact:true}).waitFor();
+    assert.equal(await mixedGroup.locator('.am-tool-name').getByText('Проверить следующий набор',{exact:true}).isVisible(),true);
     assert.equal(await firstGroup.locator('.am-tool-timer').count(),1);
     // Let a full refresh render the tool row before sending its lifecycle end.
     const taskResponse=()=>codexPage.waitForResponse(response=>new URL(response.url()).pathname==='/api/task');
@@ -555,22 +551,23 @@ if (require.main === module) (async()=>{
       window.fixtureCommandEnters=[];
       window.fixtureMessageEnters=[];
       window.fixtureStreamEnters=[];
+      new MutationObserver(records=>{
+        for(const record of records){
+          for(const node of record.addedNodes){
+            if(!node.matches?.('.am-live-text'))continue;
+            const pending=node.querySelector('.am-live-text-pending');
+            if(pending)window.fixtureStreamEnters.push({
+              text:node.textContent,
+              prefix:node.firstChild.textContent,
+              pendingOpacity:getComputedStyle(pending).opacity,
+            });
+          }
+        }
+      }).observe(document.querySelector('#thread'),{childList:true,subtree:true});
       Element.prototype.animate=function(frames,options){
         if(frames[0]?.clipPath)window.fixtureCommandEnters.push(this.textContent);
         if(this.matches('[data-feed-key^="outgoing-"]'))window.fixtureMessageEnters.push(this.querySelector('.am-rich').textContent);
-        const animation=animate.call(this,frames,options);
-        if(this.matches('.am-live-text')){
-          window.fixtureStreamEnters.push({
-            text:this.textContent,delay:options.delay||0,
-            sizes:frames.map(frame=>frame.backgroundSize),
-            gradient:getComputedStyle(this).backgroundImage.includes('linear-gradient'),
-          });
-          if(!window.fixtureFirstReveal){
-            window.fixtureFirstReveal=animation;
-            animation.pause();
-          }
-        }
-        return animation;
+        return animate.call(this,frames,options);
       };
     });
     const cursorThread = cursorPage.locator('#thread');
@@ -605,7 +602,7 @@ if (require.main === module) (async()=>{
     await capture('cursor-02-command-running');
 
     cursorEvent('command_end',{title:'revision'});
-    await commandHeading.getByText('Выполнено git log -1 --oneline',{exact:true}).waitFor();
+    await commandHeading.getByText('Сверить последнюю ревизию',{exact:true}).waitFor();
     await cursorPhase.getByText('Думаю',{exact:true}).waitFor();
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     assert.equal(await commands.getAttribute('open'),'');
@@ -639,13 +636,13 @@ if (require.main === module) (async()=>{
     cursorEvent('command_end',{title:'status'});
     cursorEvent('text_delta',{text:' Рабочая копия чистая.'});
     await cursorThread.getByText('Ревизия подтверждена. Рабочая копия чистая.',{exact:true}).waitFor();
+    await cursorThread.locator('.am-live-text').waitFor({state:'detached'});
     const streamEnters=await cursorPage.evaluate(()=>window.fixtureStreamEnters);
-    assert.equal(await cursorPage.evaluate(()=>window.fixtureFirstReveal.playState),'finished');
     assert.deepEqual(streamEnters.map(frame=>frame.text),['Ревизия подтверждена.',' Рабочая копия чистая.']);
     for(const frame of streamEnters){
-      assert.equal(frame.delay,0);
-      assert.deepEqual(frame.sizes,['0% 100%, 100% 100%','150% 100%, 100% 100%']);
-      assert.equal(frame.gradient,true);
+      assert.ok(frame.prefix.length>0&&frame.prefix.length<frame.text.length);
+      assert.ok(frame.text.startsWith(frame.prefix));
+      assert.equal(frame.pendingOpacity,'0');
     }
     await cursorPhase.waitFor({state:'hidden'});
     await commandHeading.getByText('Выполнено 2 команды',{exact:true}).waitFor();
@@ -718,11 +715,15 @@ if (require.main === module) (async()=>{
     assert.equal((await position())[0],before[0],'a new message does not pull a reader to the bottom');
     assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText],'only the newly confirmed message fades in');
     const sentMessage=cursorThread.locator('[data-feed-key^="outgoing-"]').filter({hasText:replyText});
-    await sentMessage.evaluate(node=>{window.fixtureOutgoing=node;window.fixtureCopy=node.querySelector('.am-message-actions button');});
+    await sentMessage.evaluate(node=>{window.fixtureOutgoing=node.querySelector('.am-outgoing');});
+    const deliveryFailure=sentMessage.getByText('Не передано исполнителю',{exact:true});
+    cursorItems.at(-1).state='undelivered';
+    await deliveryFailure.waitFor({state:'attached'});
     cursorItems.at(-1).state='delivered';
-    await sentMessage.getByText('Передано исполнителю',{exact:true}).waitFor({state:'attached'});
-    assert(await sentMessage.evaluate(node=>node===window.fixtureOutgoing&&node.contains(window.fixtureCopy)),
-      'delivery updates keep the message and its actions mounted');
+    await deliveryFailure.waitFor({state:'detached'});
+    assert(await sentMessage.evaluate(node=>node.contains(window.fixtureOutgoing)&&
+      node.querySelector('.am-message-actions time')&&node.querySelector('.am-message-actions button')),
+      'delivery updates preserve the bubble, timestamp and copy action');
     assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText]);
     await cursorPage.context().close();
 
@@ -743,20 +744,20 @@ if (require.main === module) (async()=>{
     lookupEvent('tool',{title:'Команда',text:'rg TestNavigation'});
     await lookupHeading.getByText('Выполняется rg TestNavigation',{exact:true}).waitFor();
     lookupEvent('command_end',{title:'lookup-command'});
-    await lookupHeading.getByText('1 файл, 1 поиск',{exact:true}).waitFor();
+    await lookupHeading.getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
     await lookupHeading.click();
-    await activeLookup.getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
+    await activeLookup.locator('.am-tool-name').getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
     for(const file of ['project.go','task.go'])lookupEvent('tool',{title:'Read',text:file});
     for(const query of ['Selection','UpdateTasks','SwitchProject','OpenTask','ProjectChanged']){
       lookupEvent('tool',{title:'Grep',text:query});
     }
-    await lookupHeading.getByText('3 файла, 6 поисков',{exact:true}).waitFor();
+    await lookupHeading.getByText('Поиск по запросу ProjectChanged',{exact:true}).waitFor();
     assert.equal(await activeLookup.getAttribute('open'),'');
-    assert.equal(await activeLookup.locator(':scope > .am-tool').count(),9);
+    assert.equal(await activeLookup.locator(':scope > .am-tool-group-steps > .am-tool').count(),9);
     lookupEvent('text',{text:'Найдено место для исправления.'});
     lookupEvent('tool',{title:'Read',text:'project.go'});
     lookupEvent('tool',{title:'Edit',text:'project.go'});
-    await lookupThread.getByText('2 действия',{exact:true}).waitFor();
+    await lookupThread.locator('.am-tool-group > summary').getByText('Изменить файл project.go',{exact:true}).waitFor();
     lookupEvent('report',{text:'Проверка завершена.',verified:true,state:'finished'});
     lookup.state='done';
     await lookupThread.getByText('Проверка завершена.',{exact:true}).waitFor();
@@ -929,7 +930,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await preview.locator('#thread .am-meta .am-provider-icon svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height];
-      })),[[16,16],[16,16]]);
+      })),[[16,16]]);
       for(const width of [1100,1800]){
         await preview.setViewportSize({width,height:770});
         await preview.waitForFunction(()=>{
@@ -1222,10 +1223,7 @@ if (require.main === module) (async()=>{
       await remote.locator('.am-sidebar-disclosure').click();
       await draftPage.locator('#settings-open').hover();
       assert.equal(await remote.evaluate(node=>node.getBoundingClientRect().height),29);
-      assert.match(await draftPage.locator('#thread .am-meta-author').last().textContent(),/, исполнитель$/);
-      const authorWeights=await draftPage.locator('#thread .am-meta-author .am-inline-role').evaluateAll(roles=>roles.map(role=>[getComputedStyle(role).fontWeight,getComputedStyle(role.parentElement).fontWeight]));
-      assert(authorWeights.length&&authorWeights.every(([role,author])=>role==='400'&&author==='400'),JSON.stringify(authorWeights));
-      assert.equal(await draftPage.locator('#thread .am-role').count(),0);
+      assert.equal(await draftPage.locator('#thread .am-message:not(.am-outgoing) .am-meta').count(),0);
       for(const panel of [card(draftPage,'vps').locator('.am-machine-label'),...await draftPage.locator('#thread .am-meta-author').all()]){
         const [base,role]=await panel.evaluate(node=>{
           const typography=element=>{
@@ -1258,7 +1256,7 @@ if (require.main === module) (async()=>{
           const footer=actions.getBoundingClientRect(), message=body.getBoundingClientRect();
           return {
             fontSize:getComputedStyle(node).fontSize,
-            gap:footer.top-message.bottom,left:footer.left===message.left,right:footer.right===message.right,
+            gap:footer.top+parseFloat(getComputedStyle(actions).paddingBlockStart)-message.bottom,left:footer.left===message.left,right:footer.right===message.right,
             first:actions.firstElementChild===node,
           };
         },outgoing);
@@ -1273,9 +1271,9 @@ if (require.main === module) (async()=>{
         const [time,copy,voice]=actions.querySelectorAll('time,button > svg');
         const bounds=node=>node.getBoundingClientRect();
         return [bounds(copy).left-bounds(time).right,bounds(voice).left-bounds(copy).right];
-      }),[16,16]);
+      }),[12,8]);
       if(process.env.SCREENSHOT_DIR)await workerMessage.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'message-hover.png')});
-      assert.equal(await workerMessage.evaluate(node=>node.getBoundingClientRect().top-node.previousElementSibling.getBoundingClientRect().bottom),24);
+      assert.equal(await workerMessage.evaluate(node=>node.getBoundingClientRect().top-node.previousElementSibling.getBoundingClientRect().bottom),48);
       const settingsDialog=draftPage.getByRole('dialog',{name:'Настройки программы'});
       const settingsOpen=draftPage.locator('#settings-open');
       const settingsNav=settingsDialog.getByRole('navigation',{name:'Разделы'});
@@ -1438,11 +1436,8 @@ if (require.main === module) (async()=>{
         return [style.paddingBlockStart,style.paddingInlineStart];
       }),['16px','16px']);
       await total(draftPage,'103578');
+      assert.equal(await standaloneStats.getByRole('button',{name:'Эффективность',exact:true}).count(),0);
       const toolbar=standaloneStats.locator('.am-stats-head');
-      const reportTitle=selector=>standaloneStats.locator(selector).evaluate(node=>{
-        const style=getComputedStyle(node);
-        return [node.getBoundingClientRect().top,style.fontSize,style.fontWeight,style.lineHeight];
-      });
       const toolbarPosition=await toolbar.boundingBox();
       const projectPicker=draftPage.locator('[aria-controls="project-select-menu"]');
       assert.equal(await projectPicker.count(),1);
@@ -1456,25 +1451,13 @@ if (require.main === module) (async()=>{
         const control=standaloneStats.locator('[aria-controls="'+selector.slice(1)+'-menu"]');
         assert.deepEqual(await controlStyle(control),settingsControl);
       }
-      assert.equal(await standaloneStats.locator('#stats-efficiency').evaluate(node=>node.getBoundingClientRect().height),28);
-      const usageTitle=await reportTitle('#stats-total-title');
-      const efficiency=standaloneStats.locator('#stats-efficiency');
-      await efficiency.click();
-      await standaloneStats.locator('#stats-efficiency-status').getByText('В этом периоде нет исходных задач для сравнения.').waitFor();
-      await standaloneStats.locator('#stats-usage').waitFor({state:'hidden'});
-      assert.deepEqual(await reportTitle('#stats-efficiency-title'),usageTitle);
-      assert.deepEqual(await toolbar.boundingBox(),toolbarPosition);
       const otherPeriod=standaloneStats.locator('[data-period][aria-pressed=false]').first();
       const period=await otherPeriod.getAttribute('data-period');
       await Promise.all([
-        draftPage.waitForResponse(response=>response.url().includes('/api/usage-efficiency?')&&new URL(response.url()).searchParams.get('period')===period),
+        draftPage.waitForResponse(response=>response.url().includes('/api/usage-stats?')&&new URL(response.url()).searchParams.get('period')===period),
         otherPeriod.click()
       ]);
-      assert.equal(await efficiency.getAttribute('aria-expanded'),'true');
       assert.deepEqual(await toolbar.boundingBox(),toolbarPosition);
-      await efficiency.click();
-      await standaloneStats.locator('#stats-usage').waitFor();
-      assert.deepEqual(await reportTitle('#stats-total-title'),usageTitle);
       await select(draftPage,'stats-project','Инструменты');
       await select(draftPage,'stats-computer','ПК-1');
       await total(draftPage,'654');
@@ -2163,10 +2146,10 @@ if (require.main === module) (async()=>{
       const toolbar=mac.locator('.am-task-toolbar'),projectsRow=mac.locator('.am-project'),nav=mac.locator('#computer-sidebar-toggle');
       const box=await toolbar.boundingBox(),row=await projectsRow.boundingBox(),control=await nav.boundingBox();
       assert.match(await mac.locator('.am-sidebar-task').filter({hasText:'Проверка навигации'}).textContent(),/Ожидает принятия$/);
-      for(const selector of ['.am-outgoing','.am-message:not(.am-outgoing)']){
-        assert.equal(await mac.locator('#thread '+selector+' .am-meta').first().evaluate(n=>
-          n.nextElementSibling.getBoundingClientRect().top-n.getBoundingClientRect().bottom),16);
-      }
+      const outgoingMeta=mac.locator('#thread .am-outgoing .am-meta').first();
+      assert.equal(await outgoingMeta.evaluate(n=>
+        n.nextElementSibling.getBoundingClientRect().top-n.getBoundingClientRect().bottom),16);
+      assert.equal(await mac.locator('#thread .am-message:not(.am-outgoing) .am-meta').count(),0);
       assert.equal(box.height,44);
       const actionBox=await mac.locator('#task-new').boundingBox();
       assert.equal(actionBox.y-(box.y+box.height),16);
@@ -2760,9 +2743,6 @@ if (require.main === module) (async()=>{
     await page.locator('[data-tab=stats]').click();
     await total(page,'3579');
     assert.equal(await page.locator('button[aria-controls=stats-project-menu]').innerText(),'Выбранные проекты');
-    await page.locator('#stats-efficiency').click();
-    await page.locator('#stats-efficiency-status').getByText('В этом периоде нет исходных задач для сравнения.').waitFor();
-    await page.locator('#stats-efficiency').click();
     await page.mouse.move(810,5);
     if(output)await page.screenshot({path:path.join(output,'messenger-t316-statistics.png')});
     await page.locator('#stats-export').click();
@@ -2770,7 +2750,6 @@ if (require.main === module) (async()=>{
     const exportBody=JSON.parse(seen.findLast(r=>r.path==='/api/usage-export').body);
     assert.deepEqual(exportBody.projects,['game','tools']);
     assert.equal(exportBody.project,undefined);
-    assert.deepEqual(seen.findLast(r=>r.path==='/api/usage-efficiency').params.getAll('projects'),['game','tools']);
     await select(page,'stats-project','Инструменты');
     await total(page,'2345');
     assert.equal(seen.findLast(r=>r.path==='/api/usage-stats').params.get('project'),'tools');

@@ -1,0 +1,172 @@
+// T-156. Exercise shared chat reads and sends using the real window assets.
+const {strict: assert} = require('node:assert');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const assets = path.resolve(__dirname, '../internal/localui/assets');
+
+(async () => {
+  const engine = process.env.BROWSER_ENGINE || 'chromium';
+  const browser = await playwright[engine].launch({headless: true});
+  try {
+    const page = await browser.newPage({viewport: {width: 1200, height: 760}, locale: 'ru'});
+    page.setDefaultTimeout(9000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const at = new Date().toISOString();
+    const task = {id: 'shared', project: 'Game', title: 'Чат в сети', agent: 'codex', state: 'running',
+      chat: true, chat_write: true, created_at: at};
+    const legacy = {...task, id: 'legacy', title: 'Старый клиент', chat: undefined, chat_write: undefined, report: 'Короткий отчёт'};
+    const legacyEmpty = {...legacy, id: 'legacy-empty', title: 'Задача без отчёта', report: ''};
+    const empty = {...task, id: 'empty', title: 'Пустая переписка'};
+    const peer = {peer: 'origin', name: 'ПК-2', age: 0, tasks: [task, legacy, legacyEmpty, empty]};
+    const part = (n, text = 'Сообщение ' + n) => ({key: String(n), message: n,
+      item: {kind: 'text', author: 'worker', text, at}});
+    const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
+    let updated = false, failOlder = true;
+    const requests = [], submissions = [];
+    let noteState = '';
+    const noteText = 'Сообщение с третьего компьютера';
+    const notePart = state => ({key: 'note-'+state, message: 30, item: {
+      kind: 'note', author: 'owner', sender_computer: 'Наблюдатель', text: noteText, at, state,
+    }});
+    await page.route('http://127.0.0.1:18735/**', async route => {
+      const url = new URL(route.request().url());
+      const pathname = url.pathname;
+      if (pathname === '/api/shared-task-note') {
+        assert.equal(route.request().method(), 'POST');
+        const note = route.request().postDataJSON();
+        assert.equal(note.peer, peer.peer);
+        assert.equal(note.task, task.id);
+        assert.equal(note.text, noteText);
+        submissions.push(note);
+        if (submissions.length === 1) return route.fulfill({status: 503, json: {ok: false, state: 'unconfirmed'}});
+        noteState = 'sent';
+        return route.fulfill({json: {ok: true, result: {state: 'queued'}}});
+      }
+      if (pathname === '/api/shared-task-chat') {
+        const q = Object.fromEntries(url.searchParams);
+        requests.push(q);
+        assert.equal(q.peer, peer.peer);
+        if (q.task === empty.id) return route.fulfill({json: q.known
+          ? {state: 'unchanged'} : {state: 'ready', start: 0, known: 'empty', parts: []}});
+        assert.equal(q.task, task.id);
+        if (q.before) {
+          await new Promise(resolve => setTimeout(resolve, 300));
+          if (failOlder) {
+            failOlder = false;
+            return route.fulfill({json: {state: 'timeout'}});
+          }
+          assert.equal(q.before, '10.9');
+          return route.fulfill({json: {state: 'ready', start: 0, parts: parts(0, 10)}});
+        }
+        if (noteState && q.known) {
+          const version = 'note-'+noteState;
+          if (q.known === version) return route.fulfill({json: {state: 'unchanged'}});
+          return route.fulfill({json: {state: 'ready', start: 30, previous: 'updated',
+            known: version, after: '30.updated', parts: [notePart(noteState)]}});
+        }
+        if (q.known) {
+          if (!updated || q.known === 'v2') return route.fulfill({json: {state: 'unchanged'}});
+          assert.equal(q.after, '29.28');
+          return route.fulfill({json: {state: 'ready', start: 29, previous: '28', before: '29.28',
+            after: '29.28', known: 'v2', parts: [{...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
+        }
+        if (updated) return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
+          after: '29.28', known: 'v2', parts: [...parts(10, 29), {...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
+        await new Promise(resolve => setTimeout(resolve, 500));
+        return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
+          after: '29.28', known: 'v1', parts: parts(10, 30)}});
+      }
+      const api = {
+        '/api/window': {project: 'Game', projects: [{name: 'Game'}], folder: '/fictional/Game',
+          tasks: [], agents: [], shared: [peer], tasks_enabled: true, computer_name: 'Наблюдатель'},
+        '/api/onboarding': {pending: false},
+        '/api/client-info': {client: 'running', outdated: false},
+        '/api/server': {host: {running: false}, member: {connected: true},
+          peers: [{id: peer.peer, name: peer.name, age: 0, agents: []}], updates: []},
+        '/api/project-activity': {project: 'Game'},
+        '/api/discovery': {agents: []},
+        '/api/machine-order': {order: []},
+      };
+      if (pathname.startsWith('/api/')) return route.fulfill({json: api[pathname] || {ok: true}});
+      const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
+      if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) {
+        return route.fulfill({status: 404, body: ''});
+      }
+      let body = await fs.readFile(path.join(assets, filename), 'utf8');
+      if (filename === 'index.html') body = body.replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"');
+      return route.fulfill({body, contentType: filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
+    });
+    await page.goto('http://127.0.0.1:18735/#fixture');
+    const row = title => page.locator('.am-sidebar-task, #task-list .am-task').filter({hasText: title});
+    await row(task.title).click();
+    const thread = page.locator('#thread');
+    const message = text => thread.getByText(text, {exact: true});
+    await message('Загружаем переписку с ПК-2…').waitFor();
+    await message('Сообщение 29').waitFor();
+    assert.equal(await message('Сообщение 0').count(), 0);
+    assert.equal(await page.locator('#compose').isVisible(), false);
+    assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop < 2));
+    await thread.evaluate(node => { node.scrollTop = 0; });
+    await thread.getByRole('status', {name: 'Загружаем предыдущие сообщения…'}).waitFor();
+    await message('Нет ответа от ПК-2').waitFor();
+    const retry = thread.getByRole('button', {name: 'Повторить'});
+    const anchor = message('Сообщение 10');
+    const anchorY = (await anchor.boundingBox()).y;
+    const anchorNode = await anchor.elementHandle();
+    await retry.click();
+    await message('Сообщение 0').waitFor();
+    assert.ok(Math.abs((await anchor.boundingBox()).y - anchorY) < 32, 'the reading position moved');
+    assert.equal(await anchorNode.evaluate(node => node.isConnected), true);
+    assert.equal(await retry.count(), 0);
+    assert.equal(await thread.getByRole('button', {name: 'Загрузить предыдущие сообщения'}).count(), 0);
+    updated = true;
+    await message('Обновлённый ответ').waitFor();
+    assert.equal(await message('Сообщение 29').count(), 0);
+    assert.equal(await message('Сообщение 0').count(), 1);
+    assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop > 40));
+    await page.locator('#to-bottom').click();
+    await page.waitForFunction(() => { const n = document.querySelector('#thread'); return n.scrollHeight - n.clientHeight - n.scrollTop < 2; });
+    const input = page.locator('#shared-note-text');
+    const send = page.locator('#shared-note-send');
+    const status = page.locator('#shared-note-status');
+    await input.fill(noteText);
+    await input.press('Enter');
+    await status.getByText('Отправка не подтверждена. Можно повторить без дубликата.').waitFor();
+    assert.equal(await input.inputValue(), noteText);
+    assert.equal(submissions.length, 1);
+    await row(legacy.title).click();
+    assert.equal(await input.isVisible(), false);
+    await row(task.title).click();
+    await input.waitFor();
+    assert.equal(await input.inputValue(), noteText);
+    await message('Обновлённый ответ').waitFor();
+    await send.click();
+    await message(noteText).waitFor();
+    assert.equal(await input.inputValue(), '');
+    assert.equal(submissions.length, 2);
+    assert.equal(submissions[0].op_id, submissions[1].op_id);
+    const bubble = thread.locator('.am-message-group').filter({hasText: noteText});
+    await bubble.getByText('Наблюдатель', {exact: true}).waitFor();
+    await bubble.getByText('В очереди', {exact: true}).waitFor();
+    noteState = 'delivered';
+    await bubble.getByText('Передано исполнителю', {exact: true}).waitFor();
+    assert.equal(await message(noteText).count(), 1);
+    await row(empty.title).click();
+    await message('Сообщений пока нет').waitFor();
+    await row(legacy.title).click();
+    await message(legacy.report).waitFor();
+    await thread.locator('.am-chat-status').getByText('Полная история задачи на ПК-2', {exact: true}).waitFor();
+    await row(legacyEmpty.title).click();
+    await thread.locator('.am-chat-status').getByText('Отчёта пока нет. Полная история задачи на ПК-2', {exact: true}).waitFor();
+    const sent = requests.length;
+    await page.waitForTimeout(4000);
+    assert.equal(requests.length, sent);
+    assert.equal(await input.isVisible(), false);
+    assert.deepEqual(errors, []);
+    console.log(engine + ': tail, scroll pagination, retry, stable reading position, live suffix, note retry and delivery, and legacy summary');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
