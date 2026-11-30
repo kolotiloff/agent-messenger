@@ -4386,7 +4386,8 @@
     }
   }
   function toolLine(it,action){
-    const icon=svgIcon(actionKinds[action.kind].icon);
+    const isShell=isCommandTool((it.title||'').toLowerCase());
+    const icon=svgIcon(actionKinds[isShell?'command':action.kind].icon);
     icon.classList.add('am-action-icon');
     const row=el(it.text?'details':'div',undefined,'am-tool');
     const label=el(it.text?'summary':'div',undefined,'am-action-label');
@@ -4395,7 +4396,7 @@
     if(it.text){
       const body=el('pre',it.text);
       row.append(body);
-      if(isCommandTool((it.title||'').toLowerCase()))row.addEventListener('toggle',function showSyntax(){
+      if(isShell)row.addEventListener('toggle',function showSyntax(){
         if(!row.open)return;
         highlightCommand(body,it.text);
         if(row.dataset.revealCommand){
@@ -5284,12 +5285,12 @@
           if(active&&!layered)caption.setAttribute('role','status');
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
-          if(start){
+          if(start&&!layered){
             const timer=el('span',commandElapsed(start),'am-tool-timer');
             timer.dataset.commandStart=start;
             heading.append(timer);
           }
-          const icon=svgIcon(actionKinds[tools.icon||'command'].icon);
+          const icon=svgIcon(actionKinds[commandsOnly?'command':(tools.icon||'tool')].icon);
           icon.classList.add('am-action-icon');
           summary.className='am-tool-group-label';
           summary.append(icon,heading);box.append(summary,...lines);host.append(box);

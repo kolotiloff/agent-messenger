@@ -63,14 +63,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     };
     await thread.getByText('Check the commands.',{exact:true}).waitFor();
     assert.equal(await page.locator('#chat-work-select').inputValue(),'compact');
-    items.push(plan('in_progress',2),openCommand('first','sleep 4'),openCommand('second','sleep 6'));
+    items.push(plan('in_progress',2),openCommand('first','sleep 4'),openCommand('second','go test ./internal/localui'));
     await thread.getByText('Выполняются 2 команды',{exact:true}).waitFor();
     assert.equal(await thread.locator('[role=status].am-activity-sweep').count(),1);
     assert.equal(await thread.locator('.am-work-plan').count(),0);
 
     await choose('Подробно');
     await thread.getByText('Запущено 2 команды',{exact:true}).waitFor();
-    await thread.getByText('Выполняется sleep 6',{exact:true}).waitFor();
+    await thread.getByText('Выполняется go test ./internal/localui',{exact:true}).waitFor();
+    assert.equal(await thread.locator('.am-tool-group .am-tool-timer').count(),0);
     await choose('По этапам');
     await thread.getByRole('list',{name:'План работы'}).waitFor();
     await history.locator(':scope > summary').getByText('Выполняются 2 команды',{exact:true}).waitFor();
@@ -81,6 +82,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const commandGroup=history.locator('.am-tool-group');
     if (!(await commandGroup.evaluate(group=>group.open))) await commandGroup.locator(':scope > summary').click();
     await commandGroup.getByText('Выполнить команду sleep',{exact:true}).first().waitFor();
+    const terminal='M4 5h16v14H4zM7 9l3 3-3 3m5 0h5';
+    const icons=await commandGroup.locator('summary .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    assert.deepEqual(icons,[terminal,terminal,terminal]);
     await commandGroup.locator(':scope > summary').click();
     await summary.click();
     items.push(finish('first','',10),finish('second','failed',11),plan('completed',12),
