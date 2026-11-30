@@ -1285,4 +1285,4 @@ A compatible broker stamps inbox responses with its current time. A recipient ca
 
 A run can record the same sentence as public worker text and as a question addressed to the owner. The transcript keeps the question when an earlier public text block in the same run has the exact same text. Keep the stored entries and the question's answer path. Require a known run number and a verified owner question before merging.
 
-Use the existing waiting color for the open owner question caption and keep its current wording. Answered questions use the neutral history color.
+Show “Waiting for a reply” in the existing waiting color on the open owner question. Keep the audience explanation in coordinator-assigned chats. Answered questions use the neutral history caption.

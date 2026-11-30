@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-30 — T-418 — Match the question caption to the waiting status color
 
-Codex found the earlier color rule in T-411, which was withdrawn from draft PR 309 along with a wording change. Applied the waiting color to the existing open owner question caption. Chromium and WebKit verified the color against the task row in both themes and checked that it returns to neutral after the owner answers. [PR #312](https://github.com/kolotiloff/kotel/pull/312).
+Codex found the earlier color rule in T-411, which was withdrawn from draft PR 309 along with a wording change. The owner chose “Waiting for a reply” in the existing waiting color while the question is open. Chromium and WebKit verified the caption and color against the task row in both themes and checked that the history caption returns after the owner answers. [PR #312](https://github.com/kolotiloff/kotel/pull/312).
 
 ## 2026-11-30 — T-418 — Merge an identical owner question in the transcript
 

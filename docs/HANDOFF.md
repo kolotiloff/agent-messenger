@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-418 displays one confirmed owner question when the same run already streamed its exact text. The store still records the public text and the answerable question independently. A store fixture verified the two entries and accepted an answer. Chromium and WebKit fixtures verified live confirmation, reopening, and the answer request while retaining separate progress and messages from other runs. Feeds without an explicit run number cannot establish a match. The open question caption uses the same waiting color as the task row. Its wording stays the same and its color returns to neutral after an answer. Chromium and WebKit verified both themes.
+T-418 displays one confirmed owner question when the same run already streamed its exact text. The store still records the public text and the answerable question independently. A store fixture verified the two entries and accepted an answer. Chromium and WebKit fixtures verified live confirmation, reopening, and the answer request while retaining separate progress and messages from other runs. Feeds without an explicit run number cannot establish a match. The open question shows “Waiting for a reply” in the same waiting color as the task row. The question returns to its neutral history caption after an answer. Chromium and WebKit verified both themes.
 
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
 
