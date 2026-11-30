@@ -8,9 +8,13 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 uses commas in command and action counts that include errors. Completed Stages summaries also separate the duration with a comma when the summary includes an action count. Unknown tools use the existing terminal icon. Chromium and WebKit verified the failure captions in all three modes and the fallback icon. Queued for the next release.
+
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.
 
-T-397 adds saved Compact, Detailed and Stages displays to chat settings. Compact is the default. All modes use the same transcript. Detailed shows the active command separately during parallel work and opens completed work on first display. Stages shows the worker's plan when available, with an animated ring on the active step.
+T-397 is in review on `codex/t397-coordinator-chat-display`. Compact remains the default and shows the latest action in the running group's heading. An active shell command keeps its timer. A coordinator wait appears in the heading when the event arrives, and the worker app server sends one event when the wait begins. Older completed groups use activity summaries. Detailed identifies the active parallel command and starts completed work closed. Stages keeps live progress visible and shows the worker's plan when available. Its completed disclosure contains the action rows. A worker context-compaction event has its own status row.
+
+The local 1.0.18 window preview build 206 uses source `5fef2c58793f0714c1303511e0c3efdb852b9eee` with T-401 at `e30b6bd4b7e5e202552f61ef680bf8b27a41cfa4` and T-404 at `05201153f64b03c3d6b6c1887785180180ea05da`. The app signature and archive checksum passed. The preview opened an existing remote coordinator chat through the installed background client and displayed the wait in a closed group. The isolated owner-note and coordinator-feed tests passed. Live message recall, coordinator detection in the installed background client and a first wait from the new worker stream remain unverified in the existing chat.
 
 T-403 shows the selected model immediately in the task row and executor chat. Both use the worker's reported model as soon as it arrives. Chromium and WebKit fixtures cover the transition with a different model while the same chat stays open. The change ships in build 204.
 

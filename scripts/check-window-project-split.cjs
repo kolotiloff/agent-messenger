@@ -303,7 +303,7 @@ if (require.main === module) (async()=>{
       {kind:'command_end',title:'env',at:iso(0)},
     );
     const completedGroup=personalThread.locator('.am-tool-group');
-    await completedGroup.getByText('Выполнено 2 команды',{exact:true}).waitFor();
+    await completedGroup.locator(':scope > summary').getByText('Выполнить команду go',{exact:true}).waitFor();
     await status.waitFor({state:'hidden'});
     replyItems.push({kind:'command_start',title:'fixture',text:'go test ./...',at:iso(0.1)});
     const liveCommand=personalThread.locator('.am-tool-group').filter({has:personalPage.locator('.am-tool-timer')});
@@ -318,7 +318,7 @@ if (require.main === module) (async()=>{
       {kind:'tool',title:'Команда',text:'go test ./...',at:iso(0)},
       {kind:'command_end',title:'fixture',at:iso(0)},
     );
-    await completedGroup.getByText('Выполнено 3 команды',{exact:true}).waitFor();
+    await completedGroup.locator(':scope > summary').getByText('Запустить тесты',{exact:true}).waitFor();
     await status.waitFor({state:'hidden'});
     replyItems=[{kind:'text_delta',run:1,at:iso(0),text:'Первый'}];
     await personalThread.getByText('Первый',{exact:true}).waitFor();
@@ -457,8 +457,8 @@ if (require.main === module) (async()=>{
     await mixedGroup.locator(':scope > summary').click();
     codexEvent('tool',{title:'Команда',text:codexCommand,description:'Проверить следующий набор'});
     codexEvent('command_end',{title:'run-1/item-second'});
-    await mixedGroup.getByText('2 действия',{exact:true}).waitFor();
-    assert.equal(await mixedGroup.getByText('Проверить следующий набор',{exact:true}).isVisible(),true);
+    await mixedGroup.locator(':scope > summary').getByText('Проверить следующий набор',{exact:true}).waitFor();
+    assert.equal(await mixedGroup.locator('.am-tool-name').getByText('Проверить следующий набор',{exact:true}).isVisible(),true);
     assert.equal(await firstGroup.locator('.am-tool-timer').count(),1);
     // Let a full refresh render the tool row before sending its lifecycle end.
     const taskResponse=()=>codexPage.waitForResponse(response=>new URL(response.url()).pathname==='/api/task');
@@ -605,7 +605,7 @@ if (require.main === module) (async()=>{
     await capture('cursor-02-command-running');
 
     cursorEvent('command_end',{title:'revision'});
-    await commandHeading.getByText('Выполнено git log -1 --oneline',{exact:true}).waitFor();
+    await commandHeading.getByText('Сверить последнюю ревизию',{exact:true}).waitFor();
     await cursorPhase.getByText('Думаю',{exact:true}).waitFor();
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     assert.equal(await commands.getAttribute('open'),'');
@@ -743,20 +743,20 @@ if (require.main === module) (async()=>{
     lookupEvent('tool',{title:'Команда',text:'rg TestNavigation'});
     await lookupHeading.getByText('Выполняется rg TestNavigation',{exact:true}).waitFor();
     lookupEvent('command_end',{title:'lookup-command'});
-    await lookupHeading.getByText('1 файл, 1 поиск',{exact:true}).waitFor();
+    await lookupHeading.getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
     await lookupHeading.click();
-    await activeLookup.getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
+    await activeLookup.locator('.am-tool-name').getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
     for(const file of ['project.go','task.go'])lookupEvent('tool',{title:'Read',text:file});
     for(const query of ['Selection','UpdateTasks','SwitchProject','OpenTask','ProjectChanged']){
       lookupEvent('tool',{title:'Grep',text:query});
     }
-    await lookupHeading.getByText('3 файла, 6 поисков',{exact:true}).waitFor();
+    await lookupHeading.getByText('Поиск по запросу ProjectChanged',{exact:true}).waitFor();
     assert.equal(await activeLookup.getAttribute('open'),'');
     assert.equal(await activeLookup.locator(':scope > .am-tool').count(),9);
     lookupEvent('text',{text:'Найдено место для исправления.'});
     lookupEvent('tool',{title:'Read',text:'project.go'});
     lookupEvent('tool',{title:'Edit',text:'project.go'});
-    await lookupThread.getByText('2 действия',{exact:true}).waitFor();
+    await lookupThread.locator('.am-tool-group > summary').getByText('Изменить файл project.go',{exact:true}).waitFor();
     lookupEvent('report',{text:'Проверка завершена.',verified:true,state:'finished'});
     lookup.state='done';
     await lookupThread.getByText('Проверка завершена.',{exact:true}).waitFor();

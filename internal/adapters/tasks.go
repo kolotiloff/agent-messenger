@@ -446,6 +446,10 @@ func appendCommandEvent(out []FeedEntry, kind string, id any) []FeedEntry {
 	return out
 }
 
+func isCoordinatorWait(server, tool string) bool {
+	return tool == "wait" && (server == CoordinatorServerName || server == legacyCoordinatorName)
+}
+
 // Store explicit plan snapshots as tool feed entries. Keep each snapshot
 // small enough to survive clipping when it is forwarded to another computer.
 func workPlanEntry(value any, textKey string) []FeedEntry {
@@ -634,6 +638,9 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 			}
 		}
 	case "codex":
+		if e["type"] == "coordinator.wait_started" {
+			return []FeedEntry{{Kind: "tool", Title: CoordinatorServerName + ".wait"}}
+		}
 		if e["type"] == "turn.plan_updated" {
 			return workPlanEntry(e["plan"], "step")
 		}
@@ -724,6 +731,8 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 		case "web_search":
 			query, _ := item["query"].(string)
 			out = append(out, FeedEntry{Kind: "tool", Title: "Поиск в интернете", Text: query})
+		case "context_compaction":
+			out = append(out, FeedEntry{Kind: "tool", Title: "context_compaction"})
 		}
 	}
 	return out

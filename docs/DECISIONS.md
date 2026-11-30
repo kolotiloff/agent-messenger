@@ -1188,4 +1188,4 @@ Show the selected model in the task row and executor chat from launch. As soon a
 
 ## D-302 — Choose how chat work is displayed
 
-Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
+Compact is the default window preference. Each mode uses the same saved feed, keeps live progress messages in order, groups repeated waits and keeps the final reply outside the work disclosure. Detailed adds a separate caption for the active parallel command. Completed work starts collapsed. Stages shows a checklist when the worker emits a structured plan and opens completed work directly to its action rows. Command details remain available from their rows. Context compaction is kept in sequence when the worker emits it.

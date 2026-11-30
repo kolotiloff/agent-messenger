@@ -236,6 +236,25 @@ func TestTaskFeedWorkPlans(t *testing.T) {
 	}
 }
 
+func TestCodexTaskFeedShowsCoordinatorWaitOnceAtStart(t *testing.T) {
+	var got []FeedEntry
+	stream := codexTaskStream{write: func(raw []byte) { got = append(got, TaskFeedEntries("codex", raw)...) }}
+	wait := json.RawMessage(`{"type":"mcpToolCall","id":"wait-1","server":"kotel","tool":"wait"}`)
+	stream.item("item/started", wait)
+	want := FeedEntry{Kind: "tool", Title: "kotel.wait"}
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("wait start: %+v", got)
+	}
+	stream.item("item/completed", wait)
+	if len(got) != 1 {
+		t.Fatalf("duplicate wait: %+v", got)
+	}
+	stream.item("item/completed", json.RawMessage(`{"type":"mcpToolCall","id":"wait-2","server":"messenger","tool":"wait"}`))
+	if len(got) != 2 || got[1] != want {
+		t.Fatalf("wait completion without start: %+v", got)
+	}
+}
+
 func TestCodexTaskFeedMessagePhases(t *testing.T) {
 	for _, phase := range []string{"commentary", "final_answer", ""} {
 		var got []FeedEntry
