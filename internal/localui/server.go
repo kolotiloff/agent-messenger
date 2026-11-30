@@ -178,6 +178,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				"/": "index.html", "/task-pane": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
 				"/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css",
 				"/html-preview":      "html-preview.html",
+				"/activity-mark.png": "activity-mark.png",
 				"/fonts/Inter.woff2": "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
 			}
 			name, ok := files[r.URL.Path]
@@ -197,6 +198,8 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			case strings.HasSuffix(name, ".svg"):
 				w.Header().Set("Content-Type", "image/svg+xml")
+			case strings.HasSuffix(name, ".png"):
+				w.Header().Set("Content-Type", "image/png")
 			case strings.HasSuffix(name, ".woff2"):
 				w.Header().Set("Content-Type", "font/woff2")
 			default:

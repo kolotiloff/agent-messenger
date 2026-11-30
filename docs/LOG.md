@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-413 — Open and page shared archive chats
+
+Codex carried over the activity mark and upward gesture from the chat controls draft. A truncated tail with no preceding key had been mistaken for a suffix of the loaded transcript, leaving its start offset at zero. The window now requires a matching key, and the cache restores a missing cursor from the stored offset and preceding key. Chromium and WebKit covered opening, two anchored prepends, offline and stale retry, and the beginning. Focused Go race tests covered the broker, both SQLite layouts and the HTTP routes. No installed peer or account was used.
+
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
 Combined the latency work with the remote chat and status, notification settings and activity icon changes from PRs 304–306.

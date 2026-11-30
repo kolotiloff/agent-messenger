@@ -25,6 +25,9 @@ func TestTaskWindowRoutes(t *testing.T) {
 		if reject {
 			return control.Response{Error: "this question is no longer open"}, nil
 		}
+		if (r.Cmd == "shared-task-chat" || r.Cmd == "shared-task-chat-cache") && r.Before != "" {
+			return control.Response{OK: true, Overview: json.RawMessage(`{"state":"ready","start":1,"before":"1.previous"}`)}, nil
+		}
 		return control.Response{OK: true, Overview: json.RawMessage(`{"projects":[]}`)}, nil
 	}, func(context.Context) any { return nil })
 	do := func(method, path, body string) (int, string) {
@@ -54,6 +57,13 @@ func TestTaskWindowRoutes(t *testing.T) {
 	}
 	if code, _ := do("GET", "/api/shared-task-chat?peer=host&task=task-1&before=2.key&known=version", ""); code != 400 {
 		t.Fatalf("mixed shared chat cursors: %d", code)
+	}
+	for _, route := range []string{"shared-task-chat", "shared-task-chat-cache"} {
+		code, body := do("GET", "/api/"+route+"?peer=host&task=task-1&before=2.key", "")
+		req := got[len(got)-1]
+		if code != 200 || req.Cmd != route || req.Before != "2.key" || !strings.Contains(body, `"before":"1.previous"`) {
+			t.Fatalf("%s lost a shared history cursor: %d %s %+v", route, code, body, req)
+		}
 	}
 	if code, body := do("POST", "/api/shared-task-note", `{"peer":"host","task":"task-1","op_id":"note-1","text":"Hello"}`); code != 200 || !strings.Contains(body, `"result"`) {
 		t.Fatalf("shared note %d %s", code, body)

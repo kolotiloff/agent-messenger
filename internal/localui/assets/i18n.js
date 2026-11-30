@@ -678,6 +678,7 @@
   'Отправляем…':'Sending…',
   'Загружаем переписку с {computer}…':'Loading conversation from {computer}…',
   'Загружаем предыдущие сообщения…':'Loading earlier messages…',
+  'Предыдущие сообщения пока недоступны':'Earlier messages are temporarily unavailable',
   'Загрузить пропущенные сообщения':'Load missing messages',
   'Сохранённая копия':'Saved copy',
   'Сообщений пока нет':'No messages yet',
