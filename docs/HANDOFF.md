@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-397 refreshes the activity glyphs and the task Stop button. The glyphs share a 16 px box with centered 13 px painted bounds. Connected tools use three joined modules, and commands, scripts and unknown tools share the terminal glyph. Chromium and WebKit passed the three-mode fixture and a pixel comparison. Queued for the next release.
+
 T-397 uses commas in command and action counts that include errors. Completed Stages summaries also separate the duration with a comma when the summary includes an action count. Unknown tools use the existing terminal icon. Chromium and WebKit verified the failure captions in all three modes and the fallback icon. Queued for the next release.
 
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.

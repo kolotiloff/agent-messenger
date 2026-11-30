@@ -94,12 +94,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const commandGroup=groups.nth(1);
     if (!(await commandGroup.evaluate(group=>group.open))) await commandGroup.locator(':scope > summary').click();
     await commandGroup.getByText('Выполнить команду sleep',{exact:true}).first().waitFor();
-    const terminal='M4 5h16v14H4zM7 9l3 3-3 3m5 0h5';
-    const icons=group=>group.locator('summary .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
-    assert.deepEqual(await icons(commandGroup),[terminal,terminal,'M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8']);
-    assert.deepEqual(await icons(groups.first()),[terminal,'M3 7h7l2 2h9v10H3z',
-      'M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
-      'M4 4h5a3 3 0 0 1 3 3v13a4 4 0 0 0-4-2H4zM20 4h-5a3 3 0 0 0-3 3v13a4 4 0 0 1 4-2h4z']);
+    const terminal='M6.6 5h10.8a3.1 3.1 0 0 1 3.1 3.1v7.8a3.1 3.1 0 0 1 -3.1 3.1h-10.8a3.1 3.1 0 0 1 -3.1 -3.1v-7.8a3.1 3.1 0 0 1 3.1 -3.1Z M3.8 9h16.4 M7.8 12.5l2 1.9-2 1.9m5.4 0h3.1';
+    const icons=group=>group.locator('summary .am-activity-glyph path:first-child').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    assert.deepEqual(await icons(commandGroup),[terminal,terminal,'M9 3.8h6m-4.6 0v6.1l-4.8 7.4c-.8 1.3.1 2.9 1.7 2.9h9.4c1.6 0 2.5-1.6 1.7-2.9l-4.8-7.4V3.8']);
+    assert.deepEqual(await icons(groups.first()),[terminal,'M3.5 8.2V7.1a2.2 2.2 0 0 1 2.2-2.2h3l2.2 2.5h6.9A2.2 2.2 0 0 1 20 9.6v7.2a2.3 2.3 0 0 1-2.3 2.3H6.5a3 3 0 0 1-3-3z M3.7 11.1h16.1',
+      'M4.4 10.2a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0Z M14.8 14.5l4.6 4.4',
+      'M12 6c-1.5-1.4-4.3-2-7.3-1.3-.7.2-1.2.8-1.2 1.5v10.4c0 .9.8 1.6 1.7 1.4 2.9-.5 5.1.2 6.8 1.6 1.7-1.4 3.9-2.1 6.8-1.6.9.2 1.7-.5 1.7-1.4V6.2c0-.7-.5-1.3-1.2-1.5-3-.7-5.8-.1-7.3 1.3Zm0 0v13 M6.7 8.5h2.2']);
     await commandGroup.locator(':scope > summary').click();
     await summary.click();
     items.push(finish('first','',10),finish('second','failed',11),plan('completed',12),
@@ -122,14 +122,22 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const otherTools=groups.nth(2);
     await otherTools.locator(':scope > summary').click();
     await otherTools.getByText('Открыть страницу https://example.org/',{exact:true}).waitFor();
-    const toolIcons=await otherTools.locator('.am-tool .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
-    assert.equal(toolIcons.length,8);
-    const scriptIcon=otherTools.getByText('Запустить скрипт Python',{exact:true}).locator('..').locator('.am-action-icon path');
+    const toolIcons=otherTools.locator('.am-tool .am-activity-glyph');
+    const dimensions=await toolIcons.evaluateAll(icons=>icons.map(icon=>{
+      const {width,height}=icon.getBoundingClientRect();
+      return [width,height,getComputedStyle(icon).strokeWidth];
+    }));
+    assert.deepEqual(dimensions,Array.from({length:8},()=>[16,16,'1.75px']));
+    assert.equal(await otherTools.locator(':scope > summary .am-activity-glyph path:first-child').getAttribute('d'),
+      'M7 4.3h14M7 12h14M7 19.7h14');
+    const scriptIcon=otherTools.getByText('Запустить скрипт Python',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
     assert.equal(await scriptIcon.getAttribute('d'),terminal);
-    const allActionIcons=await history.locator('.am-tool .am-action-icon path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
-    const unknownToolIcon=otherTools.getByText('CustomTool',{exact:true}).locator('..').locator('.am-action-icon path');
+    const allActionIcons=await history.locator('.am-tool .am-activity-glyph path:first-child').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
+    const unknownToolIcon=otherTools.getByText('CustomTool',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
     assert.equal(await unknownToolIcon.getAttribute('d'),terminal);
     assert.equal(new Set(allActionIcons).size,11);
+    const integrationIcon=otherTools.getByText('notes.read_note',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
+    assert.equal(await integrationIcon.getAttribute('d'),'M8.8 6h3.5v12H8.8m3.5-6h3.1 M4.65 3.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z M4.65 15.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z M16.65 9.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z');
     await summary.click();
     items.push(item('report',14,{text:'Both commands finished.',verified:true}));
     items.push(item('text',15,{text:'Both commands finished.',description:'after_report'}));

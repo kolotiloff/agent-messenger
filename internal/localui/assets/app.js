@@ -4261,20 +4261,73 @@
     const line=text.split(/\r?\n/,1)[0];
     return line===text&&line.length<=72?line:line.slice(0,71)+'…';
   }
+  // Each view box centers the painted mark within the same inset in its 16 px icon.
   const actionKinds={
-    search:{icon:['M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0']},
-    webSearch:{icon:['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3c2 2.5 3 5.5 3 9s-1 6.5-3 9c-2-2.5-3-5.5-3-9s1-6.5 3-9Z']},
-    webPage:{icon:['M13 4h7v7m0-7-9 9M9 5H4v15h15v-5']},
-    read:{icon:['M4 4h5a3 3 0 0 1 3 3v13a4 4 0 0 0-4-2H4zM20 4h-5a3 3 0 0 0-3 3v13a4 4 0 0 1 4-2h4z']},
-    folder:{icon:['M3 7h7l2 2h9v10H3z']},
-    edit:{icon:['M4 20l4-1L20 7l-3-3L5 16zM15 6l3 3']},
-    test:{icon:['M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8']},
-    subtask:{icon:['M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM20 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM8 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM6 8v9m0-5h10']},
-    plan:{icon:['M5 4h14v16H5zM12 9h4m-4 6h4M8 9h.01M8 15h.01']},
-    integration:{icon:['M9 3v4m6-4v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5']},
-    tool:{icon:['M8 7l-5 5 5 5m8-10 5 5-5 5']},
-    command:{icon:['M4 5h16v14H4zM7 9l3 3-3 3m5 0h5']},
+    search:{
+      viewBox:'1.567 1.486 20.615 20.154',
+      outline:'M4.4 10.2a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0Z M14.8 14.5l4.6 4.4',
+    },
+    webSearch:{
+      viewBox:'1.567 1.486 20.615 20.154',
+      outline:'M4.4 10.2a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0Z M14.8 14.5l4.6 4.4 M10.3 6.2c-1.9 2-1.9 6 0 8m-3.5-4h7',
+    },
+    webPage:{
+      viewBox:'1.135 1.649 21.231 21.077',
+      outline:'M10.4 5.4H6.3A2.3 2.3 0 0 0 4 7.7v9.9a2.3 2.3 0 0 0 2.3 2.3h10a2.3 2.3 0 0 0 2.3-2.3v-4.2 M13.8 4.5h5.7v5.7m-8 2.3 7.8-7.8',
+    },
+    read:{
+      viewBox:'0.462 1.538 23.077 20.923',
+      outline:'M12 6c-1.5-1.4-4.3-2-7.3-1.3-.7.2-1.2.8-1.2 1.5v10.4c0 .9.8 1.6 1.7 1.4 2.9-.5 5.1.2 6.8 1.6 1.7-1.4 3.9-2.1 6.8-1.6.9.2 1.7-.5 1.7-1.4V6.2c0-.7-.5-1.3-1.2-1.5-3-.7-5.8-.1-7.3 1.3Zm0 0v13 M6.7 8.5h2.2',
+    },
+    folder:{
+      viewBox:'0.519 2.154 22.462 19.692',
+      outline:'M3.5 8.2V7.1a2.2 2.2 0 0 1 2.2-2.2h3l2.2 2.5h6.9A2.2 2.2 0 0 1 20 9.6v7.2a2.3 2.3 0 0 1-2.3 2.3H6.5a3 3 0 0 1-3-3z M3.7 11.1h16.1',
+    },
+    edit:{
+      viewBox:'1.01 1.745 21.231 21.385',
+      outline:'M5 15.4l9.8-10a2.5 2.5 0 0 1 3.6 0l.2.2a2.5 2.5 0 0 1 0 3.6l-9.8 10-4.9 1z M13.7 6.5l3.8 3.8',
+      solid:'M4 20l1-4.5 3.8 3.7z',
+    },
+    test:{
+      viewBox:'2.615 0.769 18.769 22.462',
+      outline:'M9 3.8h6m-4.6 0v6.1l-4.8 7.4c-.8 1.3.1 2.9 1.7 2.9h9.4c1.6 0 2.5-1.6 1.7-2.9l-4.8-7.4V3.8',
+      solid:'M8.2 15.4h7.6l2.2 3.5H6z M10.9 12.6a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0Z',
+    },
+    subtask:{
+      viewBox:'0.659 0.817 22.308 20.615',
+      outline:'M6.5 5.5h10.7A2.8 2.8 0 0 1 20 8.3v4.5a2.8 2.8 0 0 1-2.8 2.8H9.4l-3.8 3v-3.2a2.8 2.8 0 0 1-1.9-2.6V8.3a2.8 2.8 0 0 1 2.8-2.8ZM14 5.3V3.6',
+      solid:'M8.55 9h0.6a0.75 0.75 0 0 1 0.75 0.75v1.3a0.75 0.75 0 0 1 -0.75 0.75h-0.6a0.75 0.75 0 0 1 -0.75 -0.75v-1.3a0.75 0.75 0 0 1 0.75 -0.75Z M14.45 9h0.6a0.75 0.75 0 0 1 0.75 0.75v1.3a0.75 0.75 0 0 1 -0.75 0.75h-0.6a0.75 0.75 0 0 1 -0.75 -0.75v-1.3a0.75 0.75 0 0 1 0.75 -0.75Z',
+    },
+    plan:{
+      viewBox:'2.308 0.615 19.385 22.769',
+      outline:'M7.5 3.6h9a2.5 2.5 0 0 1 2.5 2.5v11.8a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-11.8a2.5 2.5 0 0 1 2.5 -2.5Z M8 9.2l1 1 2-2.2m2.2 1.1h2.8m-7.2 6.2h.1m4.3 0h2.8',
+    },
+    integration:{
+      viewBox:'0.462 0.462 23.077 23.077',
+      outline:'M8.8 6h3.5v12H8.8m3.5-6h3.1 M4.65 3.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z M4.65 15.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z M16.65 9.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z',
+    },
+    group:{
+      viewBox:'-0.014 0.769 24.154 22.462',
+      outline:'M7 4.3h14M7 12h14M7 19.7h14',
+      solid:'M2.25 4.3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0Z M2.25 12a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0Z M2.25 19.7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0Z',
+    },
+    command:{
+      viewBox:'0.462 2.308 23.077 19.385',
+      outline:'M6.6 5h10.8a3.1 3.1 0 0 1 3.1 3.1v7.8a3.1 3.1 0 0 1 -3.1 3.1h-10.8a3.1 3.1 0 0 1 -3.1 -3.1v-7.8a3.1 3.1 0 0 1 3.1 -3.1Z M3.8 9h16.4 M7.8 12.5l2 1.9-2 1.9m5.4 0h3.1',
+    },
   };
+  function actionIcon(kind){
+    const {viewBox,outline,solid}=actionKinds[kind];
+    const icon=svgIcon(solid?[outline,solid]:[outline]);
+    icon.setAttribute('viewBox',viewBox);
+    icon.setAttribute('preserveAspectRatio','none');
+    if(solid){
+      icon.lastElementChild.setAttribute('fill','currentColor');
+      icon.lastElementChild.setAttribute('stroke','none');
+    }
+    icon.classList.add('am-action-icon','am-activity-glyph');
+    return icon;
+  }
   function actionFile(path){
     return (path||'').replace(/#cs:\d+$/,'').split(/[\\/]/).filter(Boolean).pop()||'';
   }
@@ -4400,8 +4453,7 @@
   }
   function toolLine(it,action){
     const isShell=isCommandTool((it.title||'').toLowerCase());
-    const icon=svgIcon(actionKinds[action.kind].icon);
-    icon.classList.add('am-action-icon');
+    const icon=actionIcon(action.kind);
     const row=el(it.text?'details':'div',undefined,'am-tool');
     const label=el(it.text?'summary':'div',undefined,'am-action-label');
     label.append(icon,el('span',action.label,'am-tool-name'));
@@ -5306,8 +5358,7 @@
             heading.append(timer);
           }
           const currentKind=active&&!layered&&live.size===1?tools.activeKind:undefined;
-          const icon=svgIcon(actionKinds[currentKind||tools.icon||(commandsOnly?'command':'tool')].icon);
-          icon.classList.add('am-action-icon');
+          const icon=actionIcon(currentKind||tools.icon||(commandsOnly?'command':'group'));
           summary.className='am-tool-group-label';
           summary.append(icon,heading);box.append(summary,...lines);host.append(box);
           if(layered){

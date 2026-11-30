@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Refresh chat activity glyphs
+
+Replaced the activity glyphs and task Stop mark. The chat work fixture passed in Chromium and WebKit. Both engines measured every rendered activity glyph and the Stop mark at 13 × 13 px inside a 16 × 16 px box at 4× capture scale.
+
 ## 2026-11-29 — T-397 — Separate chat status counts with commas
 
 Codex replaced the middle dot in command groups and Stages summaries with a comma. Completed Stages summaries separate duration from the counts with a comma. Unknown tools use the same icon as terminal commands. The window fixture passed in Chromium and WebKit and checked the icon and a failed command group in all three modes.
