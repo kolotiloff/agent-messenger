@@ -5572,9 +5572,10 @@
         outgoingMessage(it,initialDelivery);continue;
       }
       if(it.kind==='note'){
+        const queued=it.deletable_note&&it.note_id&&online?[tr('В очереди'),'am-status-wait']:null;
         const delivery={
-          pending:it.deletable_note&&it.note_id&&online?[tr('В очереди'),'am-status-wait']:null,
-          queued_remote:null,
+          pending:queued,
+          queued_remote:queued,
           deleting:null,
           delete_refused:[tr('Сообщение уже нельзя вернуть'),'am-status-bad'],
           delete_unknown:[tr('Компьютер исполнителя не подтвердил отзыв сообщения'),'am-status-bad'],

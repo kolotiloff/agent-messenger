@@ -413,7 +413,7 @@ const shots = process.env.SCREENSHOT_DIR;
       queued.state = 'queued_remote';
       queued.deletable_note = 'queued-note';
       await deleteButton.waitFor();
-      assert.equal(await queuedMessage.locator('.am-message-delivery').innerText(), '', 'remote acceptance leaves only the recall icon');
+      await queuedMessage.getByText('В очереди', {exact: true}).waitFor();
       const taking = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
         text: 'Локальное сообщение в очереди', note_id: 'taking-note', deletable_note: 'taking-note'};
       liveChunks.push(taking);
@@ -461,6 +461,7 @@ const shots = process.env.SCREENSHOT_DIR;
       liveChunks.push(accepted);
       const acceptedMessage = thread.locator('.am-message-group').filter({hasText: accepted.text});
       await acceptedMessage.getByRole('button', {name: recallLabel, exact: true}).waitFor();
+      await acceptedMessage.getByText('В очереди', {exact: true}).waitFor();
       accepted.state = 'delivered';
       delete accepted.deletable_note;
       await acceptedMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});

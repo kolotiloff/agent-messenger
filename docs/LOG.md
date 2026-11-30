@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-404 — Show the queue caption on paired computers
+
+Use the same queue caption and close button for follow-up messages waiting locally or acknowledged by a paired computer. The caption and button disappear when the executor takes the message. The Chromium and WebKit window-switch fixture verified the transition and recall on both routes.
+
 ## 2026-11-29 — T-404 — Remove persistent queue captions
 
 Codex updated PR #295 so only recallable local notes show the queue caption. A remote queue acknowledgement exposes the close icon alone, and delivery removes the footer. Browser fixtures exercise existing records without acknowledgements and local and remote delivery transitions.

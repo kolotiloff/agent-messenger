@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-404 labels recallable local messages “Queued” and places a close button next to the caption, 4 px below the bubble. On a paired computer, the queue acknowledgement enables an icon without a caption. Once the executor takes a message, it appears as an ordinary message. Clicking the icon recalls the message to the input without a dialog after the queue confirms withdrawal. The model-free browser and store fixtures cover recall, delivery winning the race, and attachments. Installed and physical two-computer acceptance are pending.
+T-404 labels recallable owner messages “Queued” and places a close button next to the caption, 4 px below the bubble. This applies to follow-up messages in local tasks and to follow-up messages on paired computers once the receiving computer confirms they are queued. Once the executor takes a message, it appears as an ordinary message. Clicking the icon recalls the message to the input without a dialog after the queue confirms withdrawal. The model-free browser and store fixtures cover recall, delivery winning the race, and attachments. Installed and physical two-computer acceptance are pending.
 
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.
 
