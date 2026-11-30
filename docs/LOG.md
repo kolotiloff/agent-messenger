@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-397 — Open chats at the end
+
+Active chats and prefetched archive panes open at the latest messages. Verified initial placement, streaming at the end and reading above the end in Chromium and WebKit. Built and checked Mac preview 213.
+
 ## 2026-11-30 — T-397 — Simplify chat author labels
 
 Removed repeated worker headings and show the known originating computer on coordinator notes. The chat fixture passed in Chromium and WebKit for both task origins. Built and verified the local Mac 1.0.18 preview 212 signature and archive checksum.

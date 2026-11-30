@@ -1197,3 +1197,7 @@ On 2026-11-30 the owner chose the compact display as the only chat activity layo
 ## D-305 — Identify the originating coordinator on cross-chat notes
 
 Owner messages and worker replies start with their content. The task and reply controls already identify the worker and model. Keep the agent and role above notes sent by a recognized coordinator from another chat. Include the originating computer when known, taking it from the task origin for a remotely assigned task and the local computer for an owner-side task.
+
+## D-306 — Open conversations at the latest messages
+
+Position a newly displayed transcript at its end before the first visible frame. Apply the same rule to live, completed and archived tasks. A prefetched pane positions its transcript once its layout becomes available. Keep the reading position when the user scrolls up or switches back to a retained tab. Follow arriving messages when the reader is already at the end.

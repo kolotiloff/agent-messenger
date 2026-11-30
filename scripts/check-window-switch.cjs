@@ -86,6 +86,7 @@ const shots = process.env.SCREENSHOT_DIR;
             ...(id === 'live' ? [{kind: 'accepted', text: 'ПК-1', at: began}] : []),
             {kind: 'text', text: 'Работаю над задачей.', at: began, run: 1},
             ...(id === 'live' || id === 'archive-1' ? [{kind: 'answer', author: 'owner', text: 'Уточнение владельца.', at: followupAt}] : []),
+            ...(id === 'archive-1' ? [{kind: 'text', text: 'Длинная история. '.repeat(400), at: chunkAt, run: 2}] : []),
             ...(id === 'archive-1' && archivedReply ? [{kind: 'answer', author: 'owner', text: archivedReply, at: chunkAt}] : []),
             ...(id === 'live' ? liveChunks : []),
           ]}});
@@ -253,6 +254,9 @@ const shots = process.env.SCREENSHOT_DIR;
       await current.waitFor();
       const thread = page.locator('#thread');
       await thread.locator('.am-chat-date').waitFor();
+      const assertAtEnd = async (conversation, message) => assert(await conversation.evaluate(node =>
+        node.scrollHeight > node.clientHeight && Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop) <= 1), message);
+      await assertAtEnd(thread, 'an active chat opens at the end on its first render');
       const delivery = thread.locator('.am-message-delivery-footer');
       const outgoingActions = delivery.locator('.am-message-actions');
       const deliveryCaption = delivery.getByText('Принято на компьютере ПК-1');
@@ -286,6 +290,7 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.deepEqual(await chatWidths(), idleWidths);
       await page.mouse.move(1, 1);
       assert.equal(await opacity(outgoingActions), '0');
+      await thread.evaluate(node => { node.scrollTop = 0; });
       await page.waitForFunction(() => {
         const thread = document.querySelector('#thread');
         const date = thread.firstElementChild;
@@ -356,7 +361,12 @@ const shots = process.env.SCREENSHOT_DIR;
       liveChunks.push(chunk(' Новая строка.'.repeat(900)));
       await thread.getByText(/Часть первая и вторая\. Новая строка/).waitFor();
       assert(await thread.evaluate(el => el.scrollHeight > el.clientHeight), 'the short chat now overflows');
-      assert.equal(await thread.evaluate(el => el.scrollTop), 0, 'new output preserves the opening date as the chat starts overflowing');
+      await assertAtEnd(thread, 'new output follows the end when the previous transcript fit in the window');
+      await thread.evaluate(node => { node.scrollTop = 100; });
+      liveChunks.push(chunk(' Последняя строка.'));
+      await thread.getByText(/Последняя строка\.$/).waitFor();
+      assert.equal(await thread.evaluate(node => node.scrollTop), 100, 'new output keeps the reading position above the end');
+      liveChunks.pop();
       liveChunks.pop();
       await thread.getByText('Часть первая и вторая.', {exact: true}).waitFor();
       await page.setViewportSize({width: 1100, height: 700});
@@ -400,6 +410,7 @@ const shots = process.env.SCREENSHOT_DIR;
       releaseArchive();
       const own = page.locator('[data-task-pane="archive-1"]').frameLocator('iframe');
       await own.getByText('Задача: Мой архивный чат', {exact: true}).waitFor();
+      await assertAtEnd(own.locator('#thread'), 'the prefetched archive pane appears at the end');
       const inPane=own.locator('.am-message-group').filter({hasText:'Уточнение владельца.'});
       await inPane.getByText('Уточнение владельца.').hover();
       assert.equal(await opacity(inPane.locator('.am-message-actions')),'1','hover also works in a separate chat pane');

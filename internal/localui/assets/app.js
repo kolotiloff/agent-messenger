@@ -368,7 +368,7 @@
   let view=null,project=paneLocation?.get('project')||recall('messenger-project'),selectedTask=paneLocation?.get('task')||'',selectedShared=null,feed=null,feedSignature='',viewSignature='';
   // T-133: the task shown last, and whether the feed should go to its end on
   // the next render (a new task opened, or the owner just wrote).
-  let feedShown='',feedPinned=true,feedCount=0;
+  let feedShown='',feedPinned=true,feedCount=0,feedNeedsEnd=false;
   let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false,answering='';
   const agentChecks=new Map(),checking=new Set(),rowNote=new Map();let autoChecked=false,discoveryLoaded=false;
   let clientInfo=null,clientInfoAt=0,restart={busy:false,ask:null,error:'',wait:false},autoRestarted=false,restartWaitDetails=false;
@@ -753,7 +753,7 @@
     const revealed=visible&&pane.chat.hidden;
     pane.chat.hidden=!visible;
     pane.chat.contentWindow?.messengerPaneVisible?.(load&&tab==='tasks'&&!document.hidden);
-    if(revealed)pane.chat.contentWindow?.messengerRevealOpeningDate?.();
+    if(revealed)pane.chat.contentWindow?.messengerPositionNewFeed?.();
   }
   function trimPaneTree(tree,ids){
     if(typeof tree==='string')return ids.delete(tree)?tree:null;
@@ -898,7 +898,6 @@
     taskWorkspaceCleared=false;
     if(draftOpen){closeTaskDraft();renderThread();}
     syncTaskPanes();renderMachines();
-    pane.chat.contentWindow?.messengerRevealOpeningDate?.();
     if(!$('task-panel').hidden)renderTaskList();
     savePanes();
   }
@@ -4070,7 +4069,7 @@
       if(thread.dataset.draft!=='true'){
         thread.dataset.draft='true';thread.replaceChildren();thread.setAttribute('aria-busy','false');
         head.replaceChildren(conversationTitle(tr('Новая задача')));
-        feedShown='';feedSignature='';
+        feedShown='';feedSignature='';feedNeedsEnd=false;
       }
       renderTaskDraft();
       return;
@@ -4087,7 +4086,7 @@
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window});return;}
     $('answer-token-menu').hidePopover();
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
-    feedShown='';
+    feedShown='';feedNeedsEnd=false;
     if(shared){renderSharedTask(shared.t,shared.p);return;}
     head.replaceChildren();
     if(!view.project){
@@ -5263,7 +5262,7 @@
     }
     const count=items.filter(it=>it.kind!=='command_end'&&(it.kind!=='thought'||workHistory.has(it))).length,fresh=feedShown!==t.id;
     const scrollTop=thread.scrollTop;
-    const atBottom=fresh||(feedPinned&&scrollTop>0),grew=!fresh&&!atBottom&&count>feedCount;
+    const atBottom=fresh||nearBottom(thread),grew=!atBottom&&count>feedCount;
     feedShown=t.id;feedCount=count;feedSignature=signature;
     const displayModel=taskModelLabel(t),quiet=quietLine(t);
     const header=taskSidebarPreview?conversationTitle(t.title):taskFeedHeader(t,displayModel,quiet);
@@ -5764,8 +5763,12 @@
     if(compose.dataset.task!==t.id){compose.dataset.task=t.id;box.value='';updateComposerAttachments(box,[]);$('answer-status').textContent='';}
     renderStopControls(t);
     sizeAnswer();
-    if(fresh&&date&&activeStates.includes(t.state))thread.scrollTop=0;
-    else if(atBottom)followFeedEnd(thread);
+    if(fresh){
+      feedNeedsEnd=true;
+      layoutChatFooter(false);
+      return;
+    }
+    if(atBottom)followFeedEnd(thread);
     else{
       if(thread.scrollTop!==scrollTop)thread.scrollTop=scrollTop;
       if(grew)$('to-bottom').classList.add('am-has-new');
@@ -5809,13 +5812,7 @@
     return range<=0||(thread.scrollTop>0&&range-thread.scrollTop<40);
   }
   function followFeedEnd(thread){
-    const range=thread.scrollHeight-thread.clientHeight;
-    const date=thread.firstElementChild;
-    // Keep the full opening gap when scrolling to the end would cut through
-    // the opening date or its spacing before the first message.
-    const start=date?.classList.contains('am-chat-date')&&date.nextElementSibling&&
-      range<date.nextElementSibling.offsetTop;
-    const top=start?0:Math.max(0,range);
+    const top=Math.max(0,thread.scrollHeight-thread.clientHeight);
     if(Math.abs(thread.scrollTop-top)>1)thread.scrollTop=top;
   }
   // The down button shows while the owner reads higher up in a task.
@@ -5864,7 +5861,7 @@
   // the stop and send buttons stay at its bottom.
   function sizeAnswer(){
     const box=$('answer-text'),height=box.style.height;
-    const follow=taskThread.scrollTop>0&&nearBottom(taskThread);
+    const follow=nearBottom(taskThread);
     const oldEnd=follow?taskThread.scrollHeight-taskThread.clientHeight:0;
     sizeComposer(box);
     if(box.style.height===height)return;
@@ -9313,12 +9310,14 @@
   for(const type of ['wheel','pointerdown','keydown'])
     taskThread.addEventListener(type,cancelReplyEndCheck,{capture:true,passive:true});
   $('to-bottom').addEventListener('click',()=>{const t=$('thread');t.scrollTo({top:t.scrollHeight,behavior:'smooth'});});
-  // Keep end-following through footer and viewport resizes. Short chats
-  // return to the opening when following the end would clip the date.
+  // A prefetched transcript may first render in a hidden pane with no layout.
   function layoutChatFooter(follow){
     const height=chatFooter.getBoundingClientRect().height+'px';
     if(chatBody.style.getPropertyValue('--am-footer-height')!==height)chatBody.style.setProperty('--am-footer-height',height);
-    if(follow)followFeedEnd(taskThread);
+    if(taskThread.clientHeight&&(feedNeedsEnd||follow)){
+      feedNeedsEnd=false;
+      followFeedEnd(taskThread);
+    }
     toBottomState();
   }
   const chatSizeObserver=new ResizeObserver(()=>requestAnimationFrame(()=>{
@@ -9651,12 +9650,7 @@
     }).catch(()=>{});
   }
   if(paneHost){
-    window.messengerRevealOpeningDate=()=>{
-      const thread=$('thread'),date=thread.firstElementChild;
-      if(!date?.classList.contains('am-chat-date')||!thread.scrollTop)return;
-      // Complete the opening when returning to a tab with its date still in view.
-      if(date.getBoundingClientRect().bottom>thread.getBoundingClientRect().top)thread.scrollTop=0;
-    };
+    window.messengerPositionNewFeed=()=>{if(feedNeedsEnd)layoutChatFooter(false);};
     window.messengerPaneServerChanged=()=>{if(embeddedChatVisible&&selectedTaskRow())answerControls();};
     window.messengerPaneAppearance=(theme,font)=>{
       applyTheme(theme);chatFont.value=font;applyChatFont();
