@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Separate chat status counts with commas
+
+Codex replaced the middle dot in command groups and Stages summaries with a comma. Completed Stages summaries separate duration from the counts with a comma. Unknown tools use the same icon as terminal commands. The window fixture passed in Chromium and WebKit and checked the icon and a failed command group in all three modes.
+
 ## 2026-11-29 — T-397 T-403 — Publish build 204
 
 Published [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) from `6a847a3b7503011f7034990e33aafcd956d733e9`. GitHub Actions [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) verified the signed upgrade from build 203 and public channel delivery for Mac ARM64, Windows x64 and ARM64, and Linux x64 and ARM64. The final source passed the full local macOS checks and the focused window fixture in Chromium and WebKit. The three chat modes and model labels ship together with the paired task, attachment, HTML preview, provider command, usage and speech fixes.

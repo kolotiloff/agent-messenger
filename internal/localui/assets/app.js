@@ -4372,7 +4372,7 @@
     }else if(name==='todowrite'){
       kind='plan';label=tr('Обновить план');
     }else{
-      kind=name.startsWith('mcp__')||/^[\w-]+\.[\w.-]+$/.test(name)?'integration':'tool';
+      kind=name.startsWith('mcp__')||/^[\w-]+\.[\w.-]+$/.test(name)?'integration':'command';
       label=it.title||tr('Вызвать инструмент');
     }
     const caption=name==='applied_file_change'?label:(it.description?.trim()||label);
@@ -5284,7 +5284,7 @@
               ?commandCaption(current,tools.activity,true)
               :(live.size===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(live.size));
           }else if(tools.issues){
-            label=count===1?(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')):label+' · '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
+            label=count===1?(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')):label+', '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
           }else if(!unfinished&&count===1&&tools.command){
             label=commandCaption(tools.command,tools.activity,false);
           }else if(!unfinished&&reads+searches===count){
@@ -5491,7 +5491,7 @@
         const timer=el('span',duration,'am-tool-timer');
         if(Number.isFinite(work.start))timer.dataset.commandStart=work.start;
         summary.append(' ',timer);
-      }else summary.textContent=caption+(duration?' '+duration:'');
+      }else summary.textContent=caption+(duration?(stages&&turnCounts.actions?', ':' ')+duration:'');
       steps.append(...host.children);
       if(stages){
         const plan=workPlan(latestPlan);
@@ -5502,7 +5502,7 @@
     }
     const workCaption=()=>stages&&turnCounts.actions
       ?actionCount(turnCounts.actions,[tr('действие'),tr('действия'),tr('действий')])+
-        (turnCounts.errors?' · '+actionCount(turnCounts.errors,[tr('ошибка'),tr('ошибки'),tr('ошибок')]):'')
+        (turnCounts.errors?', '+actionCount(turnCounts.errors,[tr('ошибка'),tr('ошибки'),tr('ошибок')]):'')
       :tr('Ход работы');
     for(const [index,it] of items.entries()){
       if(it.kind==='plan'){latestPlan=it;continue;}
