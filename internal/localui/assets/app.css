@@ -706,7 +706,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-message-queue-actions .am-message-actions > time { overflow:hidden; text-overflow:ellipsis; }
 #am-concept .am-message-queue-actions .am-message-actions > button { flex-shrink:0; }
 #am-concept .am-message-queue-actions:has(> .am-message-steer) { gap:0; }
-#am-concept .am-message-steer { flex:none; min-height:var(--am-control-compact); white-space:nowrap; padding:var(--am-text-nudge) 0 0; border:0; border-radius:var(--am-radius-s); background:transparent; color:var(--am-muted); font:inherit; }
+#am-concept .am-message-steer { flex:none; height:var(--am-control-compact); min-height:var(--am-control-compact); white-space:nowrap; padding:0; border:0; border-radius:var(--am-radius-s); background:transparent; color:var(--am-muted); font:inherit; }
 #am-concept button.am-message-steer:enabled:is(:hover,:focus-visible) { background:transparent; color:light-dark(var(--am-text),#fff); }
 #am-concept .am-message-delivery > span + .am-close-x { line-height:inherit; margin-block-start:calc((1lh - var(--am-control-compact)) / 2); }
 #am-concept .am-message-delivery > .am-close-x:focus-visible:not(:hover) { background:transparent; outline:1px solid var(--am-check); outline-offset:-1px; }

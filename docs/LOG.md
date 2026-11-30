@@ -2273,4 +2273,4 @@ Reports for each step are in [reports/](reports/). The handoff is in [HANDOFF.md
 
 ## 2026-11-30 · T-344 · Simplify queued owner message controls
 
-Keep recall and Send now visible together. Use the existing close icon and a muted text button that brightens on hover and keyboard focus. Show ordinary message actions after delivery. Align the label with the shared button text inset and use the close button’s built-in spacing.
+Keep recall and Send now visible together. Use the existing close icon and a muted text button that brightens on hover and keyboard focus. Show ordinary message actions after delivery. Center both controls vertically and use the close button’s built-in spacing.

@@ -565,13 +565,16 @@ const shots = process.env.SCREENSHOT_DIR;
         return {
           gap: left - (iconBox.left + (x + width) * iconBox.width / 24),
           inset: label.getBoundingClientRect().right - right,
-          nudge: getComputedStyle(label).paddingTop,
-          expectedNudge: getComputedStyle(label).getPropertyValue('--am-text-nudge').trim(),
+          paddingTop: getComputedStyle(label).paddingTop,
+          paddingBottom: getComputedStyle(label).paddingBottom,
+          iconCenter: iconBox.top + iconBox.height / 2,
+          rowCenter: row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2,
         };
       });
       assert(spacing.gap >= 8 && spacing.gap <= 12, JSON.stringify(spacing));
       assert(Math.abs(spacing.inset) < 1, JSON.stringify(spacing));
-      assert.equal(spacing.nudge, spacing.expectedNudge);
+      assert.equal(spacing.paddingTop, spacing.paddingBottom);
+      assert(Math.abs(spacing.iconCenter - spacing.rowCenter) < 1, JSON.stringify(spacing));
       const sendStyle = () => sendNow.evaluate(button => {
         const {backgroundColor, color} = getComputedStyle(button);
         return {backgroundColor, color};
