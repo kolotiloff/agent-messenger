@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-397 — Tighten message spacing
+
+Moved standalone hover actions into the gap between messages. Measured 32 px before an outgoing bubble and 40 px before the next worker group in the activity fixture. Built and checked local Mac preview 214.
+
 ## 2026-11-30 — T-397 — Open chats at the end
 
 Active chats and prefetched archive panes open at the latest messages. Verified initial placement, streaming at the end and reading above the end in Chromium and WebKit. Built and checked Mac preview 213.

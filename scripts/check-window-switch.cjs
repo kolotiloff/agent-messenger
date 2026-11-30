@@ -382,6 +382,29 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.evaluate(playing => window.kotelConversationAudio({playing, paused: true}), message);
       await thread.getByRole('button', {name: 'Продолжить озвучку', exact: true}).click();
       assert.deepEqual(await page.evaluate(() => window.audioActions.slice(-2)), [{action: 'pause', id: message}, {action: 'resume', id: message}]);
+      const bubbleText = 'Проверь отступы вокруг сообщения.';
+      liveChunks.push({kind: 'command_start', title: 'Shell', text: 'npm test', at: chunkAt, run: 1},
+        {kind: 'answer', author: 'owner', text: bubbleText, at: chunkAt},
+        {kind: 'tool', title: 'kotel.wait', text: '', at: chunkAt, run: 1});
+      const bubble = thread.getByText(bubbleText, {exact: true});
+      await bubble.waitFor();
+      const turnSpacing = () => bubble.evaluate(node => {
+        const group = node.closest('.am-message-group');
+        const bounds = group.querySelector('.am-outgoing').getBoundingClientRect();
+        const previous = group.previousElementSibling.querySelector('.am-message-content > :last-child');
+        const next = group.nextElementSibling.querySelector('.am-message-content > :first-child');
+        return [bounds.top - previous.getBoundingClientRect().bottom, next.getBoundingClientRect().top - bounds.bottom];
+      });
+      await page.mouse.move(1, 1);
+      assert.deepEqual(await turnSpacing(), [32, 40]);
+      await bubble.hover();
+      assert.deepEqual(await turnSpacing(), [32, 40], 'showing message actions does not move either turn');
+      if (shots) {
+        await bubble.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
+        await page.mouse.move(1, 1);
+        await thread.screenshot({path: path.join(shots, `chat-turn-spacing-${scheme}.png`)});
+      }
+      liveChunks.splice(-3);
       const noteDelivery = [
         ['pending', 'Исполнитель прочитает, только когда закончит текущий ход'],
         ['sent', 'Поставлено в очередь для исполнителя'],

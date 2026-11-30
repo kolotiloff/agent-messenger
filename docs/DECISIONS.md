@@ -1201,3 +1201,7 @@ Owner messages and worker replies start with their content. The task and reply c
 ## D-306 — Open conversations at the latest messages
 
 Position a newly displayed transcript at its end before the first visible frame. Apply the same rule to live, completed and archived tasks. A prefetched pane positions its transcript once its layout becomes available. Keep the reading position when the user scrolls up or switches back to a retained tab. Follow arriving messages when the reader is already at the end.
+
+## D-307 — Share the gap between chat messages with hover actions
+
+On hover-capable desktop windows, use the space between messages for standalone timestamp and action rows. Separate adjacent groups by 32 px and use 40 px after an outgoing bubble before the next worker group. Activity at the edge of a turn shares the group spacing. Keep delivery captions and recall controls in flow.
