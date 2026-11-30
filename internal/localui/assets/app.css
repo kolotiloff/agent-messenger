@@ -837,6 +837,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept.am-task-sidebar-preview .am-compose-field button[aria-expanded=true] { background:var(--am-quiet-hover); }
 #am-concept .am-compose textarea { display:block; flex:1; min-width:0; width:100%; height:var(--am-control); min-height:var(--am-control); max-height:140px; padding:calc((var(--am-control) - 1lh) / 2) var(--am-space-3); border:0; background:transparent; color:var(--am-text); outline:none; box-shadow:none; overflow:hidden; resize:none; }
 #am-concept .am-compose textarea::placeholder { color:var(--am-muted); }
+#am-concept:not([data-chat-font=system-readable]) #answer-text::placeholder { color:light-dark(#737373,#989898); }
 #am-concept .am-compose textarea:disabled { cursor:default; }
 #am-concept .am-send-icon { width:var(--am-control); height:var(--am-control); min-height:var(--am-control); padding:0; flex-shrink:0; border-radius:var(--am-radius-m); }
 /* T-124: a drawn icon, so it sits in the middle like the stop square. */

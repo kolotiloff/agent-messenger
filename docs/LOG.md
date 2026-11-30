@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-397 — Soften the reply placeholder
+
+Adjusted the reply placeholder for both themes. The standard composer surface retains at least 4.5:1 contrast, and the readable chat preset retains its stronger palette. Built local Mac preview 215.
+
 ## 2026-11-30 — T-397 — Tighten message spacing
 
 Moved standalone hover actions into the gap between messages. Measured 32 px before an outgoing bubble and 40 px before the next worker group in the activity fixture. Built and checked local Mac preview 214.
