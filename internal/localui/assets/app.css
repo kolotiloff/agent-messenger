@@ -698,6 +698,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-message-delivery { flex:1; min-width:0; overflow-wrap:anywhere; }
 #am-concept .am-message-delivery:has(> .am-close-x) { display:flex; align-items:flex-start; gap:var(--am-space-1); }
 #am-concept .am-message-delivery > span { min-inline-size:0; }
+#am-concept .am-message-delivery > .am-close-x { line-height:inherit; margin-block-start:calc((1lh - var(--am-control-compact)) / 2); }
 #am-concept .am-message-delivery > .am-close-x:focus-visible:not(:hover) { background:transparent; outline:1px solid var(--am-check); outline-offset:-1px; }
 #am-concept .am-message-group:has(> .am-message-actions) .am-message-content > :is(.am-tool,.am-tool-group):last-child { margin-block-end:0; }
 #am-concept .am-message-actions > button { display:grid; place-items:center; padding:0; width:var(--am-control-compact); min-height:var(--am-control-compact); border-radius:var(--am-radius-s); color:var(--am-muted); }

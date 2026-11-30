@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-404 — Center the close icon on the first status line
+
+Codex centered the close icon on the first line of the caption in PR #295. The browser fixture measures the icon against the rendered text. Checked the wrapped caption in the 1280-pixel loopback preview.
+
 ## 2026-11-29 — T-404 — Align the close button at the top right of the delivery caption
 
 Moved withdrawal to the shared close icon to the right of the queue caption, aligned with its top edge. The icon stays visible and the button background appears on hover. The browser fixture checks the alignment, hover, and queue transitions. A 1280-pixel running preview shows the placement with a wrapped caption.

@@ -403,17 +403,20 @@ const shots = process.env.SCREENSHOT_DIR;
       queued.deletable_note = 'queued-note';
       await deleteButton.waitFor();
       const placement = await deleteButton.evaluate(button => {
-        const caption = button.previousElementSibling.getBoundingClientRect();
-        const icon = button.getBoundingClientRect();
+        const caption = button.previousElementSibling;
+        const range = document.createRange();
+        range.selectNodeContents(caption);
+        const firstLine = range.getClientRects()[0];
+        const icon = button.querySelector('svg').getBoundingClientRect();
         return {
-          gap: icon.left - caption.right,
-          topOffset: icon.top - caption.top,
+          gap: button.getBoundingClientRect().left - caption.getBoundingClientRect().right,
+          centerOffset: (icon.top + icon.bottom - firstLine.top - firstLine.bottom) / 2,
           glyph: button.querySelector('path').getAttribute('d'),
           outsideHoverActions: !button.closest('.am-message-actions'),
         };
       });
       assert(placement.outsideHoverActions, 'the close button is part of the status');
-      assert(Math.abs(placement.topOffset) <= 1 && placement.gap >= 0 && placement.gap <= 8, 'the close button is at the top right of the status: '+JSON.stringify(placement));
+      assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon is centered on the first line of the status: '+JSON.stringify(placement));
       assert.equal(placement.glyph, 'M6 6l12 12M18 6L6 18', 'use the shared close icon');
       const buttonBackground = () => deleteButton.evaluate(button => getComputedStyle(button).backgroundColor);
       const clearBackground = await buttonBackground();
