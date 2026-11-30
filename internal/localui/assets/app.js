@@ -4977,12 +4977,13 @@
     list.setAttribute('aria-label',tr('План работы'));
     for(const step of steps){
       if(typeof step?.text!=='string')continue;
-      const row=el('li');
-      const state=step.status==='completed'?['✓',tr('Выполнено')]:
-        step.status==='in_progress'?['◌',tr('В работе')]:['○',tr('Ожидает')];
-      const icon=el('span',state[0]);
+      const running=step.status==='in_progress',done=step.status==='completed';
+      const row=el('li',undefined,running?'am-work-plan-current':'');
+      const icon=svgIcon([done?'M5 12l4 4L19 6':'M12 4.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15z']);
+      icon.classList.add('am-action-icon');
+      icon.removeAttribute('aria-hidden');
       icon.setAttribute('role','img');
-      icon.setAttribute('aria-label',state[1]);
+      icon.setAttribute('aria-label',done?tr('Выполнено'):running?tr('В работе'):tr('Ожидает'));
       row.append(icon,el('span',step.text));
       list.append(row);
     }
@@ -5517,8 +5518,8 @@
         flushTools();
         const thought=chatStatus(it.end-it.start>=1000
           ?tr('Думал {duration}').replace('{duration}',commandElapsed(it.start,it.end))
-          :tr('Резюме рассуждения'));
-        if(it.text?.trim())thought.append(el('p',it.text));
+          :tr('Резюме рассуждения'),'am-thought-summary');
+        if(it.text?.trim())thought.append(' ',el('p',it.text));
         thought.dataset.feedKey='thought-'+it.sourceIndex;
         workerGroup(it.at).append(thought);
         continue;

@@ -723,6 +723,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-message-content > .am-chat-status:not(:first-child) { margin-block-start:var(--am-gap-section); }
 #am-concept .am-message-content > :is(.am-tool,.am-tool-group):has(+ .am-chat-status:not([hidden])) { margin-block-end:0; }
 #am-concept .am-chat-status.am-status-bad { color:var(--am-bad); }
+#am-concept .am-thought-summary > p { margin:var(--am-gap-control) 0 0; }
 /* T-175: a worker's pictures under its report or question */
 #am-concept .am-pictures { display:flex; flex-wrap:wrap; gap:var(--am-space-2); margin-top:var(--am-space-2); }
 #am-concept .am-picture { max-width:240px; max-height:180px; border-radius:var(--am-radius-s); border:1px solid var(--am-line); cursor:zoom-in; object-fit:contain; background:var(--am-soft); }
@@ -769,8 +770,10 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-tool-group > .am-tool { margin-block:var(--am-space-1); margin-inline-start:var(--am-space-3); padding-block:var(--am-space-1); padding-inline-start:var(--am-gap-control); border-inline-start:1px solid var(--am-line); }
 #am-concept .am-tool-group-title { color:var(--am-muted); }
 #am-concept .am-work-plan { list-style:none; display:grid; gap:var(--am-space-1); color:var(--am-muted); border:1px solid var(--am-line); border-radius:var(--am-radius-s); padding:var(--am-gap-control) var(--am-gap-content); margin:var(--am-gap-content) 0; }
-#am-concept .am-work-plan li { display:flex; align-items:baseline; gap:var(--am-gap-control); }
-#am-concept .am-work-plan li > span:first-child { inline-size:1em; flex:none; text-align:center; }
+#am-concept .am-work-plan li { display:flex; align-items:flex-start; gap:var(--am-gap-control); }
+#am-concept .am-work-plan-current { color:var(--am-text); }
+#am-concept .am-work-plan-current .am-action-icon { stroke-dasharray:3 2.5; }
+@media (prefers-reduced-motion:no-preference) { #am-concept .am-work-plan-current .am-action-icon { animation:am-spin 1.3s linear infinite; } }
 #am-concept .am-work-history-steps { margin-block-start:var(--am-gap-content); color:var(--am-text); }
 #am-concept .am-work-history-steps > :is(.am-rich,.am-chat-status):not(:first-child) { margin-block-start:var(--am-gap-content); }
 #am-concept .am-turn-progress { display:flex; align-items:center; gap:var(--am-gap-control); min-block-size:1lh; }

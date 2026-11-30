@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-29 — T-397 — Choose a chat work display
 
-Added Compact, Detailed and Stages to window settings. The setting applies to open chats and survives relaunch. Completed work can be opened in every mode, and the final response stays visible as its report is verified. The consolidated candidate includes T-403 and the local command activity and report fixes. Shell rows keep the terminal icon, including test commands and shell searches. Test outcomes are shown in the caption. The active command is shown separately in Detailed mode when multiple commands are running.
+Added Compact, Detailed and Stages to window settings. The setting applies to open chats and survives relaunch. Completed work can be opened in every mode, and the final response stays visible as its report is verified. The consolidated candidate includes T-403 and the local command activity and report fixes. Shell rows keep the terminal icon, including test commands and shell searches. Test outcomes are shown in the caption. The active command is shown separately in Detailed mode when multiple commands are running. A reasoning summary is separated from its duration label in the window and in transcript text. A dashed, animated ring and a highlighted row mark the current plan step. Reduced motion keeps the ring still.
 
 ## 2026-11-29 — T-403 — Show the selected model at launch
 

@@ -378,9 +378,11 @@ if (require.main === module) (async()=>{
     if(output)await personalThread.screenshot({path:path.join(output,'history-collapsed.png')});
     await summary.focus();
     await personalPage.keyboard.press('Enter');
-    await history.getByText('Сверены входные данные.',{exact:true}).waitFor();
+    const thoughtSummary=history.getByText('Сверены входные данные.',{exact:true});
+    await thoughtSummary.waitFor();
+    assert.equal(await thoughtSummary.evaluate(node=>getComputedStyle(node).marginBlockStart),'8px');
     assert.deepEqual(await history.locator('.am-work-history-steps > *').allTextContents(),[
-      'Первый фрагмент готов','Думал 3 сСверены входные данные.','Запущу тесты интерфейса.','Выполнено go test ./internal/localuiЗапустить тестыgo test ./internal/localui',
+      'Первый фрагмент готов','Думал 3 с Сверены входные данные.','Запущу тесты интерфейса.','Выполнено go test ./internal/localuiЗапустить тестыgo test ./internal/localui',
     ]);
     await history.locator('.am-tool-group > summary').click();
     await history.getByText('Запустить тесты',{exact:true}).click();
