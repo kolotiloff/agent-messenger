@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -141,5 +142,96 @@ func TestSplitProjectResponseResumesAfterCursorWriteFails(t *testing.T) {
 	}
 	if got := countReports(pair.a.st.db); got != 0 {
 		t.Fatalf("test wrote back to the legacy working store: %d reports", got)
+	}
+}
+
+func TestLegacyUsageFrameDoesNotBlockReportOrContinuation(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		layout := "legacy"
+		if split {
+			layout = "split"
+		}
+		t.Run(layout, func(t *testing.T) {
+			pair := newNetPair(t)
+			peer := NetPeer{ID: "dev-b", Name: "Executor", Version: "1.0.17-preview.204", Agents: []NetAgent{{Agent: "claude"}}}
+			if err := pair.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{peer}); err != nil {
+				t.Fatal(err)
+			}
+			origin := pair.startRemote(t, "old-wire-start", "claude", "Start before update")
+			if _, err := pair.a.st.db.Exec(`UPDATE net_outbox SET body=json_set(body,'$.analytics',json('{"task_type":"bug_fix","difficulty":"simple"}'))
+ WHERE task_id=? AND kind='start'`, origin); err != nil {
+				t.Fatal(err)
+			}
+			pair.carry(t, true)
+			pair.carry(t, false)
+			mirror := pair.mirror(t, origin)
+			run := pair.b.launch(t, mirror.ID, mirror.SessionID)
+			pair.b.dispose(t, run, DispositionReport, "Original report")
+			evidence := cleanExit
+			evidence.Usage = &TaskUsage{InputTokens: 100, OutputTokens: 20}
+			if _, err := pair.b.st.FinishTaskRun(run.ID, evidence); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pair.b.st.db.Exec(`UPDATE net_outbox SET body=json_set(body,'$.analytics',?)
+ WHERE task_id=? AND kind='event' AND json_extract(body,'$.event')='report'`, run.ID, mirror.ID); err != nil {
+				t.Fatal(err)
+			}
+			if split {
+				ctx := context.Background()
+				dir := filepath.Join(t.TempDir(), "layout")
+				if err := StageProjectMigration(ctx, pair.a.path, dir); err != nil {
+					t.Fatal(err)
+				}
+				store, err := openSplitStore(ctx, dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { store.Close() })
+				pair.a.st = store
+			}
+			pair.seq++
+			old := NetIncoming{
+				Seq: pair.seq, From: "dev-b", OpID: "old-run-usage",
+				Body: []byte(fmt.Sprintf(`{"kind":"run_usage","task":%q,"analytics":{"run_id":%q,"ordinal":1,"kind":"start","state":"finished","finished_at":"2026-11-30T10:00:00Z","usage":{"input_tokens":100,"output_tokens":20}}}`, origin, run.ID)),
+			}
+			for i := 0; i < 2; i++ {
+				if err := pair.a.st.ApplyNet(testBroker, old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if cursor, err := pair.a.st.NetCursor(testBroker); err != nil || cursor != old.Seq {
+				t.Fatalf("legacy frame was not acknowledged: cursor %d, %v", cursor, err)
+			}
+			for _, sent := range pair.carry(t, false) {
+				body, valid := decodeNetIncoming(sent)
+				if valid && body.Event == "report" {
+					if err := pair.a.st.ApplyNet(testBroker, sent); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			feed, err := pair.a.st.TaskFeed(origin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var reports int
+			for _, item := range feed.Items {
+				if item.Kind == "report" && strings.Contains(item.Text, "Original report") {
+					reports++
+				}
+			}
+			usage := feed.Task.Usage
+			if reports != 1 || feed.Task.State != "done" || usage == nil || usage.InputTokens != 100 || usage.OutputTokens != 20 {
+				t.Fatalf("ordinary result was lost or duplicated: %s, usage %+v, %d reports", feed.Task.State, usage, reports)
+			}
+			if err := pair.a.st.ContinueTask(origin, "post-update", "Continue the same conversation", AudienceCoordinator); err != nil {
+				t.Fatal(err)
+			}
+			pair.carry(t, true)
+			resumed := pair.b.launch(t, mirror.ID, mirror.SessionID)
+			if resumed.Kind != "continue" || resumed.Ordinal != 2 || pair.b.sessionOf(t, mirror.ID) != mirror.SessionID {
+				t.Fatalf("did not resume the saved conversation: %+v", resumed)
+			}
+		})
 	}
 }

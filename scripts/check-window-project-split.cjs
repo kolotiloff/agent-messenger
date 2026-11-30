@@ -66,10 +66,6 @@ function reply(url,p,available){
       recent:scope.map(name=>({...tasks[name][0],...usage(1,visibleCounts[name]),at:iso(1)}))
     };
   }
-  if(url.pathname==='/api/usage-efficiency'){
-    const names=url.searchParams.getAll('projects');
-    return {...(names.length?{projects:names}:{project:p}),groups:[],total_groups:0};
-  }
   if(url.pathname==='/api/usage-export')return {ok:true,result:{path:'/fixtures/statistics.json',tasks:2}};
   return {};
 }
@@ -1438,11 +1434,8 @@ if (require.main === module) (async()=>{
         return [style.paddingBlockStart,style.paddingInlineStart];
       }),['16px','16px']);
       await total(draftPage,'103578');
+      assert.equal(await standaloneStats.getByRole('button',{name:'Эффективность',exact:true}).count(),0);
       const toolbar=standaloneStats.locator('.am-stats-head');
-      const reportTitle=selector=>standaloneStats.locator(selector).evaluate(node=>{
-        const style=getComputedStyle(node);
-        return [node.getBoundingClientRect().top,style.fontSize,style.fontWeight,style.lineHeight];
-      });
       const toolbarPosition=await toolbar.boundingBox();
       const projectPicker=draftPage.locator('[aria-controls="project-select-menu"]');
       assert.equal(await projectPicker.count(),1);
@@ -1456,25 +1449,13 @@ if (require.main === module) (async()=>{
         const control=standaloneStats.locator('[aria-controls="'+selector.slice(1)+'-menu"]');
         assert.deepEqual(await controlStyle(control),settingsControl);
       }
-      assert.equal(await standaloneStats.locator('#stats-efficiency').evaluate(node=>node.getBoundingClientRect().height),28);
-      const usageTitle=await reportTitle('#stats-total-title');
-      const efficiency=standaloneStats.locator('#stats-efficiency');
-      await efficiency.click();
-      await standaloneStats.locator('#stats-efficiency-status').getByText('В этом периоде нет исходных задач для сравнения.').waitFor();
-      await standaloneStats.locator('#stats-usage').waitFor({state:'hidden'});
-      assert.deepEqual(await reportTitle('#stats-efficiency-title'),usageTitle);
-      assert.deepEqual(await toolbar.boundingBox(),toolbarPosition);
       const otherPeriod=standaloneStats.locator('[data-period][aria-pressed=false]').first();
       const period=await otherPeriod.getAttribute('data-period');
       await Promise.all([
-        draftPage.waitForResponse(response=>response.url().includes('/api/usage-efficiency?')&&new URL(response.url()).searchParams.get('period')===period),
+        draftPage.waitForResponse(response=>response.url().includes('/api/usage-stats?')&&new URL(response.url()).searchParams.get('period')===period),
         otherPeriod.click()
       ]);
-      assert.equal(await efficiency.getAttribute('aria-expanded'),'true');
       assert.deepEqual(await toolbar.boundingBox(),toolbarPosition);
-      await efficiency.click();
-      await standaloneStats.locator('#stats-usage').waitFor();
-      assert.deepEqual(await reportTitle('#stats-total-title'),usageTitle);
       await select(draftPage,'stats-project','Инструменты');
       await select(draftPage,'stats-computer','ПК-1');
       await total(draftPage,'654');
@@ -2760,9 +2741,6 @@ if (require.main === module) (async()=>{
     await page.locator('[data-tab=stats]').click();
     await total(page,'3579');
     assert.equal(await page.locator('button[aria-controls=stats-project-menu]').innerText(),'Выбранные проекты');
-    await page.locator('#stats-efficiency').click();
-    await page.locator('#stats-efficiency-status').getByText('В этом периоде нет исходных задач для сравнения.').waitFor();
-    await page.locator('#stats-efficiency').click();
     await page.mouse.move(810,5);
     if(output)await page.screenshot({path:path.join(output,'messenger-t316-statistics.png')});
     await page.locator('#stats-export').click();
@@ -2770,7 +2748,6 @@ if (require.main === module) (async()=>{
     const exportBody=JSON.parse(seen.findLast(r=>r.path==='/api/usage-export').body);
     assert.deepEqual(exportBody.projects,['game','tools']);
     assert.equal(exportBody.project,undefined);
-    assert.deepEqual(seen.findLast(r=>r.path==='/api/usage-efficiency').params.getAll('projects'),['game','tools']);
     await select(page,'stats-project','Инструменты');
     await total(page,'2345');
     assert.equal(seen.findLast(r=>r.path==='/api/usage-stats').params.get('project'),'tools');

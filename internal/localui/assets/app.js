@@ -6680,121 +6680,6 @@
     return filters.projects?JSON.stringify(result.projects)===JSON.stringify(filters.projects):result.project===filters.project;
   }
   let statsExporting=false;
-  let efficiencyScope='',efficiencyGen=0;
-  function refreshEfficiencyScope(){
-    const card=$('stats-efficiency-card'),button=$('stats-efficiency');
-    if(!project)card.hidden=true;
-    $('stats-usage').hidden=!card.hidden;
-    button.disabled=!project;
-    button.setAttribute('aria-expanded',String(!card.hidden));
-    if(card.hidden){
-      if(efficiencyScope){efficiencyScope='';efficiencyGen++;}
-      card.removeAttribute('aria-busy');
-      return;
-    }
-    const filters=statsFilters(),scope=JSON.stringify(filters);
-    if(efficiencyScope!==scope)loadEfficiency(filters,scope);
-  }
-  function compareModels(){
-    if(!project)return;
-    const card=$('stats-efficiency-card');
-    card.hidden=!card.hidden;
-    refreshEfficiencyScope();
-  }
-  async function loadEfficiency(filters,scope){
-    const card=$('stats-efficiency-card'),status=$('stats-efficiency-status'),wrap=$('stats-efficiency-table');
-    const gen=++efficiencyGen;
-    efficiencyScope=scope;
-    card.setAttribute('aria-busy','true');
-    wrap.hidden=true;
-    status.textContent=tr('Загрузка статистики…');
-    try{
-      const result=await api('/api/usage-efficiency?'+statsQuery(filters),25000);
-      if(gen!==efficiencyGen)return;
-      if(!matchesStatsProject(result,filters)||!Array.isArray(result.groups))throw Error(tr('Эффективность моделей недоступна.'));
-      renderEfficiencyGroups(result.groups);
-      wrap.hidden=!result.groups.length;
-      status.textContent=!result.groups.length?tr('В этом периоде нет исходных задач для сравнения.'):
-        result.total_groups>result.groups.length?tr('Показана часть групп. Полный список есть в экспорте JSON.'):
-        tr('Токены и время — медианы по принятым задачам. Расход включает повторные попытки.');
-    }catch(e){
-      if(gen===efficiencyGen){wrap.hidden=true;status.textContent=e.message;}
-    }finally{
-      if(gen===efficiencyGen)card.removeAttribute('aria-busy');
-    }
-  }
-  function renderEfficiencyGroups(groups){
-    const table=$('stats-efficiency-grid');
-    for(const body of Array.from(table.tBodies))body.remove();
-    const types={bug_fix:tr('Исправление'),feature:tr('Функция'),refactor:tr('Рефакторинг'),tests:tr('Тесты'),documentation:tr('Документация'),build:tr('Сборка'),audit:tr('Аудит'),research:tr('Исследование'),maintenance:tr('Поддержка')};
-    const difficulties={simple:tr('Простая задача'),medium:tr('Средняя сложность'),complex:tr('Сложная задача')};
-    const cohorts=new Map();
-    const ordered=[...groups].sort((a,b)=>Number(!!b.task_type)-Number(!!a.task_type));
-    ordered.forEach((group,i)=>{
-      const key=JSON.stringify([group.project,group.task_type,group.difficulty]);
-      if(!cohorts.has(key)){
-        const body=el('tbody'),heading=el('tr',undefined,'am-efficiency-cohort');
-        const type=Object.hasOwn(types,group.task_type)?types[group.task_type]:group.task_type||tr('Без типа');
-        const difficulty=difficulties[group.difficulty]||tr('Без оценки сложности');
-        const prefix=group.project?projectTitle(group.project)+', ':'';
-        const label=el('th',prefix+type+', '+difficulty.toLocaleLowerCase(amLocale));label.scope='rowgroup';label.colSpan=5;
-        heading.append(label);body.append(heading);cohorts.set(key,body);
-      }
-      cohorts.get(key).append(...efficiencyRows(group,i));
-    });
-    table.append(...cohorts.values());
-  }
-  function efficiencyRows(group,index){
-    const row=el('tr',undefined,'am-efficiency-row'),details=el('tr',undefined,'am-efficiency-detail');
-    details.id='stats-efficiency-detail-'+index;details.hidden=true;
-    const model=(names[group.agent]||group.agent)+' '+(group.model?modelName(group.model):tr('Модель неизвестна'));
-    const count=', '+tasksWord(group.tasks);
-    const button=el('button',undefined,'am-efficiency-expand');button.type='button';button.title=model+count;
-    button.setAttribute('aria-label',button.title);button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls',details.id);
-    const label=el('span',undefined,'am-efficiency-model');
-    label.append(el('span',model,'am-efficiency-model-name'),el('span',count,'am-muted'));
-    button.append(label);
-    row.addEventListener('click',()=>{details.hidden=!details.hidden;button.setAttribute('aria-expanded',String(!details.hidden));});
-    const name=el('th');name.scope='row';name.append(button);row.append(name);
-    const rate=(value,total)=>{
-      const cell=el('td');
-      if(!total){cell.textContent='—';return cell;}
-      cell.textContent=Math.round(100*value/total)+'%';
-      return cell;
-    };
-    const metric=(data,format)=>data?.samples?format(Math.round(data.median||0)):'—';
-    row.append(rate(group.accepted,group.reviewed),rate(group.first_pass_accepted,group.first_pass_known),
-      el('td',metric(group.accepted_new_input_plus_output,tokensText)),el('td',metric(group.time_to_acceptance_ms,statsDuration)));
-
-    const panel=el('td');panel.colSpan=5;
-    const breakdown=el('div',undefined,'am-efficiency-breakdown');
-    const countLabel=(label,value,total)=>label+': '+(total?value+'/'+total:'—');
-    const acceptanceCounts=[
-      countLabel(tr('Принято'),group.accepted,group.reviewed),
-      countLabel(tr('С первого раза'),group.first_pass_accepted,group.first_pass_known)
-    ];
-    const metrics=el('table',undefined,'am-efficiency-metrics');
-    metrics.setAttribute('aria-label',model);
-    const headers=el('tr');metrics.createTHead().append(headers);
-    for(const title of [tr('Показатель'),tr('Среднее'),tr('Медиана'),tr('Порог для 90%'),tr('Задач')]){
-      const heading=el('th',title);heading.scope='col';headers.append(heading);
-    }
-    const measurements=metrics.createTBody();
-    const addMetric=(title,data,format)=>{
-      const line=el('tr'),name=el('th',title);name.scope='row';line.append(name);
-      for(const value of [data?.mean,data?.median,data?.p90])line.append(el('td',data?.samples?format(Math.round(value||0)):'—'));
-      line.append(el('td',(data?.samples??0).toLocaleString(amLocale),'am-muted'));measurements.append(line);
-    };
-    addMetric(tr('Токены до приёмки'),group.accepted_new_input_plus_output,tokensText);
-    addMetric(tr('Активная работа'),group.accepted_active_runtime_ms,statsDuration);
-    addMetric(tr('Время до приёмки'),group.time_to_acceptance_ms,statsDuration);
-    const note=el('p',acceptanceCounts.join(', '),'am-small am-muted');
-    note.append(el('br'),tr('Проверено ')+group.reviewed+'/'+group.tasks+'. '+
-      tr('В 90% задач расход или время были не выше указанного порога.'));
-    breakdown.append(metrics,note);
-    panel.append(breakdown);details.append(panel);
-    return [row,details];
-  }
   async function exportStats(){
     if(!project||statsExporting)return;
     statsExporting=true;$('stats-export').disabled=true;
@@ -6871,7 +6756,6 @@
   }
   function renderStats(){
     $('stats-export').disabled=!project||statsExporting;
-    refreshEfficiencyScope();
     root.querySelectorAll('[data-period]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.period===statsPeriod)));
     // The card follows the numbers on screen, not the filter still loading.
     $('stats-computers-card').hidden=stats?!!stats.forComputer:!!statisticsComputer();
@@ -6986,7 +6870,6 @@
   $('stats-agent').addEventListener('change',()=>{statsAgent=$('stats-agent').value;remember('messenger-stats-agent',statsAgent);statsModel='';reloadStats();});
   $('stats-model').addEventListener('change',()=>{statsModel=$('stats-model').value;reloadStats();});
   $('stats-export').addEventListener('click',exportStats);
-  $('stats-efficiency').addEventListener('click',compareModels);
   root.querySelectorAll('[data-stats-sort]').forEach(b=>b.addEventListener('click',()=>{
     statsSort=statsSort===b.dataset.statsSort?b.dataset.statsReverse:b.dataset.statsSort;
     remember('messenger-stats-sort',statsSort);renderStats();

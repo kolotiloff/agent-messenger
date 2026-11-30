@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-410 removes the model efficiency feature on `codex/t410-remove-model-efficiency`. The ordinary Statistics report and version 2 task export retain aggregate usage. Old coordinator tool calls and network deliveries have compatibility coverage. An isolated probe resumed completed and archived sessions and answered an open question using databases created by build 204 source, on both SQLite layouts. The signed installer and mixed-version physical devices remain unverified. See D-310.
+
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.
 
 T-397 adds saved Compact, Detailed and Stages displays to chat settings. Compact is the default. All modes use the same transcript. Detailed shows the active command separately during parallel work and opens completed work on first display. Stages shows the worker's plan when available, with an animated ring on the active step.

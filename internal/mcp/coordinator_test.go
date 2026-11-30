@@ -289,7 +289,7 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	for _, tool := range resp["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "list_agents,agent_version,start_task,review_task,wait,tasks,answer,continue_task,archive_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update" {
+	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update" {
 		t.Fatalf("tools %v", names)
 	}
 	var agents struct {
@@ -334,24 +334,31 @@ func TestCoordinatorArchivesItsFinishedTasks(t *testing.T) {
 	}
 }
 
-func TestCoordinatorOptionalAssignmentAndReview(t *testing.T) {
+func TestCoordinatorAcceptsCallsFromOldToolSchema(t *testing.T) {
 	st := newCoordinatorStore(t)
 	c := startCoordinator(t, st, "Game")
+	args := map[string]any{"op_id": "saved-chat", "agent": "codex", "text": "Fix a small bug",
+		"task_type": "bug_fix", "difficulty": "simple", "retry_of": "old-task"}
 	var task struct {
-		ID string `json:"task_id"`
+		ID      string `json:"task_id"`
+		Created bool   `json:"created"`
 	}
-	if text, ok := c.tool("start_task", map[string]any{"op_id": "analytics", "agent": "codex", "text": "Fix a small bug", "task_type": "bug_fix", "difficulty": "simple"}, &task); !ok || task.ID == "" {
-		t.Fatalf("optional labels rejected: %s", text)
+	if text, ok := c.tool("start_task", args, &task); !ok || task.ID == "" || !task.Created {
+		t.Fatalf("saved chat could not start a task: %s", text)
+	}
+	id := task.ID
+	delete(args, "task_type")
+	delete(args, "difficulty")
+	delete(args, "retry_of")
+	if text, ok := c.tool("start_task", args, &task); !ok || task.Created || task.ID != id {
+		t.Fatalf("retry did not return the original task: %s", text)
 	}
 	finishRun(t, st, task.ID, core.DispositionReport, "Done")
-	var reviewed struct {
-		Review core.TaskReview `json:"review"`
+	if text, ok := c.tool("review_task", map[string]any{"task_id": task.ID, "op_id": "accept", "result": "accepted"}, nil); ok || !strings.Contains(text, "was retired") {
+		t.Fatalf("old tool call did not explain retirement: %s", text)
 	}
-	if text, ok := c.tool("review_task", map[string]any{"task_id": task.ID, "op_id": "accept", "result": "accepted"}, &reviewed); !ok || reviewed.Review.Result != "accepted" {
-		t.Fatalf("review rejected: %s", text)
-	}
-	if text, ok := c.tool("start_task", map[string]any{"op_id": "unlabeled", "agent": "codex", "text": "Old request"}, nil); !ok {
-		t.Fatalf("old arguments rejected: %s", text)
+	if text, ok := c.tool("tasks", map[string]any{"state": "done"}, nil); !ok || !strings.Contains(text, id) {
+		t.Fatalf("saved chat could not retrieve its completed task: %s", text)
 	}
 }
 

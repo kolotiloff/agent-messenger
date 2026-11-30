@@ -307,7 +307,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		if r.URL.Path == "/api/window-changes" {
 			deadline = 15 * time.Second
 		}
-		if r.URL.Path == "/api/usage-export" || r.URL.Path == "/api/usage-efficiency" {
+		if r.URL.Path == "/api/usage-export" {
 			deadline = 20 * time.Second
 		}
 		// A long route must still be able to write its answer.
@@ -596,11 +596,11 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				http.Error(w, "invalid task list filter", 400)
 				return
 			}
-		case "/api/usage-stats", "/api/usage-efficiency":
-			req.Cmd = strings.TrimPrefix(r.URL.Path, "/api/")
+		case "/api/usage-stats":
+			req.Cmd = "usage-stats"
 			req.Project = r.URL.Query().Get("project")
 			req.Projects = r.URL.Query()["projects"]
-			if !core.ValidUsageProjects(req.Project, req.Projects, req.Cmd == "usage-stats") {
+			if !core.ValidUsageProjects(req.Project, req.Projects, true) {
 				http.Error(w, "invalid project", http.StatusBadRequest)
 				return
 			}
@@ -691,7 +691,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			status := *response.Status
 			status.Detail = ""
 			writeJSON(w, status)
-		case "overview", "window-view", "project-activity", "task-feed", "task-history", "window-changes", "server", "usage-stats", "usage-efficiency":
+		case "overview", "window-view", "project-activity", "task-feed", "task-history", "window-changes", "server", "usage-stats":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)

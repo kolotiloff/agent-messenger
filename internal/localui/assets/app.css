@@ -1451,7 +1451,6 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept.am-task-sidebar-preview .am-stats-filters { min-width:0; }
 #am-concept .am-stats-actions .am-icon-btn { color:var(--am-muted); }
 #am-concept .am-stats-actions .am-icon-btn:disabled { color:var(--am-disabled-text); }
-#am-concept .am-stats-actions .am-icon-btn[aria-expanded=true] { background:var(--am-selected); color:var(--am-text); }
 #am-concept .am-stats-actions .am-icon-btn svg { width:var(--am-action-icon-size); height:var(--am-action-icon-size); stroke-width:var(--am-action-icon-stroke); }
 #am-concept .am-peer-agents-note { grid-column:1/-1; margin:0; }
 #am-concept .am-peer-state { display:inline-flex; align-items:center; gap:var(--am-space-2); white-space:nowrap; }
@@ -1487,41 +1486,12 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-stats-table td:nth-child(n+3), #am-concept .am-stats-table th:nth-child(n+3) { text-align:right; }
 /* Paint the cells themselves. On system WebKit an absolute layer anchored
    to a table row can expand to the enclosing statistics dialog. */
-#am-concept :is(.am-stats-task,.am-efficiency-row) { cursor:pointer; }
+#am-concept .am-stats-task { cursor:pointer; }
 #am-concept .am-stats-table:has(> #stats-top) { border-spacing:0 var(--am-task-row-gap); }
 #am-concept .am-stats-table .am-stats-task > td { padding-block:calc(var(--am-row-pad-block) / 2); }
-#am-concept .am-stats-table .am-efficiency-row > :is(th,td) {
-  border-block:calc(var(--am-task-row-gap) / 2) solid transparent;
-  padding-block:var(--am-row-pad-block);
-  background-clip:padding-box;
-}
-#am-concept :is(.am-stats-task,.am-efficiency-row) > :first-child { border-radius:var(--am-radius-s) 0 0 var(--am-radius-s); }
-#am-concept :is(.am-stats-task,.am-efficiency-row) > :last-child { border-radius:0 var(--am-radius-s) var(--am-radius-s) 0; }
-#am-concept :is(.am-stats-task,.am-efficiency-row):is(:hover,:has(:focus-visible)) > :is(th,td) { background-color:var(--am-list-row-hover); }
-#am-concept .am-efficiency-table { min-width:34em; table-layout:auto; }
-#am-concept .am-efficiency-table > thead th:first-child { width:42%; }
-#am-concept .am-efficiency-table > thead th { white-space:nowrap; }
-#am-concept .am-efficiency-table > thead th:nth-child(n+2),
-#am-concept .am-efficiency-row > td { text-align:right; }
-#am-concept .am-efficiency-cohort > th { padding-block:var(--am-space-2) var(--am-space-1); border:0; color:var(--am-text); font-size:var(--am-text-s); font-weight:400; }
-#am-concept .am-efficiency-table tbody + tbody > .am-efficiency-cohort > th { border-top:1px solid var(--am-line); }
-#am-concept .am-efficiency-row > td { white-space:nowrap; font-variant-numeric:tabular-nums; }
-#am-concept .am-efficiency-row > th { padding-inline-start:calc(var(--am-row-pad-inline) + var(--am-space-4)); color:var(--am-text); font:inherit; }
-#am-concept button.am-efficiency-expand { width:100%; min-height:0; padding:0; line-height:var(--am-computer-heading-line); justify-content:flex-start; text-align:start; background:transparent; }
-#am-concept .am-efficiency-model { display:flex; flex:1; min-width:0; width:0; white-space:nowrap; }
-#am-concept .am-efficiency-model-name { overflow:hidden; text-overflow:ellipsis; }
-#am-concept .am-efficiency-model > .am-muted { flex:none; }
-#am-concept .am-efficiency-detail > td { padding-block-start:0; padding-inline:var(--am-gap-section) 0; }
-#am-concept .am-efficiency-breakdown { padding:var(--am-gap-content); border-radius:var(--am-radius-l); background:var(--am-bubble); }
-#am-concept .am-efficiency-breakdown p { margin:0; }
-#am-concept .am-efficiency-metrics { width:100%; border-collapse:collapse; margin-block-end:var(--am-space-2); }
-#am-concept .am-efficiency-metrics :is(th,td) { padding:var(--am-space-1) var(--am-space-2); }
-#am-concept .am-efficiency-metrics thead th { padding-block-start:0; }
-#am-concept .am-efficiency-metrics :first-child:is(th,td) { padding-inline-start:0; }
-#am-concept .am-efficiency-metrics :last-child:is(th,td) { padding-inline-end:0; }
-#am-concept .am-efficiency-metrics :is(th,td):nth-child(n+2) { text-align:right; white-space:nowrap; }
-#am-concept .am-efficiency-metrics td { font-variant-numeric:tabular-nums; }
-#am-concept .am-efficiency-metrics tbody th { color:var(--am-text); font-size:var(--am-text-s); border:0; }
+#am-concept .am-stats-task > :first-child { border-radius:var(--am-radius-s) 0 0 var(--am-radius-s); }
+#am-concept .am-stats-task > :last-child { border-radius:0 var(--am-radius-s) var(--am-radius-s) 0; }
+#am-concept .am-stats-task:is(:hover,:has(:focus-visible)) > :is(th,td) { background-color:var(--am-list-row-hover); }
 #am-concept .am-stats-sort, #am-concept .am-stats-task-text { border:0; padding:0; background:transparent; color:inherit; font:inherit; min-height:0; text-align:inherit; }
 #am-concept .am-stats-sort {
   display:inline-flex; align-items:center; gap:var(--am-space-1); white-space:nowrap;
@@ -1542,7 +1512,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
   display:flex; flex-direction:column; align-items:flex-start; line-height:1.35;
   max-width:100%;
 }
-#am-concept button:is(.am-efficiency-expand,.am-stats-task-text):is(:hover,:focus-visible) { background:transparent; }
+#am-concept button.am-stats-task-text:is(:hover,:focus-visible) { background:transparent; }
 #am-concept .am-stats-task-text > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* T-079: while the background part starts or installs an update, the whole
    window shows the app's name, a spinner and one status line. */
