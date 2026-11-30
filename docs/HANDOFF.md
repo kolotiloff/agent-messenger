@@ -10,9 +10,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 The owner withdrew T-411 and T-415 from draft PR 309. The existing question caption, run errors, and turn progress display are restored. T-417 and the proposed composer notifications are deferred. T-416 uses the compact Statistics tooltip for app window hints.
 
-T-412 keeps the microphone icon in both native composers, reserves its slot during a chat switch, and applies the blue pressed style during recording and preparation. T-413 loads older pages on an upward gesture in own and shared chats, with the centered muted activity mark and equal spacing. Opening a conversation shows the mark by itself. The runtime and installed profiles were left as found. T-414 tracks a managed history default for first-time setup.
+T-412 keeps the microphone icon in both native composers, reserves its slot during a chat switch, and applies the blue pressed style during recording and preparation. T-413 loads older pages on an upward gesture in own and shared chats, with the centered muted activity mark and equal spacing. Opening a conversation shows the mark by itself. The runtime and installed profiles were left as found.
 
-T-418 traces the duplicate question to identical public and recorded question text from one run. The merge still needs a separate fix.
+Two follow-ups are queued in [TASKS.md](TASKS.md#now). T-418 merges identical public and recorded question text from the same run. T-414 gives new Kotel setups separate managed profiles or history while preserving existing choices and session bindings.
 
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
 

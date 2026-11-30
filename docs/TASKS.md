@@ -49,11 +49,11 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
-| T-418 | Merge a recorded owner question with its identical public text from the same run. | window | Diagnosed. Match a verified question to its own same-run text; preserve distinct progress. |
+| T-418 | Show one copy when an executor's question arrives as both public reply text and a recorded owner question. | window | To do. Merge identical text only when the verified owner question and the public reply belong to the same run. Keep distinct progress and questions from other runs. Check both live and reopened chats. |
 | T-417 | Simplify outgoing chat status captions and the queue action row. | window | Deferred by owner. Queue and delivery presentation remain as in main. |
 | T-416 | Use one tooltip surface throughout the app window. | window | D-323. Shared tooltip for buttons, task metadata, text, and paths. |
 | T-415 | Explain occupied and unverified agent sessions in the chat without raw provider output. | window | Withdrawn from draft PR 309 by owner. The failure diagnosis remains recorded. |
-| T-414 | Make the managed profile the first-time setup default for Codex and Claude, and use managed history for Cursor. | window / worker | Proposed. Retain saved environments and all existing task profiles. Verify provider sign-in, discovery, and resume behavior before switching the default. |
+| T-414 | Default new Kotel setups to separate managed profiles for Codex and Claude, and to managed history for Cursor. | window / worker | To do. Keep Kotel sessions separate from the desktop agents' default histories to avoid concurrent writers. Preserve saved environment choices and existing task profiles. Verify sign-in, session discovery, and resume for each supported provider. |
 | T-413 | Show the muted activity mark while opening a chat and when loading earlier messages on upward scroll. | window | D-321. Chromium and WebKit verified own and shared pagination. Installed verification is pending. |
 | T-412 | Keep the microphone slot stable and use the blue icon as the composer recording toggle. | window | D-320. Browser fixtures exercise dictation and the disabled slot while a chat loads. |
 | T-411 | Show that the executor is waiting for an answer to its open question. | window | Withdrawn from draft PR 309 by owner. Existing question and turn-progress presentation restored. |

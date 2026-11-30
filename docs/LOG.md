@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-414 / T-418 — Record chat follow-ups
+
+Codex clarified the task and acceptance criteria for separate default profiles and duplicate questions in the backlog. This was a documentation update.
+
 ## 2026-11-30 — T-411 / T-415 / T-417 — Restore existing status presentation
 
 Codex restored the question caption, turn progress appearance, and outcome text to main at the owner's request. No composer notification or delivery mockups were applied. Draft PR 309 retains the microphone, conversation loading, earlier history pagination, and unified hover hints.
