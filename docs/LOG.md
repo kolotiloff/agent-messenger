@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-156 — Read task chats from a third computer
+
+Codex implemented read-only transcript pages through the task origin. Three loopback clients verified remote worker text, paging and unchanged or updated responses with both storage layouts. Chromium and WebKit verified opening at the newest message, scroll anchoring, retry and fallback to an older client's report summary. No signed build was produced.
+
 ## 2026-11-29 — T-397 T-403 — Publish build 204
 
 Published [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) from `6a847a3b7503011f7034990e33aafcd956d733e9`. GitHub Actions [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) verified the signed upgrade from build 203 and public channel delivery for Mac ARM64, Windows x64 and ARM64, and Linux x64 and ARM64. The final source passed the full local macOS checks and the focused window fixture in Chromium and WebKit. The three chat modes and model labels ship together with the paired task, attachment, HTML preview, provider command, usage and speech fixes.

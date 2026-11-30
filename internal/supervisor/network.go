@@ -356,6 +356,13 @@ func (s *Supervisor) readInbox(ctx context.Context, n broker.Network) string {
 			return "сообщения сети не получены: " + err.Error()
 		}
 		for _, m := range messages {
+			handled, err := s.handleSharedChat(ctx, n, m)
+			if err != nil {
+				return "сообщение сети не применено: " + err.Error()
+			}
+			if handled {
+				continue
+			}
 			if desc, progress := core.NetDescribe(m.Body); !progress {
 				journal.Printf("received from %s: %s", s.peerName(m.From), desc)
 			}

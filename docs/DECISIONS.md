@@ -1189,3 +1189,10 @@ Show the selected model in the task row and executor chat from launch. As soon a
 ## D-302 — Choose how chat work is displayed
 
 Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.
+
+
+## D-303 — Read shared task chat on demand
+
+Serve the text from the computer that published the task. Accept reads from a current paired computer for a task in the origin's latest publication, while the task is still visible there. The project window opens its shared task at the latest messages. Pages are limited to 64 KiB with a cursor tied to the transcript prefix. An unchanged feed returns a small acknowledgement. A changed feed supplies the affected suffix when its cursor still matches.
+
+The relay carries requests and replies in the authenticated mailbox. The viewing computer holds its transcript only in the open window. Older brokers and sources keep the summary view. Inline file or HTML actions, attachments, work details, offline history and task control are outside this phase.

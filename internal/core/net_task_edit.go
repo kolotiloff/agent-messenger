@@ -77,8 +77,8 @@ func (r TaskEdit) valid() bool {
 	}
 }
 
-// RecordSharedTaskEdits limits inbound edits to tasks this computer published
-// in the current network. A peer cannot make a private task editable by ID.
+// RecordSharedTaskEdits records the current publication for paired reads and
+// metadata changes. A peer cannot reach an unpublished task by ID.
 func (s *Store) RecordSharedTaskEdits(broker string, tasks []NetTask) error {
 	ids := make([]string, 0, len(tasks))
 	for _, t := range tasks {
@@ -99,9 +99,19 @@ func (s *Store) RecordSharedTaskEdits(broker string, tasks []NetTask) error {
 	})
 }
 
-// sharedEditTask looks through the original list, including entries that
+func publishedTaskIDs(tx *sql.Tx) ([]string, error) {
+	raw, err := metaValue(tx, taskEditSharedKey)
+	if err != nil || raw == "" {
+		return nil, err
+	}
+	var ids []string
+	err = json.Unmarshal([]byte(raw), &ids)
+	return ids, err
+}
+
+// publishedPeerTask looks through the original list, including entries that
 // WindowView suppresses because the local computer has an executor mirror.
-func sharedEditTask(tx *sql.Tx, peer, id string) (NetTask, error) {
+func publishedPeerTask(tx *sql.Tx, peer, id string) (NetTask, error) {
 	var raw string
 	err := tx.QueryRow(`SELECT tasks FROM net_tasks WHERE peer=?`, peer).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -170,7 +180,7 @@ func (s *Store) RequestTaskEdit(r TaskEdit) (TaskEditStatus, error) {
 		if pending {
 			return fmt.Errorf("%w: Ожидаем подтверждения изменения от компьютера-источника.", ErrRejected)
 		}
-		t, err := sharedEditTask(tx, r.Peer, r.Task)
+		t, err := publishedPeerTask(tx, r.Peer, r.Task)
 		if err != nil {
 			return err
 		}
@@ -233,7 +243,7 @@ func pendingTaskEditStatus(tx *sql.Tx, broker, peer, task string, result TaskEdi
 	if current != broker || !found {
 		return TaskEditStatus{State: "unknown", Reason: taskEditUnknownReason}, nil
 	}
-	shared, err := sharedEditTask(tx, peer, task)
+	shared, err := publishedPeerTask(tx, peer, task)
 	if err == nil && shared.ID != "" && shared.Edit == nil {
 		return TaskEditStatus{State: "unknown", Reason: "Компьютер-источник больше не сообщает о поддержке изменений. Результат неизвестен."}, nil
 	}
@@ -339,15 +349,9 @@ func applyTaskEditDelivery(machine *sql.Tx, s *Store, broker string, m NetIncomi
 	if !found || peer.Reconnecting {
 		return replyTaskEdit(machine, broker, r, "refused", "Компьютер, отправивший запрос, не в текущем списке подключённых компьютеров.")
 	}
-	raw, err := metaValue(machine, taskEditSharedKey)
+	shared, err := publishedTaskIDs(machine)
 	if err != nil {
 		return err
-	}
-	var shared []string
-	if raw != "" {
-		if err := json.Unmarshal([]byte(raw), &shared); err != nil {
-			return err
-		}
 	}
 	if !slices.Contains(shared, r.Task) {
 		return replyTaskEdit(machine, broker, r, "refused", "Компьютер-источник больше не публикует эту задачу.")

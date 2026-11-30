@@ -304,6 +304,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			// The owner chooses in the system's own dialog.
 			deadline = pickerDeadline
 		}
+		if r.URL.Path == "/api/shared-task-chat" {
+			deadline = 11 * time.Second
+		}
 		if r.URL.Path == "/api/window-changes" {
 			deadline = 15 * time.Second
 		}
@@ -634,6 +637,16 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				http.Error(w, "invalid picture", 400)
 				return
 			}
+		case "/api/shared-task-chat":
+			q := r.URL.Query()
+			req.Cmd, req.Computer, req.MessageID = "shared-task-chat", q.Get("peer"), q.Get("task")
+			req.Before, req.Confirmation, req.Text = q.Get("before"), q.Get("known"), q.Get("after")
+			if req.Computer == "" || len(req.Computer) > 80 || req.MessageID == "" || len(req.MessageID) > 80 ||
+				len(req.Before) > 64 || len(req.Confirmation) > 32 || len(req.Text) > 64 ||
+				(req.Before != "" && (req.Confirmation != "" || req.Text != "")) {
+				http.Error(w, "invalid chat page", 400)
+				return
+			}
 		case "/api/task":
 			req.Cmd = "task-feed"
 			req.MessageID = r.URL.Query().Get("id")
@@ -691,7 +704,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			status := *response.Status
 			status.Detail = ""
 			writeJSON(w, status)
-		case "overview", "window-view", "project-activity", "task-feed", "task-history", "window-changes", "server", "usage-stats", "usage-efficiency":
+		case "overview", "window-view", "project-activity", "task-feed", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats", "usage-efficiency":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)

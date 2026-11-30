@@ -44,6 +44,17 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/task?id=task-1", ""); code != 200 || got[1].Cmd != "task-feed" || got[1].MessageID != "task-1" {
 		t.Fatalf("task %d %+v", code, got)
 	}
+	if code, _ := do("GET", "/api/shared-task-chat?peer=host&task=task-1&known=version&after=2.key", ""); code != 200 {
+		t.Fatalf("shared chat %d", code)
+	}
+	req := got[len(got)-1]
+	if req.Cmd != "shared-task-chat" || req.Computer != "host" || req.MessageID != "task-1" ||
+		req.Confirmation != "version" || req.Text != "2.key" {
+		t.Fatalf("shared chat request: %+v", req)
+	}
+	if code, _ := do("GET", "/api/shared-task-chat?peer=host&task=task-1&before=2.key&known=version", ""); code != 400 {
+		t.Fatalf("mixed shared chat cursors: %d", code)
+	}
 	if code, _ := do("POST", "/api/codex-composer-commands", `{"project":"Game","model":"model[effort=medium]"}`); code != 200 ||
 		got[len(got)-1].Cmd != "codex-composer-commands" || got[len(got)-1].Project != "Game" || got[len(got)-1].Model != "model[effort=medium]" {
 		t.Fatalf("composer capability %d %+v", code, got[len(got)-1])

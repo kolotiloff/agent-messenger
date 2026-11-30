@@ -377,6 +377,7 @@
   // T-133: the task shown last, and whether the feed should go to its end on
   // the next render (a new task opened, or the owner just wrote).
   let feedShown='',feedPinned=true,feedCount=0;
+  let sharedChat=null;
   let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false,answering='';
   const agentChecks=new Map(),checking=new Set(),rowNote=new Map();let autoChecked=false,discoveryLoaded=false;
   let clientInfo=null,clientInfoAt=0,restart={busy:false,ask:null,error:'',wait:false},autoRestarted=false,restartWaitDetails=false;
@@ -4072,6 +4073,7 @@
     syncPaneExpansion();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');
     if(draftOpen){
+      closeSharedChat();
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
       $('answer-token-menu').hidePopover();
       $('compose').hidden=true;$('lost-bar').hidden=true;$('to-bottom').hidden=true;
@@ -4091,6 +4093,7 @@
     thread.setAttribute('aria-busy',String(pending));
     $('compose').inert=pending;$('lost-bar').inert=pending;
     // Keep the last complete conversation and its layout until this one is ready.
+    if(!shared?.t.chat)closeSharedChat();
     if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!feedShown&&!head.firstElementChild)showPane(thread,'loading');return;}
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window});return;}
     $('answer-token-menu').hidePopover();
@@ -4190,6 +4193,20 @@
     const thread=$('thread'),head=$('task-head');
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,false);
     else head.replaceChildren(taskSidebarPreview?conversationTitle(t.title):sharedTaskHeader(t,p));
+    if(t.chat){
+      const key=JSON.stringify([project,p.peer,t.id]);
+      if(sharedChat?.key!==key||sharedChat.thread!==thread||!thread.contains(sharedChat.list)){
+        closeSharedChat();
+        const status=el('div',undefined,'am-shared-chat-status');
+        const list=el('div',undefined,'am-shared-chat-messages');
+        const notice=el('div',undefined,'am-shared-chat-status');
+        sharedChat={key,thread,status,list,notice,peer:p.peer,task:t,parts:[],nodes:new Map(),start:0,before:'',known:'',due:0};
+        thread.replaceChildren(status,list,notice);
+        loadSharedChat(sharedChat);
+      }else sharedChat.task=t;
+      toBottomState();
+      return;
+    }
     const box=el('div',undefined,'am-settings');
     if(t.report){box.append(el('h3',tr('Начало отчёта')),el('p',t.report,'am-shared-report'));}
     else box.append(el('p',tr('Отчёта пока нет.'),'am-muted'));
@@ -4197,6 +4214,191 @@
     const date=conversationDate(t);
     thread.replaceChildren(...(date?[date,box]:[box]));
     $('compose').hidden=true;$('lost-bar').hidden=true;
+  }
+  function closeSharedChat(){
+    sharedChat?.pending?.abort();
+    sharedChat=null;
+  }
+  function sharedChatCurrent(chat){
+    const selected=sharedSelection();
+    return sharedChat===chat&&tab==='tasks'&&!draftOpen&&view?.project===project&&
+      selected?.t.id===chat.task.id&&selected?.p.peer===chat.peer&&chat.thread.contains(chat.list);
+  }
+  function sharedChatStatus(target,label,action){
+    const content=action?el('button',label,'am-plain'):el('span',label,'am-muted');
+    if(action){content.type='button';content.addEventListener('click',action);}
+    target.replaceChildren(content);
+  }
+  function sharedChatLoading(target){
+    const spinner=el('span',undefined,'am-spinner');
+    spinner.setAttribute('aria-hidden','true');
+    const status=el('span',undefined,'am-shared-chat-spinner');
+    status.setAttribute('role','status');
+    status.setAttribute('aria-label',tr('Загружаем переписку…'));
+    status.append(spinner);target.replaceChildren(status);
+  }
+  const messageAvatar=provider=>{
+    const avatar=el('div',undefined,'am-avatar');
+    avatar.append(providerIcon(provider));
+    return avatar;
+  };
+  const messageAuthor=(name,model,role='',detail='')=>{
+    const author=el('span',undefined,'am-meta-author');
+    if(taskSidebarPreview&&role){
+      author.append(name);
+      if(model){
+        const label=el('span',model);
+        if(detail)label.title=detail;
+        author.append(' ',label);
+      }
+      author.append(el('span',', '+role,'am-muted am-inline-role'));
+      return author;
+    }
+    author.append(el('strong',name));
+    if(model){
+      const label=el('span',model,'am-meta-model');
+      if(detail)label.title=detail;
+      author.append(' ',label);
+    }
+    return author;
+  };
+  function renderSharedChatMessages(chat){
+    const date=chat.start===0&&chat.parts.length?conversationDate(chat.task):null;
+    const messages=[];
+    for(const part of chat.parts){
+      const last=messages.at(-1);
+      if(last?.id===part.message){last.text+=part.item.text;last.key+=part.key;}
+      else messages.push({id:part.message,key:part.key,item:part.item,text:part.item.text});
+    }
+    const nodes=new Map(),ordered=date?[date]:[];
+    for(const message of messages){
+      const {item,id,key,text}=message;
+      let node=chat.nodes.get(id);
+      if(node?.dataset.chatKey!==key){
+        node=el('article',undefined,'am-message-group');
+        node.dataset.chatKey=key;node.dataset.chatMessage=String(id);
+        const worker=item.author==='worker';
+        const row=el('div',undefined,'am-message'+(worker?'':' am-outgoing'));
+        const body=el('div',undefined,'am-message-body');
+        const meta=el('div',undefined,'am-meta');
+        const provider=worker?chat.task.agent:item.sender_agent;
+        const name=worker?(names[provider]||provider):item.author==='owner'?tr('Владелец'):(shortNames[provider]||tr('Координатор'));
+        const model=worker?chat.task.model:item.sender_model;
+        if(provider&&names[provider])meta.append(messageAvatar(provider));
+        meta.append(messageAuthor(name,model?modelName(model):''));
+        const time=el('time',clock(item.at),'am-small am-muted');
+        if(item.at)time.dateTime=item.at;
+        meta.append(time);
+        const content=el('div',undefined,'am-message-content');
+        content.append(richText(text,undefined,undefined,false));body.append(meta,content);row.append(body);node.append(row);
+      }
+      nodes.set(id,node);ordered.push(node);
+    }
+    // Reconcile by message so an incoming page leaves existing message nodes
+    // (including text selection and opened disclosures) in place.
+    let cursor=chat.list.firstChild;
+    for(const node of ordered){
+      if(node===cursor)cursor=cursor.nextSibling;
+      else chat.list.insertBefore(node,cursor);
+    }
+    while(cursor){const next=cursor.nextSibling;cursor.remove();cursor=next;}
+    chat.nodes=nodes;
+  }
+  function applySharedChatPage(chat,page,older){
+    const {thread}=chat;
+    const end=thread.scrollHeight-thread.clientHeight;
+    const atEnd=!chat.parts.length||nearBottom(thread);
+    const top=thread.scrollTop;
+    const rect=thread.getBoundingClientRect();
+    const anchor=[...chat.nodes.values()].find(node=>node.getBoundingClientRect().bottom>rect.top);
+    const anchorRect=anchor?.getBoundingClientRect();
+    if(older){
+      chat.parts.unshift(...(page.parts||[]));chat.start=page.start;chat.before=page.before||'';
+    }else{
+      const prefix=page.start-chat.start;
+      if(prefix>0&&chat.parts[prefix-1]?.key===page.previous){
+        chat.parts.splice(prefix,chat.parts.length-prefix,...(page.parts||[]));
+      }else{
+        chat.parts=page.parts||[];chat.start=page.start;chat.before=page.before||'';
+      }
+      chat.known=page.known||'';chat.after=page.after||'';
+    }
+    renderSharedChatMessages(chat);
+    if(chat.before&&!chat.olderFailed)sharedChatStatus(chat.status,tr('Загрузить предыдущие сообщения'),()=>loadSharedChat(chat,true));
+    else if(!chat.before)chat.status.replaceChildren();
+    chat.notice.replaceChildren();
+    const retained=anchor&&chat.nodes.get(Number(anchor.dataset.chatMessage));
+    if(!older&&atEnd){
+      thread.scrollTop=thread.scrollHeight;
+    }else if(retained){
+      const newRect=retained.getBoundingClientRect();
+      thread.scrollTop+=older&&anchor!==retained?newRect.bottom-anchorRect.bottom:newRect.top-anchorRect.top;
+    }else if(older){
+      thread.scrollTop=top+thread.scrollHeight-thread.clientHeight-end;
+    }
+    chat.scrollTop=thread.scrollTop;
+    toBottomState();
+  }
+  async function loadSharedChat(chat,older=false){
+    if(!sharedChatCurrent(chat)||document.hidden||(older&&!chat.before))return;
+    if(chat.pending){
+      if(older&&!chat.loadingOlder)chat.wantOlder=true;
+      return;
+    }
+    chat.loadingOlder=older;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    chat.pending=controller;
+    const target=older?chat.status:chat.notice;
+    if(older)chat.olderFailed=false;
+    if(older||!chat.parts.length)sharedChatLoading(target);
+    const params=new URLSearchParams({peer:chat.peer,task:chat.task.id});
+    if(older)params.set('before',chat.before);
+    else{
+      if(chat.known)params.set('known',chat.known);
+      if(chat.after)params.set('after',chat.after);
+    }
+    let failureMessage=tr('Переписка недоступна');
+    try{
+      const response=await fetch('/api/shared-task-chat?'+params,{
+        headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal
+      });
+      if(!response.ok)throw Error('chat unavailable');
+      const page=await response.json();
+      if(!sharedChatCurrent(chat))return;
+      if(page.state==='ready'){
+        applySharedChatPage(chat,page,older);
+      }else if(page.state==='unchanged'){
+        chat.notice.replaceChildren();
+      }else if(page.state==='changed'&&older){
+        chat.known='';chat.after='';chat.olderFailed=true;
+        sharedChatStatus(chat.status,tr('Переписка изменилась. Обновить'),()=>{chat.olderFailed=false;loadSharedChat(chat);});
+        chat.due=Infinity;
+        return;
+      }else{
+        if(page.state==='timeout')failureMessage=tr('Компьютер-источник не ответил');
+        throw Error('chat unavailable');
+      }
+      chat.due=Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
+    }catch(_){
+      if(!sharedChatCurrent(chat))return;
+      const failure=el('span',failureMessage,'am-muted');
+      sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat,older));
+      target.prepend(failure);
+      if(older)chat.olderFailed=true;
+      else chat.due=Infinity;
+    }finally{
+      clearTimeout(timeout);
+      chat.pending=null;
+      if(chat.wantOlder){
+        chat.wantOlder=false;
+        loadSharedChat(chat,true);
+      }
+    }
+  }
+  function pollSharedChat(){
+    const chat=sharedChat;
+    if(chat&&Date.now()>=chat.due)loadSharedChat(chat);
   }
   function roleTag(text){return el('span',text,'am-role');}
   // Agent text: fenced ``` blocks become code blocks and `inline` spans become
@@ -4229,7 +4431,7 @@
       },
     };
   }
-  function richText(text,cls,fileSource){
+  function richText(text,cls,fileSource,previewHTML=true){
     const box=el('div',undefined,'am-rich'+(cls?' '+cls:''));
     const pieces=String(text||'').split(/^```([^\n]*)\n?/m);
     pieces.forEach((piece,i)=>{
@@ -4237,7 +4439,7 @@
       if(i%4===2){
         const code=piece.replace(/\n$/,'');
         const completeHTML=i+1<pieces.length&&!pieces[i+1].trim()&&pieces[i-1].trim().toLowerCase()==='html';
-        box.append(completeHTML&&window.taskFiles?window.taskFiles.htmlSnippet(code):el('pre',code,'am-code-block'));
+        box.append(previewHTML&&completeHTML&&window.taskFiles?window.taskFiles.htmlSnippet(code):el('pre',code,'am-code-block'));
         return;
       }
       for(const para of piece.split(/\n{2,}/)){
@@ -5320,31 +5522,7 @@
       }
       tools=null;
     };
-    const messageAvatar=provider=>{
-      const avatar=el('div',undefined,'am-avatar');
-      avatar.append(providerIcon(provider));
-      return avatar;
-    };
-    const messageAuthor=(name,model,role='',detail='')=>{
-      const author=el('span',undefined,'am-meta-author');
-      if(taskSidebarPreview&&role){
-        author.append(name);
-        if(model){
-          const label=el('span',model);
-          if(detail)label.title=detail;
-          author.append(' ',label);
-        }
-        author.append(el('span',', '+role,'am-muted am-inline-role'));
-        return author;
-      }
-      author.append(el('strong',name));
-      if(model){
-        const label=el('span',model,'am-meta-model');
-        if(detail)label.title=detail;
-        author.append(' ',label);
-      }
-      return author;
-    };
+
     const appendDelivery=(group,[caption,style],actions)=>{
       const footer=el('div',undefined,'am-message-delivery-footer');
       const label=el('span',caption,'am-chat-status am-message-delivery '+style);
@@ -5792,7 +5970,7 @@
   }
   // The down button shows while the owner reads higher up in a task.
   function toBottomState(){
-    const thread=$('thread'),b=$('to-bottom');feedPinned=nearBottom(thread);const show=!!feed&&!!selectedTask&&!feedPinned;
+    const thread=$('thread'),b=$('to-bottom');feedPinned=nearBottom(thread);const show=(!!feed&&!!selectedTask||!!sharedChat?.parts.length&&sharedChatCurrent(sharedChat))&&!feedPinned;
     b.hidden=!show;if(!show)b.classList.remove('am-has-new');
     // The feed replaces its message elements while the pointer may be stationary.
     if(messagePointer)setMessageHover(document.elementFromPoint(...messagePointer));
@@ -6592,7 +6770,7 @@
     }catch(_){}finally{discovering=false;}
   }
   function show(next){
-    if(next!=='tasks')cancelPaneSwitch();
+    if(next!=='tasks'){cancelPaneSwitch();sharedChat?.pending?.abort();}
     if(next!=='tasks'||tab==='voice')composerDictation?.cancel();
     tab=next;root.querySelectorAll('[data-screen]').forEach(n=>n.hidden=n.dataset.screen!==tab&&!(taskSidebarPreview&&n.dataset.screen==='tasks'));renderToasts();
     syncTaskPanes();
@@ -9297,9 +9475,16 @@
   taskThread.addEventListener('scroll',()=>{
     restoreReplyEnd();
     toBottomState();
+    const chat=sharedChat;
+    if(chat&&sharedChatCurrent(chat)){
+      const top=chat.thread.scrollTop;
+      if(top<(chat.scrollTop??0)&&top<120&&chat.before&&!chat.olderFailed&&chat.status.querySelector('button'))loadSharedChat(chat,true);
+      chat.scrollTop=top;
+    }
   },{passive:true});
   for(const type of ['wheel','pointerdown','keydown'])
     taskThread.addEventListener(type,cancelReplyEndCheck,{capture:true,passive:true});
+  setInterval(pollSharedChat,1000);
   $('to-bottom').addEventListener('click',()=>{const t=$('thread');t.scrollTo({top:t.scrollHeight,behavior:'smooth'});});
   // Keep end-following through footer and viewport resizes. Short chats
   // return to the opening when following the end would clip the date.

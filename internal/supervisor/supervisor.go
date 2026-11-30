@@ -95,6 +95,7 @@ type Supervisor struct {
 	tasks          taskRuns
 	taskWake       chan struct{}
 	networkWake    chan struct{}
+	sharedChat     sharedChatReads
 	projectStorage bool
 	server         *broker.Service
 	net            netState

@@ -1,0 +1,111 @@
+// T-156. Exercise read-only shared chat using the real window assets.
+const {strict: assert} = require('node:assert');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const assets = path.resolve(__dirname, '../internal/localui/assets');
+
+(async () => {
+  const engine = process.env.BROWSER_ENGINE || 'chromium';
+  const browser = await playwright[engine].launch({headless: true});
+  try {
+    const page = await browser.newPage({viewport: {width: 1200, height: 760}, locale: 'ru'});
+    page.setDefaultTimeout(9000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const at = new Date().toISOString();
+    const task = {id: 'shared', project: 'Game', title: 'Чат в сети', agent: 'codex', state: 'running',
+      chat: true, created_at: at};
+    const legacy = {...task, id: 'legacy', title: 'Старый клиент', chat: undefined, report: 'Короткий отчёт'};
+    const peer = {peer: 'origin', name: 'Источник', age: 0, tasks: [task, legacy]};
+    const part = (n, text = 'Сообщение ' + n) => ({key: String(n), message: n,
+      item: {kind: 'text', author: 'worker', text, at}});
+    const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
+    let updated = false, failOlder = true;
+    const requests = [];
+    await page.route('http://127.0.0.1:18735/**', async route => {
+      const url = new URL(route.request().url());
+      const pathname = url.pathname;
+      if (pathname === '/api/shared-task-chat') {
+        const q = Object.fromEntries(url.searchParams);
+        requests.push(q);
+        assert.equal(q.peer, peer.peer);
+        assert.equal(q.task, task.id);
+        if (q.before) {
+          await new Promise(resolve => setTimeout(resolve, 300));
+          if (failOlder) {
+            failOlder = false;
+            return route.fulfill({json: {state: 'timeout'}});
+          }
+          assert.equal(q.before, '10.9');
+          return route.fulfill({json: {state: 'ready', start: 0, parts: parts(0, 10)}});
+        }
+        if (q.known) {
+          if (!updated || q.known === 'v2') return route.fulfill({json: {state: 'unchanged'}});
+          assert.equal(q.after, '29.28');
+          return route.fulfill({json: {state: 'ready', start: 29, previous: '28', before: '29.28',
+            after: '29.28', known: 'v2', parts: [{...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
+        }
+        return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
+          after: '29.28', known: 'v1', parts: parts(10, 30)}});
+      }
+      const api = {
+        '/api/window': {project: 'Game', projects: [{name: 'Game'}], folder: '/fictional/Game',
+          tasks: [], agents: [], shared: [peer], tasks_enabled: true, computer_name: 'Наблюдатель'},
+        '/api/onboarding': {pending: false},
+        '/api/client-info': {client: 'running', outdated: false},
+        '/api/server': {host: {running: false}, member: {connected: true},
+          peers: [{id: peer.peer, name: peer.name, age: 0, agents: []}], updates: []},
+        '/api/project-activity': {project: 'Game'},
+        '/api/discovery': {agents: []},
+        '/api/machine-order': {order: []},
+      };
+      if (pathname.startsWith('/api/')) return route.fulfill({json: api[pathname] || {ok: true}});
+      const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
+      if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) {
+        return route.fulfill({status: 404, body: ''});
+      }
+      let body = await fs.readFile(path.join(assets, filename), 'utf8');
+      if (filename === 'index.html') body = body.replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"');
+      return route.fulfill({body, contentType: filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
+    });
+    await page.goto('http://127.0.0.1:18735/#fixture');
+    const row = title => page.locator('.am-sidebar-task, #task-list .am-task').filter({hasText: title});
+    await row(task.title).click();
+    const thread = page.locator('#thread');
+    const message = text => thread.getByText(text, {exact: true});
+    await message('Сообщение 29').waitFor();
+    assert.equal(await message('Сообщение 0').count(), 0);
+    assert.equal(await page.locator('#compose').isVisible(), false);
+    assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop < 2));
+    await thread.evaluate(node => { node.scrollTop = 0; });
+    await thread.getByRole('status', {name: 'Загружаем переписку…'}).waitFor();
+    await message('Компьютер-источник не ответил').waitFor();
+    const retry = thread.getByRole('button', {name: 'Повторить'});
+    const anchor = message('Сообщение 10');
+    const anchorY = (await anchor.boundingBox()).y;
+    const anchorNode = await anchor.elementHandle();
+    await retry.click();
+    await message('Сообщение 0').waitFor();
+    assert.ok(Math.abs((await anchor.boundingBox()).y - anchorY) < 32, 'the reading position moved');
+    assert.equal(await anchorNode.evaluate(node => node.isConnected), true);
+    assert.equal(await retry.count(), 0);
+    assert.equal(await thread.getByRole('button', {name: 'Загрузить предыдущие сообщения'}).count(), 0);
+    updated = true;
+    await message('Обновлённый ответ').waitFor();
+    assert.equal(await message('Сообщение 29').count(), 0);
+    assert.equal(await message('Сообщение 0').count(), 1);
+    assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop > 40));
+    await page.locator('#to-bottom').click();
+    await page.waitForFunction(() => { const n = document.querySelector('#thread'); return n.scrollHeight - n.clientHeight - n.scrollTop < 2; });
+    await row(legacy.title).click();
+    await message(legacy.report).waitFor();
+    const sent = requests.length;
+    await page.waitForTimeout(4000);
+    assert.equal(requests.length, sent);
+    assert.deepEqual(errors, []);
+    console.log(engine + ': tail, scroll pagination, retry, stable reading position, live suffix, and legacy summary');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

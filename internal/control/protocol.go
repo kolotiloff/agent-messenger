@@ -178,7 +178,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "window-changes" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" || request.Cmd == "codex-composer-commands" {
+			if request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" || request.Cmd == "codex-composer-commands" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -623,6 +623,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "shared-task-chat":
+		h, ok := handler.(interface {
+			SharedTaskChat(context.Context, string, string, string, string, string) (core.SharedChatPage, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		page, err := h.SharedTaskChat(ctx, request.Computer, request.MessageID, request.Before, request.Confirmation, request.Text)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(page)
+		if err != nil {
+			return Response{Error: "view unavailable"}
+		}
+		return Response{OK: true, Overview: raw}
 	case "task-metadata", "task-metadata-status":
 		h, ok := handler.(interface {
 			RequestTaskEdit(core.TaskEdit) (core.TaskEditStatus, error)
