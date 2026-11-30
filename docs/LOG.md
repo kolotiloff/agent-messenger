@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-126 — Shorten the lost-contact task caption
+
+Codex shortened the status for own remote tasks and tasks shared by another computer. The tooltip retains the contact details. [PR 304](https://github.com/kolotiloff/kotel/pull/304).
+
 ## 2026-11-30 — T-156, T-401 — Open shared chats and mark continued assignments
 
 Recognized a coordinator that continued an existing assignment and followed up. Hid the composer while opening a shared chat and applied the standard composer styling after a confirmed first page. Chromium and WebKit covered startup timeout, manual retry, pagination and a confirmed empty transcript. The transport check exercised a source using a delayed TLS connection to its broker. Physical device acceptance remains open.

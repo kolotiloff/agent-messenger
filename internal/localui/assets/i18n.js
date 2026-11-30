@@ -534,7 +534,7 @@
   ', без «Любых команд»':', without «Any commands»',
   'Kotel запущен из песочницы агента':'Kotel was started inside an agent sandbox',
   'Исполнители унаследуют её: без сети и без части папок, даже с «Любыми командами». Закройте Kotel полностью и откройте его снова сами, не из агента.':'Workers inherit it: no network and only some folders, even with «Any commands». Quit Kotel fully and open it again yourself, not from an agent.',
-  'Связь потеряна, исход неизвестен':'Contact lost, outcome unknown',
+  'Связь потеряна':'Contact lost',
   '» не на связи с ':'» offline since ',
   '» больше нет в сети':'» is no longer in the network',
   'Обновление уже запрошено':'Update already requested',

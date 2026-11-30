@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-126 uses the short lost-contact caption for own remote tasks and tasks shared by another computer. The task row still shows the last contact time or missing computer in its tooltip.
+
 T-401 recognizes coordinator chats that continue existing assignments and then follow up. T-156 hides the shared composer until the first transcript page arrives, including after a timeout, and uses the local composer's field styling after it opens. The shared read allows more time for a broker response, including a source that opens a fresh TLS connection. Chromium and WebKit exercised startup, timeout and retry; physical peer acceptance remains open.
 
 T-344 keeps the sending and unconfirmed delivery captions at the right edge of the outgoing bubble. T-371 removes final periods from compact task edit notices. The same convention applies to action feedback and composer statuses. Chromium and WebKit fixtures checked delivery, task edit notices and stop feedback. The changes are queued for the next functional release.

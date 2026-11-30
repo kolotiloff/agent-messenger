@@ -585,7 +585,7 @@
     const end=t.finished_at||t.updated_at,from=taskStart(t);
     // T-126: an open task on a computer this one lost contact with.
     if(t.remote?.lost&&!t.remote.from&&activeStates.includes(t.state))
-      return [tr('Связь потеряна, исход неизвестен'),'am-muted',t.remote.last_seen?'«'+t.remote.name+tr('» не на связи с ')+stamp(t.remote.last_seen):'«'+t.remote.name+tr('» больше нет в сети')];
+      return [tr('Связь потеряна'),'am-muted',t.remote.last_seen?'«'+t.remote.name+tr('» не на связи с ')+stamp(t.remote.last_seen):'«'+t.remote.name+tr('» больше нет в сети')];
     if(activeStates.includes(t.state)&&stopProgress(t)){
       if(t.remote?.silent)return [tr('Остановка не подтверждена'),'am-status-wait'];
       return [tr('Остановка запрошена'),'am-status-wait'];
@@ -612,12 +612,12 @@
     return [t.state,'am-muted'];
   }
   // T-131: another computer's task is known only from that computer's
-  // reports. While it is out of contact, an open task's last state is
-  // stale: say that its outcome is unknown instead of «Работает 10 ч».
+  // reports. While it is out of contact, show the connection status
+  // because an open task's last state is stale.
   function sharedStatus(t,p){
     if(sharedLost(t,p)){
       const since=p.age>=0?stamp(new Date(Date.now()-p.age*1000).toISOString()):'';
-      return [tr('Связь потеряна, исход неизвестен'),'am-muted',since?'«'+p.name+tr('» не на связи с ')+since:'«'+p.name+tr('» больше нет в сети')];
+      return [tr('Связь потеряна'),'am-muted',since?'«'+p.name+tr('» не на связи с ')+since:'«'+p.name+tr('» больше нет в сети')];
     }
     return taskStatus(sharedDisplayTask(t));
   }
