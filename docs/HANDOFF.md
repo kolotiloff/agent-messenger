@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-404 adds a delete action beside Copy on the owner's queued messages. Local removal and claiming the message for a run share the queue transaction. A paired computer must acknowledge that it queued the note before the action appears. The sender keeps the message visible until that computer confirms deletion. The local preview and model-free checks cover the action and its race with delivery. Installed and physical two-computer acceptance are pending.
+T-404 puts a close button at the top right of the delivery caption on the owner's queued messages. The button stays visible with a transparent background until hovered. Local removal and claiming the message for a run share the queue transaction. A paired computer must acknowledge that it queued the note before the action appears. The sender keeps the message visible until that computer confirms deletion. The local preview and model-free checks cover the action and its race with delivery. Installed and physical two-computer acceptance are pending.
 
 [Kotel 1.0.17, build 204](https://github.com/kolotiloff/kotel/releases/tag/v1.0.17-preview.204) is public. The signed [release run 124](https://github.com/kolotiloff/kotel/actions/runs/46334831601) used source `6a847a3b7503011f7034990e33aafcd956d733e9`, exercised the upgrade from build 203 on all five native runners and verified the public update channel for all five targets. The release source passed the full local macOS checks and the focused chat work fixture in Chromium and WebKit.
 

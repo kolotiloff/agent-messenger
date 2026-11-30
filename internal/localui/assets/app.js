@@ -5195,14 +5195,7 @@
     if(!delivery||!updated||!(previous.firstElementChild.isEqualNode(next.firstElementChild)||
        window.taskFiles?.sameHTMLPreviewContent(previous.firstElementChild,next.firstElementChild))||
        previous.querySelector('time')?.dateTime!==next.querySelector('time')?.dateTime)return false;
-    if(delivery.textContent!==updated.textContent)delivery.textContent=updated.textContent;
-    if(delivery.className!==updated.className)delivery.className=updated.className;
-    if(delivery.title!==updated.title)delivery.title=updated.title;
-    const remove=previous.querySelector('[data-delete-note]'),newRemove=next.querySelector('[data-delete-note]');
-    if(remove?.dataset.deleteNote!==newRemove?.dataset.deleteNote){
-      remove?.remove();
-      if(newRemove)previous.querySelector('.am-message-actions')?.append(newRemove);
-    }
+    if(!delivery.isEqualNode(updated))delivery.replaceWith(updated);
     return true;
   }
   function renderFeed(t){
@@ -5354,10 +5347,25 @@
       }
       return author;
     };
-    const appendDelivery=(group,[caption,style],actions)=>{
+    const appendDelivery=(group,[caption,style],actions,deletableNote)=>{
       const footer=el('div',undefined,'am-message-delivery-footer');
-      const label=el('span',caption,'am-chat-status am-message-delivery '+style);
+      const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
       label.title=caption;
+      if(deletableNote&&online){
+        const remove=el('button',undefined,'am-icon-btn am-close-x');remove.type='button';
+        const title=tr('Удалить сообщение');
+        remove.title=title;remove.setAttribute('aria-label',title);
+        remove.dataset.deleteNote=deletableNote;
+        remove.append(svgIcon(closeIconPaths));
+        remove.addEventListener('click',()=>askConfirm(tr('Удалить сообщение?'),
+          tr('Сообщение будет удалено, если исполнитель ещё не забрал его из очереди.'),tr('Удалить'),async()=>{
+            try{await postAPI('/api/task-note-delete',{task:t.id,note:deletableNote});}
+            finally{if(selectedTask===t.id)await loadFeed(true);}
+          }));
+        label.append(el('span',caption),remove);
+      }else{
+        label.textContent=caption;
+      }
       footer.append(label);
       if(actions)footer.append(actions);
       group.classList.add('am-message-with-delivery');
@@ -5396,24 +5404,11 @@
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(deletableNote&&online){
-          const remove=el('button',undefined,'am-quiet-button');remove.type='button';
-          const label=tr('Удалить сообщение');
-          remove.title=label;remove.setAttribute('aria-label',label);
-          remove.dataset.deleteNote=deletableNote;
-          remove.append(svgIcon(['M4 7h16M9 7V4h6v3','M6 7l1 13h10l1-13M10 10v7m4-7v7']));
-          remove.addEventListener('click',()=>askConfirm(tr('Удалить сообщение?'),
-            tr('Сообщение будет удалено, если исполнитель ещё не забрал его из очереди.'),tr('Удалить'),async()=>{
-              try{await postAPI('/api/task-note-delete',{task:t.id,note:deletableNote});}
-              finally{if(selectedTask===t.id)await loadFeed(true);}
-            }));
-          actions.append(remove);
-        }
-        if(delivery)appendDelivery(group,delivery,actions);
+        if(delivery)appendDelivery(group,delivery,actions,deletableNote);
         else group.append(actions);
       }else{
         meta.append(time);
-        if(delivery)appendDelivery(group,delivery);
+        if(delivery)appendDelivery(group,delivery,null,deletableNote);
       }
     };
     const reportFiles=taskFileSource(t);

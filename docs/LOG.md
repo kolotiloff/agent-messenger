@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-404 — Align the close button at the top right of the delivery caption
+
+Moved withdrawal to the shared close icon to the right of the queue caption, aligned with its top edge. The icon stays visible and the button background appears on hover. The browser fixture checks the alignment, hover, and queue transitions. A 1280-pixel running preview shows the placement with a wrapped caption.
+
 ## 2026-11-29 — T-404 — Withdraw queued owner messages
 
 Added the delete action to the message footer and implemented atomic withdrawal from the local executor queue. Paired stores acknowledge both queueing and deletion. Model-free fixtures cover both database layouts, the delivery race and a broker refusal. Chromium and WebKit verify confirmation, waiting feedback and retention of the copy action. The installed app and a physical pair have yet to be tested.

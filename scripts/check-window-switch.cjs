@@ -401,7 +401,27 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await deleteButton.count(), 0, 'no delete action before the remote queue acknowledges a note');
       queued.state = 'queued_remote';
       queued.deletable_note = 'queued-note';
-      await queuedMessage.getByText(queued.text).hover();
+      await deleteButton.waitFor();
+      const placement = await deleteButton.evaluate(button => {
+        const caption = button.previousElementSibling.getBoundingClientRect();
+        const icon = button.getBoundingClientRect();
+        return {
+          gap: icon.left - caption.right,
+          topOffset: icon.top - caption.top,
+          glyph: button.querySelector('path').getAttribute('d'),
+          outsideHoverActions: !button.closest('.am-message-actions'),
+        };
+      });
+      assert(placement.outsideHoverActions, 'the close button is part of the status');
+      assert(Math.abs(placement.topOffset) <= 1 && placement.gap >= 0 && placement.gap <= 8, 'the close button is at the top right of the status: '+JSON.stringify(placement));
+      assert.equal(placement.glyph, 'M6 6l12 12M18 6L6 18', 'use the shared close icon');
+      const buttonBackground = () => deleteButton.evaluate(button => getComputedStyle(button).backgroundColor);
+      const clearBackground = await buttonBackground();
+      assert.equal(clearBackground, 'rgba(0, 0, 0, 0)', 'the close button starts without a fill');
+      await deleteButton.hover();
+      assert.notEqual(await buttonBackground(), clearBackground, 'hover highlights the close button');
+      await page.mouse.move(0, 0);
+      assert.equal(await buttonBackground(), clearBackground, 'the highlight clears on mouse leave');
       await deleteButton.click();
       const confirmation = page.getByRole('alertdialog', {name: 'Удалить сообщение?'});
       await confirmation.getByRole('button', {name: 'Отмена', exact: true}).click();
