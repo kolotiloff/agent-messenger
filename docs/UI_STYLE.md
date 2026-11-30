@@ -39,6 +39,8 @@ The reply footer aligns the cap-height center of its selected-font labels with t
 
 Start the scrolling conversation below its tab. Center the date as the first item in the thread, with one region gap plus one control gap both above the date and before the opening message. If a resize would leave the opening date clipped while the thread follows the end, show the opening in full.
 
+Older history uses the muted 16 px activity mark inside the scrolling thread. Center it between two copies of the outgoing-message gap. The first-reply and thinking captions use the same rotating mark with the standard control gap. Respect reduced motion.
+
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 
 ## Radii
@@ -87,6 +89,10 @@ Use adjacent 24 px buttons in every message action row. Leave 8 px between the t
 - Status texts: `.am-status-good/-bad/-run/-wait`; dots: `.am-dot-run/-idle/-offline`.
 
 Window-wide connectivity and launch warnings use the floating notification cards. The cards do not add space above the conversation tabs.
+
+## Tooltips
+
+Use the compact Statistics tooltip for window hints, including buttons, clipped labels, task metadata and paths. Use the borderless theme surface, small radius and compact type from D-294 and D-295. The shared component supplies placement, hover delay and keyboard focus behavior.
 
 ## Checking a change
 

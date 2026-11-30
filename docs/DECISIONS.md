@@ -1279,3 +1279,23 @@ A member may request the ordered first inbox batch in its authenticated watch. T
 When the oldest queued operation is ready, the sender may include up to seven following operations for that recipient. It sends a lone operation immediately. Each broker insert checks membership and quotas, commits separately, and wakes the recipient. A response acknowledges the exact stored prefix. The sender removes only that prefix from its local queue. On a lost response the sender uses the original operation identities and the recipient applies each effect once. A legacy broker accepts the single-operation protocol. The executor continues to verify the final report through its ordinary run checks.
 
 A compatible broker stamps inbox responses with its current time. A recipient calculates the age of a read request from that stamp and its broker-assigned enqueue time, then tracks elapsed time locally. A legacy response retains the previous wall-clock calculation.
+
+## D-319 — Mark the executor's open owner question (T-411)
+
+Use the existing waiting color and the caption “Waiting for a reply” on the open owner question. Show a neutral question label in history after the answer. Keep the audience explanation in coordinator-assigned chats.
+
+## D-320 — Keep the microphone icon throughout dictation (T-412)
+
+Use the existing blue accent while the composer microphone is pressed. Restore the ordinary icon styling when the recording stops and show recognition progress in the field. Reserve the microphone slot in visible native composers when dictation is unavailable or the selected chat is loading. Use the disabled button styling in those states.
+
+## D-321 — Load earlier messages after scrolling past the start (T-413)
+
+Show no history loading control on opening a chat. For a chat with earlier pages, start a read after an explicit upward gesture at the top, including when the page fits. Center the muted activity mark within the scrolling thread, with equal gaps above and below that match outgoing-message spacing in the desktop layout. Use the same rotating mark next to the first-reply and thinking captions. Keep the explicit retry on an older shared page failure.
+
+## D-322 — Describe why a chat could not continue (T-415)
+
+Show the active-writer conflict as an occupied session. If identity verification fails without a more specific reason, say that Kotel could not verify the session. Show localized outcome and reason text in the chat and leave the original provider diagnostics in the recorded run.
+
+## D-323 — Use the Statistics tooltip surface throughout the window (T-416)
+
+Route app-authored hover hints through the existing compact Statistics tooltip. Keep its theme tokens, delay, and keyboard behavior. Native operating-system surfaces retain their own tooltip handling.

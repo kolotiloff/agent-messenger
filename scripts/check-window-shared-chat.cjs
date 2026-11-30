@@ -118,6 +118,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       };
       if (pathname.startsWith('/api/')) return route.fulfill({json: api[pathname] || {ok: true}});
       const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
+      if (filename === 'activity-mark.png') return route.fulfill({contentType:'image/png',body:await fs.readFile(path.join(assets,filename))});
       if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) {
         return route.fulfill({status: 404, body: ''});
       }
@@ -155,7 +156,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await page.locator('#compose').isVisible(), false);
     assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop < 2));
     await thread.evaluate(node => { node.scrollTop = 0; });
-    await thread.getByRole('status', {name: 'Загружаем предыдущие сообщения…'}).waitFor();
+    const olderLoading = thread.getByRole('status', {name:'Загружаем предыдущие сообщения…'});
+    assert.equal(await olderLoading.count(),0);
+    await thread.evaluate(node => node.dispatchEvent(new WheelEvent('wheel', {deltaY:-64})));
+    await olderLoading.waitFor();
+    assert.equal(await olderLoading.locator('.am-activity-mark').isVisible(),true);
     await message('Нет ответа от ПК-2').waitFor();
     assert.equal(await composer.isVisible(), true, 'a failed older page keeps the loaded chat writable');
     const anchor = message('Сообщение 10');

@@ -2,6 +2,22 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-412 / T-413 — Stable composer and history retry
+
+Codex kept the disabled microphone visible while the next conversation loads and restored dictation when a writable composer returns. Retrying an older shared page preserves the reading position through the change from the error row to the loader.
+
+## 2026-11-30 — T-413 / T-415 / T-416 — Activity mark, failures, and tooltips
+
+Codex reused the approved muted activity mark from the earlier preview for older history, first-reply wait, and thinking. The chat now explains an occupied provider session and keeps the raw output in the recorded run. The Statistics tooltip also serves app-authored hints on plain text.
+
+## 2026-11-30 — T-412 / T-413 — Dictation and scrolling history
+
+Codex kept the microphone icon during recording and restored its idle styling immediately on stop. Older history loads after an upward gesture with the application icon inside the thread. Chromium and WebKit checked the composer toggle and both older-history paths. The first-run managed profile default is tracked separately.
+
+## 2026-11-30 — T-411 — Mark the executor's open question
+
+Codex updated the waiting caption and verified the transition after an answer in Chromium and WebKit, in both themes. Read-only investigation found an identical public reply and recorded owner question in the same turn, plus a subsequent provider writer conflict during resume.
+
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
 Combined the latency work with the remote chat and status, notification settings and activity icon changes from PRs 304–306.

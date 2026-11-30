@@ -8,6 +8,12 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-415 shows a localized reason for an occupied Codex session and leaves raw diagnostics in the stored run. T-416 uses the compact Statistics tooltip for app window hints. T-417 tracks the outgoing status proposal, and T-418 tracks the duplicate question rendering.
+
+T-412 keeps the microphone icon in both native composers, reserves its slot during a chat switch, and applies the blue pressed style during recording and preparation. T-413 loads older pages on an upward gesture in own and shared chats, with the centered muted activity mark and equal spacing. Waiting for the first reply and thinking share that mark. The runtime and installed profiles were left as found. T-414 tracks a managed history default for first-time setup.
+
+T-411 shows the yellow “Waiting for a reply” caption on the executor’s open owner question. Once answered, it becomes a neutral historical question label. A duplicate question was traced to identical public and recorded question text from one run. The merge still needs a separate fix.
+
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.
 
 T-406 forwards a contiguous burst of committed operations to the same recipient in one request, up to eight at a time. The oldest available operation leaves immediately. T-156 prepares recent finished transcripts while the source is idle and uses the broker clock to calculate mailbox age. The [remote-turn and archive measurements](reports/2026-11-30-transcript-latency.md#remote-cli-replies-through-a-separate-broker) distinguish worker entry, first public text and verified completion. Old and new broker binaries were exercised through an isolated upgrade and rollback with pending mail. Real remote CLI and signed-client acceptance remain open.

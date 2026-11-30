@@ -33,7 +33,7 @@ const shots = process.env.SCREENSHOT_DIR;
       let firstRun = false, desktopPreview = false, folder = '', modelReady = false;
       let draftStart, draftPosts = 0;
       let draftMessage = 'Первая задача';
-      let archivedFeed, archivedReply;
+      let archivedFeed, archivedReply, releaseOlder;
       let archivePosts = 0;
       let deletePosts = 0, steerPosts = 0;
       let liveChunks = [], newTask, newTaskItems = [], draftProjectReady = false;
@@ -110,7 +110,14 @@ const shots = process.env.SCREENSHOT_DIR;
           ]}});
           if (id === 'archive-1' && archivedFeed) await archivedFeed;
           const row = Object.values(tasks).flat().find(t => t.id === id);
-          return route.fulfill({json: {task: row, items: [
+          const paged = id === 'archive-1' && url.searchParams.has('history');
+          if (paged && url.searchParams.has('before')) {
+            await new Promise(resolve => { releaseOlder = resolve; });
+            return route.fulfill({json:{task:row, history_version:'v1', items:[
+              {kind:'task', author:'owner', text:'Начало архивной переписки.', at:began},
+            ]}});
+          }
+          return route.fulfill({json: {task: row, ...(paged ? {history_version:'v1', history_before:'older', owner_thread:true} : {}), items: [
             {kind: 'task', author: id === 'live' ? 'owner' : 'coordinator', text: id === 'live' ? 'Ты координатор проекта. Задача: ' + row.title : 'Задача: ' + row.title, at: began, sender_agent: 'codex'},
             ...(id === 'live' ? [{kind: 'accepted', text: 'ПК-1', at: began}] : []),
             {kind: 'text', text: 'Работаю над задачей.', at: began, run: 1},
@@ -132,13 +139,14 @@ const shots = process.env.SCREENSHOT_DIR;
         if (url.pathname === '/blank') return route.fulfill({body: '', contentType: 'text/html'});
         const filename = ['/', '/task-pane'].includes(url.pathname) ? 'index.html'
           : url.pathname === '/html-preview' ? 'html-preview.html' : url.pathname.slice(1);
-        if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html'].includes(filename)) return route.fulfill({status: 404, body: ''});
+        if (filename === 'activity-mark.png') return route.fulfill({contentType:'image/png',body:await fs.readFile(path.join(assets,filename))});
+        if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html', 'icon.svg'].includes(filename)) return route.fulfill({status: 404, body: ''});
         const source = await fs.readFile(path.join(assets, filename), 'utf8');
         const body = (firstRun || desktopPreview) && filename === 'index.html'
           ? source.replace('<body>', '<body class="am-mac-titlebar">')
               .replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"') : source;
         await route.fulfill({body, contentType:
-          filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
+          filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : filename.endsWith('.svg') ? 'image/svg+xml' : 'text/html'});
       });
       // Record every welcome that is ever attached to the conversation pane.
       await page.addInitScript(() => {
@@ -177,12 +185,17 @@ const shots = process.env.SCREENSHOT_DIR;
       };
 
       // A slow switch keeps the old conversation on screen until the feed is ready.
+      const mic = page.locator('#compose .am-dictation-button');
+      await page.evaluate(() => window.messengerDictationModels({supported:true, enabled:true, ready:true, models:[]}));
+      assert.equal(await mic.isEnabled(), true);
       windowDelay = 700; feedDelay = 700;
       await page.evaluate(() => { window.welcomeSeen = 0; });
       await select('Site');
       await page.waitForFunction(() => document.querySelector('#thread').getAttribute('aria-busy') === 'true');
       assert.equal(await page.locator('#thread').getByText('Задача: Проверить сборку сцены').count(), 1);
       assert.equal(await page.locator('#thread .am-pane-loading').count(), 0);
+      assert.equal(await mic.isVisible(), true, 'the microphone retains its slot while the next chat loads');
+      assert.equal(await mic.isDisabled(), true, 'dictation cannot start in the old chat during a switch');
       if (shots) await page.screenshot({path: path.join(shots, `switch-pending-${scheme}.png`)});
       await page.locator('#thread').getByText('Задача: Собрать страницу загрузки').waitFor();
       assert.equal(await page.evaluate(() => window.welcomeSeen), 0, 'welcome flashed during a slow switch');
@@ -191,6 +204,7 @@ const shots = process.env.SCREENSHOT_DIR;
       windowDelay = 0; feedDelay = 0;
       await select('Frame');
       await page.locator('#thread').getByText('Задача: Проверить сборку сцены').waitFor();
+      assert.equal(await mic.isEnabled(), true, 'the microphone is enabled again in a writable chat');
       assert.equal(await page.evaluate(() => window.welcomeSeen), 0, 'welcome flashed during a fast switch');
       if (shots) await page.screenshot({path: path.join(shots, `switch-task-${scheme}.png`)});
 
@@ -338,6 +352,71 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await deliveryCaption.isVisible(), true);
       assert.equal(await thread.locator('.am-outgoing .am-chat-status').count(), 0);
       assert.equal(await thread.getByText('Ответ записан. Исполнитель продолжит в той же сессии.', {exact: true}).count(), 0);
+      const ownerQuestion = {kind:'question', audience:'owner', verified:true, text:'Проверить также Windows?', at:chunkAt, run:1};
+      liveChunks.push(ownerQuestion);
+      tasks.Frame[0].state = 'waiting_owner';
+      await page.evaluate(() => window.messengerRefresh());
+      const openQuestion = thread.locator('.am-chat-status.am-status-wait').getByText('Ожидает ответа', {exact:true});
+      await openQuestion.waitFor();
+      const questionColor = await openQuestion.evaluate(node => getComputedStyle(node).color);
+      const waitColor = await openQuestion.evaluate(node => {
+        const reference = document.createElement('span');
+        reference.style.color = 'var(--am-wait)';
+        node.append(reference);
+        const color = getComputedStyle(reference).color;
+        reference.remove();
+        return color;
+      });
+      assert.equal(questionColor, waitColor);
+      assert.equal(await thread.locator('.am-turn-progress').count(), 0);
+      liveChunks.push({kind:'answer', author:'owner', text:'Да, проверь Windows.', at:followupAt, run:2});
+      tasks.Frame[0].state = 'running';
+      await page.evaluate(() => window.messengerRefresh());
+      await thread.getByText('Вопрос исполнителя', {exact:true}).waitFor();
+      assert.equal(await openQuestion.count(), 0);
+      const unverified = 'the agent answered in a different conversation than the one Messenger started';
+      liveChunks.push(
+        {kind:'outcome',state:'failed',run:2,at:chunkAt,text:unverified},
+        {kind:'outcome',state:'failed',run:3,at:chunkAt,text:unverified+'; CLI error output: \u001b[31mERROR\u001b[0m thread-store conflict: thread [id] already has an active writer'},
+      );
+      await page.evaluate(() => window.messengerRefresh());
+      await thread.getByText('Сессия Codex уже используется в другом окне или процессе',{exact:true}).waitFor();
+      assert.equal(await thread.getByText('Не удалось продолжить чат',{exact:true}).count(),1);
+      assert.equal(await thread.getByText('Kotel не смог подтвердить сессию агента',{exact:true}).count(),1);
+      assert.doesNotMatch(await thread.innerText(),/CLI error output|thread-store conflict|\u001b/);
+      if (shots) {
+        for (const [kind, label] of [['busy', 'Сессия Codex уже используется'], ['unverified', 'Kotel не смог подтвердить']]) {
+          await thread.locator('.am-status-outcome').filter({hasText:label})
+            .screenshot({path:path.join(shots,`chat-error-${kind}-${scheme}.png`)});
+        }
+      }
+      liveChunks.splice(-4);
+      await page.evaluate(() => window.messengerRefresh());
+      await waiting.waitFor();
+      assert.equal(await thread.locator('.am-turn-progress .am-activity-mark').count(),1);
+      const tooltip = page.locator('.am-button-tooltip:popover-open');
+      const tooltipSurface = () => tooltip.evaluate(node => {
+        const style=getComputedStyle(node);
+        return [style.backgroundColor,style.borderRadius,style.boxShadow,style.fontSize,style.padding];
+      });
+      await page.locator('#stats-open').hover();
+      await tooltip.getByText('Статистика',{exact:true}).waitFor();
+      const statsTooltip = await tooltipSurface();
+      if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-stats-${scheme}.png`)});
+      await page.mouse.move(1,1);
+      const taskMeta = page.locator('#machines .am-sidebar-task').filter({hasText:'Текущий чат'}).locator('.am-sidebar-task-meta');
+      const metadataHint = await taskMeta.getAttribute('title');
+      assert(metadataHint);
+      await taskMeta.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true})));
+      await tooltip.getByText(metadataHint,{exact:true}).waitFor();
+      assert.deepEqual(await tooltipSurface(),statsTooltip);
+      if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-task-${scheme}.png`)});
+      assert.equal(await taskMeta.getAttribute('title'),'');
+      await taskMeta.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerout',{
+        pointerType:'mouse',bubbles:true,relatedTarget:document.body,
+      })));
+      assert.equal(await tooltip.count(),0);
+      assert.equal(await taskMeta.getAttribute('title'),metadataHint);
       const idleWidths = await chatWidths();
       await current.hover();
       assert.equal(await opacity(outgoingActions), '1');
@@ -382,6 +461,9 @@ const shots = process.env.SCREENSHOT_DIR;
       liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
       const thinking = thread.getByRole('status').filter({hasText: 'Думаю'});
       await thinking.locator('.am-activity-sweep').waitFor();
+      const thoughtMark = thinking.locator('.am-activity-mark');
+      assert.equal(await thoughtMark.isVisible(),true);
+      assert.match(await thoughtMark.evaluate(node=>getComputedStyle(node).maskImage),/activity-mark\.png/);
       const coordinatorMark = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).getByRole('img', {name: 'Координатор'});
       await coordinatorMark.waitFor();
       assert(await coordinatorMark.evaluate(node => node.nextElementSibling?.matches('.am-provider-icon')));
@@ -703,6 +785,28 @@ const shots = process.env.SCREENSHOT_DIR;
       const own = page.locator('[data-task-pane="archive-1"]').frameLocator('iframe');
       await own.getByText('Задача: Мой архивный чат', {exact: true}).waitFor();
       await assertAtEnd(own.locator('#thread'), 'the prefetched archive pane appears at the end');
+      const archiveThread = own.locator('#thread');
+      const historyLoader = archiveThread.getByRole('status', {name:'Загружаем предыдущие сообщения…'});
+      assert.equal(await archiveThread.getByRole('button', {name:'Загрузить предыдущие сообщения'}).count(), 0);
+      await archiveThread.evaluate(node => { node.scrollTop = 0; });
+      assert.equal(await historyLoader.count(), 0);
+      await archiveThread.evaluate(node => node.dispatchEvent(new WheelEvent('wheel', {deltaY:-12})));
+      assert.equal(await historyLoader.count(), 0);
+      await archiveThread.evaluate(node => node.dispatchEvent(new WheelEvent('wheel', {deltaY:-48})));
+      await historyLoader.waitFor();
+      const historyMark = historyLoader.locator('.am-activity-mark');
+      assert.match(await historyMark.evaluate(node=>getComputedStyle(node).maskImage),/activity-mark\.png/);
+      assert.equal(await historyMark.evaluate(node=>getComputedStyle(node).animationName),'am-spin');
+      const gaps = await historyLoader.evaluate(loader => {
+        const thread = loader.parentElement;
+        return [loader.getBoundingClientRect().top - thread.getBoundingClientRect().top,
+          loader.nextElementSibling.getBoundingClientRect().top - loader.getBoundingClientRect().bottom];
+      });
+      assert.deepEqual(gaps,[48,48]);
+      if (shots) await archiveThread.screenshot({path:path.join(shots,`chat-history-loading-${scheme}.png`)});
+      releaseOlder();
+      await archiveThread.getByText('Начало архивной переписки.', {exact:true}).waitFor();
+      await historyLoader.waitFor({state:'detached'});
       const inPane=own.locator('.am-message-group').filter({hasText:'Уточнение владельца.'});
       await inPane.getByText('Уточнение владельца.').hover();
       assert.equal(await opacity(inPane.locator('.am-message-actions')),'1','hover also works in a separate chat pane');

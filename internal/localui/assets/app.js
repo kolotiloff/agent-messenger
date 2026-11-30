@@ -13,89 +13,92 @@
   if(window.amTransparentWindow)document.body.classList.add('am-transparent-window');
   if(window.webkit?.messageHandlers?.updates||window.amDesktop)document.body.classList.add('am-native');
   const $ = id => root.querySelector('#' + id);
-  const buttonTooltip=document.createElement('div');
-  buttonTooltip.className='am-button-tooltip';
-  buttonTooltip.setAttribute('popover','manual');
-  buttonTooltip.setAttribute('aria-hidden','true');
-  root.append(buttonTooltip);
-  let tooltipButton,tooltipTitle,tooltipTimer,lastTooltipAt=-Infinity;
+  const tooltip=document.createElement('div');
+  tooltip.className='am-button-tooltip';
+  tooltip.setAttribute('popover','manual');
+  tooltip.setAttribute('aria-hidden','true');
+  root.append(tooltip);
+  let tooltipAnchor,tooltipTitle,tooltipTimer,lastTooltipAt=-Infinity;
   const tooltipObserver=new MutationObserver(()=>{
-    if(!tooltipButton?.isConnected||!tooltipButton.getClientRects().length||tooltipButton.matches('[aria-haspopup][aria-expanded="true"]')){
-      hideButtonTooltip();return;
+    if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]')){
+      hideTooltip();return;
     }
-    const title=tooltipButton.getAttribute('title');
+    const title=tooltipAnchor.getAttribute('title');
     if(title==='')return;
     tooltipTitle=title;
-    if(!title){hideButtonTooltip();return;}
-    tooltipButton.setAttribute('title','');
-    if(buttonTooltip.matches(':popover-open'))showButtonTooltip();
+    if(!title){hideTooltip();return;}
+    tooltipAnchor.setAttribute('title','');
+    if(tooltip.matches(':popover-open'))showTooltip();
   });
-  function hideButtonTooltip(){
+  function hideTooltip(){
     clearTimeout(tooltipTimer);
     tooltipObserver.disconnect();
-    if(tooltipButton?.getAttribute('title')===''&&tooltipTitle!=null)tooltipButton.title=tooltipTitle;
-    tooltipButton=null;
+    if(tooltipAnchor?.getAttribute('title')===''&&tooltipTitle!=null)tooltipAnchor.setAttribute('title',tooltipTitle);
+    tooltipAnchor=null;
     tooltipTitle=null;
-    if(!buttonTooltip.matches(':popover-open'))return;
-    buttonTooltip.hidePopover();
+    if(!tooltip.matches(':popover-open'))return;
+    tooltip.hidePopover();
     lastTooltipAt=performance.now();
   }
-  function showButtonTooltip(){
-    if(!tooltipButton?.isConnected||!tooltipButton.getClientRects().length||tooltipButton.matches('[aria-haspopup][aria-expanded="true"]')){
-      hideButtonTooltip();return;
+  function showTooltip(){
+    if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]')){
+      hideTooltip();return;
     }
-    buttonTooltip.textContent=tooltipTitle;
-    if(!buttonTooltip.matches(':popover-open'))buttonTooltip.showPopover();
-    const anchor=tooltipButton.getBoundingClientRect(),tip=buttonTooltip.getBoundingClientRect();
-    const gap=parseFloat(getComputedStyle(buttonTooltip).paddingInlineStart);
+    tooltip.textContent=tooltipTitle;
+    if(!tooltip.matches(':popover-open'))tooltip.showPopover();
+    const anchor=tooltipAnchor.getBoundingClientRect(),tip=tooltip.getBoundingClientRect();
+    const gap=parseFloat(getComputedStyle(tooltip).paddingInlineStart);
     const left=anchor.left+(anchor.width-tip.width)/2;
-    buttonTooltip.style.left=Math.max(gap,Math.min(left,innerWidth-tip.width-gap))+'px';
-    buttonTooltip.style.top=(anchor.top>=tip.height+2*gap?anchor.top-tip.height-gap:anchor.bottom+gap)+'px';
+    tooltip.style.left=Math.max(gap,Math.min(left,innerWidth-tip.width-gap))+'px';
+    const top=anchor.top>=tip.height+2*gap?anchor.top-tip.height-gap:anchor.bottom+gap;
+    tooltip.style.top=Math.max(gap,Math.min(top,innerHeight-tip.height-gap))+'px';
   }
-  function queueButtonTooltip(target,immediate){
-    const button=target.closest('button,[role=button],[role=tab]');
-    if(button===tooltipButton){
-      if(immediate&&button){clearTimeout(tooltipTimer);showButtonTooltip();}
+  function queueTooltip(target,immediate){
+    const anchor=target.closest('[title]');
+    if(anchor===tooltipAnchor){
+      if(immediate&&anchor){clearTimeout(tooltipTimer);showTooltip();}
       return;
     }
-    hideButtonTooltip();
-    if(!button?.title||button.matches('[aria-haspopup][aria-expanded="true"]'))return;
-    tooltipButton=button;
-    tooltipTitle=button.title;
-    if(!button.hasAttribute('aria-label')&&!button.hasAttribute('aria-labelledby')&&!button.textContent.trim()){
-      button.setAttribute('aria-label',tooltipTitle);
+    hideTooltip();
+    const title=anchor?.getAttribute('title');
+    if(!title||anchor.matches('iframe,[aria-haspopup][aria-expanded="true"]'))return;
+    tooltipAnchor=anchor;
+    tooltipTitle=title;
+    if(anchor.matches('button,[role=button],[role=tab]')&&!anchor.hasAttribute('aria-label')&&
+       !anchor.hasAttribute('aria-labelledby')&&!anchor.textContent.trim()){
+      anchor.setAttribute('aria-label',tooltipTitle);
     }
     // An empty title suppresses the system tooltip, including inherited titles.
-    button.title='';
-    tooltipObserver.observe(button,{attributes:true,attributeFilter:['title','hidden','aria-expanded']});
-    for(let parent=button.parentElement;parent;parent=parent.parentElement){
+    anchor.setAttribute('title','');
+    tooltipObserver.observe(anchor,{attributes:true,attributeFilter:['title','hidden','aria-expanded']});
+    for(let parent=anchor.parentElement;parent;parent=parent.parentElement){
       tooltipObserver.observe(parent,{childList:true});
     }
-    if(immediate||performance.now()-lastTooltipAt<500)showButtonTooltip();
-    else tooltipTimer=setTimeout(showButtonTooltip,250);
+    if(immediate||performance.now()-lastTooltipAt<500)showTooltip();
+    else tooltipTimer=setTimeout(showTooltip,250);
   }
   root.addEventListener('pointerover',event=>{
-    if(event.pointerType==='mouse')queueButtonTooltip(event.target,false);
+    if(event.pointerType==='mouse')queueTooltip(event.target,false);
   });
   root.addEventListener('pointerout',event=>{
-    if(tooltipButton?.contains(event.target)&&!tooltipButton.contains(event.relatedTarget)&&!tooltipButton.matches(':focus-visible')){
-      hideButtonTooltip();
+    if(tooltipAnchor?.contains(event.target)&&!tooltipAnchor.contains(event.relatedTarget)&&!tooltipAnchor.matches(':focus-visible')){
+      hideTooltip();
     }
   });
   root.addEventListener('focusin',event=>{
     const target=event.target;
     if(target.matches(':focus-visible'))setTimeout(()=>{
-      if(document.activeElement===target&&target.matches(':focus-visible'))queueButtonTooltip(target,true);
+      if(document.activeElement===target&&target.matches(':focus-visible'))queueTooltip(target,true);
     },0);
   });
   root.addEventListener('focusout',event=>{
-    if(tooltipButton?.contains(event.target))hideButtonTooltip();
+    if(tooltipAnchor?.contains(event.target))hideTooltip();
   });
-  root.addEventListener('pointerdown',hideButtonTooltip,true);
-  document.addEventListener('keydown',event=>{if(event.key==='Escape')hideButtonTooltip();},true);
-  root.addEventListener('scroll',hideButtonTooltip,true);
-  window.addEventListener('resize',hideButtonTooltip);
-  window.addEventListener('blur',hideButtonTooltip);
+  root.addEventListener('pointerdown',hideTooltip,true);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape')hideTooltip();},true);
+  root.addEventListener('scroll',hideTooltip,true);
+  window.addEventListener('resize',hideTooltip);
+  window.addEventListener('blur',hideTooltip);
   $('task-stop').title=tr('Остановить задачу')+' (Esc)';
   const selectViews = new Map();
   window.messengerDismissSelects=(target=null)=>{
@@ -638,7 +641,6 @@
   const workspacePane=id=>taskPanes.get(id)||filePanes.get(id);
   const workspacePanes=()=>[...taskPanes.values(),...filePanes.values()];
   const savePaneTree=()=>remember('kotel-pane-layout',JSON.stringify(trimPaneTree(paneTree,new Set(taskPanes.keys()))));
-  const restartOutcome='the client restarted during this run; the outcome is unknown and nothing is retried';
   const restartLabel=()=>tr('Клиент перезапустился во время работы; результат неизвестен');
   let paneBoard=null,paneStrip=null,paneToolbar=null,paneGrid=null,paneActive=null,paneDragging=null;
   let pendingPaneSwitch=null;
@@ -4061,7 +4063,6 @@
     }
   }
   function renderThread(){
-    composerDictation?.sync();
     if(paneBoard)syncTaskPanes();
     const thread=$('thread'),head=$('task-head');
     const panelOpen=!!view?.project&&$('list-toggle').getAttribute('aria-expanded')==='true';
@@ -4088,6 +4089,7 @@
     const pending=!sameProject||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
     thread.setAttribute('aria-busy',String(pending));
     $('compose').inert=pending;$('lost-bar').inert=pending;
+    composerDictation?.sync();
     // Keep the last complete conversation and its layout until this one is ready.
     if(!shared?.t.chat)closeSharedChat();
     if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!feedShown&&!head.firstElementChild)showPane(thread,'loading');return;}
@@ -4291,10 +4293,22 @@
     if(action){content.type='button';content.addEventListener('click',action);}
     target.replaceChildren(content);
   }
-  function sharedChatLoading(target,computer,older){
+  function activityMark(){
+    const mark=el('span',undefined,'am-activity-mark');
+    mark.setAttribute('aria-hidden','true');
+    return mark;
+  }
+  function historyLoader(){
+    const loader=el('div',undefined,'am-history-loader');
+    loader.setAttribute('role','status');
+    loader.setAttribute('aria-label',tr('Загружаем предыдущие сообщения…'));
+    loader.append(activityMark());
+    return loader;
+  }
+  function sharedChatLoading(target,computer){
     const spinner=el('span',undefined,'am-spinner');
     spinner.setAttribute('aria-hidden','true');
-    const label=older?tr('Загружаем предыдущие сообщения…'):tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer);
+    const label=tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer);
     const status=chatStatus(label,'am-shared-chat-loading');
     status.setAttribute('role','status');
     status.setAttribute('aria-label',label);
@@ -4393,7 +4407,7 @@
     while(cursor){const next=cursor.nextSibling;cursor.remove();cursor=next;}
     chat.nodes=nodes;
   }
-  function applySharedChatPage(chat,page,older){
+  function applySharedChatPage(chat,page,older,anchorOffset=0){
     const {thread}=chat;
     const end=thread.scrollHeight-thread.clientHeight;
     const atEnd=!chat.parts.length||nearBottom(thread);
@@ -4429,17 +4443,16 @@
       chat.prefixes.pop();
     }
     renderSharedChatMessages(chat);
-    if(chat.before&&!chat.olderFailed)sharedChatStatus(chat.status,tr('Загрузить предыдущие сообщения'),()=>loadSharedChat(chat,true));
-    else if(!chat.before)chat.status.replaceChildren();
+    if(older||!chat.before)chat.status.replaceChildren();
     showSharedChatEmpty(chat);
     const retained=anchor&&chat.nodes.get(anchor.dataset.chatMessage);
     if(!older&&atEnd){
       thread.scrollTop=thread.scrollHeight;
     }else if(retained){
       const newRect=retained.getBoundingClientRect();
-      thread.scrollTop+=older&&anchor!==retained?newRect.bottom-anchorRect.bottom:newRect.top-anchorRect.top;
+      thread.scrollTop+=(older&&anchor!==retained?newRect.bottom-anchorRect.bottom:newRect.top-anchorRect.top)-anchorOffset;
     }else if(older){
-      thread.scrollTop=top+thread.scrollHeight-thread.clientHeight-end;
+      thread.scrollTop=top+thread.scrollHeight-thread.clientHeight-end-anchorOffset;
     }
     chat.scrollTop=thread.scrollTop;
     toBottomState();
@@ -4456,9 +4469,16 @@
     const timeout=setTimeout(()=>controller.abort(),20000);
     chat.pending=controller;
     const target=older?chat.status:chat.notice;
+    const retryTop=older&&chat.olderFailed?chat.list.getBoundingClientRect().top:null;
     if(older)chat.olderFailed=false;
     const computer=sharedSelection().p.name;
-    if(older||!chat.known)sharedChatLoading(target,computer,older);
+    if(older)target.replaceChildren(historyLoader());
+    else if(!chat.known)sharedChatLoading(target,computer);
+    const retryScroll=chat.thread.scrollTop;
+    // A retry replaces a visible error row. Keep the reader's original
+    // position when the loader is removed, provided they did not scroll.
+    const retryOffset=retryTop===null?0:retryTop-chat.list.getBoundingClientRect().top;
+    const anchorOffset=()=>chat.thread.scrollTop===retryScroll?retryOffset:0;
     const params=new URLSearchParams({peer:chat.peer,task:chat.task.id});
     if(older)params.set('before',chat.before);
     else{
@@ -4477,7 +4497,7 @@
           const cached=await api('/api/shared-task-chat-cache?'+params,800);
           if(!sharedChatCurrent(chat))return;
           if(cached.state==='ready'){
-            applySharedChatPage(chat,cached,older);
+            applySharedChatPage(chat,cached,older,anchorOffset());
             cachedOlder=older;
             sharedChatStatus(chat.notice,tr('Сохранённая копия'));
             if(!older&&chat.known)params.set('known',chat.known);
@@ -4497,7 +4517,7 @@
       if(!sharedChatCurrent(chat))return;
       if(page.state==='ready'){
         if(!older)chat.loaded=true;
-        if(!cachedOlder)applySharedChatPage(chat,page,older);
+        if(!cachedOlder)applySharedChatPage(chat,page,older,anchorOffset());
         else showSharedChatEmpty(chat);
       }else if(page.state==='unchanged'){
         showSharedChatEmpty(chat);
@@ -5488,6 +5508,10 @@
       return true;
     }
     if(next.classList.contains('am-turn-progress')){
+      const mark=previous.querySelector('.am-activity-mark');
+      const nextMark=next.querySelector('.am-activity-mark');
+      if(mark&&!nextMark)mark.remove();
+      if(!mark&&nextMark)previous.prepend(nextMark);
       const label=previous.lastElementChild;
       label.className=next.lastElementChild.className;
       if(label.textContent!==next.lastElementChild.textContent){
@@ -6138,10 +6162,15 @@
           if(direct){group=null;continue;}
           note=chatStatus(tr('Отчёт отправлен координатору'));
         }
-        else if(it.audience==='owner')note=chatStatus(direct?tr('Вопрос вам'):tr('Вопрос вам, координатор его не видит'),'am-status-wait');
-        else note=chatStatus(tr('Вопрос координатору'),'am-status-wait');
-        if(it.verified&&it.kind==='question'&&index===items.length-1){
-          waitingQuestion=t.state===(it.audience==='owner'?'waiting_owner':'waiting_coordinator');
+        else if(it.kind==='question'){
+          const owner=it.audience==='owner';
+          const waiting=index===items.length-1&&t.state===(owner?'waiting_owner':'waiting_coordinator');
+          waitingQuestion=waiting;
+          if(owner){
+            const label=waiting?tr('Ожидает ответа'):tr('Вопрос исполнителя');
+            const caption=direct?label:tr('{status}, координатор не видит вопрос').replace('{status}',()=>label);
+            note=chatStatus(caption,waiting?'am-question-wait am-status-wait':'');
+          }else note=chatStatus(tr('Вопрос координатору'),'am-status-wait');
         }
         if(it.verified){
           if(taskSidebarPreview)note.title=relativeWhen(it.at,true);
@@ -6155,7 +6184,9 @@
         group=null;
         const cancelled=it.state==='cancelled';
         const overloaded=it.state==='failed'&&capacityFailure(it.text);
-        const failedTitle=overloaded?tr('Завершение запуска не подтверждено'):!direct&&t.remote&&!t.remote.from?tr('Задача не выполнена'):tr('Запуск завершился с ошибкой');
+        const busy=it.state==='failed'&&/thread-store conflict:[^\r\n]+already has an active writer/i.test(it.text||'');
+        const failedTitle=busy?tr('Не удалось продолжить чат'):overloaded?tr('Завершение запуска не подтверждено'):
+          !direct&&t.remote&&!t.remote.from?tr('Задача не выполнена'):tr('Запуск завершился с ошибкой');
         const text={failed:failedTitle,blocked:t.remote&&!t.remote.from?tr('Задача заблокирована: результат на другом компьютере неизвестен'):tr('Задача заблокирована: процесс не завершился полностью'),interrupted:restartLabel(),continue_refused:tr('Не удалось продолжить сессию')}[it.state]||it.state;
         const line=cancelled?chatStatus(tr('Работа остановлена')):chatStatus(text,'am-status-bad');
         if(taskSidebarPreview)line.title=connectionTimestamp(it.at);
@@ -6163,8 +6194,9 @@
         if(cancelled){host.append(line);continue;}
         const note=chatStatus(undefined,'am-status-outcome');
         note.append(line);
-        const why=(t.remote&&!t.remote.from&&refusalText(it.text,t.remote.name))||failureText(it.text,direct);if(why)note.append(el('p',why));
-        if(it.text&&it.text!==restartOutcome)note.append(el('p',it.text,'am-small am-muted'));
+        const why=busy?tr('Сессия Codex уже используется в другом окне или процессе'):
+          (t.remote&&!t.remote.from&&refusalText(it.text,t.remote.name))||failureText(it.text,direct);
+        if(why)note.append(el('p',why));
         host.append(note);
       }
     }
@@ -6191,13 +6223,9 @@
     }
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
     else if(!head.firstElementChild?.isEqualNode(header))head.replaceChildren(header);
-    const date=conversationDate(t,feed);
+    const date=feed.history_before?null:conversationDate(t,feed);
     if(date)out.unshift(date);
-    if(feed.history_before){
-      const status=el('div',undefined,'am-shared-chat-status');
-      sharedChatStatus(status,tr('Загрузить предыдущие сообщения'),()=>loadOlderLocalFeed());
-      out.unshift(status);
-    }
+    if(localHistory?.matches(feed))out.unshift(localHistory.loader);
     if(fresh)thread.replaceChildren(...out);
     else updateFeedChildren(thread,out,(previous,next)=>{
       if(next.dataset.feedKey?.startsWith('worker-'))return keepWorkerArticle(previous,next);
@@ -6272,7 +6300,7 @@
   }
   function turnProgress(t,lastKind,commandVisible,hasOutput,quiet,waitingQuestion){
     if(!activeStates.includes(t.state)||taskUnreachable(t)||(waitingQuestion&&!stopProgress(t)))return null;
-    let text,working=false;
+    let text,working=false,showMark=false;
     if(!online)text=tr('Клиент недоступен');
     else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch){
       const [status,style]=taskStatus(t);
@@ -6289,9 +6317,11 @@
       else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')return null;
       else if(hasOutput)return null;
       else text=tr('Ожидаем ответ');
+      showMark=true;
     }
     const progress=chatStatus(undefined,'am-turn-progress');
     progress.dataset.feedKey='phase';
+    if(showMark)progress.append(activityMark());
     progress.append(el('span',text,'am-turn-phase'+(working?' am-activity-sweep':'')));
     progress.setAttribute('role','status');
     if(t.quiet?.final_at&&quiet?.dataset.showAfter)progress.dataset.hideAfter=quiet.dataset.showAfter;
@@ -6323,7 +6353,7 @@
     if(capacityFailure(text))return tr('Модель перегружена. Провайдер не подтвердил завершение хода.');
     if(/not signed in/.test(text))return tr('Агент не вошёл в аккаунт на этом компьютере. Войдите на вкладке «Агенты».');
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
-    if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
+    if(/different conversation/.test(text))return tr('Kotel не смог подтвердить сессию агента');
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
     if(/did not report a successful end/.test(text))return tr('Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.');
     if(/the agent finished without a final reply/.test(text))return tr('Агент завершил ход без ответа.');
@@ -7053,21 +7083,30 @@
     renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();autoCheck();updateSetupWorkspace();
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
-  let feedRequest=0,feedInFlight=0;
+  let feedRequest=0,feedInFlight=0,localHistory=null;
   async function loadOlderLocalFeed(){
     const previous=feed;
-    if(!previous?.history_before||previous.loadingHistory)return;
-    previous.loadingHistory=true;
+    if(!previous?.history_before||localHistory?.matches(previous))return;
+    const matches=current=>current?.task.id===previous.task.id&&
+      current.history_before===previous.history_before&&current.history_version===previous.history_version;
+    const thread=$('thread');
+    const loader=historyLoader(),request={matches,loader};
+    localHistory=request;
+    thread.prepend(loader);
     const q=new URLSearchParams({id:previous.task.id,history:'1',version:previous.history_version,before:previous.history_before});
     try{
       const page=await api('/api/task?'+q);
-      if(selectedTask!==previous.task.id||feed?.task.id!==previous.task.id||feed.history_before!==previous.history_before||feed.history_version!==previous.history_version)return;
+      if(selectedTask!==previous.task.id||!matches(feed))return;
       if(page.history_state==='changed'||page.history_version!==previous.history_version){await loadFeed(true);return;}
-      const thread=$('thread'),height=thread.scrollHeight,top=thread.scrollTop;
-      feed={...page,items:[...page.items,...previous.items]};
-      renderThread();thread.scrollTop=top+thread.scrollHeight-height;
-    }catch(error){if(feed===previous)showError(error);}
-    finally{previous.loadingHistory=false;}
+      const top=thread.scrollTop,height=thread.scrollHeight;
+      feed={...page,items:[...page.items,...feed.items]};
+      renderThread();
+      thread.scrollTop=top+thread.scrollHeight-height;
+    }catch(error){if(matches(feed))showError(error);}
+    finally{
+      if(localHistory===request)localHistory=null;
+      loader.remove();
+    }
   }
   async function loadFeed(full=false){
     const request=++feedRequest;
@@ -7251,6 +7290,7 @@
     if(next!=='tasks'){cancelPaneSwitch();sharedChat?.pending?.abort();}
     if(next!=='tasks'||tab==='voice')composerDictation?.cancel();
     tab=next;root.querySelectorAll('[data-screen]').forEach(n=>n.hidden=n.dataset.screen!==tab&&!(taskSidebarPreview&&n.dataset.screen==='tasks'));renderToasts();
+    composerDictation?.sync();
     syncTaskPanes();
     root.querySelectorAll('[data-tab]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.tab===tab)));
     if(taskSidebarPreview){
@@ -9275,7 +9315,6 @@
       empty:tr('Не удалось расслышать речь.'),
       failed:tr('Не удалось распознать речь. Попробуйте снова.')
     };
-    const square=['M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'];
     const targets=[];
     let ready=false;
     let unavailable=tr('Настройте диктовку в разделе «Диктовка»');
@@ -9307,14 +9346,12 @@
       const processing=pressed&&event==='processing';
       const label=!ready?unavailable:
         recording||processing?tr('Завершить диктовку'):pressed?tr('Отменить диктовку'):tr('Диктовать');
-      target.button.disabled=processing;
+      target.button.disabled=processing||!context(target);
       if(!ready)target.button.setAttribute('aria-disabled','true');
       else target.button.removeAttribute('aria-disabled');
-      target.button.setAttribute('aria-pressed',String(pressed));
+      target.button.setAttribute('aria-pressed',String(pressed&&!processing));
       target.button.setAttribute('aria-label',label);
       target.button.title=label;
-      target.button.classList.toggle('am-dictation-stop',recording||processing);
-      target.button.replaceChildren(svgIcon(recording||processing?square:microphonePaths));
       target.display.hidden=!(recording||processing);
       target.meter.hidden=!recording;
       target.caption.textContent=recording||processing?messages[event]:'';
@@ -9345,12 +9382,9 @@
     function sync(){
       for(const target of targets){
         const key=context(target);
-        const sending=draftSending&&draftOpen&&tab==='tasks'&&target.input.id==='task-draft-text';
         if(active?.target===target&&active.key!==key)cancel();
         if(target.key!==key&&active?.target!==target)paint(target);
         target.key=key;
-        target.button.hidden=!key&&!sending;
-        if(sending)target.button.disabled=true;
       }
     }
     function submissionState(input){
@@ -9452,7 +9486,7 @@
       });
       display.append(cancelButton,caption,meter);
       button.type='button';
-      button.hidden=true;
+      button.append(svgIcon(microphonePaths));
       status.setAttribute('role','status');
       entry.append(display);
       if(taskSidebarPreview)entry.parentElement.append(button);
@@ -9829,13 +9863,39 @@
   taskThread.addEventListener('scroll',()=>{
     restoreReplyEnd();
     toBottomState();
-    const chat=sharedChat;
-    if(chat&&sharedChatCurrent(chat)){
-      const top=chat.thread.scrollTop;
-      if(top<(chat.scrollTop??0)&&top<120&&chat.before&&!chat.olderFailed&&chat.status.querySelector('button'))loadSharedChat(chat,true);
-      chat.scrollTop=top;
-    }
   },{passive:true});
+  let historyPull=0,historyRoute='',historyGestureAt=0,historyTouchY=0;
+  function pullHistory(distance,immediate=false){
+    const chat=sharedChat&&sharedChatCurrent(sharedChat)?sharedChat:null;
+    const local=!chat&&!draftOpen&&tab==='tasks'&&feed?.task.id===selectedTask&&feedShown===selectedTask?feed:null;
+    const before=chat?.before||local?.history_before;
+    if(!before||chat?.loadingOlder||chat?.olderFailed||localHistory?.matches(local)){
+      historyPull=0;return;
+    }
+    const route=chat?.key||local.task.id,now=performance.now();
+    if(route!==historyRoute||now-historyGestureAt>250||distance<=0)historyPull=0;
+    historyRoute=route;historyGestureAt=now;
+    if(distance<=0||taskThread.scrollTop>1)return;
+    historyPull+=distance;
+    if(!immediate&&historyPull<32)return;
+    historyPull=0;
+    if(chat)void loadSharedChat(chat,true);
+    else void loadOlderLocalFeed();
+  }
+  taskThread.addEventListener('wheel',event=>{
+    if(!event.ctrlKey)pullHistory(-event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?taskThread.clientHeight:1));
+  },{passive:true});
+  taskThread.addEventListener('touchstart',event=>{
+    historyPull=0;historyTouchY=event.touches[0].clientY;
+  },{passive:true});
+  taskThread.addEventListener('touchmove',event=>{
+    if(event.touches.length!==1)return;
+    const y=event.touches[0].clientY;
+    pullHistory(y-historyTouchY);historyTouchY=y;
+  },{passive:true});
+  taskThread.addEventListener('keydown',event=>{
+    if(event.target===taskThread&&['ArrowUp','PageUp','Home'].includes(event.key))pullHistory(32,true);
+  });
   for(const type of ['wheel','pointerdown','keydown'])
     taskThread.addEventListener(type,cancelReplyEndCheck,{capture:true,passive:true});
   window.addEventListener('online',resumeSharedChatRead);
