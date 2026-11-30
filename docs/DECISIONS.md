@@ -1192,4 +1192,4 @@ Compact is the default window preference. Detailed opens completed work and show
 
 ## D-303 — Match the painted size of chat activity glyphs
 
-2026-11-29, the owner approved lighter activity glyphs and asked for equal visible width and height. Center the 13 px painted bounds in the shared 16 px icon box. Use three connected modules for connected tools, the terminal glyph for commands, scripts and unknown tools, and one solid rounded square for Stop. Keep the activity rows tied to the existing feed events.
+2026-11-29, the owner approved lighter activity glyphs and asked for equal visible width and height. Center the 13 px painted bounds in the shared 16 px icon box. For connected tools, use one module on the left joined to two on the right. Use the terminal glyph for commands, scripts and unknown tools, and one solid rounded square for Stop. Keep the activity rows tied to the existing feed events.

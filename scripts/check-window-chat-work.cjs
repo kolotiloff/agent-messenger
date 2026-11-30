@@ -137,7 +137,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await unknownToolIcon.getAttribute('d'),terminal);
     assert.equal(new Set(allActionIcons).size,11);
     const integrationIcon=otherTools.getByText('notes.read_note',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
-    assert.equal(await integrationIcon.getAttribute('d'),'M8.8 6h3.5v12H8.8m3.5-6h3.1 M4.65 3.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z M4.65 15.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z M16.65 9.5h2.7a1.15 1.15 0 0 1 1.15 1.15v2.7a1.15 1.15 0 0 1 -1.15 1.15h-2.7a1.15 1.15 0 0 1 -1.15 -1.15v-2.7a1.15 1.15 0 0 1 1.15 -1.15Z');
+    assert.equal(await integrationIcon.getAttribute('d'),'M15.2 6h-3.5v12H15.2m-3.5-6h-3.1 M19.35 3.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z M19.35 15.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z M7.35 9.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z');
     await summary.click();
     items.push(item('report',14,{text:'Both commands finished.',verified:true}));
     items.push(item('text',15,{text:'Both commands finished.',description:'after_report'}));
