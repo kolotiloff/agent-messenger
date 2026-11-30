@@ -1241,3 +1241,9 @@ Reveal new worker text in grapheme order over at most 180 ms. A new fragment set
 ## D-313 — Explicit same-turn delivery for queued messages
 
 Keep ordinary notes queued. A user may choose to send an individual queued text note into an active turn when the worker supports it. Record the attempt before writing to the provider. Confirm only the matching user item. Leave an uncertain result visible and do not replay the note. Recall still returns an unclaimed queued note to the composer.
+
+## D-314 — Wake delivery after committing task changes
+
+Notify the local dispatcher, outbox, or window after the corresponding write commits. The broker offers an authenticated readiness request scoped to the receiving device and its last applied sequence. Readiness carries no task content and cannot acknowledge delivery. The client's existing mailbox exchange remains responsible for order, application, and deduplication. Keep periodic recovery for older brokers, failed requests, and independent writers. Limit concurrent idle requests so live writes have connection capacity.
+
+Wake the active turn when its explicit send request is committed. Ordinary notes retain their existing queue semantics. Publish reports only after existing run verification. Record run start, first public text, and completion timing without adding chat content to the journal.

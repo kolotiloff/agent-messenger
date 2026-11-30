@@ -20,6 +20,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -558,7 +559,7 @@ func (c *coordinator) messageSender(model string) core.MessageSender {
 	return core.MessageSender{}
 }
 
-func (c *coordinator) call(ctx context.Context, params json.RawMessage) (any, error) {
+func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, resultErr error) {
 	var p struct {
 		Name string `json:"name"`
 		Meta struct {
@@ -593,6 +594,14 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (any, er
 	}
 	if actingTools[p.Name] {
 		c.claim()
+	}
+	switch p.Name {
+	case "start_task", "answer", "continue_task", "note_task", "cancel":
+		defer func() {
+			if resultErr == nil {
+				control.NotifyTaskQueues(c.dataRoot)
+			}
+		}()
 	}
 	switch p.Name {
 	case "list_agents":

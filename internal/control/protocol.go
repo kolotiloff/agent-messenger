@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
@@ -125,6 +126,17 @@ func Call(root string, request Request) (Response, error) {
 	return response, err
 }
 
+// NotifyTaskQueues is a best-effort wake after an independent writer commits.
+// Older or absent supervisors can still pick up the durable queue later.
+func NotifyTaskQueues(root string) {
+	if root == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, _ = CallContext(ctx, root, Request{Cmd: "task-queue-wake"})
+}
+
 // CallContext lets diagnostic/front-end callers bound an unresponsive socket.
 // It never turns a timeout into proof that the supervisor or a CLI stopped.
 func CallContext(ctx context.Context, root string, request Request) (Response, error) {
@@ -199,6 +211,13 @@ func dispatch(handler Handler, request Request) Response {
 
 func dispatchContext(ctx context.Context, handler Handler, request Request) Response {
 	switch request.Cmd {
+	case "task-queue-wake":
+		h, ok := handler.(interface{ WakeTaskQueues() })
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		h.WakeTaskQueues()
+		return Response{OK: true}
 	case "codex-composer-commands":
 		h, ok := handler.(interface {
 			CodexComposerCommands(context.Context, string, string) (adapters.CodexComposerCommands, error)

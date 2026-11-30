@@ -35,7 +35,14 @@ type codexTaskTurn struct {
 // process group. It binds the exact session before starting the turn, when
 // task MCP calls first become possible. A terminal event is separate from
 // observing the app-server's exit, which the supervisor still owns.
-func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version string, bind func(string) error, emit func([]byte), claimSteer func() (string, string, error), confirmSteer func(string) error) error {
+type CodexTaskEvents struct {
+	TurnStarted  func()
+	SteerWake    <-chan struct{}
+	ClaimSteer   func() (string, string, error)
+	ConfirmSteer func(string) error
+}
+
+func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version string, bind func(string) error, emit func([]byte), events CodexTaskEvents) error {
 	rpc := NewCodexRPC(in, out)
 	// Keep draining shutdown output until the worker exits or the
 	// supervisor closes its pipe. A full pipe could prevent normal exit.
@@ -118,15 +125,18 @@ func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version st
 		return fmt.Errorf("%w: worker turn has no identity", ErrCodexProtocol)
 	}
 	stream.turn = started.Turn.ID
+	if events.TurnStarted != nil {
+		events.TurnStarted()
+	}
 	for _, frame := range pending {
 		if stream.accept(frame) {
 			return nil
 		}
 	}
-	return stream.readTurn(rpc, claimSteer, confirmSteer)
+	return stream.readTurn(rpc, events)
 }
 
-func (s *codexTaskStream) readTurn(rpc *CodexRPC, claim func() (string, string, error), confirm func(string) error) error {
+func (s *codexTaskStream) readTurn(rpc *CodexRPC, events CodexTaskEvents) error {
 	ticker := time.NewTicker(350 * time.Millisecond)
 	defer ticker.Stop()
 	requests := make(map[string]bool)
@@ -154,7 +164,7 @@ func (s *codexTaskStream) readTurn(rpc *CodexRPC, claim func() (string, string, 
 				}
 				if json.Unmarshal(frame.Params, &item) == nil && item.ThreadID == s.thread &&
 					item.TurnID == s.turn && item.Item.Type == "userMessage" && notes[item.Item.ClientID] {
-					if confirm(item.Item.ClientID) == nil {
+					if events.ConfirmSteer(item.Item.ClientID) == nil {
 						delete(notes, item.Item.ClientID)
 					}
 				}
@@ -162,23 +172,25 @@ func (s *codexTaskStream) readTurn(rpc *CodexRPC, claim func() (string, string, 
 			if s.accept(frame) {
 				return nil
 			}
+			continue
+		case <-events.SteerWake:
 		case <-ticker.C:
-			if claim == nil || rpc.closed {
-				continue
-			}
-			id, text, err := claim()
-			if err != nil || id == "" {
-				continue
-			}
-			rpc.next++
-			notes[id] = true
-			err = rpc.write(map[string]any{"id": rpc.next, "method": "turn/steer", "params": map[string]any{
-				"threadId": s.thread, "expectedTurnId": s.turn, "clientUserMessageId": id,
-				"input": []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}},
-			}})
-			if err == nil {
-				requests[fmt.Sprint(rpc.next)] = true
-			}
+		}
+		if events.ClaimSteer == nil || rpc.closed {
+			continue
+		}
+		id, text, err := events.ClaimSteer()
+		if err != nil || id == "" {
+			continue
+		}
+		rpc.next++
+		notes[id] = true
+		err = rpc.write(map[string]any{"id": rpc.next, "method": "turn/steer", "params": map[string]any{
+			"threadId": s.thread, "expectedTurnId": s.turn, "clientUserMessageId": id,
+			"input": []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}},
+		}})
+		if err == nil {
+			requests[fmt.Sprint(rpc.next)] = true
 		}
 	}
 }

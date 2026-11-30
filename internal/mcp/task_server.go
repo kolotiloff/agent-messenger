@@ -109,6 +109,7 @@ func serveChatCoordinator(worker *core.Store, workerDB, run, receipt, coordinato
 	key := sha256.Sum256([]byte(task.ID))
 	c := &coordinator{
 		store: store, project: task.Project, chat: fmt.Sprintf("%x", key[:16]),
+		dataRoot:   filepath.Dir(coordinatorDB),
 		clientName: task.Provider, self: selfProcess(), w: out, pending: map[string]context.CancelFunc{},
 		task: &chatCoordinatorTask{store: worker, run: run, receipt: receipt},
 	}

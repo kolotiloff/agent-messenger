@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-406 | Deliver committed task and chat changes without waiting for periodic network polls. | client / broker | [Draft PR 300](https://github.com/kolotiloff/kotel/pull/300). Covers task requests, verified output, active-turn send, and window refresh. Installed two-computer acceptance is pending. |
 | T-405 | Accept ordinary agent replies in personal chats started from the Kotel window. | worker / window | `codex/t405-direct-chat-replies`. Fake app-server and paired-client checks cover final text, same-session follow-up, and explicit dispositions for coordinator work. Installed two-computer acceptance is pending. Included in local Mac preview 218. |
 | T-403 | Show the selected model from task launch and update the task row and executor chat when the worker reports its model. | window | Chromium and WebKit fixtures cover both labels before and after the report. Published in build 204. The next preview adds immediate grapheme-by-grapheme typing. |
 | T-404 | Recall the owner's message to the input while it still waits in the executor queue. | window / network | `codex/t404-delete-queued-notes`. Store tests cover withdrawal, replay, attachments and the race with the next run. Browser fixtures cover the queue caption and recall button on both local and paired computers, delivery removing the footer, and restoration without a dialog. Queued for the next release. |

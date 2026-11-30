@@ -1,11 +1,17 @@
 package broker
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // joined returns a hosting service and two member services of its broker.
@@ -28,6 +34,81 @@ func joined(t *testing.T) (*Service, *Service, *Service) {
 		members = append(members, m)
 	}
 	return host, members[0], members[1]
+}
+
+func TestInboxWatchWakesOnlyForRecipientAndLeavesMessageUnread(t *testing.T) {
+	host, a, b := joined(t)
+	an, _ := a.Network()
+	bn, _ := b.Network()
+	hn, _ := host.Network()
+	watchCtx, cancel := context.WithTimeout(ctx(t), 4*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		ready, err := b.WaitInbox(watchCtx, bn, 0)
+		if !ready && err == nil {
+			err = errors.New("watch returned without a message")
+		}
+		result <- err
+	}()
+	for {
+		host.broker.inboxWaiters.mu.Lock()
+		listening := host.broker.inboxWaiters.peers[bn.Self] != nil
+		host.broker.inboxWaiters.mu.Unlock()
+		if listening {
+			break
+		}
+		select {
+		case <-watchCtx.Done():
+			t.Fatal("receiver did not subscribe")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err := host.Send(watchCtx, hn, an.Self, "other", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		t.Fatalf("another recipient woke the watch: %v", err)
+	default:
+	}
+	if err := a.Send(watchCtx, an, bn.Self, "watched", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if ready, err := b.WaitInbox(watchCtx, bn, 0); err != nil || !ready {
+		t.Fatalf("watch consumed the message: ready=%v, err=%v", ready, err)
+	}
+}
+
+func TestInboxWatchOnOlderBrokerLeavesMailboxAvailable(t *testing.T) {
+	host, sender, recipient := joined(t)
+	sn, _ := sender.Network()
+	rn, _ := recipient.Network()
+	old := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/inbox-watch" {
+			http.NotFound(w, r)
+			return
+		}
+		host.broker.Handler().ServeHTTP(w, r)
+	}))
+	t.Cleanup(old.Close)
+	pin := sha256.Sum256(old.Certificate().Raw)
+	recipient.mu.Lock()
+	recipient.member.Address = strings.TrimPrefix(old.URL, "https://")
+	recipient.member.Fingerprint = hex.EncodeToString(pin[:])
+	recipient.mu.Unlock()
+	if _, err := recipient.WaitInbox(ctx(t), rn, 0); !errors.Is(err, ErrNoInboxWatch) {
+		t.Fatalf("expected the legacy polling fallback, got %v", err)
+	}
+	if err := sender.Send(ctx(t), sn, rn.Self, "legacy", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if messages, err := recipient.Inbox(ctx(t), rn, 0); err != nil || len(messages) != 1 || messages[0].OpID != "legacy" {
+		t.Fatalf("legacy mailbox read: %+v %v", messages, err)
+	}
 }
 
 func TestMailboxCarriesMessagesInOrder(t *testing.T) {

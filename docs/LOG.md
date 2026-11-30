@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-406 — Wake task delivery after a commit
+
+Added sender wakeups and a broker readiness watch for idle computers, plus faster window refresh and an active-turn wake for the existing explicit send action. Paired-client fixtures cover task acceptance, streamed text, verified reports, and a legacy broker. The journal separates provider turn startup, first public text and verified completion. Installed two-computer acceptance remains pending. [Draft PR 300](https://github.com/kolotiloff/kotel/pull/300).
+
 ## 2026-11-30 — T-344 — Send a queued message into the active turn
 
 Added the per-message action and recall to the composer. A paired-client fixture checks note identity and deduplication, and an app-server fixture checks correlation to the active turn. Used a persistent send-now action in place of the redundant queue caption. The timestamp and compact copy, read-aloud, and recall actions reveal on hover or keyboard focus. The message bubble keeps its content width, and legacy notes without an acknowledgement have no send-now button. Moved window connectivity, launch and rendering warnings to the notification cards. Browser fixtures cover the delivery row at ordinary and narrower widths, loss and recovery of the client connection, blocked task launches, and resuming from the notification. Installed two-computer acceptance is pending.

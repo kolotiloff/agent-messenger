@@ -14,18 +14,20 @@ func TestCodexTaskSteerConfirmsOnlyMatchingUserItem(t *testing.T) {
 	stream := codexTaskStream{thread: "chat", turn: "turn", write: func([]byte) {}}
 	done := make(chan error, 1)
 	confirmed := make(chan string, 2)
+	wake := make(chan struct{}, 1)
+	wake <- struct{}{}
 	go func() {
 		claimed := false
-		done <- stream.readTurn(rpc, func() (string, string, error) {
+		done <- stream.readTurn(rpc, CodexTaskEvents{SteerWake: wake, ClaimSteer: func() (string, string, error) {
 			if claimed {
 				return "", "", nil
 			}
 			claimed = true
 			return "note-id", "Use blue", nil
-		}, func(id string) error {
+		}, ConfirmSteer: func(id string) error {
 			confirmed <- id
 			return nil
-		})
+		}})
 	}()
 	var request struct {
 		ID     json.RawMessage
