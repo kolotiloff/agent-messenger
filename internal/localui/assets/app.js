@@ -5881,16 +5881,14 @@
     const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note,awaitingDelivery=false)=>{
       const showSendNow=Boolean(online&&note?.steerable_note);
       const hasFooter=showSendNow||delivery||note&&online;
-      if(awaitingDelivery&&!showSendNow){
-        if(hasFooter)appendDelivery(group,delivery,null,note,false);
-        return;
-      }
+      if(awaitingDelivery&&!hasFooter)return;
+      const showTime=!awaitingDelivery&&!showSendNow;
       let time;
-      if(!showSendNow){
+      if(showTime){
         time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
         if(at)time.dateTime=at;
       }
-      if(taskSidebarPreview||showSendNow){
+      if(taskSidebarPreview||!showTime){
         const actions=el('div',undefined,'am-message-actions');
         feedActionText.set(actions,text);
         const copy=el('button',undefined,'am-quiet-button');copy.type='button';
@@ -5919,7 +5917,7 @@
           actions.append(time);
         }
         actions.append(copy);
-        if(!showSendNow&&readable&&text?.trim()&&conversationAudio){
+        if(showTime&&readable&&text?.trim()&&conversationAudio){
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
@@ -5960,7 +5958,7 @@
       if(!fresh&&it.author==='owner'&&it.kind!=='task'&&!previousOutgoing.has(g.dataset.feedKey))incomingOwnerMessages.push(g);
       const ownerNote=it.kind==='note'&&it.author==='owner';
       const awaitingDelivery=ownerNote&&['pending','queued_remote','steer_requested','steer_inflight',
-        'steer_deferred','steer_unknown','deleting','delete_unknown','undelivered'].includes(it.state);
+        'steer_deferred','steer_unknown','deleting','delete_refused','delete_unknown','undelivered'].includes(it.state);
       const recallable=ownerNote&&it.deletable_note&&it.note_id?it:undefined;
       appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,recallable,awaitingDelivery);
       out.push(g);
@@ -6091,7 +6089,8 @@
           sent:it.author==='owner'?null:[tr('Отправлено на компьютер исполнителя'),'am-status-wait'],
           undelivered:[tr('Не передано исполнителю'),'am-status-bad'],
         };
-        outgoingMessage(it,it.state in delivery?delivery[it.state]:[it.state,'am-muted']);continue;
+        const status=it.state in delivery?delivery[it.state]:[it.state,'am-muted'];
+        outgoingMessage(it,it.author==='owner'&&status?[status[0],status[1],true]:status);continue;
       }
       if(it.kind==='answer'){
         outgoingMessage(it);continue;

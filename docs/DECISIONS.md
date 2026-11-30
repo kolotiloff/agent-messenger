@@ -1282,4 +1282,4 @@ A compatible broker stamps inbox responses with its current time. A recipient ca
 
 ## D-319 — Reveal queued message actions on hover (T-344)
 
-For an owner message eligible for Send now, keep the compact text action visible. Hover or keyboard focus reveals Copy and the existing recall cross on the same row. Devices without hover show all three actions. After delivery, use the ordinary timestamp and Copy row. Keep read aloud available wherever the ordinary row already supports it.
+For an owner message eligible for Send now, keep the compact text action visible. Hover or keyboard focus reveals Copy and the existing recall cross on the same row. Devices without hover show all three actions. Right-align every owner note status with its bubble. A visible status offers Copy on hover or keyboard focus without a timestamp. A queued note that can still be recalled also keeps its recall cross. After delivery, use the ordinary timestamp and Copy row. Keep read aloud available wherever the ordinary row already supports it.

@@ -509,8 +509,18 @@ const shots = process.env.SCREENSHOT_DIR;
         ['pending', null],
         ['sent', null],
         ['delivered', null],
+        ['steer_deferred', 'В очереди'],
         ['undelivered', 'Не передано исполнителю'],
+        ['delete_unknown', 'Компьютер исполнителя не подтвердил отзыв сообщения'],
+        ['delete_refused', 'Сообщение уже нельзя вернуть'],
       ];
+      const assertCaptionAtBubbleEdge = async caption => {
+        const offset = await caption.evaluate(node => {
+          const bubble = node.closest('.am-message-group').querySelector('.am-outgoing');
+          return bubble.getBoundingClientRect().right - node.getBoundingClientRect().right;
+        });
+        assert(Math.abs(offset) < 1, 'the status ends at the right edge of the outgoing bubble: '+offset);
+      };
       for (const [state] of noteDelivery) {
         liveChunks.push({kind: 'note', state, author: 'owner', text: 'Сообщение ' + state, at: chunkAt});
       }
@@ -518,8 +528,13 @@ const shots = process.env.SCREENSHOT_DIR;
         const note = thread.locator('.am-message-group').filter({hasText: 'Сообщение ' + state});
         await note.waitFor();
         const footer = note.locator('.am-message-delivery-footer');
-        if (caption) await footer.getByText(caption, {exact: true}).waitFor();
-        else assert.equal(await footer.count(), 0, 'no queue caption for an old or delivered note');
+        if (caption) {
+          const label = footer.getByText(caption, {exact: true});
+          await label.waitFor();
+          await assertCaptionAtBubbleEdge(label);
+          assert.equal(await footer.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
+          assert.equal(await note.locator('time').count(), 0);
+        } else assert.equal(await footer.count(), 0, 'no queue caption for an old or delivered note');
       }
       const steered = {kind:'note', state:'pending', author:'owner', text:'Тест.',
         at:chunkAt, note_id:'steered-note', deletable_note:'steered-note', steerable_note:true};
@@ -622,6 +637,7 @@ const shots = process.env.SCREENSHOT_DIR;
       };
       await sendNow.click();
       await checkCaption('Отправляем…');
+      assert.equal(await copyQueued.count(), 1);
       assert.equal(await steerMessage.locator('time').count(), 0);
       assert.equal(await sendNow.count(), 0, 'a sending note cannot be sent again');
       steered.state = 'steer_inflight';
@@ -659,12 +675,16 @@ const shots = process.env.SCREENSHOT_DIR;
       queued.deletable_note = 'queued-note';
       await deleteButton.waitFor();
       await queuedMessage.getByText('В очереди', {exact: true}).waitFor();
+      await assertCaptionAtBubbleEdge(queuedMessage.locator('.am-message-delivery'));
+      assert.equal(await queuedMessage.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
+      assert.equal(await queuedMessage.locator('time').count(), 0);
       const taking = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
         text: 'Локальное сообщение в очереди', note_id: 'taking-note', deletable_note: 'taking-note'};
       liveChunks.push(taking);
       const takingMessage = thread.locator('.am-message-group').filter({hasText: taking.text});
       const takingButton = takingMessage.getByRole('button', {name: recallLabel, exact: true});
       await takingMessage.getByText('В очереди', {exact: true}).waitFor();
+      await assertCaptionAtBubbleEdge(takingMessage.locator('.am-message-delivery'));
       const placement = await takingButton.evaluate(button => {
         const caption = button.previousElementSibling;
         const range = document.createRange();
@@ -714,6 +734,7 @@ const shots = process.env.SCREENSHOT_DIR;
       await composer.fill('Текущий черновик');
       await deleteButton.click();
       await deleteButton.waitFor({state: 'hidden'});
+      await queuedMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
       assert.equal(await page.getByRole('alertdialog').count(), 0, 'recall does not ask for confirmation');
       assert.equal(await queuedMessage.isVisible(), true, 'the note remains in the chat until the remote acknowledgement');
       assert.equal(await composer.inputValue(), 'Текущий черновик', 'a queued remote request cannot yet restore the note');
