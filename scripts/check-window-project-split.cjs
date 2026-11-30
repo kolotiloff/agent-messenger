@@ -293,9 +293,9 @@ if (require.main === module) (async()=>{
     replyItems=[];
     await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
     replyItems.push({kind:'thinking_start',title:'fixture',at:iso(0)});
-    await status.getByText('Размышляет',{exact:true}).waitFor();
+    await status.getByText('Думаю',{exact:true}).waitFor();
     replyItems.push({kind:'thinking_end',title:'fixture',at:iso(0)});
-    await status.getByText('В работе',{exact:true}).waitFor();
+    await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
     replyItems.push(
       {kind:'tool',title:'Команда',text:'go version',at:iso(0)},
       {kind:'command_end',title:'version',at:iso(0)},
@@ -304,12 +304,13 @@ if (require.main === module) (async()=>{
     );
     const completedGroup=personalThread.locator('.am-tool-group');
     await completedGroup.getByText('Выполнено 2 команды',{exact:true}).waitFor();
-    await status.getByText('В работе',{exact:true}).waitFor();
+    await status.waitFor({state:'hidden'});
     replyItems.push({kind:'command_start',title:'fixture',text:'go test ./...',at:iso(0.1)});
     const liveCommand=personalThread.locator('.am-tool-group').filter({has:personalPage.locator('.am-tool-timer')});
-    await status.getByText('Выполняются команды',{exact:true}).waitFor();
+    await liveCommand.getByRole('status').getByText('Выполняется go test ./...',{exact:true}).waitFor();
+    await status.waitFor({state:'hidden'});
     assert.match(await liveCommand.locator('.am-tool-timer').textContent(),/\d/);
-    assert.equal(await personalThread.getByRole('status').filter({hasText:'Выполняются команды'}).count(),1);
+    assert.equal(await personalThread.locator('.am-activity-sweep[role="status"], .am-turn-progress').count(),1);
     await liveCommand.locator(':scope > summary').click();
     await liveCommand.locator('.am-tool summary').last().click();
     await liveCommand.getByText('go test ./...',{exact:true}).waitFor();
@@ -318,10 +319,10 @@ if (require.main === module) (async()=>{
       {kind:'command_end',title:'fixture',at:iso(0)},
     );
     await completedGroup.getByText('Выполнено 3 команды',{exact:true}).waitFor();
-    await status.getByText('В работе',{exact:true}).waitFor();
+    await status.waitFor({state:'hidden'});
     replyItems=[{kind:'text_delta',run:1,at:iso(0),text:'Первый'}];
     await personalThread.getByText('Первый',{exact:true}).waitFor();
-    await status.getByText('Пишет ответ',{exact:true}).waitFor();
+    await status.waitFor({state:'hidden'});
     replyItems.push({kind:'text_delta',run:1,at:iso(0),text:' фрагмент'});
     await personalThread.getByText('Первый фрагмент',{exact:true}).waitFor();
     replyItems.push({kind:'text',run:1,at:iso(0),text:'Первый фрагмент готов'});
@@ -345,10 +346,48 @@ if (require.main === module) (async()=>{
     }));
     replyItems.at(-1).verified=true;
     replyItems.at(-1).state='finished';
+    replyItems.at(-1).at=shortEnd;
+    const historyStart=Date.parse(personal.started_at);
+    const atSecond=seconds=>new Date(historyStart+seconds*1000).toISOString();
+    replyItems.splice(-1,0,
+      {kind:'thinking_start',title:'brief-thought-before',run:1,at:atSecond(0.1)},
+      {kind:'thinking_end',title:'brief-thought-before',run:1,at:atSecond(0.9)},
+      {kind:'thinking_start',title:'history-thought',run:1,at:atSecond(1)},
+      {kind:'thinking_end',title:'history-thought',run:1,at:atSecond(4),text:'Сверены входные данные.'},
+      {kind:'thinking_start',title:'brief-thought-middle',run:1,at:atSecond(4.1)},
+      {kind:'thinking_end',title:'brief-thought-middle',run:1,at:atSecond(4.2)},
+      {kind:'text',text:'Запущу тесты интерфейса.',run:1,at:atSecond(5)},
+      {kind:'command_start',title:'history-command',text:'go test ./internal/localui',run:1,at:atSecond(6)},
+      {kind:'tool',title:'Команда',text:'go test ./internal/localui',run:1,at:atSecond(9)},
+      {kind:'command_end',title:'history-command',run:1,at:atSecond(9)},
+      {kind:'thinking_start',title:'brief-thought-after',run:1,at:atSecond(9.1)},
+      {kind:'thinking_end',title:'brief-thought-after',run:1,at:atSecond(10.099)},
+      {kind:'text',text:'Итоговый ответ',run:1,at:atSecond(11)},
+    );
     await linger.waitFor({state:'hidden'});
     await status.waitFor({state:'hidden'});
     await reportText.waitFor();
     assert.equal(await personalThread.getByText('Задача завершена',{exact:true}).count(),0);
+    const history=personalThread.locator('details.am-work-history');
+    const summary=history.locator(':scope > summary');
+    await summary.getByText('Ход работы 12 с',{exact:true}).waitFor();
+    assert.equal(await history.getAttribute('open'),null);
+    assert.equal(await personalThread.getByText('Итоговый ответ',{exact:true}).count(),1);
+    assert.equal(await history.getByText('Запущу тесты интерфейса.').isVisible(),false);
+    assert(await history.evaluate(node=>node.nextElementSibling.matches('.am-disposition')));
+    if(output)await personalThread.screenshot({path:path.join(output,'history-collapsed.png')});
+    await summary.focus();
+    await personalPage.keyboard.press('Enter');
+    const thoughtSummary=history.getByText('Сверены входные данные.',{exact:true});
+    await thoughtSummary.waitFor();
+    assert.equal(await thoughtSummary.evaluate(node=>getComputedStyle(node).marginBlockStart),'8px');
+    assert.deepEqual(await history.locator('.am-work-history-steps > *').allTextContents(),[
+      'Первый фрагмент готов','Думал 3 с Сверены входные данные.','Запущу тесты интерфейса.','Выполнено go test ./internal/localuiЗапустить тестыgo test ./internal/localui',
+    ]);
+    await history.locator('.am-tool-group > summary').click();
+    await history.getByText('Запустить тесты',{exact:true}).click();
+    await history.getByText('go test ./internal/localui',{exact:true}).waitFor();
+    if(output)await personalThread.screenshot({path:path.join(output,'history-expanded.png')});
     await personalPage.locator('#list-toggle').click();
     const personalRow=personalPage.locator('#machines .am-sidebar-task').filter({hasText:'Личный чат'});
     const personalArchive=personalPage.locator('#task-list .am-archive-task').filter({hasText:'Личный чат'});
@@ -370,7 +409,133 @@ if (require.main === module) (async()=>{
     await personalRow.waitFor();
     assert.equal(await personalArchive.count(),0);
     await reportText.waitFor();
+    await history.getByText('go test ./internal/localui',{exact:true}).waitFor();
+    replyItems.push(
+      {kind:'answer',author:'owner',run:2,at:atSecond(20),text:'Проверь ещё раз.'},
+      {kind:'text_delta',run:2,at:atSecond(21),text:'Повторяю'},
+      {kind:'text',title:'commentary',run:2,at:atSecond(22),text:'Повторяю проверку.'},
+      {kind:'report',run:2,at:atSecond(24),verified:true,state:'finished',text:'Повторная проверка готова.'},
+    );
+    personal={...personal,updated_at:atSecond(24),finished_at:atSecond(24)};
+    await personalPage.evaluate(()=>window.messengerRefresh());
+    const secondSummary=history.locator(':scope > summary').getByText('Ход работы 4 с',{exact:true});
+    await secondSummary.waitFor();
+    await personalThread.getByText('Повторная проверка готова.',{exact:true}).waitFor();
+    assert.equal(await history.count(),2);
+    assert.equal(await history.nth(1).getByText('Повторяю проверку.',{exact:true}).isVisible(),false);
+    await secondSummary.click();
+    await history.nth(1).getByText('Повторяю проверку.',{exact:true}).waitFor();
+    await history.first().getByText('go test ./internal/localui',{exact:true}).waitFor();
     await personalPage.context().close();
+
+    let codexTask=makeTask('codex-command-order','game','codex','Порядок команд',1,{keep_open:true});
+    const codexCommand='go test ./internal/localui';
+    const codexItems=[{kind:'task',author:'owner',at:codexTask.created_at,text:codexTask.title}];
+    const codexEvent=(kind,fields={})=>codexItems.push({
+      kind,author:'worker',run:1,at:new Date(Date.parse(codexTask.started_at)+codexItems.length*1000).toISOString(),...fields
+    });
+    codexEvent('command_start',{title:'run-1/item-first',text:codexCommand});
+    const codexPage=await open([projects[0]],{width:1200,height:800},'dark',url=>{
+      if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
+        return {json:{...reply(url,'game',[projects[0]]),tasks:[codexTask]}};
+      }
+      if(url.pathname==='/api/task')return {json:{task:codexTask,items:codexItems}};
+    },true,'mac',codexTask.title);
+    const codexThread=codexPage.locator('#thread');
+    const codexGroups=codexThread.locator('.am-tool-group');
+    const firstGroup=codexGroups.first();
+    await firstGroup.locator(':scope > summary').click();
+    await firstGroup.locator('.am-tool summary').click();
+    codexEvent('text_delta',{text:'Проверяю следующие'});
+    await codexThread.getByText('Проверяю следующие',{exact:true}).waitFor();
+    codexEvent('text',{text:'Проверяю следующие файлы.'});
+    codexEvent('tool',{title:'read',text:'go.mod'});
+    codexEvent('command_start',{title:'run-1/item-second',text:codexCommand});
+    const progressText=codexThread.getByText('Проверяю следующие файлы.',{exact:true});
+    await progressText.waitFor();
+    const mixedGroup=codexGroups.nth(1);
+    await mixedGroup.locator(':scope > summary').click();
+    codexEvent('tool',{title:'Команда',text:codexCommand,description:'Проверить следующий набор'});
+    codexEvent('command_end',{title:'run-1/item-second'});
+    await mixedGroup.getByText('2 действия',{exact:true}).waitFor();
+    assert.equal(await mixedGroup.getByText('Проверить следующий набор',{exact:true}).isVisible(),true);
+    assert.equal(await firstGroup.locator('.am-tool-timer').count(),1);
+    // Let a full refresh render the tool row before sending its lifecycle end.
+    const taskResponse=()=>codexPage.waitForResponse(response=>new URL(response.url()).pathname==='/api/task');
+    const partial=taskResponse();
+    codexEvent('tool',{title:'Команда',text:codexCommand,description:'Проверить первый набор'});
+    await (await partial).finished();
+    await taskResponse();
+    assert.equal(await codexThread.getByText('Проверить первый набор',{exact:true}).count(),0);
+    assert.equal(await codexThread.locator('.am-tool-group .am-tool').count(),3);
+    codexEvent('command_end',{title:'run-1/item-first'});
+    await firstGroup.getByText('Выполнено go test ./internal/localui',{exact:true}).waitFor();
+    assert.equal(await codexGroups.count(),2);
+    assert.equal(await codexThread.locator('.am-tool-group .am-tool').count(),3);
+    assert.equal(await firstGroup.getByText('Проверить первый набор',{exact:true}).isVisible(),true);
+    assert.equal(await firstGroup.locator('.am-tool[open] pre').innerText(),codexCommand);
+    assert.equal(await progressText.isVisible(),true);
+    const orderedSteps=(node,length)=>[...node.children].slice(0,length).map(child=>child.matches('.am-tool-group')
+      ? [...child.querySelectorAll('.am-tool-name')].map(row=>row.textContent)
+      : child.textContent);
+    const expectedSteps=[['Проверить первый набор'],'Проверяю следующие файлы.',['Прочитать файл go.mod','Проверить следующий набор']];
+    assert.deepEqual(await firstGroup.locator('..').evaluate(orderedSteps,3),expectedSteps);
+    codexEvent('text_delta',{text:'Проверка'});
+    await codexThread.getByText('Проверка',{exact:true}).waitFor();
+    codexEvent('text_delta',{text:' завершена.'});
+    const finalText=codexThread.getByText('Проверка завершена.',{exact:true});
+    await finalText.waitFor();
+    const streamedNode=await finalText.locator('..').elementHandle();
+    codexEvent('text',{title:'commentary',text:'Проверка завершена.'});
+    await codexThread.locator('[data-streaming]').waitFor({state:'detached'});
+    assert.equal(await codexThread.locator('.am-turn-progress').count(),0);
+    codexEvent('report',{text:'Проверка завершена.',state:'running'});
+    await codexThread.locator('.am-disposition').getByText('Проверка завершена.',{exact:true}).waitFor();
+    assert.equal(await finalText.count(),1);
+    assert(await streamedNode.evaluate(node=>node.isConnected&&node.matches('.am-disposition')));
+    codexItems.pop();
+    await codexThread.locator('.am-disposition').waitFor({state:'detached'});
+    codexEvent('report',{text:'Проверка завершена. **Итого**: *оба* набора проверены командой `go test`.',state:'running',
+      images:[{id:'fixture-result',name:'result.png'}]});
+    const report=codexThread.locator('.am-disposition');
+    await report.locator('strong').filter({hasText:'Итого'}).waitFor();
+    assert.equal(await report.locator('em').innerText(),'оба');
+    assert.equal(await report.locator('code').innerText(),'go test');
+    assert.equal(await finalText.count(),0,'a revised pending report replaces the stream');
+    assert(await streamedNode.evaluate(node=>node.isConnected&&node.matches('.am-disposition')));
+    await report.locator('..').locator('img[alt="result.png"]').waitFor({state:'attached'});
+    codexItems.at(-2).title='final_answer';
+    codexItems.at(-1).text='**Итог проверки изменён.**';
+    await report.locator('strong').filter({hasText:'Итог проверки изменён.'}).waitFor();
+    assert(await streamedNode.evaluate(node=>node.isConnected&&node.matches('.am-disposition')));
+    const pendingReport=codexItems.at(-1);
+    pendingReport.state='finished';
+    pendingReport.verified=true;
+    codexTask={...codexTask,state:'done',finished_at:pendingReport.at};
+    const codexHistory=codexThread.locator('.am-work-history');
+    await codexHistory.waitFor();
+    assert.equal(await finalText.count(),0);
+    assert(await streamedNode.evaluate(node=>node.isConnected));
+    assert.equal(await codexHistory.getAttribute('open'),null);
+    await codexHistory.locator(':scope > summary').click();
+    assert.deepEqual(await codexHistory.locator('.am-work-history-steps').evaluate(orderedSteps),expectedSteps);
+    assert.equal(await firstGroup.locator('.am-tool[open] pre').innerText(),codexCommand);
+    assert.equal(await mixedGroup.getAttribute('open'),'');
+    assert.equal(await progressText.isVisible(),true);
+    assert.equal(await report.isVisible(),true);
+    await codexPage.addInitScript(()=>{
+      window.fixtureReplayedFragments=0;
+      const animate=Element.prototype.animate;
+      Element.prototype.animate=function(...args){
+        if(this.classList.contains('am-live-text'))window.fixtureReplayedFragments++;
+        return animate.apply(this,args);
+      };
+    });
+    await codexPage.reload();
+    await report.waitFor();
+    assert.equal(await codexPage.evaluate(()=>window.fixtureReplayedFragments),0);
+    assert.equal(await codexThread.locator('.am-disposition').count(),1);
+    await codexPage.context().close();
 
     const cursor = makeTask('cursor-activity','game','cursor','Проверь состояние проекта',0,{
       keep_open:true,ran_model:'composer-2.5[effort=medium]',
@@ -387,14 +552,25 @@ if (require.main === module) (async()=>{
     await cursorPage.emulateMedia({reducedMotion:'no-preference'});
     await cursorPage.evaluate(()=>{
       const animate=Element.prototype.animate;
-      window.fixturePhaseTransitions=[];
+      window.fixtureCommandEnters=[];
       window.fixtureMessageEnters=[];
       window.fixtureStreamEnters=[];
       Element.prototype.animate=function(frames,options){
-        if(this.classList.contains('am-turn-phase'))window.fixturePhaseTransitions.push(this.textContent);
+        if(frames[0]?.clipPath)window.fixtureCommandEnters.push(this.textContent);
         if(this.matches('[data-feed-key^="outgoing-"]'))window.fixtureMessageEnters.push(this.querySelector('.am-rich').textContent);
-        if(this.matches('.am-live-text'))window.fixtureStreamEnters.push([this.textContent,options.delay||0]);
-        return animate.call(this,frames,options);
+        const animation=animate.call(this,frames,options);
+        if(this.matches('.am-live-text')){
+          window.fixtureStreamEnters.push({
+            text:this.textContent,delay:options.delay||0,
+            sizes:frames.map(frame=>frame.backgroundSize),
+            gradient:getComputedStyle(this).backgroundImage.includes('linear-gradient'),
+          });
+          if(!window.fixtureFirstReveal){
+            window.fixtureFirstReveal=animation;
+            animation.pause();
+          }
+        }
+        return animation;
       };
     });
     const cursorThread = cursorPage.locator('#thread');
@@ -406,48 +582,53 @@ if (require.main === module) (async()=>{
       if(output)await cursorPage.locator('.am-chat').screenshot({path:path.join(output,name+'.png'),animations:'disabled'});
     };
     await cursorPhase.getByText('Ожидаем ответ',{exact:true}).waitFor();
-    const indicator=cursorPhase.locator('.am-thinking-indicator');
+    const indicator=cursorPhase.locator('.am-activity-sweep');
     await indicator.waitFor();
-    await indicator.evaluate(node=>{window.fixtureIndicator=node;});
-    assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'am-spin');
+    assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'am-activity-sweep');
     await capture('cursor-01-waiting');
     cursorEvent('text',{text:'Сверю текущую ревизию и состояние рабочей копии.'});
     cursorEvent('command_start',{title:'revision'});
-    await cursorPhase.getByText('Выполняются команды',{exact:true}).waitFor();
+    await commands.getByRole('status').waitFor();
+    await cursorPhase.waitFor({state:'hidden'});
     const headingY = await commands.evaluate(box=>box.getBoundingClientRect().y);
+    cursorEvent('thinking_start',{title:'thinking'});
     cursorEvent('tool',{title:'Команда',text:'git log -1 --oneline',description:'Сверить последнюю ревизию'});
     await commandHeading.click();
     await commands.getByText('Сверить последнюю ревизию',{exact:true}).waitFor();
-    cursorEvent('thinking_start',{title:'thinking'});
-    await cursorPhase.getByText('Выполняются команды',{exact:true}).waitFor();
-    assert.equal(await commands.getByRole('status').count(),0,'one status for the active turn');
+    await commands.getByRole('status').waitFor();
+    await cursorPhase.waitFor({state:'hidden'});
+    assert.equal(await cursorThread.locator('.am-activity-sweep[role="status"], .am-turn-progress').count(),1,'one status for the active turn');
     await cursorPage.evaluate(()=>{
-      window.fixtureStatus=document.querySelector('.am-turn-progress');
       window.fixtureGroup=document.querySelector('.am-tool-group');
     });
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     await capture('cursor-02-command-running');
 
     cursorEvent('command_end',{title:'revision'});
-    await commandHeading.getByText('Выполнена 1 команда',{exact:true}).waitFor();
-    await cursorPhase.getByText('Размышляет',{exact:true}).waitFor();
+    await commandHeading.getByText('Выполнено git log -1 --oneline',{exact:true}).waitFor();
+    await cursorPhase.getByText('Думаю',{exact:true}).waitFor();
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     assert.equal(await commands.getAttribute('open'),'');
     await capture('cursor-03-thinking');
-    assert.deepEqual(await cursorPage.evaluate(()=>window.fixturePhaseTransitions),['Выполняются команды','Размышляет']);
     await cursorPage.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'none');
 
+    await cursorPage.emulateMedia({reducedMotion:'no-preference'});
     cursorEvent('thinking_end',{title:'thinking'});
     cursorEvent('command_start',{title:'status'});
-    cursorEvent('tool',{title:'Команда',text:'git status --short',description:'Проверить рабочую копию'});
+    const longCommand='git status --short --branch --untracked-files=all';
+    cursorEvent('tool',{title:'Команда',text:longCommand,description:'Проверить рабочую копию'});
     await commands.getByText('Проверить рабочую копию',{exact:true}).waitFor();
-    await cursorPhase.getByText('Выполняются команды',{exact:true}).waitFor();
+    await commands.getByRole('status').waitFor();
+    await cursorPhase.waitFor({state:'hidden'});
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     assert.equal(await commands.getAttribute('open'),'');
+    await commandHeading.getByText('Выполняется git status --short --branch --untracked-files=all',{exact:true}).waitFor();
+    await commands.getByText('Проверить рабочую копию',{exact:true}).click();
+    await commands.getByText(longCommand,{exact:true}).waitFor();
+    await cursorPage.waitForFunction(()=>window.fixtureCommandEnters.length===2);
+    assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureCommandEnters),['Проверить рабочую копию',longCommand]);
     await capture('cursor-04-next-command');
-    assert.deepEqual(await cursorPage.evaluate(()=>window.fixturePhaseTransitions),['Выполняются команды','Размышляет']);
-    await cursorPage.emulateMedia({reducedMotion:'no-preference'});
 
     cursorEvent('text_delta',{text:'Ревизия подтверждена.'});
     await cursorThread.getByText('Ревизия подтверждена.',{exact:true}).waitFor();
@@ -458,24 +639,35 @@ if (require.main === module) (async()=>{
     cursorEvent('command_end',{title:'status'});
     cursorEvent('text_delta',{text:' Рабочая копия чистая.'});
     await cursorThread.getByText('Ревизия подтверждена. Рабочая копия чистая.',{exact:true}).waitFor();
-    assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureStreamEnters),[[' Рабочая копия чистая.',0]]);
-    await cursorPhase.getByText('Пишет ответ',{exact:true}).waitFor();
+    const streamEnters=await cursorPage.evaluate(()=>window.fixtureStreamEnters);
+    assert.equal(await cursorPage.evaluate(()=>window.fixtureFirstReveal.playState),'finished');
+    assert.deepEqual(streamEnters.map(frame=>frame.text),['Ревизия подтверждена.',' Рабочая копия чистая.']);
+    for(const frame of streamEnters){
+      assert.equal(frame.delay,0);
+      assert.deepEqual(frame.sizes,['0% 100%, 100% 100%','150% 100%, 100% 100%']);
+      assert.equal(frame.gradient,true);
+    }
+    await cursorPhase.waitFor({state:'hidden'});
     await commandHeading.getByText('Выполнено 2 команды',{exact:true}).waitFor();
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     assert(await cursorPage.evaluate(()=>{
-      const status=document.querySelector('.am-turn-progress');
-      return status===window.fixtureStatus&&
-        status.querySelector('.am-thinking-indicator')===window.fixtureIndicator&&
-        document.querySelector('.am-tool-group')===window.fixtureGroup&&
+      return document.querySelector('.am-tool-group')===window.fixtureGroup&&
         window.fixtureGroup.open&&window.fixtureParagraph.isConnected&&
         window.fixtureParagraph.textContent==='Ревизия подтверждена. Рабочая копия чистая.';
-    }),'status, command disclosure and the streamed text keep their elements');
+    }),'command disclosure and the streamed text keep their elements');
+    assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureCommandEnters),['Проверить рабочую копию',longCommand]);
     await capture('cursor-05-writing');
 
-    cursorEvent('text',{text:'Ревизия подтверждена. Рабочая копия чистая. Проверка завершена.'});
+    const finishedReply='Ревизия подтверждена. Рабочая копия чистая. Проверка завершена.';
+    await cursorPage.emulateMedia({reducedMotion:'reduce'});
+    cursorEvent('text_delta',{text:' Проверка завершена.'});
+    await cursorThread.getByText(finishedReply,{exact:true}).waitFor();
+    assert.equal(await cursorPage.evaluate(()=>window.fixtureStreamEnters.length),2);
+    await cursorPage.emulateMedia({reducedMotion:'no-preference'});
+    cursorEvent('text',{text:finishedReply});
     cursor.state='done';
     await cursorPhase.waitFor({state:'hidden'});
-    await cursorThread.getByText('Ревизия подтверждена. Рабочая копия чистая. Проверка завершена.',{exact:true}).waitFor();
+    await cursorThread.getByText(finishedReply,{exact:true}).waitFor();
     assert(await cursorPage.evaluate(()=>window.fixtureParagraph.isConnected&&window.fixtureParagraph.textContent.endsWith('Проверка завершена.')));
     assert.equal(await commands.getAttribute('open'),'');
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
@@ -483,7 +675,8 @@ if (require.main === module) (async()=>{
 
     cursor.state='running';
     cursorEvent('text',{text:'Строка для проверки прокрутки. '.repeat(300)});
-    await cursorPhase.waitFor();
+    await cursorThread.getByText('Строка для проверки прокрутки.',{exact:false}).waitFor();
+    await cursorPhase.waitFor({state:'hidden'});
     const composer=cursorPage.locator('#answer-text');
     const send=cursorPage.locator('#answer-send');
     const sending=cursorPage.locator('#answer-sending');
@@ -533,6 +726,47 @@ if (require.main === module) (async()=>{
     assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText]);
     await cursorPage.context().close();
 
+    const lookup=makeTask('exploration-counts','game','codex','Проверить навигацию',1,{keep_open:true});
+    const lookupItems=[{kind:'task',author:'owner',at:lookup.created_at,text:lookup.title}];
+    const lookupPage=await open([projects[0]],{width:1060,height:790},'dark',url=>{
+      if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
+        return {json:{...reply(url,'game',[projects[0]]),tasks:[lookup]}};
+      }
+      if(url.pathname==='/api/task')return {json:{task:lookup,items:lookupItems}};
+    },true,'mac',lookup.title);
+    const lookupEvent=(kind,fields)=>lookupItems.push({kind,run:1,at:iso(0),...fields});
+    const lookupThread=lookupPage.locator('#thread');
+    const activeLookup=lookupThread.locator('.am-tool-group').first();
+    const lookupHeading=activeLookup.locator(':scope > summary');
+    lookupEvent('tool',{title:'Read',text:'navigation_test.go'});
+    lookupEvent('command_start',{title:'lookup-command',text:'rg TestNavigation'});
+    lookupEvent('tool',{title:'Команда',text:'rg TestNavigation'});
+    await lookupHeading.getByText('Выполняется rg TestNavigation',{exact:true}).waitFor();
+    lookupEvent('command_end',{title:'lookup-command'});
+    await lookupHeading.getByText('1 файл, 1 поиск',{exact:true}).waitFor();
+    await lookupHeading.click();
+    await activeLookup.getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
+    for(const file of ['project.go','task.go'])lookupEvent('tool',{title:'Read',text:file});
+    for(const query of ['Selection','UpdateTasks','SwitchProject','OpenTask','ProjectChanged']){
+      lookupEvent('tool',{title:'Grep',text:query});
+    }
+    await lookupHeading.getByText('3 файла, 6 поисков',{exact:true}).waitFor();
+    assert.equal(await activeLookup.getAttribute('open'),'');
+    assert.equal(await activeLookup.locator(':scope > .am-tool').count(),9);
+    lookupEvent('text',{text:'Найдено место для исправления.'});
+    lookupEvent('tool',{title:'Read',text:'project.go'});
+    lookupEvent('tool',{title:'Edit',text:'project.go'});
+    await lookupThread.getByText('2 действия',{exact:true}).waitFor();
+    lookupEvent('report',{text:'Проверка завершена.',verified:true,state:'finished'});
+    lookup.state='done';
+    await lookupThread.getByText('Проверка завершена.',{exact:true}).waitFor();
+    const lookupHistory=lookupThread.locator('.am-work-history');
+    assert.equal(await lookupHistory.getAttribute('open'),null);
+    await lookupHistory.locator(':scope > summary').click();
+    await lookupHistory.getByText('3 файла, 6 поисков',{exact:true}).waitFor();
+    await lookupHistory.getByText('Найти упоминания TestNavigation',{exact:true}).waitFor();
+    await lookupPage.context().close();
+
     const hold=()=>{let release;const response=new Promise(resolve=>{release=resolve;});return {response,release};};
     const sameFeed=hold(),otherWindow=hold(),otherFeed=hold();
     let ownerQuestion,remoteLost=false;
@@ -557,7 +791,7 @@ if (require.main === module) (async()=>{
       }
       if(url.searchParams.get('id')==='game-1')return sameFeed.response;
       if(url.searchParams.get('id')==='tools-1')return otherFeed.response;
-    },true);
+    },true,'mac','Проверка завершена');
     const thread=preview.locator('#thread'),chatDate=preview.locator('#conversation-date');
     const oldDate=await chatDate.getAttribute('datetime');
     const sameDate=tasks.game.find(t=>t.id==='game-1').created_at;
@@ -570,7 +804,8 @@ if (require.main === module) (async()=>{
     await reportStatus.waitFor();
     assert.equal(await reportStatus.locator('time').count(),0);
     assert.match(await reportStatus.getAttribute('title'),/\d{2}:\d{2}/);
-    const standalone=thread.locator('.am-message-content > .am-tool');
+    await thread.locator('.am-work-history > summary').click();
+    const standalone=thread.locator('.am-work-history-steps > .am-tool');
     assert.deepEqual(await standalone.evaluate(node=>{
       const style=getComputedStyle(node),label=node.querySelector('.am-action-label');
       const icon=label.querySelector('svg').getBoundingClientRect(),text=label.querySelector('.am-tool-name');
@@ -625,9 +860,9 @@ if (require.main === module) (async()=>{
     const order=()=>preview.locator('#machines > .am-machine-card').evaluateAll(cards=>cards.map(card=>card.dataset.machineOrder));
     const padding=target=>target.evaluate(node=>[getComputedStyle(node).paddingBlockStart,getComputedStyle(node).paddingBlockEnd]);
     const sidebarTask=title=>preview.locator('#machines .am-sidebar-task').filter({hasText:title});
-    const expectPrevious=async(date)=>{
+    const expectPrevious=async(date,visibleMessage)=>{
       assert.equal(await chatDate.getAttribute('datetime'),date);
-      assert.equal(await chat(preview,'game').isVisible(),true);
+      assert.equal(await visibleMessage.isVisible(),true);
       assert.equal(await thread.locator('[data-pane]').count(),0);
       assert.equal(await thread.getAttribute('aria-busy'),'true');
       assert.equal(await preview.locator('#compose').evaluate(node=>node.inert),true);
@@ -669,7 +904,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await padding(card(preview,'pc1').locator('.am-machine-name')),['4px','4px']);
       assert.deepEqual(await padding(sidebarTask('Проверка навигации')),['4px','4px']);
       await sidebarTask('Экран настроек').click();
-      await expectPrevious(oldDate);
+      await expectPrevious(oldDate,thread.getByText('Проверка завершена',{exact:true}));
       assert.equal(await composerBottom(),initialComposerBottom);
       sameFeed.release();
       await preview.locator('#answer-tokens[data-task="game-1"]').waitFor();
@@ -680,11 +915,11 @@ if (require.main === module) (async()=>{
       assert.equal(await composerBottom(),initialComposerBottom);
       await preview.locator('#conversation-date[datetime="'+sameDate+'"]').waitFor();
       await sidebarTask('Экспорт отчёта').click();
-      await expectPrevious(sameDate);
+      await expectPrevious(sameDate,chat(preview,'game'));
       const requestedFeed=preview.waitForRequest(req=>new URL(req.url()).searchParams.get('id')==='tools-1');
       otherWindow.release();
       await requestedFeed;
-      await expectPrevious(sameDate);
+      await expectPrevious(sameDate,chat(preview,'game'));
       otherFeed.release();
       await chat(preview,'tools').waitFor();
       assert.equal(await chatDate.getAttribute('datetime'),otherDate);
@@ -1044,6 +1279,23 @@ if (require.main === module) (async()=>{
       const settingsDialog=draftPage.getByRole('dialog',{name:'Настройки программы'});
       const settingsOpen=draftPage.locator('#settings-open');
       const settingsNav=settingsDialog.getByRole('navigation',{name:'Разделы'});
+      const settingsMenu=draftPage.locator('#settings-menu');
+      const settingsNeutral=()=>draftPage.waitForFunction(()=>{
+        const gear=document.getElementById('settings-open');
+        return gear.getAttribute('aria-expanded')==='false'&&
+          !gear.matches(':hover,:focus-visible')&&getComputedStyle(gear).backgroundColor==='rgba(0, 0, 0, 0)';
+      });
+      await settingsOpen.click();
+      await settingsMenu.waitFor();
+      await draftPage.mouse.click(2,2);
+      await settingsMenu.waitFor({state:'hidden'});
+      await settingsNeutral();
+      await settingsOpen.click();
+      await draftPage.locator('#settings-menu-open').click();
+      await settingsDialog.waitFor();
+      await draftPage.mouse.click(2,2);
+      await settingsDialog.waitFor({state:'hidden'});
+      await settingsNeutral();
       await settingsOpen.click();
       await draftPage.locator('#settings-menu-open').click();
       const general=settingsDialog.locator('#settings-page');
@@ -1060,8 +1312,10 @@ if (require.main === module) (async()=>{
         const css=getComputedStyle(item);
         return [css.height,css.borderRadius,css.backgroundColor];
       });
-      assert.equal(await general.getByText('Первоначальная настройка',{exact:true}).count(),0,
-        'General must not offer the paused setup wizard');
+      assert.equal(await general.locator('#window-setup-open').count(),0,
+        'General omits the disabled setup wizard');
+      assert.equal(await draftPage.locator('#window-setup-dialog').count(),0,
+        'The disabled setup wizard is absent from the window');
       const settingsControl=await controlStyle(general.locator('.am-select-trigger').first());
       const settingsControlWidth=(await general.locator('.am-select-trigger').first().boundingBox()).width;
       const topLeft=async locator=>{
@@ -1499,7 +1753,7 @@ if (require.main === module) (async()=>{
       await changed.locator('summary').click();
       await changed.getByText('d.md',{exact:true}).waitFor();
       assert.equal(await changed.getByRole('button',{name:'d.md',exact:true}).count(),0);
-      assert(await conversation.locator('details[data-key="progress-1"]').evaluate(node=>
+      assert(await conversation.locator('details.am-work-history').evaluate(node=>
         Boolean(node.compareDocumentPosition(node.parentNode.querySelector('.am-disposition')) & Node.DOCUMENT_POSITION_FOLLOWING)));
       await ownerBubble.waitFor();
       assert.equal(await ownerBubble.locator('.am-meta').count(),0);
@@ -1579,14 +1833,54 @@ if (require.main === module) (async()=>{
       await assertComposerClearance();
       const answer=draftPage.locator('#answer-text');
       const shortAnswerHeight=(await answer.boundingBox()).height;
-      await answer.fill('Уточнение исполнителю\nВторая строка\nТретья строка');
+      const longAnswer='Уточнение исполнителю\nВторая строка\nТретья строка';
+      const shortAnswer='Уточнение исполнителю';
+      // Capture the geometry in the input event, before resize observer delivery.
+      await answer.evaluate(input=>input.addEventListener('input',()=>{
+        const thread=document.querySelector('#thread');
+        const footer=document.querySelector('.am-chat-footer');
+        window.replyInputLayout=[
+          thread.scrollHeight-thread.clientHeight-thread.scrollTop,
+          parseFloat(getComputedStyle(thread).getPropertyValue('--am-footer-height')),
+          footer.getBoundingClientRect().height
+        ];
+      },{once:true}));
+      await answer.fill(longAnswer);
       assert((await answer.boundingBox()).height>shortAnswerHeight);
+      const [inputDistance,inset,footerHeight]=await draftPage.evaluate(()=>window.replyInputLayout);
+      assert(inputDistance<=1,`${inputDistance}px from the end during the input event`);
+      assert.equal(inset,footerHeight,'the footer inset follows the input before observer delivery');
       const distance=await conversation.evaluate(thread=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
         resolve(thread.scrollHeight-thread.clientHeight-thread.scrollTop);
       }))));
       assert(distance<=1,distance+'px from the end of the chat after the composer grew');
       await assertComposerClearance();
-      await answer.fill('Уточнение исполнителю');
+      await answer.fill(shortAnswer);
+      const distanceAfterRollback=await answer.evaluate(async (input,text)=>{
+        const thread=document.querySelector('#thread');
+        const end=()=>thread.scrollHeight-thread.clientHeight;
+        const oldEnd=end();
+        thread.scrollTop=oldEnd;
+        input.value=text;
+        input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+        const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+        // Reproduce an old scroll limit delivered after the first two paint frames.
+        for(let index=0;index<3;index++)await frame();
+        thread.scrollTop=oldEnd;
+        await frame();
+        await frame();
+        return end()-thread.scrollTop;
+      },longAnswer);
+      assert(distanceAfterRollback<=1,distanceAfterRollback+'px from the end after the old scroll limit was delivered');
+      await answer.fill(shortAnswer);
+      for(const text of [longAnswer,shortAnswer]){
+        await conversation.evaluate(thread=>{thread.scrollTop=100;});
+        await answer.fill(text);
+        const offset=await conversation.evaluate(thread=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          resolve(thread.scrollTop);
+        }))));
+        assert.equal(offset,100,'changing the reply height preserves an earlier reading position');
+      }
       if(process.env.SCREENSHOT_DIR){
         const field=await draftPage.locator('#compose .am-compose-field').boundingBox();
         const foot=await draftPage.locator('#answer-context').boundingBox();

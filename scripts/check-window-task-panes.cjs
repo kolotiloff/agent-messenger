@@ -18,6 +18,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       canvas.width=canvas.height=2;
       return canvas.toDataURL('image/jpeg').split(',')[1];
     });
+    const png=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+      canvas.width=240;canvas.height=160;
+      ctx.fillStyle='#dce9f6';ctx.fillRect(0,0,240,160);
+      ctx.fillStyle='#496887';ctx.fillRect(28,32,184,96);
+      ctx.fillStyle='#f1b574';ctx.fillRect(52,86,32,28);ctx.fillRect(104,64,32,50);ctx.fillRect(156,42,32,72);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
     const output=process.env.SCREENSHOT_DIR;
     if(output)await fs.mkdir(output,{recursive:true});
     const reads = [], writes = [], errors=[];
@@ -26,6 +34,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const reportAt=new Date().toISOString();
     const longMissingPath='D:\\Project\\Diagnostics\\'+'LongFolderName'.repeat(10)+'\\One.cs';
     let startedTask=null;
+    let pickedAttachments=[{path:'photo.png',data:png}];
     let updateBlocked=true;
     let showFirstFrame;
     const firstFrame=new Promise(resolve=>{showFirstFrame=resolve;});
@@ -60,7 +69,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           }
           if(url.pathname==='/api/task-file-status')
             return route.fulfill({json:{ok:true,missing:request.postDataJSON().paths.filter(file=>file===longMissingPath)}});
-          if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:[{path:'photo.png',data:'AAH/'}]}});
+          if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:pickedAttachments}});
           if(url.pathname==='/api/task-start'){
             const payload=request.postDataJSON();
             const existing=reply(new URL('/api/window',url),payload.project,projects).tasks[0];
@@ -205,7 +214,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const loadingFrame=panel(first).locator('iframe');
     assert.equal(await loadingFrame.evaluate(node=>getComputedStyle(node).visibility),'hidden');
     showFirstFrame();
-    await content(first).getByText('Ответ по задаче game-1').waitFor();
+    await content(first).locator('.am-disposition').getByText(/Тесты прошли/).waitFor();
     const modelTrigger=content(first).locator('#answer-context').getByRole('button',{name:'Модель',exact:true});
     await modelTrigger.click();
     const remoteModels=content(first).locator('#answer-model-menu:popover-open');
@@ -351,7 +360,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     assert(scrollRange>12&&scrollRange<40,'fixture scroll range: '+scrollRange);
     const dateTopAtStart=await date.evaluate(node=>node.getBoundingClientRect().top);
-    assert(Math.abs(dateTopAtStart-dateTopAtEnd-scrollRange)<1);
+    assert(Math.abs(dateTopAtStart-dateTopAtEnd-scrollRange)<1,
+      JSON.stringify({dateTopAtStart,dateTopAtEnd,scrollRange}));
+    const shortChatReply=content(first).locator('#answer-text');
+    const savedReply=await shortChatReply.inputValue();
+    const replyHeight=await shortChatReply.evaluate(input=>input.offsetHeight);
+    const expandedReply='Первая строка\nВторая строка\nТретья строка';
+    for(const text of [expandedReply,savedReply]){
+      await shortChatReply.fill(text);
+      const height=await shortChatReply.evaluate(input=>input.offsetHeight);
+      if(text===expandedReply)assert(height>replyHeight);
+      else assert.equal(height,replyHeight);
+      const opening=await firstThread.evaluate(async node=>{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        return [node.scrollTop,node.firstElementChild.getBoundingClientRect().top];
+      });
+      assert.deepEqual(opening,[0,dateTopAtStart],'reply resizing keeps the opening of the short chat visible');
+    }
     const frameAtStart=await loadingFrame.boundingBox();
     const bar=await page.locator('.am-task-toolbar').boundingBox();
     assert(frameAtStart&&bar&&frameAtStart.y+dateTopAtStart>=bar.y+bar.height,'the date starts below the tab bar');
@@ -404,7 +429,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await page.locator('dialog[open]').count(),0);
     assert.equal(writes.some(write=>write.path==='/api/task-cancel'),false);
     await open(second);
-    await content(second).getByText('Ответ по задаче game-2').waitFor();
+    await content(second).locator('.am-disposition').getByText('Guide',{exact:true}).waitFor();
     assert.equal(await panel(first).count(),0);
     const hiddenReads=count('game-1'), visibleReads=count('game-2');
     await page.waitForTimeout(350);
@@ -421,16 +446,61 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await tab(first).click();
     assert.equal(await draft.inputValue(),'Отдельный черновик');
     assert.equal(await primary.inputValue(),'Основной черновик');
+    const inputBeforeAttachment=await draft.boundingBox();
     await content(first).locator('#answer-add').click();
     const picker=content(first).getByRole('button',{name:'Добавить файл…',exact:true});
     await picker.click();
     await content(first).getByRole('button',{name:'Убрать вложение photo.png',exact:true}).waitFor();
+    const tray=content(first).locator('#compose .am-compose-field > .am-composer-attachments');
+    const photoPreview=tray.getByRole('img',{name:'photo.png',exact:true});
+    await photoPreview.waitFor();
+    assert.equal(await photoPreview.evaluate(image=>image.naturalWidth),240);
+    const inputWithAttachment=await draft.boundingBox(), trayBox=await tray.boundingBox();
+    assert(trayBox.y+trayBox.height < inputWithAttachment.y,'previews must sit above the input row');
+    assert.equal(inputWithAttachment.x,inputBeforeAttachment.x);
+    assert.equal(inputWithAttachment.height,inputBeforeAttachment.height);
+    assert.equal(await draft.inputValue(),'Отдельный черновик');
+    const sourceText='def check_preview():\n    return "ready"\n\n# Local fixture';
+    pickedAttachments=[{path:'check_preview.py',data:Buffer.from(sourceText).toString('base64')}];
+    await content(first).locator('#answer-add').click();
+    await picker.click();
+    const textCard=tray.locator('.am-attachment-with-text');
+    await textCard.waitFor();
+    assert.equal(await textCard.locator('pre').textContent(),sourceText);
+    assert.equal(await textCard.locator('.am-attachment-kind').textContent(),'PY');
+    assert.equal(await photoPreview.evaluate(image=>image.naturalWidth),240);
+    pickedAttachments=[{path:'Документы',dir:true}];
+    await content(first).locator('#answer-add').click();
+    await content(first).locator('#task-draft-folder').click();
+    const folder=tray.locator('.am-attachment').filter({hasText:'Документы'});
+    await folder.waitFor();
+    assert.equal(await folder.locator('.am-attachment-kind').textContent(),'Папка');
+    if(output)await page.screenshot({path:path.join(output,'composer-attachment-previews.png')});
+    await folder.getByRole('button',{name:'Убрать вложение Документы',exact:true}).click();
+    await textCard.getByRole('button',{name:'Убрать вложение check_preview.py',exact:true}).click();
+    for (const [kind, name, attachments] of [
+      ['file','oversize.bin',[{path:'oversize.bin',data:Buffer.alloc(112*1024).toString('base64')}]],
+      ['folder','fixture',[{path:'fixture',dir:true},...Array.from({length:63},(_,i)=>({path:'fixture/'+i}))]]
+    ]) {
+      pickedAttachments=attachments;
+      await content(first).locator('#answer-add').click();
+      await content(first).locator('#task-draft-'+kind).click();
+      const remove=content(first).getByRole('button',{name:'Убрать вложение '+name,exact:true});
+      await remove.waitFor();
+      const status=content(first).locator('#answer-status');
+      const send=content(first).locator('#answer-send');
+      assert.match(await status.textContent(),/112 КБ или 64/);
+      assert.equal(await send.isEnabled(),false);
+      await remove.click();
+      assert.equal(await send.isEnabled(),true);
+      assert.equal(await status.textContent(),'','Resolving the attachment limit must clear its error');
+    }
     const replyRequest=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/task-note');
     await content(first).getByRole('button',{name:'Отправить сообщение'}).click();
     const sentReply=(await replyRequest).postDataJSON();
     assert.equal(sentReply.task,'game-1');
     assert.equal(sentReply.text,'Отдельный черновик\n\nВложения\nphoto.png');
-    assert.deepEqual(sentReply.attachments,[{path:'photo.png',data:'AAH/'}]);
+    assert.deepEqual(sentReply.attachments,[{path:'photo.png',data:png}]);
     assert.equal(writes.find(write=>write.path==='/api/pick').body.kind,'attach-file');
     assert.equal(await primary.inputValue(),'Основной черновик');
     await tab(first).focus();
@@ -487,7 +557,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     if(output)await page.screenshot({path:path.join(output,'task-split-preview.png')});
     await page.mouse.up();
     await preview.waitFor({state:'hidden'});
-    await content(second).getByText('Ответ по задаче game-2').waitFor();
+    await content(second).locator('.am-disposition').getByText('Guide',{exact:true}).waitFor();
     assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
     assert.equal(await primary.inputValue(),'Основной черновик');
     assert.equal(await strip.isVisible(),false);
@@ -760,6 +830,152 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(archiveDivider.column,'2');
     assert.equal(archiveDivider.width,'1px');
     assert.equal(archiveDivider.color,archiveDivider.panelColor);
+    const mountHTMLMenu = host => host.evaluate(async node => {
+      await document.fonts.ready;
+      const snippet = window.taskFiles.htmlSnippet('<title>HTML fixture</title>');
+      snippet.dataset.menuFixture = '';
+      // Keep the real card header above the workspace and near the bottom edge.
+      Object.assign(snippet.style, {position:'fixed', zIndex:'10', right:'8px', bottom:'8px', width:'min(250px, 100%)'});
+      snippet.querySelector('iframe').hidden = true;
+      node.prepend(snippet);
+    });
+    const menuFixture = '[data-menu-fixture]';
+    const menuTrigger = 'button[aria-haspopup]';
+    const openMenu = '.am-html-snippet-menu:popover-open';
+    const measureHTMLMenu = menu => menu.evaluate(async node => {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const bounds = node.getBoundingClientRect();
+      const viewport = document.documentElement;
+      const options = [...node.querySelectorAll('button')].map(button => {
+        const icon = button.querySelector('svg').getBoundingClientRect();
+        const caption = button.lastElementChild;
+        const style = getComputedStyle(caption);
+        const range = document.createRange();
+        range.selectNodeContents(caption);
+        const label = range.getBoundingClientRect();
+        // Chromium can expose a second rectangle on the same line for clipped text.
+        const lines = new Set([...range.getClientRects()].map(rect => rect.top)).size;
+        return {lines, iconX:icon.left, labelX:label.left, labelRight:label.right,
+          clipped:label.right > caption.getBoundingClientRect().right + 0.5, text:caption.textContent,
+          overflow:style.overflowX, textOverflow:style.textOverflow, tooltip:caption.title};
+      });
+      const inset = parseFloat(getComputedStyle(node).getPropertyValue('--am-menu-inset'));
+      const previousMaxWidth = node.style.maxInlineSize;
+      node.style.maxInlineSize = 'none';
+      const intrinsicWidth = node.getBoundingClientRect().width;
+      node.style.maxInlineSize = previousMaxWidth;
+      return {left:bounds.left, right:bounds.right, top:bounds.top, bottom:bounds.bottom,
+        paneWidth:viewport.clientWidth, paneHeight:viewport.clientHeight, inset, intrinsicWidth, options};
+    });
+    const assertMenuBounds = menu => {
+      assert(menu.left >= -0.5 && menu.right <= menu.paneWidth + 0.5,
+        'the menu stays inside the pane horizontally: '+JSON.stringify(menu));
+      assert(menu.top >= -0.5 && menu.bottom <= menu.paneHeight + 0.5,
+        'the menu stays inside the pane vertically: '+JSON.stringify(menu));
+    };
+
+    const splitContent = content(second).locator('#am-concept');
+    async function measureSplitMenu(width) {
+      await page.setViewportSize({width,height:900});
+      await mountHTMLMenu(splitContent);
+      const card = splitContent.locator(menuFixture);
+      await card.locator(menuTrigger).evaluate(button => button.click());
+      const menu = await measureHTMLMenu(card.locator(openMenu));
+      await card.evaluate(node => node.remove());
+      return menu;
+    }
+    const widths = {};
+    // Find split panes on either side of the actual font's fit threshold.
+    for (let width = 1070; width <= 1340 && !widths.full; width += 10) {
+      const menu = await measureSplitMenu(width);
+      const available = menu.paneWidth - 2 * menu.inset;
+      if (available <= menu.intrinsicWidth - 4) widths.narrow = width;
+      if (available >= menu.intrinsicWidth + 4) widths.full = width;
+    }
+    assert(widths.narrow && widths.full && widths.narrow < widths.full,
+      'the split layout provides widths just below and above the measured fit threshold');
+    for (const [fit, width] of Object.entries(widths)) {
+      const menu = await measureSplitMenu(width);
+      assertMenuBounds(menu);
+      const [copy, open] = menu.options;
+      assert.deepEqual([copy.lines, open.lines], [1, 1], `both labels use one line at ${width}px`);
+      assert.equal(copy.iconX, open.iconX);
+      assert.equal(copy.labelX, open.labelX);
+      if (fit === 'full') {
+        assert.deepEqual(menu.options.map(option => option.text), ['Скопировать HTML', 'Открыть в отдельном окне']);
+        assert(menu.options.every(option => !option.clipped && option.labelRight < menu.right),
+          'the full labels are visible once the pane can fit the measured text');
+      } else {
+        assert(open.clipped && open.overflow === 'hidden' && open.textOverflow === 'ellipsis',
+          'the narrower pane truncates the longer label with an ellipsis');
+        assert.equal(open.tooltip, 'Открыть в отдельном окне');
+      }
+    }
+
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme:theme, reducedMotion:'reduce'});
+      await page.setViewportSize({width:1100,height:720});
+      await mountHTMLMenu(page.locator('#am-concept'));
+      const card = page.locator(menuFixture);
+      const trigger = card.locator(menuTrigger);
+      const menu = card.locator(openMenu);
+      await trigger.click();
+      const wideBounds = await measureHTMLMenu(menu);
+      assertMenuBounds(wideBounds);
+      await page.setViewportSize({width:600,height:720});
+      await page.locator('html').evaluate(() => new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }));
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+      const narrowBounds = await measureHTMLMenu(menu);
+      assertMenuBounds(narrowBounds);
+      assert(narrowBounds.right < wideBounds.right, 'the open menu moves with the trigger');
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+
+      await trigger.press('Enter');
+      const bounds = await measureHTMLMenu(menu);
+      assertMenuBounds(bounds);
+      assert(bounds.bottom <= (await trigger.boundingBox()).y, 'the keyboard-opened menu flips above the trigger');
+      const items = menu.locator('button');
+      assert.equal(await items.first().evaluate(button => button === document.activeElement), true);
+      assert.equal(await items.last().evaluate(button => {
+        const fileRow = document.querySelector('.am-file-actions > button.am-select-option');
+        return getComputedStyle(button).backgroundColor === getComputedStyle(fileRow).backgroundColor;
+      }), true, 'the idle HTML row matches the idle file action row');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await items.last().evaluate(button => button === document.activeElement), true);
+      await page.keyboard.press('ArrowUp');
+      assert.equal(await items.first().evaluate(button => button === document.activeElement), true);
+      assert.equal(await items.first().evaluate(button => button.matches(':focus-visible')), true);
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      assert.equal(await trigger.evaluate(button => button === document.activeElement), true);
+
+      await trigger.click();
+      await measureHTMLMenu(menu);
+      await trigger.click();
+      await menu.waitFor({state:'hidden'});
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+
+      await trigger.press('Enter');
+      await measureHTMLMenu(menu);
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Tab');
+      await menu.waitFor({state:'hidden'});
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+
+      await trigger.press('Enter');
+      await measureHTMLMenu(menu);
+      await card.evaluate(node => {
+        node.parentElement.dispatchEvent(new WheelEvent('wheel',{deltaY:190}));
+      });
+      await menu.waitFor({state:'hidden'});
+      await card.evaluate(node => node.remove());
+    }
+    await page.emulateMedia({colorScheme:'dark', reducedMotion:'no-preference'});
+    await page.setViewportSize({width:1450,height:900});
     await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Развернуть панель'}).click();
     assert.equal((await archiveCaptionDivider()).content,'none','expanding a pane hides the archive divider');
     await tab(second).locator('xpath=ancestor::*[@role="tablist"]').getByRole('button', {name:'Восстановить раскладку'}).click();
@@ -940,7 +1156,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(continuation.model,'gpt-6.2-astra[effort=high]');
     assert.equal(continuation.access,'standard');
     resumedPrimary=true;
-    const thinking=page.locator('#thread .am-message-content > .am-turn-progress').getByText('Размышляет',{exact:true});
+    const thinking=page.locator('#thread .am-message-content > .am-turn-progress').getByText('Думаю',{exact:true});
     await thinking.waitFor();
     const statusFontSize=await thinking.evaluate(note=>getComputedStyle(note.closest('.am-chat-status')).fontSize);
     assert(await stopped.evaluate(note=>note.closest('article').nextElementSibling.querySelector('.am-outgoing').textContent.includes('Продолжи проверку')));

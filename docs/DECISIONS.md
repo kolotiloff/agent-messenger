@@ -987,6 +987,11 @@ Use #1e1e1e for the sidebar, #dededc for primary text and #a5a5a3 for secondary 
 
 The computer that created a task writes its display title to the task record. The server already distributes titles in the shared task list. Reuse that distribution when the title changes. A rename initiated elsewhere requires an authenticated request to the originating computer, a durable result and a capability check for older installations. Archive is a reversible lifecycle state for finished tasks. Keep permanent deletion in Archive with explicit confirmation and define how it reaches disconnected copies. See T-371.
 
+T-371 uses the broker-authenticated ID of a currently paired computer and the source's latest published task list to authorize remote metadata requests. The shared row advertises the title and archive revisions. Archive requests also name the recorded completion time. The source records the outcome and its reply in the same transaction as the task change. In project storage, the project receipt is committed before the machine acknowledges delivery. Both sides use the same request ID during redelivery. Pending delivery is distinct from a confirmed change. If an older client or broker omits the capability, the task summary remains available.
+
+The requesting client records an unread notice with the outgoing edit and its outbox entry in one transaction. The window reads these notices from the local client across fresh loopback origins, including after a lost HTTP reply. Only the recorded result from the originating computer confirms the change. The window keeps reading after a connection failure and sends an edit only on an explicit user action. Dismissal applies to the displayed state so a later reply can replace an unknown outcome. The tracked submit command requires an updated background client. The original submit and status commands are available to older windows.
+
+
 ## D-265 — Open concurrent task views inside the main window
 
 Use tabs for switching and closing task views. Clicking a task in the sidebar, Statistics, or Archive switches the active pane or focuses its existing visible pane. Read-only summaries from another computer still use the main view. The surrounding panes stay in place and the displaced conversation keeps its in-memory draft and scroll position. Drag an open tab or sidebar task over a conversation or its header to divide that pane. The header and the middle of the conversation choose a column by the pointer's horizontal position. The top and bottom bands around the horizontal center choose rows. Highlight the destination before the drop. Splits can be nested. Open alongside is available from the task menu. Each pane uses the regular conversation. A conversation opened in the main view, including the default selection, has the same closeable tab as a split pane. Remember the split arrangement with the open tabs. Closing the last tab clears the conversation selection and returns to the new-task screen. A background refresh preserves that screen. See T-372.
@@ -1022,7 +1027,11 @@ The task owner can draft the next message while a stop is pending and after the 
 
 ## D-273 — Optional first-run setup
 
-Offer a short setup on a new installation and let users close or skip it at any step. Use the same settings for language and appearance, agent and model, optional workspace, network and coordinator, and notifications. Direct chat is available after skipping. Keep the dismissal on that installation and reopen setup from Settings. Upgrades and migrated installations retain their existing configuration and do not trigger setup. See T-384. The owner paused the wizard after native review. Hide both entry points until the step layout and the agent selection flow have been reviewed again. Leave saved preferences and direct chat available.
+Offer optional first-run setup to new installations. Each step has a close control and a “Set up later” action, which persist dismissal for the installation. Settings → General can reopen setup. After reviewing the layout and the agent step, the owner requested both entry points be enabled.
+
+Use the shared appearance controls, agent checks, model lists, project picker, network and coordinator settings, and notification preferences. The agent step selects one configured local agent and shows the models enabled for it. Choosing a model saves the default for new drafts. The agent step can open a draft immediately, and the workspace step can open a personal chat without a project folder. Both actions leave sending the first message to the owner.
+
+Only the new first-run marker triggers automatic setup. Existing databases, migrated profiles, and profiles with the earlier pending marker from builds where the wizard was paused keep their existing preferences. See T-384.
 
 ## D-274 — Keep personal chats open after a reply
 
@@ -1058,6 +1067,10 @@ Expose system sleep, awake while a local agent runs, and always awake next to Se
 
 Offer a provider-native action only when the chosen provider and route can execute it. Keep the local Codex usage action backed by the provider’s account limits request. Send binary attachments with a new task only after explicit selection, require a compatible remote executor, and expose an isolated copy through the receipt-scoped worker tool. Notes, answers and continuations commit the selected files with the message. Each message has its own operation identity. The receiving run sees its files through the existing receipt-scoped tool. Older clients reject the attachment command, and older peers are refused before enqueue. See T-388 and T-389.
 
+The new-task composer offers Codex `/reasoning` on the local worker app-server route. A read-only `model/list` query in the project directory confirms the selected model and its efforts. The existing picker offers configured alternatives for that same model, and the ordinary worker launch applies the chosen effort. `/usage` is account-scoped and requires a successful `account/rateLimits/read`. Capability results expire when the slash interaction or its route changes. Remote peers and older background clients supply no capability confirmation for this feature. The probe sends metadata reads without creating a session, starting a model turn, or dispatching a shell command. [Codex commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli), [Codex app-server](https://developers.openai.com/codex/app-server).
+
+Claude Agent SDK exposes headless commands through the live session's `system/init.slash_commands`. Kotel's bound Claude routes explicitly disable slash commands, and the one-shot worker launch has no Kotel dispatch for a command discovered after submission. Cursor's print-mode interface has no documented command discovery and dispatch pair. Its ACP integration uses a separate session transport that Kotel does not launch. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/skills), [Claude CLI reference](https://code.claude.com/docs/en/cli-reference), [Cursor headless CLI](https://cursor.com/docs/cli/headless), [Cursor ACP](https://cursor.com/docs/cli/acp).
+
 ## D-280 — Downloadable local dictation
 
 Keep model selection in Voice settings and download weights on explicit request. Enable the composer microphone only when a selected local model is ready and dictation is enabled. The native client captures audio and transcribes it on the user's computer. The first implementation uses a bundled, pinned recognizer with separately verified model weights. Review recording interaction against the owner's forthcoming examples before native acceptance. See T-380.
@@ -1075,7 +1088,7 @@ The chat composer can select the model and access for the next launch of an exis
 
 ## D-282 — Put live activity in the conversation
 
-T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed. When the provider has ended an activity and has provided no new phase, leave the last completed action or message visible without a second progress label.
+T-385 places the current phase in the scrollable conversation. The active command uses the existing action group and timer. Reasoning and public text use their observed stream events. The start or continuation can show that an answer is pending until the worker sends a more specific signal. Keep only reasoning lifecycle markers in the task feed (superseded in part by D-300). When the provider has ended an activity and has provided no new phase, leave the last completed action or message visible without a second progress label.
 
 ## D-283 — Use the workspace for report previews
 
@@ -1121,6 +1134,10 @@ Use the standard green for the coordinator mark immediately before the model ico
 
 On macOS post system notifications and let the owner test a banner in Settings. Surface authorization or delivery failures and check for events from the native window while it is in the background.
 
+### Windows and Linux follow-up (T-402)
+
+2026-11-29, Codex, T-402. Keep the macOS voice catalog and chat controls. On Windows and Linux the first use opens Speech settings to install a voice. Fetch the pinned runtime once, verify each archive, and synthesize in a cancellable local child. Send UTF-8 text through stdin. Play the waveform through one Web Audio context in the main window, and pause by suspending that clock so every pane reports the same sample position. The voice choice persists on this computer.
+
 ## D-292 — Keep reply submission independent of the live phase
 
 Keep pending send feedback within the reply composer. Continue following the transcript when the reader is already at the end. An active turn keeps one activity indicator while its phase label changes. A newly delivered owner message appears with a brief opacity transition when motion is enabled.
@@ -1152,3 +1169,23 @@ An explicit HTML attachment or completed HTML code fence can open an interactive
 ## D-298 — Expand a single workspace pane
 
 Use one diagonal-arrow control to expand a conversation or file pane across the workspace and restore the split layout. Expansion is temporary, keeps the pane mounted, and preserves the split tree, open tabs and archive visibility. File links open in the right column. Dragging a file tab changes its placement independently of expansion.
+
+## D-299 — Fold completed work above the final response
+
+Keep worker progress visible during a turn. When its verified report is published, fold the preceding worker steps into a disclosure above it. Use the recorded interval for the label when both timestamps are known. Keep the report, its attachments, and delivery and failure information visible outside the disclosure. An outgoing message stays at its position in the transcript. A live thinking or working label uses a text shimmer. A running command group carries its own activity label and timer. New long command lines appear with a short reveal, and each line keeps its position during refreshes. Follow the operating system motion preference. A group containing only completed reads and searches reports separate counts. Count the visible actions so each count corresponds to rows in the disclosure. Mixed groups keep their generic count and active command groups retain their live heading.
+
+A Codex command's completion updates the disclosure at its launch position. Use the command ID in its run to attach the completion details. Preserve the command's open state and keep intervening progress text in transcript order.
+
+## D-300 — Show observed activity and keep a single report in the chat
+
+A running command owns its group's live caption and elapsed time. When it ends, show any still-open reasoning interval. Wait for the first output when no specific phase is known. Between later events the last message or completed action remains visible. A completed reasoning item may supply a public summary for the work history. Private reasoning content stays out of the feed. This refines D-282 and D-299.
+
+A saved report takes over the terminal reply block while the worker exits. The work disclosure becomes available at that point. Its elapsed duration requires a verified finish time. Preserve distinct progress messages in that disclosure, including a streamed commentary message immediately before the report. Report verification and delivery still follow the existing run rules.
+
+## D-301 — Show the selected model on a new task
+
+Show the selected model in the task row and executor chat from launch. As soon as the worker reports a model, both labels use that model. The chat tooltip identifies the selected or reported value. This updates the task display behavior in T-281.
+
+## D-302 — Choose how chat work is displayed
+
+Compact is the default window preference. Detailed opens completed work and shows individual activity during a run. Stages shows a checklist when the worker emits a structured plan. Each mode uses the same saved feed and keeps the final reply outside the work disclosure.

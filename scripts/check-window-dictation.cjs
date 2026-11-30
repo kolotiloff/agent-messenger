@@ -24,6 +24,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const request = route.request();
       const url = new URL(request.url());
       if (url.pathname.startsWith('/api/')) {
+        if (url.pathname === '/api/task-metadata-notices') return route.fulfill({json: {ok: true, result: []}});
         if (request.method() === 'POST') writes.push(url.pathname);
         return route.fulfill({json:reply(url,url.searchParams.get('project') || 'game',projects)});
       }

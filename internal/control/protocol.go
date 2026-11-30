@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -31,6 +32,7 @@ const MaxRequestBytes = 4 << 20
 type Request struct {
 	Attachments  []core.TaskAttachment `json:"attachments,omitempty"`
 	Access       string                `json:"access,omitempty"`
+	TaskEdit     *core.TaskEdit        `json:"task_edit,omitempty"`
 	Cmd          string                `json:"cmd"`
 	Alias        string                `json:"alias,omitempty"`
 	MessageID    string                `json:"message_id,omitempty"`
@@ -176,7 +178,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "window-changes" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" {
+			if request.Cmd == "window-changes" || request.Cmd == "usage-export" || request.Cmd == "usage-efficiency" || request.Cmd == "codex-composer-commands" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -197,6 +199,22 @@ func dispatch(handler Handler, request Request) Response {
 
 func dispatchContext(ctx context.Context, handler Handler, request Request) Response {
 	switch request.Cmd {
+	case "codex-composer-commands":
+		h, ok := handler.(interface {
+			CodexComposerCommands(context.Context, string, string) (adapters.CodexComposerCommands, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		result, err := h.CodexComposerCommands(ctx, request.Project, request.Model)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	case "codex-account-limits":
 		h, ok := handler.(interface{ RefreshCodexLimits(context.Context) error })
 		if !ok {
@@ -605,6 +623,58 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "task-metadata", "task-metadata-status":
+		h, ok := handler.(interface {
+			RequestTaskEdit(core.TaskEdit) (core.TaskEditStatus, error)
+			TaskEditStatus(string) (core.TaskEditStatus, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		var status core.TaskEditStatus
+		var err error
+		if request.Cmd == "task-metadata-status" {
+			status, err = h.TaskEditStatus(request.MessageID)
+		} else if request.TaskEdit != nil {
+			status, err = h.RequestTaskEdit(*request.TaskEdit)
+		} else {
+			return Response{Error: "нужны параметры изменения задачи"}
+		}
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, _ := json.Marshal(status)
+		return Response{OK: true, Overview: raw}
+	case "task-metadata-submit", "task-metadata-notices", "task-metadata-ack":
+		h, ok := handler.(interface {
+			RequestTaskEdit(core.TaskEdit) (core.TaskEditStatus, error)
+			TaskEditNotices() ([]core.TaskEditNotice, error)
+			AcknowledgeTaskEdit(string, string) error
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		var value any
+		var err error
+		switch request.Cmd {
+		case "task-metadata-submit":
+			if request.TaskEdit == nil {
+				return Response{Error: "нужны параметры изменения задачи"}
+			}
+			value, err = h.RequestTaskEdit(*request.TaskEdit)
+		case "task-metadata-notices":
+			value, err = h.TaskEditNotices()
+		case "task-metadata-ack":
+			if err := h.AcknowledgeTaskEdit(request.MessageID, request.Action); err != nil {
+				return Response{Error: err.Error()}
+			}
+			return Response{OK: true}
+		}
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, _ := json.Marshal(value)
+		return Response{OK: true, Overview: raw}
 	case "task-rename":
 		h, ok := handler.(interface {
 			RenameTask(string, string, string) error

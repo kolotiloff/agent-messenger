@@ -247,6 +247,9 @@ func (s *Supervisor) shareTasks(ctx context.Context, n broker.Network) string {
 	case err != nil:
 		return "общий список задач не получен: " + err.Error()
 	}
+	if err := s.store.RecordSharedTaskEdits(n.BrokerID, mine); err != nil {
+		return "права на изменение общих задач не записаны: " + err.Error()
+	}
 	out := make([]core.NetPeerTasks, 0, len(peers))
 	for _, p := range peers {
 		pt := core.NetPeerTasks{Peer: p.Peer, Name: p.Name, Age: p.Age, Tasks: make([]core.NetTask, 0, len(p.Tasks))}

@@ -26,6 +26,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       let setupStates = [], installed = false;
       let codexProfile = '';
       let updates = [];
+      let setupFeature = false, setupPending = false, setupModel = '', setupAgents = false, personalChat = false;
       let autoUpdate = false, autoSupported = false, autoRefuse = false;
       const writes = [];
       // WebKit reports a background request that a reload cut off as a page
@@ -42,8 +43,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       });
       await context.route('**/*', async route => {
         const pathname = new URL(route.request().url()).pathname;
+        if (pathname === '/api/task-metadata-notices') return route.fulfill({json: {ok: true, result: []}});
         if (route.request().method() === 'POST') {
           writes.push({path: pathname, body: route.request().postDataJSON()});
+          if (pathname === '/api/onboarding') {
+            const {action, model} = route.request().postDataJSON();
+            if (action === 'dismiss') setupPending = false;
+            if (action === 'default-model') setupModel = model;
+            if (action === 'direct-chat') {
+              personalChat = true;
+              return route.fulfill({json: {ok: true, project: 'Личный чат'}});
+            }
+            return route.fulfill({json: {ok: true}});
+          }
+          if (pathname === '/api/check-cli' && setupAgents) return route.fulfill({json: {ok: true, check: {authentication: {state: 'authenticated'}}}});
           if (pathname === '/api/machine-order') {
             ({order: machineOrder, peers: machinePeers} = route.request().postDataJSON());
             return route.fulfill({json: {ok: true}});
@@ -81,9 +94,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           return route.fulfill({status: 502, body: 'client_rejected'});
         }
         const fixtures = {
-          '/api/window': {projects: created ? [{name: 'Welcome test'}] : [], project: created ? 'Welcome test' : '',
-            folder: created ? '/fictional/project' : '', messenger: '/fictional/messenger', data_root: '/fictional/data',
-            agents: [...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted'}}] : [])], tasks: [],
+          '/api/window': {projects: created ? [{name: 'Welcome test'}] : personalChat ? [{name: 'Личный чат', folder: '/fictional/personal'}] : [], project: created ? 'Welcome test' : personalChat ? 'Личный чат' : '',
+            folder: created ? '/fictional/project' : personalChat ? '/fictional/personal' : '', messenger: '/fictional/messenger', data_root: '/fictional/data',
+            agents: [...(setupAgents ? [
+              {agent: 'claude', cli: '/fictional/claude', models: ['claude-sonnet-4-6']},
+              {agent: 'codex', cli: '/fictional/codex', models: ['gpt-6.2-sol[effort=medium]']},
+            ] : []), ...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted'}}] : [])], tasks: [],
             coordinator: {connected, client: 'cursor-vscode', active: coordinatorActive},
             cursor_link: {state: connected ? 'connected' : created ? 'missing' : 'no_folder', ...(connected ? {server_name: cursorServerName} : {})},
             computer_name: 'Theme test', tasks_enabled: true},
@@ -91,7 +107,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           '/api/model-catalog': {models: [{model:'gpt-6.2-sol[effort=medium]',name:'GPT-6.2 Sol Medium'}],limit:12},
           '/api/discovery': {agents: ['claude','codex','cursor'].map(provider => ({provider, state: 'not_found'}))},
           '/api/client-info': {client: 'running', outdated: false},
-          '/api/onboarding': {pending: true, model: ''},
+          '/api/onboarding': {pending: setupPending, model: setupModel},
           '/api/machine-order': {order: machineOrder, peers: machinePeers},
           '/api/server': {host: {running: hostRunning, enabled: hostRunning, scope:'lan', addresses: []}, member: {connected: false}, peers: connected ? [{id:'fixture-peer',...(peerLasting ? {computer:'computer-fixture'} : {}),name:'Peer fixture',host:true,age:0,agents:[{agent:'cursor'}],coordinator:'cursor-vscode'},{id:'fixture-peer-2',name:'Paused agent fixture',age:0,agents:[],coordinator:'claude-code'}] : [], updates, accept: true, auto_update: autoUpdate, auto_update_supported: autoSupported},
           '/api/self-update': {current:'1.0.3-preview.106',installed_version:'1.0.3-preview.106'},
@@ -99,7 +115,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (pathname.startsWith('/api/')) return route.fulfill({json: fixtures[pathname] || {ok: true}});
         const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
         if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) return route.fulfill({status: 404, body: ''});
-        await route.fulfill({body: await fs.readFile(path.join(assets, filename)), contentType:
+        let body = await fs.readFile(path.join(assets, filename), 'utf8');
+        if (filename === 'index.html' && setupFeature) body = body.replace('data-window-setup="off"', 'data-window-setup="on"');
+        await route.fulfill({body, contentType:
           filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
       });
       const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
@@ -111,7 +129,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         assert(await settings.evaluate(node => node.open), 'choosing an option must not close settings');
         assert.equal(await trigger.evaluate(node => node.getBoundingClientRect().height), 32);
       }
-      await page.addInitScript(() => sessionStorage.setItem('kotel-setup-resume', '0'));
       const pendingSetup = page.waitForResponse(response => new URL(response.url()).pathname === '/api/onboarding');
       await page.goto('http://messenger.test/#fictional');
       await page.locator('#project-select option').filter({hasText: 'Проекты недоступны'}).waitFor({state: 'attached'});
@@ -124,13 +141,120 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert(await welcome.getByText('Задайте название и выберите папку проекта.', {exact: true}).isVisible());
       assert(await welcome.getByText('Настройте агента и включите хотя бы одну модель.', {exact: true}).isVisible());
       assert.equal(await page.locator('#task-panel').isVisible(), false, 'an empty task pane must not cover onboarding');
-      assert.equal(await page.locator('#window-setup-dialog').count(), 0, 'pending and resumed setup must leave the wizard unavailable');
+      const wizard = page.locator('#window-setup-dialog');
+      const reopen = page.locator('#window-setup-open');
+      assert.equal(await wizard.isVisible(), false, 'an existing installation does not open the wizard');
       await welcome.getByRole('button', {name: 'Создать проект', exact: true}).click();
       assert(await page.locator('#project-dialog').evaluate(node => node.open));
       await page.locator('#project-dialog-close').click();
       assert.equal(writes.length, 0, 'opening/cancelling onboarding must not change backend state');
+      setupPending = true;
+      await page.evaluate(() => sessionStorage.setItem('kotel-window-setup-resume', 'settings'));
+      const hiddenSetupRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/onboarding');
+      await page.reload();
+      await hiddenSetupRead;
+      assert.equal(await wizard.count(), 0, 'a pending first run cannot mount the disabled wizard');
+      assert.equal(await settings.isVisible(), false, 'a saved wizard step cannot reopen settings');
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
+      assert.equal(await reopen.count(), 0, 'general settings omit the disabled wizard');
+      assert.equal(writes.length, 0, 'disabling setup preserves its saved state');
+      await page.evaluate(() => sessionStorage.removeItem('kotel-window-setup-resume'));
+      setupPending = false;
+      setupFeature = true;
+      await page.reload();
+      await page.locator('#settings-open').click();
+      await page.locator('#settings-menu-open').click();
+      assert(await reopen.isVisible(), 'existing installations can open setup');
+      if (!native) {
+        // Exercise a fresh installation, then repeat with the retained opt-out.
+        setupPending = true;
+        await page.reload();
+        await wizard.waitFor();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'window-setup-title');
+        await page.keyboard.press('Escape');
+        await wizard.waitFor({state: 'hidden'});
+        assert.equal(setupPending, false);
+        await page.waitForFunction(() => document.activeElement.id === 'settings-open');
+        const setupRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/onboarding');
+        await page.reload();
+        await setupRead;
+        assert.equal(await wizard.isVisible(), false);
+        await page.locator('#settings-open').click();
+        await page.locator('#settings-menu-open').click();
+        await reopen.click();
+        await wizard.locator('[aria-controls="window-setup-language-menu"]').click();
+        await wizard.getByRole('option', {name: 'English', exact: true}).click();
+        await wizard.getByRole('heading', {name: 'Language and appearance', exact: true}).waitFor();
+        await wizard.locator('[aria-controls="window-setup-language-menu"]').click();
+        await wizard.getByRole('option', {name: 'Русский', exact: true}).click();
+        await wizard.getByRole('heading', {name: 'Язык и оформление', exact: true}).waitFor();
+        await wizard.getByRole('button', {name: 'Настроить позже', exact: true}).click();
+        await wizard.waitFor({state: 'hidden'});
+        await page.locator('#settings-close').click();
+        setupAgents = true;
+        await page.evaluate(() => window.messengerRefresh());
+        const next = wizard.getByRole('button', {name: 'Далее', exact: true});
+        const skip = wizard.getByRole('button', {name: 'Настроить позже', exact: true});
+        for (const [width, height] of [[1100, 850], [600, 370]]) {
+          await page.setViewportSize({width, height});
+          for (const [value, label] of [['light', 'Светлая'], ['dark', 'Тёмная']]) {
+            await page.locator('#settings-open').click();
+            await page.locator('#settings-menu-open').click();
+            await reopen.click();
+            const wizardTheme = wizard.locator('[aria-controls="window-setup-theme-menu"]');
+            await wizardTheme.click();
+            await wizard.getByRole('option', {name: label, exact: true}).click();
+            assert.equal(await theme(), value);
+            for (const title of ['Язык и оформление', 'Агент и модель', 'Рабочая папка', 'Сеть и координатор', 'Уведомления']) {
+              await wizard.getByRole('heading', {name: title, exact: true}).waitFor();
+              assert(await skip.isVisible());
+              const box = await wizard.boundingBox(), skipBox = await skip.boundingBox();
+              assert(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height);
+              assert(skipBox.y + skipBox.height <= box.y + box.height);
+              assert.equal(await wizard.locator('.am-dialog-body').evaluate(body => body.scrollWidth > body.clientWidth), false);
+              if (title === 'Агент и модель' && process.env.SCREENSHOT_DIR) {
+                await fs.mkdir(process.env.SCREENSHOT_DIR, {recursive: true});
+                await page.screenshot({animations: 'disabled', path: path.join(process.env.SCREENSHOT_DIR, `setup-${width}-${value}.png`)});
+              }
+              if (title !== 'Уведомления') await next.press('Enter');
+            }
+            await skip.press('Enter');
+            await wizard.waitFor({state: 'hidden'});
+            await page.waitForFunction(() => document.activeElement.id === 'window-setup-open');
+            await page.locator('#settings-close').click();
+          }
+        }
+        await page.locator('#settings-open').click();
+        await page.locator('#settings-menu-open').click();
+        await reopen.click();
+        await next.press('Enter');
+        const agent = wizard.locator('[aria-controls="window-setup-agent-menu"]');
+        await agent.press('End');
+        await page.keyboard.press('Enter');
+        assert.match(await agent.textContent(), /Codex/);
+        const model = wizard.locator('[aria-controls="window-setup-model-menu"]');
+        await model.click();
+        await wizard.getByRole('option', {name: /Sol/i}).click();
+        await page.waitForFunction(() => document.getElementById('window-setup-model').value === 'codex:gpt-6.2-sol[effort=medium]');
+        assert.equal(setupModel, 'codex:gpt-6.2-sol[effort=medium]');
+        await wizard.getByRole('button', {name: 'Проверить агента', exact: true}).click();
+        await wizard.getByText('Вход выполнен', {exact: true}).waitFor();
+        await wizard.getByRole('button', {name: 'Открыть чат', exact: true}).click();
+        await wizard.waitFor({state: 'hidden'});
+        await page.locator('#task-draft-text').waitFor();
+        await page.waitForFunction(() => document.activeElement.id === 'task-draft-text');
+        assert.equal(await page.locator('#task-draft-model').inputValue(), setupModel);
+        assert.deepEqual(writes.filter(write => write.path === '/api/onboarding').slice(-3).map(write => write.body), [
+          {action: 'default-model', model: setupModel}, {action: 'direct-chat'}, {action: 'dismiss'},
+        ]);
+        setupAgents = personalChat = false;
+        setupModel = '';
+        await page.setViewportSize({width: 1100, height: 850});
+        await page.reload();
+        await page.locator('#settings-open').click();
+        await page.locator('#settings-menu-open').click();
+      }
       await choose('Тёмная');
       assert.equal(await theme(), 'dark');
       const dark = await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor);
@@ -1199,26 +1323,24 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       }
       const timer=actionGroup.locator('.am-tool-timer');
       assert.match(await timer.innerText(),/^1 мин \d{1,2} с$/);
-      const label=page.locator('#thread .am-turn-progress').getByText('Выполняются команды',{exact:true});
+      const label=actionGroup.getByRole('status').getByText("Выполняется rg --files | rg 'RuntimePanelUtils\\.cs$'",{exact:true});
       const fontSize=locator=>locator.evaluate(node=>getComputedStyle(node).fontSize);
       const color=locator=>locator.evaluate(node=>getComputedStyle(node).color);
       const animation=locator=>locator.evaluate(node=>getComputedStyle(node).animationName);
       assert.equal(await fontSize(timer),await fontSize(label));
       await page.emulateMedia({reducedMotion:'no-preference'});
-      const indicator=page.locator('#thread .am-turn-progress .am-thinking-indicator');
-      assert.equal(await animation(indicator),'am-spin');
-      assert.equal(await animation(label),'none');
+      assert.equal(await animation(label),'am-activity-sweep');
+      assert.equal(await page.locator('#thread .am-turn-progress').count(),0);
       assert.equal(await animation(timer),'none');
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await animation(label),'none');
-      assert.equal(await animation(indicator),'none');
       assert.equal(await color(timer),await color(label));
       const startText=await timer.innerText();
       await page.waitForFunction(text=>document.querySelector('.am-tool-timer')?.textContent!==text,startText);
       laterActivity=true;
       await toolGroups.nth(1).locator('.am-tool-timer').waitFor();
-      assert.equal(await timer.count(),1);
-      assert.equal(await page.locator('#thread .am-tool-timer').count(),2);
+      assert.equal(await timer.count(),0,'the latest command group owns the live status');
+      assert.equal(await page.locator('#thread .am-tool-timer').count(),1);
       commandFinished=true;
       const finishedLabel=actionGroup.getByText('Выполнено 5 команд',{exact:true});
       await finishedLabel.waitFor();
@@ -1279,7 +1401,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const remoteHead=page.locator('#task-head');
       assert.equal(await remoteList.locator('.am-task-when').getAttribute('datetime'),began);
       remoteRow={...remoteTask,model:'gpt-6.2-sol[effort=low]'};
-      await remoteList.getByText('модель не подтверждена',{exact:true}).waitFor();
+      await remoteList.getByText('Sol 6.2 Low',{exact:true}).waitFor();
       assert.equal(await remoteRunningModel.count(),0);
       // The feed may not yet have a model. All three surfaces take the model
       // and state from the task row, and tick without a new payload.
@@ -1592,6 +1714,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     // messages when the watched transcript changes.
     {
       const context=await browser.newContext();
+      // Restore the fixture project before boot so the idle sample does not
+      // include a queued refresh for the first project selection.
+      await context.addInitScript(() => localStorage.setItem('messenger-project','Game'));
       const page=await context.newPage();
       page.setDefaultTimeout(6000);
       const at='2026-11-23T09:00:00Z';

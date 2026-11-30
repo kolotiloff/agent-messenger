@@ -44,6 +44,20 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/task?id=task-1", ""); code != 200 || got[1].Cmd != "task-feed" || got[1].MessageID != "task-1" {
 		t.Fatalf("task %d %+v", code, got)
 	}
+	if code, _ := do("POST", "/api/codex-composer-commands", `{"project":"Game","model":"model[effort=medium]"}`); code != 200 ||
+		got[len(got)-1].Cmd != "codex-composer-commands" || got[len(got)-1].Project != "Game" || got[len(got)-1].Model != "model[effort=medium]" {
+		t.Fatalf("composer capability %d %+v", code, got[len(got)-1])
+	}
+	for _, payload := range []string{`{"computer":"other"}`, `{"model":"model"}`, `{"command":"/shell"}`, `null`} {
+		if code, _ := do("POST", "/api/codex-composer-commands", payload); code != 400 {
+			t.Fatalf("invalid composer capability %s: %d", payload, code)
+		}
+	}
+	outdated = true
+	if code, body := do("POST", "/api/codex-composer-commands", `{}`); code != 502 || !strings.Contains(body, "client_outdated") {
+		t.Fatalf("older background client: %d %s", code, body)
+	}
+	outdated = false
 	if code, _ := do("GET", "/api/task", ""); code != 400 {
 		t.Fatalf("task without id %d", code)
 	}
@@ -75,6 +89,19 @@ func TestTaskWindowRoutes(t *testing.T) {
 	}
 	if code, _ := do("POST", "/api/task-archive", `{"task":"task-1","action":"erase","version":2}`); code != 400 {
 		t.Fatalf("unknown archive action: %d", code)
+	}
+	if code, _ := do("POST", "/api/task-metadata", `{"id":"edit-1","peer":"host","task":"task-1","action":"rename","previous":"Before","title":"After","version":2}`); code != 200 {
+		t.Fatalf("remote task edit: %d", code)
+	}
+	request := got[len(got)-1]
+	if request.Cmd != "task-metadata" || request.TaskEdit == nil || request.TaskEdit.Peer != "host" || request.TaskEdit.Version != 2 {
+		t.Fatalf("remote edit control request: %+v", request)
+	}
+	if code, _ := do("POST", "/api/task-metadata-status", `{"id":"edit-1"}`); code != 200 || got[len(got)-1].Cmd != "task-metadata-status" || got[len(got)-1].MessageID != "edit-1" {
+		t.Fatalf("remote task edit status: %d %+v", code, got[len(got)-1])
+	}
+	if code, _ := do("POST", "/api/task-metadata", `{"id":"edit-1","peer":"host","task":"task-1","action":"remove","version":2}`); code != 400 {
+		t.Fatalf("remote task removal: %d", code)
 	}
 	if code, _ := do("GET", "/api/usage-stats?period=year", ""); code != 400 {
 		t.Fatalf("bad period %d", code)

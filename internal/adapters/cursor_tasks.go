@@ -282,7 +282,14 @@ func cursorFeedEntries(e map[string]any) []FeedEntry {
 			}
 		}
 		if e["subtype"] == "completed" && key == "shellToolCall" {
-			return appendCommandEvent(nil, "command_end", e["call_id"])
+			result, _ := call["result"].(map[string]any)
+			success, _ := result["success"].(map[string]any)
+			exitCode, _ := success["exitCode"].(float64)
+			outcome := ""
+			if result["error"] != nil || result["failure"] != nil || exitCode != 0 {
+				outcome = "failed"
+			}
+			return commandEnd(nil, e["call_id"], outcome)
 		}
 		if e["subtype"] != "started" {
 			return nil

@@ -22,6 +22,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/localui"
 	"github.com/kolotiloff/agent-messenger/internal/mcp"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/speech"
 	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 )
 
@@ -68,6 +69,12 @@ func main() {
 	}
 	if args[0] == "update-fetch" {
 		if err := runUpdateFetch(root, args[1:]); err != nil {
+			fail(err)
+		}
+		return
+	}
+	if args[0] == "speech-synth" {
+		if err := speech.RunSynth(args[1:], os.Stdin, os.Stdout); err != nil {
 			fail(err)
 		}
 		return

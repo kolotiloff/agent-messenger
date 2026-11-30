@@ -2,6 +2,106 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-29 — T-397 — Choose a chat work display
+
+Added Compact, Detailed and Stages to window settings. The setting applies to open chats and survives relaunch. Completed work can be opened in every mode, and the final response stays visible as its report is verified. The consolidated candidate includes T-403 and the local command activity and report fixes. Shell rows keep the terminal icon, including test commands and shell searches. Test outcomes are shown in the caption. The active command is shown separately in Detailed mode when multiple commands are running. A reasoning summary is separated from its duration label in the window and in transcript text. A dashed, animated ring and a highlighted row mark the current plan step. Reduced motion keeps the ring still.
+
+## 2026-11-29 — T-403 — Show the selected model at launch
+
+Codex updated the sidebar task row and executor chat to use the selected model until a reported model is available. Chromium and WebKit fixtures simulate a different reported model and check both labels in the open conversation.
+
+## 2026-11-29 — T-397 — Remove dots from chat statuses
+
+Removed the separator from completed command captions and the work history duration in both window languages. The browser fixture checks the exact rendered captions.
+
+## 2026-11-29 — T-397 — Verify chat activity through report completion
+
+Codex recovered the local review changes and reproduced loss of streamed commentary immediately before a report. The window now preserves that progress in the disclosure and reconciles the live answer with the authoritative report. A command owns its active status and clock. The idle text after command completion is gone, and a completed single command has an identifying caption. Chromium and WebKit verified the phase transitions, revised text with emphasis and an image, and stable history on reopen.
+
+Built local Mac Preview 204 from `c9a4ddb4fd489754c918c5ac6b0d39f480fff917`. Verified the archive checksum, extracted app signature and embedded revision. A fresh task on the installed background client supplied 13 text deltas and two commands. The window reused the answer element at report receipt and verification across 1,247 sampled frames. The local native preview showed both command captions and the intervening progress in the finished chat. This run provided no reasoning markers. Fixtures exercised that phase and the optional public summary. Publication and the signed upgrade from build 203 remain pending in PR #279.
+
+## 2026-11-29 — T-058 T-374 T-397 — Correct local review feedback
+
+Resumed app-server turns subtract the prior cumulative model usage before recording the run. Settings pointer dismissal clears gear focus, and Escape retains keyboard focus recovery. Fast reply fragments immediately settle the previous animated fragment.
+
+## 2026-11-29 — T-397 — Reveal incoming reply fragments
+
+New plain text appears at receipt and gains contrast from left to right over 180 ms, including the first fragment and new paragraphs. Existing text and layout stay in place. Reduced motion and forced colors use ordinary text.
+
+## 2026-11-29 — T-397 — Keep one streamed answer through report verification
+
+Completed reasoning intervals under one second stay out of the work disclosure. A matching report adopts the streamed answer block at receipt, preserving it while verification finishes. An earlier progress message and tool disclosures remain in the work history.
+
+## 2026-11-29 — T-389 — Align the attachment picker menu
+
+The attachment popover shares the standard action-row styles and separates the file, folder and path commands by the small spacing token. File and folder actions clear their backgrounds immediately while disabled by the pending system dialog. Chromium and WebKit held both picker requests open and verified the spacing, neutral fills, cancellation and successful attachment.
+
+## 2026-11-29 — T-389 — Add composer attachment previews
+
+Image thumbnails and plain-text snippets appear above the existing input row. Text keeps its indentation, the file extension labels the card, and folders retain their own label. Chromium and WebKit checked preview rendering and the outgoing attachment payload. Recorded the window receiving five simulated Codex text deltas before the final report. Publication remains paused for local review.
+
+## 2026-11-29 — T-384 — Disable the first-run wizard for local review
+
+The owner paused publication and asked to hide the wizard while preserving its implementation. The window defaults the setup flag to off. Checks verify that a pending installation and a saved wizard step cannot surface it, that General omits the entry, and that the opt-in flow stays covered.
+
+## 2026-11-29 — T-374 T-384 — Capture the release candidate UI
+
+Captured the five first-run steps and the changed screens with fictional tasks and agents. The narrow file panel exposed multiline HTML action captions. The file panel now uses the single-line HTML menu styles, and the 650 px regression check confirms that the four captions fit and align in Chromium and WebKit. The idle revision-watch fixture starts with a saved project so its request counts measure idle traffic after project selection. Its unchanged-request and incremental-feed assertions passed on both engines.
+
+## 2026-11-29 — T-371 T-384 — Prepare preview 204 for device acceptance
+
+The owner requested publication of the integrated changes for morning device checks. The onboarding and dictation fixtures now answer the read-only task receipt poll separately from mutations. The existing assertions still reject unexpected writes. T-344 remains blocked and the current note queue stays active.
+
+## 2026-11-29 — T-371 T-374 T-384 T-388 T-389 T-397 T-402 — Integrate the next preview candidate
+
+Codex integrated seven follow-ups into draft PR #279 and repeated the targeted browser checks. Two independent audits on the first candidate found HTML menu geometry and focus, voice selection and installation, repeated speech reads and stalled playback, command row ordering and delayed scroll issues. The integrated fixes retain the feature behavior and add regression coverage. The report for T-389 records the local broker attachment validation. Repeat audits checked the integrated tree in both browser engines. The follow-up covers the HTML toggle and Tab and wheel dismissal, delayed scroll after more than two paint frames, and unchanged speech snapshots. It also updates the browser selectors for the menu and archive. A delayed Codex usage response could take focus from a newer composer command. The affected fixture reproduced the issue on the previous head and passed after the focus guard in both browser engines. The remote metadata follow-up restores unread receipts across window ports. Both browser engines and a Go fixture with the local HTTP server, control socket and SQLite exercised recovery after an unconfirmed response without resubmission. The live two-computer checks, durable Codex steering and publication remain open.
+
+## 2026-11-29 — T-388 — Confirm local provider commands in the composer
+
+Codex added catalog-backed reasoning selection for a local Codex worker draft and checks the account RPC before offering usage refresh. The existing model and command pickers handle the actions. Chromium and WebKit verified route and version changes and the effort in the submitted task. Fake app-server tests verify the metadata-only call sequence. Installed-provider acceptance and release remain with the owner. [PR #280](https://github.com/kolotiloff/kotel/pull/280).
+
+## 2026-11-29 — T-384 — Re-enable optional first-run setup
+
+Codex rebuilt the wizard around shared settings controls, separated agent selection from its model list, and added a shortcut to the first draft. Browser and isolated macOS checks exercised onboarding and permanent dismissal, including reopening from General. An upgrade fixture with the paused wizard's legacy marker stayed out of setup on launch. Branch: `codex/t384-first-run-setup`.
+
+## 2026-11-29 — T-344 — Check Codex same-turn delivery
+
+Codex checked the installed app-server 0.170.0 with fresh profiles and a loopback Responses stub. While the stub held the first sample, a stale turn ID was rejected and one valid steer returned the active turn ID while the correlated user item was absent from both events and `thread/read`. Killing the app-server at that boundary and restarting left the item absent. In a separate run, releasing the sample produced one matching user item in both lifecycle events, one copy of the note in stub input, and one history item under the same thread and turn after restart. A distinct steer after completion was rejected. No real model was called.
+
+The [pinned response schema](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/app-server-protocol/schema/typescript/v2/TurnSteerResponse.ts) returns only the turn ID. The [pinned input handler](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/core/src/session/turn_input.rs) returns after queueing and before rollout persistence. A matching `clientId` in a user item can confirm delivery. The API gives no durable disposition by operation ID for a missing item after a lost response or process exit. Kotel's existing pending notes are picked up by the next run, so sending one live without a resolvable disposition would make that fallback unsafe. T-344 stays blocked and the D-096 queue remains active.
+
+## 2026-11-29 — T-386 T-346 — Reconcile release acceptance for Codex
+
+Codex verified build 203 local and broker fixtures for incremental text and measured context. Live Codex timing, model changes, and compaction remain open because the local client owns the registry and no isolated remote test environment was available. PR #279 is the integration candidate for the HTML, chat and speech changes.
+
+## 2026-11-29 — T-397 — Preserve chat position when the reply field resizes
+
+PR #277 applies the new footer inset in the input event. Both local browser engines reproduced the previous 42 px inset mismatch and passed 240 growth and shrink updates per engine across three viewport sizes, at the end and above it. The browser assertion also checks the geometry in the input event.
+
+## 2026-11-29 — T-374 T-397 T-402 — Integrate the next release
+
+Codex combined PRs #275–278 in a single candidate and reconciled the overlapping handoff and task entries. The release candidate remains unpublished while integration and signed upgrade checks run.
+
+## 2026-11-29 — T-397 — Count file reads and searches
+
+Codex added separate localized counts for read and search groups in PR #277. The browser fixture exercises a shell search becoming a counted row after it finishes, live count updates with the group open, a mixed group and the same counts in completed work.
+
+## 2026-11-29 — T-397 — Fold completed work above the final response
+
+Codex added a disclosure for completed chat work. Chromium and WebKit fixtures verified ordered steps, a visible final report, keyboard activation, nested command disclosure and a separate history for the next turn. The WebKit pane fixture verified report files and images. The live view uses a text shimmer and a single running-command summary, with a one-time reveal for new long command lines. A slowed Chromium recording used a synthetic feed. Native installed acceptance is pending.
+
+## 2026-11-29 — T-374 — Align the HTML preview actions
+
+Codex aligned HTML preview action icons and kept their captions on one line. Chromium and WebKit measured both complete Russian labels inside a narrow split pane. The browser fixture reproduced the second label wrapping on build 203. Installed acceptance is pending.
+
+## 2026-11-29 — T-374 — Record wrapping in the HTML preview menu
+
+Codex recorded the owner's build 203 screenshot as a follow-up in PR #275. Keep each menu action label beside its icon on a single line and verify a narrow split chat.
+
+## 2026-11-29 — T-401 — Publish Kotel build 203
+
+PR #274 merged as `64bf6005c3e7a1f1ee59f1ca019de89cf61a14f4`. Release run 119 signed the draft, exercised updates from build 179 on the five native runners, and verified the public channel on all five. The public tag is `v1.0.17-preview.203`. Chromium and WebKit passed the window checks, and an isolated ARM Mac speech probe downloaded the runtime and Denis and generated audio.
+
 ## 2026-11-29 — T-397 — Fade in arriving text without delaying it
 
 Codex kept new worker text in the existing paragraph and applies a brief fade to the appended plain-text span with no animation delay. The browser fixture observes the full text, retained paragraph, and exact animated suffix. Updated old assertions to match the approved archive alignment, date gap and tooltip punctuation. PR #274 tracks this release.
@@ -9,6 +109,10 @@ Codex kept new worker text in the existing paragraph and applies a brief fade to
 ## 2026-11-29 — T-401 — Enable downloadable voices in the signed release
 
 The public Mac app fetches the pinned speech runtime once, verifies the archive, and extracts only the executable before fetching the voice. The project-split fixture now expects the active phase after command or reasoning completion and preserves the initial waiting assertion. Release tracking is in PR #274.
+
+## 2026-11-29 — T-402 — Extend message playback to Windows and Linux
+
+Codex added verified voice downloads and local synthesis with the existing chat and settings controls. On Windows and Linux x64 the publisher's Denis voice downloaded successfully, the native engine generated Russian audio, and the waveform paused and resumed at the same position. Windows and Linux arm64 builds compile. PR #276. [Acceptance run](https://github.com/kolotiloff/kotel/actions/runs/46301988633).
 
 ## 2026-11-29 — T-397 — Remove duplicate transcript polling before release
 

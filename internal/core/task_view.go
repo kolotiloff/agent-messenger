@@ -104,15 +104,20 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		if runItemLimit(kind, seq, n, deltas, maxRunItems) {
 			return nil
 		}
+		var task, disposition string
+		if err := tx.QueryRow(`SELECT task_id,COALESCE(disposition,'') FROM task_runs WHERE id=?`, run).Scan(&task, &disposition); err != nil {
+			return err
+		}
+		// Keep the provider transcript, including a closing message after its report.
+		// The window can now associate that text with the already recorded reply.
+		if disposition == DispositionReport && (kind == "text" || kind == "text_delta") {
+			description = "after_report"
+		}
 		if _, err := tx.Exec(`INSERT INTO task_run_items(run_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, run, seq+1, kind, clip(title, 200), clip(text, maxRunItemText), description, now()); err != nil {
 			return err
 		}
 		// A task another computer started shows its progress there too
 		// (D-055), in the same transaction.
-		var task string
-		if err := tx.QueryRow(`SELECT task_id FROM task_runs WHERE id=?`, run).Scan(&task); err != nil {
-			return err
-		}
 		if activity {
 			if _, err := tx.Exec(`UPDATE tasks SET version=version+1 WHERE id=? AND provider='codex'`, task); err != nil {
 				return err
@@ -428,7 +433,8 @@ type WindowView struct {
 	HistoryUnchanged bool   `json:"history_unchanged,omitempty"`
 	HistoryPaged     bool   `json:"history_paged,omitempty"`
 	// Shared are the other computers' tasks of this project (T-047).
-	Shared []NetPeerTasks `json:"shared"`
+	Shared      []NetPeerTasks            `json:"shared"`
+	MirrorEdits map[string]MirrorTaskEdit `json:"mirror_edits,omitempty"`
 	// Pending counts this project's runs that are recorded but not launched.
 	Pending int `json:"pending_launch"`
 }
@@ -549,7 +555,7 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 		if v.Coordinator, err = readWindowCoordinator(tx, project); err != nil {
 			return err
 		}
-		v.Shared, err = projectNetTasks(tx, project, s.split != nil)
+		v.Shared, err = projectNetTasks(tx, project, s.split != nil, &v.MirrorEdits)
 		return err
 	})
 	if err != nil || !found {

@@ -45,8 +45,8 @@ window.taskFiles = (() => {
     return link;
   }
 
-  function inline(parent, text, source, styled = false) {
-    const pattern = new RegExp('(`[^`\\n]+`)|' + markdownLink.source + (styled ? '|(\\*\\*[^*\\n]+\\*\\*|\\*[^*\\n]+\\*)' : ''), 'g');
+  function inline(parent, text, source) {
+    const pattern = new RegExp('(`[^`\\n]+`)|' + markdownLink.source + '|(\\*\\*[^*\\n]+\\*\\*|\\*[^*\\n]+\\*)', 'g');
     let offset = 0;
     for (const match of text.matchAll(pattern)) {
       const [raw, code, label, uri, emphasis] = match;
@@ -156,14 +156,14 @@ window.taskFiles = (() => {
         if (index < lines.length) index++;
         node = make('pre', contents.join('\n'), 'am-code-block');
       } else if (heading) {
-        node = inline(make('h' + heading[1].length), heading[2], source, true);
+        node = inline(make('h' + heading[1].length), heading[2], source);
       } else if (table) {
         node = make('div', undefined, 'am-file-table-scroll');
         const table = make('table', undefined, 'am-file-table');
         const addRow = (section, value, tag) => {
           const tr = make('tr');
           for (const cell of value.trim().replace(/^\||\|$/g, '').split('|')) {
-            tr.append(inline(make(tag), cell.trim(), source, true));
+            tr.append(inline(make(tag), cell.trim(), source));
           }
           section.append(tr);
           return tr;
@@ -182,20 +182,20 @@ window.taskFiles = (() => {
         const marker = ordered ? /^\s*\d+[.)]\s+(.+)$/ : /^\s*[-+*]\s+(.+)$/;
         node = make(ordered ? 'ol' : 'ul');
         if (ordered) node.start = Number(list[2]);
-        node.append(inline(make('li'), list[3], source, true));
+        node.append(inline(make('li'), list[3], source));
         while (index < lines.length && marker.test(lines[index])) {
           const value = lines[index++].match(marker)[1];
-          const li = inline(make('li'), value, source, true);
+          const li = inline(make('li'), value, source);
           if (index === line) target = li;
           node.append(li);
         }
       } else if (row.startsWith('> ')) {
-        node = inline(make('blockquote'), row.slice(2), source, true);
+        node = inline(make('blockquote'), row.slice(2), source);
       } else {
-        node = inline(make('p'), row, source, true);
+        node = inline(make('p'), row, source);
         while (index < lines.length && lines[index].trim() && !/^\s*(?:#{1,6}\s|`{3,}|~{3,}|>\s|[-+*]\s|\d+[.)]\s)/.test(lines[index])) {
           node.append(' ');
-          inline(node, lines[index++], source, true);
+          inline(node, lines[index++], source);
         }
       }
       parent.append(node);
@@ -272,6 +272,15 @@ window.taskFiles = (() => {
   const documents = [];
   const nativeSaves = new Map();
 
+  function moveMenuFocus(event) {
+    const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!direction) return;
+    event.preventDefault();
+    const items = [...event.currentTarget.querySelectorAll('button:enabled')];
+    const at = items.indexOf(document.activeElement);
+    items[(at + direction + items.length) % items.length]?.focus();
+  }
+
   function setup() {
     layout = document.getElementById('task-layout') || document.getElementById('am-concept');
     actions = make('div', undefined, 'am-select-menu am-context-menu am-file-actions');
@@ -290,13 +299,7 @@ window.taskFiles = (() => {
         actions.firstElementChild?.focus({preventScroll:true});
       });
     });
-    actions.addEventListener('keydown', event => {
-      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-      event.preventDefault();
-      const items = [...actions.querySelectorAll('button:enabled')];
-      const at = items.indexOf(document.activeElement);
-      items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-    });
+    actions.addEventListener('keydown', moveMenuFocus);
     reader = createGroup();
     reader.panel.prepend(reader.header);
     layout.append(reader.panel);
@@ -544,10 +547,12 @@ window.taskFiles = (() => {
     return svg;
   }
   function action(label, icon, listener) {
-    const button = make('button', tr(label), 'am-select-option');
+    const button = make('button', undefined, 'am-select-option');
     button.type = 'button';
     button.setAttribute('role', 'menuitem');
-    button.prepend(actionGlyph(icon));
+    const caption = make('span', tr(label), 'am-select-value');
+    caption.title = caption.textContent;
+    button.append(actionGlyph(icon), caption);
     button.addEventListener('click', () => {
       actions.hidePopover();
       menuButton?.focus({preventScroll:true});
@@ -755,6 +760,28 @@ window.taskFiles = (() => {
     return wrapper;
   }
 
+  const htmlMenuTriggers = new WeakMap();
+  let openHTMLMenu;
+  function positionHTMLMenu(menu) {
+    window.messengerPositionPopover(menu, htmlMenuTriggers.get(menu), null, true);
+  }
+
+  window.addEventListener('resize', () => {
+    if (openHTMLMenu?.matches(':popover-open')) positionHTMLMenu(openHTMLMenu);
+  });
+  function followHTMLMenuScroll(event) {
+    const menu = openHTMLMenu;
+    if (!menu) return;
+    if (!menu.isConnected) {
+      openHTMLMenu = null;
+    } else if (!menu.contains(event.target) && menu.matches(':popover-open')) {
+      if (event.type === 'wheel') menu.hidePopover();
+      else positionHTMLMenu(menu);
+    }
+  }
+  document.addEventListener('scroll', followHTMLMenuScroll, true);
+  document.addEventListener('wheel', followHTMLMenuScroll, {capture:true, passive:true});
+
   function htmlSnippet(text) {
     const title = document.createElement('textarea');
     title.innerHTML = text.match(/<title\b[^>]*>([^<]*)<\/title\s*>/i)?.[1] || '';
@@ -773,17 +800,24 @@ window.taskFiles = (() => {
     const toggle = iconButton('Показать код', 'source');
     toggle.setAttribute('aria-pressed', 'false');
     const more = iconButton('Действия с HTML', 'more');
-    more.setAttribute('aria-haspopup', 'true');
+    more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', 'false');
-    const menu = make('div', undefined, 'am-select-menu am-html-snippet-menu');
+    const menu = make('div', undefined, 'am-select-menu am-context-menu am-html-snippet-menu');
     menu.setAttribute('popover', 'auto');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', more.title);
+    htmlMenuTriggers.set(menu, more);
+    more.popoverTargetElement = menu;
     const status = make('div', undefined, 'am-muted am-html-snippet-status');
     status.setAttribute('role', 'status');
     const doc = {ref, file:{format:'html', text}, status};
     const menuAction = (label, icon, handler) => {
-      const button = make('button', tr(label), 'am-select-option');
+      const button = make('button', undefined, 'am-select-option');
       button.type = 'button';
-      button.prepend(actionGlyph(icon));
+      button.setAttribute('role', 'menuitem');
+      const caption = make('span', tr(label), 'am-select-value');
+      caption.title = caption.textContent;
+      button.append(actionGlyph(icon), caption);
       button.addEventListener('click', () => {
         menu.hidePopover();
         more.focus({preventScroll:true});
@@ -793,16 +827,42 @@ window.taskFiles = (() => {
     };
     menuAction('Скопировать HTML', 'copy', copy(doc, text));
     menuAction('Открыть в отдельном окне', 'window', () => openSeparate(doc));
-    more.addEventListener('click', () => {
-      if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
-      more.setAttribute('aria-expanded', 'true');
-      menu.showPopover({source:more});
-      const anchor = more.getBoundingClientRect();
-      menu.style.left = Math.max(0, anchor.right - menu.offsetWidth) + 'px';
-      menu.style.top = (anchor.bottom + menu.offsetHeight <= innerHeight ? anchor.bottom : Math.max(0, anchor.top - menu.offsetHeight)) + 'px';
-      menu.firstElementChild.focus({preventScroll:true});
+    let menuVersion = 0;
+    menu.addEventListener('beforetoggle', event => {
+      const version = ++menuVersion;
+      const open = event.newState === 'open';
+      more.setAttribute('aria-expanded', String(open));
+      if (open) {
+        openHTMLMenu = menu;
+        requestAnimationFrame(() => {
+          if (version !== menuVersion || !menu.matches(':popover-open')) return;
+          positionHTMLMenu(menu);
+          menu.firstElementChild.focus({preventScroll:true});
+        });
+      } else if (openHTMLMenu === menu) {
+        openHTMLMenu = null;
+      }
     });
-    menu.addEventListener('toggle', () => more.setAttribute('aria-expanded', String(menu.matches(':popover-open'))));
+    // WebKit moves focus out on mouse-down even when the click targets a menu
+    // button. Let the native popover dismiss outside clicks and track Tab here.
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Tab') {
+        const version = menuVersion;
+        requestAnimationFrame(() => {
+          if (version === menuVersion && (!document.hasFocus() || !menu.contains(document.activeElement))) {
+            menu.hidePopover();
+          }
+        });
+        return;
+      }
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        menu.hidePopover();
+        more.focus({preventScroll:true});
+        return;
+      }
+      moveMenuFocus(event);
+    });
     const frame = htmlPreviewFrame(document, ref.name, text, true);
     frame.loading = 'lazy';
     const source = make('pre', undefined, 'am-code-block');

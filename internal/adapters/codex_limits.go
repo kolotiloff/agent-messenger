@@ -11,10 +11,9 @@ import (
 )
 
 // CodexLimitArgs starts Codex's app-server only to read the account's usage
-// limits (T-191). It runs with the owner's normal Codex profile and sign-in,
-// because the limits belong to that account. Messenger sends initialize and
-// account/rateLimits/read and nothing else: no thread is created and no
-// model is called. Tools, plugins and MCP servers are turned off anyway.
+// limits and the model catalog. It uses the owner's Codex profile and
+// sign-in. The read client does not create a thread or call a model.
+// Tools, plugins and MCP servers are turned off.
 func CodexLimitArgs(cli string) ([]string, error) {
 	if !filepath.IsAbs(cli) {
 		return nil, errors.New("Codex CLI path must be absolute")
@@ -36,15 +35,26 @@ func CodexLimitArgs(cli string) ([]string, error) {
 // caller stops the process afterwards, whatever the result.
 func ReadCodexLimits(ctx context.Context, w io.Writer, r io.Reader, version string) (LimitState, error) {
 	rpc := NewCodexRPC(w, r)
-	// Keep reading until the caller stops the process, so the reader never
-	// blocks on a full queue.
-	defer func() { go func() { _ = rpc.Drain(nil) }() }()
-	if _, err := rpc.Call(ctx, "initialize", CodexInitializeParams(version)); err != nil {
+	defer rpc.drainAfterRead()
+	if err := rpc.initializeRead(ctx, version); err != nil {
 		return LimitState{}, err
 	}
-	if err := rpc.Notify("initialized"); err != nil {
-		return LimitState{}, err
+	return readCodexRateLimits(ctx, rpc)
+}
+
+// The caller closes the process and its pipes after the read.
+func (c *CodexRPC) drainAfterRead() {
+	go func() { _ = c.Drain(nil) }()
+}
+
+func (c *CodexRPC) initializeRead(ctx context.Context, version string) error {
+	if _, err := c.Call(ctx, "initialize", CodexInitializeParams(version)); err != nil {
+		return err
 	}
+	return c.Notify("initialized")
+}
+
+func readCodexRateLimits(ctx context.Context, rpc *CodexRPC) (LimitState, error) {
 	raw, err := rpc.Call(ctx, "account/rateLimits/read", map[string]any{"excludeResetCreditDetails": true})
 	if err != nil {
 		return LimitState{}, err

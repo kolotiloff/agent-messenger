@@ -162,7 +162,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			return
 		}
 		mutation := r.URL.Path == "/api/enqueue" || r.URL.Path == "/api/pause" || r.URL.Path == "/api/resume" || r.URL.Path == "/api/outbox/ack" || r.URL.Path == "/api/check-cli" || r.URL.Path == "/api/setup-claude" || r.URL.Path == "/api/setup-codex" || r.URL.Path == "/api/authorize-setup" || r.URL.Path == "/api/restart-client" || r.URL.Path == "/api/pick" || r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" || r.URL.Path == "/api/agent-setup-finish" || r.URL.Path == "/api/agent-page" || r.URL.Path == "/api/agent-uninstall" || r.URL.Path == "/api/agent-trust" || r.URL.Path == taskFileRoute || r.URL.Path == taskFileStatusRoute || r.URL.Path == managedAgentProfileRoute || taskMutation(r.URL.Path) ||
-			r.URL.Path == "/api/update-check" ||
+			r.URL.Path == "/api/update-check" || r.URL.Path == speechAudioRoute || (r.URL.Path == speechRoute && r.Method != http.MethodGet) ||
 			((r.URL.Path == "/api/self-update" || r.URL.Path == machineOrderRoute || r.URL.Path == sleepModeRoute || r.URL.Path == onboardingRoute) && r.Method != http.MethodGet)
 		method := http.MethodGet
 		if mutation {
@@ -176,7 +176,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
 			files := map[string]string{
 				"/": "index.html", "/task-pane": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
-				"/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css",
+				"/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css",
 				"/html-preview":      "html-preview.html",
 				"/fonts/Inter.woff2": "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
 			}
@@ -204,12 +204,19 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				// Enable the task layout for the ordinary window. The separate
 				// fixture server adds its own token, which never belongs here.
 				data = []byte(strings.Replace(string(data), `id="am-concept"`, `id="am-concept" class="am-task-sidebar-preview"`, 1))
+				if desktop.Speech != nil && (name == "index.html") {
+					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, `<script src="/conversation-speech.js" defer></script><script src="/app.js"`, 1))
+				}
 			}
 			_, _ = w.Write(data)
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
 			http.Error(w, "access denied", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == speechRoute || r.URL.Path == speechAudioRoute {
+			serveSpeech(w, r, desktop.Speech, "http://"+host)
 			return
 		}
 		if r.URL.Path == taskFileStatusRoute {
@@ -255,6 +262,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		deadline := 3 * time.Second
 		if r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-trust" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" {
 			deadline = 5 * time.Second
+		}
+		if r.URL.Path == "/api/codex-composer-commands" {
+			deadline = 12 * time.Second
 		}
 		if r.URL.Path == "/api/check-cli" {
 			deadline = 20 * time.Second
@@ -731,9 +741,9 @@ var serverActions = map[string]bool{"enable": true, "disable": true, "invite": t
 
 func taskMutation(path string) bool {
 	switch path {
-	case "/api/usage-export":
+	case "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
 		return true
-	case "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
+	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true
 	}
 	return false
@@ -747,6 +757,19 @@ func validTaskHistoryFilter(agent, computer string) bool {
 
 func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bool) {
 	switch path {
+	case "/api/codex-composer-commands":
+		var input *struct {
+			Project string `json:"project"`
+			Model   string `json:"model"`
+		}
+		if decoder.Decode(&input) != nil || input == nil ||
+			(input.Project == "") != (input.Model == "") || (input.Project != "" && !core.ValidProjectName(input.Project)) {
+			return control.Request{}, false
+		}
+		if _, _, err := modelcatalog.Resolve("codex", input.Model); err != nil {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "codex-composer-commands", Project: input.Project, Model: input.Model}, true
 	case "/api/codex-account-limits":
 		var input struct{}
 		if err := decoder.Decode(&input); err != nil {
@@ -934,6 +957,33 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			return control.Request{}, false
 		}
 		return control.Request{Cmd: "task-hide-history", Alias: in.Project, Provider: in.Agent, Text: in.Computer}, true
+	case "/api/task-metadata", "/api/task-metadata-submit":
+		var in core.TaskEdit
+		if decoder.Decode(&in) != nil || (in.Action != "rename" && in.Action != "archive" && in.Action != "restore") ||
+			len(in.ID) > 80 || len(in.Peer) > 80 || len(in.Task) > 80 || in.Version < 0 || len(in.FinishedAt) > 40 ||
+			len(in.Previous) > 4*core.MaxTaskTitle || len(in.Title) > 4*core.MaxTaskTitle {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: strings.TrimPrefix(path, "/api/"), TaskEdit: &in}, true
+	case "/api/task-metadata-status":
+		var in struct{ ID string }
+		if decoder.Decode(&in) != nil || len(in.ID) == 0 || len(in.ID) > 80 {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "task-metadata-status", MessageID: in.ID}, true
+	case "/api/task-metadata-notices":
+		var in *struct{}
+		if decoder.Decode(&in) != nil || in == nil {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "task-metadata-notices"}, true
+	case "/api/task-metadata-ack":
+		var in struct{ ID, State string }
+		if decoder.Decode(&in) != nil || len(in.ID) == 0 || len(in.ID) > 80 ||
+			(in.State != "committed" && in.State != "refused" && in.State != "unknown") {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "task-metadata-ack", MessageID: in.ID, Action: in.State}, true
 	case "/api/task-rename":
 		var in struct{ Task, Previous, Title string }
 		if decoder.Decode(&in) != nil || in.Task == "" || len(in.Task) > 128 || len(in.Previous) > 4*core.MaxTaskTitle || len(in.Title) > 4*core.MaxTaskTitle {

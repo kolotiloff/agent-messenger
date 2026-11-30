@@ -70,8 +70,8 @@ func taskPrompt(spec TaskRunSpec) string {
 	return TaskWorkerPrompt
 }
 
-const ownerReplyPrompt = " Before calling report, write the reply to the owner as a normal visible assistant message so they can read it as it arrives. " +
-	"Use the same reply text in report, with any change ID, test and file metadata in the normal fields."
+const ownerReplyPrompt = " Stream the complete formatted reply to the owner once as a normal visible assistant message before calling report. " +
+	"Copy that reply verbatim into report, including its formatting. After report, end the turn silently; the owner already has the reply."
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -446,6 +446,59 @@ func appendCommandEvent(out []FeedEntry, kind string, id any) []FeedEntry {
 	return out
 }
 
+// Store explicit plan snapshots as tool feed entries. Keep each snapshot
+// small enough to survive clipping when it is forwarded to another computer.
+func workPlanEntry(value any, textKey string) []FeedEntry {
+	items, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	type step struct {
+		Text   string `json:"text"`
+		Status string `json:"status"`
+	}
+	plan := []step{}
+	raw := []byte("[]")
+	for _, item := range items {
+		row, _ := item.(map[string]any)
+		text, _ := row[textKey].(string)
+		status, _ := row["status"].(string)
+		if status == "inProgress" {
+			status = "in_progress"
+		}
+		if status != "completed" && status != "in_progress" && status != "pending" {
+			continue
+		}
+		text = strings.Join(strings.Fields(text), " ")
+		if text == "" {
+			continue
+		}
+		runes := []rune(text)
+		if len(runes) > 140 {
+			text = string(runes[:139]) + "…"
+		}
+		next, _ := json.Marshal(append(plan, step{Text: text, Status: status}))
+		if len(next) > 950 {
+			break
+		}
+		plan = append(plan, step{Text: text, Status: status})
+		raw = next
+	}
+	if len(plan) == 0 && len(items) != 0 {
+		return nil
+	}
+	return []FeedEntry{{Kind: "tool", Title: "work_plan", Text: string(raw)}}
+}
+
+// Forward only the tool's public outcome.
+func commandEnd(out []FeedEntry, id any, outcome string) []FeedEntry {
+	entries := appendCommandEvent(out, "command_end", id)
+	if len(entries) > len(out) {
+		entries[len(out)].Text = outcome
+	}
+	return entries
+}
+
 func toolSummary(input map[string]any) string {
 	for _, key := range []string{"command", "cmd", "file_path", "path", "pattern", "query", "url", "description", "prompt"} {
 		if v, ok := input[key].(string); ok && v != "" {
@@ -518,7 +571,11 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 			for _, c := range content {
 				block, _ := c.(map[string]any)
 				if block["type"] == "tool_result" {
-					out = appendCommandEvent(out, "command_end", block["tool_use_id"])
+					outcome := ""
+					if block["is_error"] == true {
+						outcome = "failed"
+					}
+					out = commandEnd(out, block["tool_use_id"], outcome)
 				}
 			}
 			result, _ := e["tool_use_result"].(map[string]any)
@@ -565,6 +622,10 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 					continue
 				}
 				input, _ := block["input"].(map[string]any)
+				if name == "TodoWrite" {
+					out = append(out, workPlanEntry(input["todos"], "content")...)
+					continue
+				}
 				description, _ := input["description"].(string)
 				if name == "Bash" {
 					out = appendCommandEvent(out, "command_start", block["id"])
@@ -573,6 +634,9 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 			}
 		}
 	case "codex":
+		if e["type"] == "turn.plan_updated" {
+			return workPlanEntry(e["plan"], "step")
+		}
 		if e["type"] == "item.text_delta" {
 			if text, _ := e["delta"].(string); text != "" {
 				return []FeedEntry{{Kind: "text_delta", Text: text}}
@@ -585,14 +649,26 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 			case "item.started":
 				return appendCommandEvent(nil, "thinking_start", item["id"])
 			case "item.completed":
-				return appendCommandEvent(nil, "thinking_end", item["id"])
+				entries := appendCommandEvent(nil, "thinking_end", item["id"])
+				if len(entries) > 0 {
+					summary, _ := item["summary"].([]any)
+					var parts []string
+					for _, part := range summary {
+						if text, ok := part.(string); ok && strings.TrimSpace(text) != "" {
+							parts = append(parts, text)
+						}
+					}
+					entries[0].Text = strings.Join(parts, "\n\n")
+				}
+				return entries
 			}
 			return nil
 		}
 		if e["type"] == "item.started" && item["type"] == "command_execution" {
 			if id, ok := item["id"].(string); ok && id != "" {
 				command, _ := item["command"].(string)
-				return append(out, FeedEntry{Kind: "command_start", Title: id, Text: command})
+				activity, _ := item["activity"].(string)
+				return append(out, FeedEntry{Kind: "command_start", Title: id, Text: command, Description: activity})
 			}
 			return nil
 		}
@@ -600,15 +676,28 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 			return nil
 		}
 		switch item["type"] {
+		case "plan_update":
+			return workPlanEntry(item["plan"], "step")
 		case "agent_message":
 			if text, _ := item["text"].(string); strings.TrimSpace(text) != "" {
-				out = append(out, FeedEntry{Kind: "text", Text: text})
+				entry := FeedEntry{Kind: "text", Text: text}
+				if phase, _ := item["phase"].(string); phase == "commentary" || phase == "final_answer" {
+					entry.Title = phase
+				}
+				out = append(out, entry)
 			}
 		case "command_execution":
 			command, _ := item["command"].(string)
 			description, _ := item["description"].(string)
 			out = append(out, FeedEntry{Kind: "tool", Title: "Команда", Text: command, Description: description})
-			out = appendCommandEvent(out, "command_end", item["id"])
+			outcome := ""
+			exitCode, _ := item["exit_code"].(float64)
+			if item["status"] == "declined" {
+				outcome = "declined"
+			} else if item["status"] == "failed" || exitCode != 0 {
+				outcome = "failed"
+			}
+			out = commandEnd(out, item["id"], outcome)
 		case "file_change":
 			changes, _ := item["changes"].([]any)
 			for _, change := range changes {
