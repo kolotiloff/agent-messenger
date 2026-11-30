@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-156, T-401 — Open shared chats and mark continued assignments
+
+Recognized a coordinator that continued an existing assignment and followed up. Hid the composer while opening a shared chat and applied the standard composer styling after a confirmed first page. Chromium and WebKit covered startup timeout, manual retry, pagination and a confirmed empty transcript. The transport check exercised a source using a delayed TLS connection to its broker. Physical device acceptance remains open.
+
+## 2026-11-30 — T-344, T-371 — Align delivery captions and clean up short notices
+
+Codex kept the sending and unconfirmed captions on the send-now row and removed final periods from compact action notices and composer feedback. Browser fixtures covered short bubbles at ordinary and narrow widths and checked pending, accepted and refused edits in Chromium and WebKit.
+
 ## 2026-11-30 — T-338 — Use Kotel in worker prompts and tools
 
 Updated worker and owner-chat prompts and MCP registrations. Cursor migrates managed entries and retains custom entries. The feed still recognizes the previous namespace in saved chat events. The adapter fixture verified profile migration. Part of [PR 300](https://github.com/kolotiloff/kotel/pull/300).

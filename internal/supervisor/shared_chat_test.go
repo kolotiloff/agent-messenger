@@ -3,9 +3,12 @@ package supervisor
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -297,4 +300,111 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 
 		})
 	}
+}
+
+func TestSharedChatReplyFromSlowBrokerConnection(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	reader, _ := netComputer(t, ctx, "reader")
+	origin, _ := netComputer(t, ctx, "origin")
+	if err := reader.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
+		t.Fatal(err)
+	}
+	address := reader.server.Status().Host.Addresses[0]
+	code, err := reader.server.Invite(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := broker.ParseInvitation(code.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var slow atomic.Bool
+	invite.Address = delayBrokerHandshake(t, address, &slow)
+	if err := origin.server.Connect(ctx, invite.String(), "Origin"); err != nil {
+		t.Fatal(err)
+	}
+	reader.server.ReportPresence(ctx)
+	origin.server.ReportPresence(ctx)
+	reader.server.ReportPresence(ctx)
+	task, _, err := origin.store.StartTask(core.StartTaskRequest{
+		Project: "Game", Provider: "codex", Text: "Shared transcript", OpID: "slow-transcript",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin.round(t, 0)
+	origin.networkRound(ctx)
+	reader.round(t, 0)
+	reader.networkRound(ctx)
+	from, _ := origin.server.Network()
+	to, _ := reader.server.Network()
+	if state, err := reader.store.SharedChatSource(from.BrokerID, from.Self, task); err != nil || state != "ready" {
+		t.Fatalf("reader route: %s %v", state, err)
+	}
+	if page, err := origin.store.ReadSharedChat(from.BrokerID, to.Self, task, "", "", ""); err != nil || page.State != "ready" {
+		t.Fatalf("origin read: %s %v", page.State, err)
+	}
+	slow.Store(true)
+	result := make(chan core.SharedChatPage, 1)
+	go func() {
+		page, _ := reader.SharedTaskChat(ctx, from.Self, task, "", "", "")
+		result <- page
+	}()
+	receive := func(s *Supervisor, n broker.Network) {
+		t.Helper()
+		cursor, err := s.store.NetCursor(n.BrokerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait, stop := context.WithTimeout(ctx, 6*time.Second)
+		defer stop()
+		if ready, err := s.server.WaitInbox(wait, n, cursor); err != nil || !ready {
+			t.Fatalf("inbox did not receive a message: %v", err)
+		}
+		if problem := s.readInbox(wait, n); problem != "" {
+			t.Fatal(problem)
+		}
+	}
+	receive(origin, from)
+	receive(reader, to)
+	page := <-result
+	if page.State != "ready" || len(page.Parts) != 1 || page.Parts[0].Item.Text != "Shared transcript" {
+		t.Fatalf("unexpected transcript: %+v", page)
+	}
+}
+
+// Delay new TLS connections without changing the broker certificate or protocol.
+func delayBrokerHandshake(t *testing.T, address string, slow *atomic.Bool) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			client, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer client.Close()
+				if slow.Load() {
+					time.Sleep(1250 * time.Millisecond)
+				}
+				server, err := net.DialTimeout("tcp", address, time.Second)
+				if err != nil {
+					return
+				}
+				defer server.Close()
+				go func() {
+					defer server.Close()
+					_, _ = io.Copy(server, client)
+				}()
+				_, _ = io.Copy(client, server)
+			}()
+		}
+	}()
+	return listener.Addr().String()
 }

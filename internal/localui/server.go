@@ -304,7 +304,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			// The owner chooses in the system's own dialog.
 			deadline = pickerDeadline
 		}
-		if r.URL.Path == "/api/shared-task-chat" || r.URL.Path == "/api/shared-task-note" {
+		if r.URL.Path == "/api/shared-task-chat" {
+			deadline = 18 * time.Second
+		}
+		if r.URL.Path == "/api/shared-task-note" {
 			deadline = 11 * time.Second
 		}
 		if r.URL.Path == "/api/window-changes" {

@@ -8,6 +8,10 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-401 recognizes coordinator chats that continue existing assignments and then follow up. T-156 hides the shared composer until the first transcript page arrives, including after a timeout, and uses the local composer's field styling after it opens. The shared read allows more time for a broker response, including a source that opens a fresh TLS connection. Chromium and WebKit exercised startup, timeout and retry; physical peer acceptance remains open.
+
+T-344 keeps the sending and unconfirmed delivery captions at the right edge of the outgoing bubble. T-371 removes final periods from compact task edit notices. The same convention applies to action feedback and composer statuses. Chromium and WebKit fixtures checked delivery, task edit notices and stop feedback. The changes are queued for the next functional release.
+
 T-338 uses Kotel in new worker instructions and `kotel_task` for worker tools. Existing transcripts still recognize the former namespace. Cursor updates only the Kotel-managed worker entry. Installer and operational aliases follow D-248.
 
 T-410 removes the model efficiency feature in draft PR 300. The ordinary Statistics report and version 2 task export retain aggregate usage. Old coordinator tool calls and network deliveries have compatibility coverage. An isolated probe resumed completed and archived sessions and answered an open question using databases created by build 204 source, on both SQLite layouts. The signed installer and mixed-version physical devices remain unverified. See D-315.

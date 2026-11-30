@@ -9,14 +9,17 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/journal"
 )
 
 const (
-	sharedChatRequest = "shared_chat_request"
-	sharedChatReply   = "shared_chat_reply"
-	sharedNoteRequest = "shared_note_request"
-	sharedNoteReply   = "shared_note_reply"
-	sharedChatWait    = 8 * time.Second
+	sharedChatRequest   = "shared_chat_request"
+	sharedChatReply     = "shared_chat_reply"
+	sharedNoteRequest   = "shared_note_request"
+	sharedNoteReply     = "shared_note_reply"
+	sharedChatWait      = 15 * time.Second
+	sharedChatReplyWait = 5 * time.Second
+	sharedNoteWait      = 8 * time.Second
 )
 
 type sharedChatMessage struct {
@@ -57,7 +60,7 @@ func (s *Supervisor) SharedTaskChat(ctx context.Context, peer, task, before, kno
 		return core.SharedChatPage{State: state}, err
 	}
 	reply, state, err := s.exchangeSharedChat(ctx, network, peer, "chat-request:", sharedChatReply,
-		sharedChatMessage{Kind: sharedChatRequest, Task: task, Before: before, Known: known, After: after})
+		sharedChatMessage{Kind: sharedChatRequest, Task: task, Before: before, Known: known, After: after}, sharedChatWait)
 	if reply.Page != nil {
 		return *reply.Page, nil
 	}
@@ -80,14 +83,14 @@ func (s *Supervisor) SendSharedTaskNote(ctx context.Context, note core.SharedNot
 	peer := note.Peer
 	note.Peer = ""
 	reply, _, err := s.exchangeSharedChat(ctx, network, peer, "chat-note-request:", sharedNoteReply,
-		sharedChatMessage{Kind: sharedNoteRequest, Task: note.Task, Note: &note})
+		sharedChatMessage{Kind: sharedNoteRequest, Task: note.Task, Note: &note}, sharedNoteWait)
 	if reply.Result != nil {
 		return *reply.Result, nil
 	}
 	return unconfirmed, err
 }
 
-func (s *Supervisor) exchangeSharedChat(ctx context.Context, network broker.Network, peer, prefix, replyKind string, body sharedChatMessage) (sharedChatMessage, string, error) {
+func (s *Supervisor) exchangeSharedChat(ctx context.Context, network broker.Network, peer, prefix, replyKind string, body sharedChatMessage, wait time.Duration) (sharedChatMessage, string, error) {
 	id, err := core.NewSessionUUID()
 	if err != nil {
 		return sharedChatMessage{}, "unavailable", err
@@ -110,7 +113,7 @@ func (s *Supervisor) exchangeSharedChat(ctx context.Context, network broker.Netw
 		s.sharedChat.mu.Unlock()
 	}()
 
-	ctx, cancel := context.WithTimeout(ctx, sharedChatWait)
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -135,7 +138,7 @@ func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Networ
 		return false, nil
 	}
 	if body.Kind == sharedNoteRequest && len(m.Body) <= broker.MaxMessageBody &&
-		validSharedChatRequest(m, "chat-note-request:", body.ID) && body.Note != nil &&
+		validSharedChatRequest(m, "chat-note-request:", body.ID, sharedNoteWait) && body.Note != nil &&
 		body.Note.Peer == "" && body.Note.Task == body.Task && body.Note.Valid() {
 		result, err := s.store.AcceptSharedNote(network.BrokerID, m.From, *body.Note)
 		if err != nil {
@@ -170,12 +173,13 @@ func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Networ
 		}
 		s.sharedChat.mu.Unlock()
 	case sharedChatRequest:
-		if len(m.Body) > 1024 || !validSharedChatRequest(m, "chat-request:", body.ID) ||
+		if len(m.Body) > 1024 || !validSharedChatRequest(m, "chat-request:", body.ID, sharedChatWait) ||
 			len(body.Before) > 64 || len(body.Known) > 32 || len(body.After) > 64 || (body.Before != "" && (body.Known != "" || body.After != "")) {
 			return true, nil
 		}
 		page, err := s.store.ReadSharedChat(network.BrokerID, m.From, body.Task, body.Before, body.Known, body.After)
 		if err != nil {
+			journal.Printf("shared chat: could not read the requested transcript")
 			page = core.SharedChatPage{State: "unavailable"}
 		}
 		s.sendSharedChatReply(ctx, network, m.From, "chat-reply:", sharedChatMessage{Kind: sharedChatReply, Task: body.Task, ID: body.ID, Page: &page})
@@ -183,10 +187,10 @@ func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Networ
 	return true, nil
 }
 
-func validSharedChatRequest(m broker.Message, prefix, id string) bool {
+func validSharedChatRequest(m broker.Message, prefix, id string, wait time.Duration) bool {
 	// The broker assigns At. An expired request must not enqueue a late note.
 	at, err := time.Parse(time.RFC3339Nano, m.At)
-	return err == nil && time.Since(at) <= 2*sharedChatWait && len(id) == 36 &&
+	return err == nil && time.Since(at) <= 2*wait && len(id) == 36 &&
 		!strings.ContainsAny(id, "\r\n") && m.OpID == prefix+id
 }
 
@@ -195,7 +199,14 @@ func (s *Supervisor) sendSharedChatReply(ctx context.Context, network broker.Net
 	if err != nil || len(raw) > core.SharedChatPageBytes {
 		return
 	}
-	call, cancel := context.WithTimeout(ctx, time.Second)
+	wait := time.Second
+	if body.Kind == sharedChatReply {
+		// A network member opens a fresh TLS connection to send the page.
+		wait = sharedChatReplyWait
+	}
+	call, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	_ = s.server.Send(call, network, peer, prefix+body.ID, raw)
+	if err := s.server.Send(call, network, peer, prefix+body.ID, raw); err != nil && body.Kind == sharedChatReply && ctx.Err() == nil {
+		journal.Printf("shared chat: could not send the transcript page through the broker")
+	}
 }

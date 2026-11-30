@@ -57,7 +57,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             task.edit.archive++;
           }
         }
-        const notices = r && seen !== result ? [{id: r.id, peer: r.peer, task: r.task, title: task.title, state: result}] : [];
+        const notices = r && seen !== result ? [{id: r.id, peer: r.peer, task: r.task, title: task.title, state: result,
+          ...(result === 'rejected' ? {reason: 'Название задачи уже изменилось.'} : {})}] : [];
         return route.fulfill({json: {ok: true, result: notices}});
       }
       if (pathname === '/api/task-metadata-ack') {
@@ -95,8 +96,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await menuItem(item).click();
     };
 
-    const pending = page.getByText('Ожидаем подтверждения изменения от компьютера-источника.', {exact: true});
-    const confirmed = page.getByRole('status').filter({hasText: 'Изменение задачи подтверждено.'});
+    const pending = page.getByText('Ожидаем подтверждения изменения от компьютера-источника', {exact: true});
+    const confirmed = page.locator('.am-chat-footer .am-toast[role=status]').filter({
+      has: page.getByText('Изменение задачи подтверждено', {exact: true}),
+    });
     const acknowledge = async () => {
       await confirmed.getByRole('button', {name: 'Закрыть', exact: true}).click();
       await confirmed.waitFor({state: 'hidden'});
@@ -117,7 +120,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.reload();
     noticesAvailable = false;
     await rename();
-    await page.getByText('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.').waitFor();
+    await page.locator('.am-chat-footer .am-toast').getByText('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять', {exact: true}).waitFor();
     assert.equal(writes.length, 1);
     assert.deepEqual({...writes[0], id: undefined}, {id: undefined, peer: peer.peer, task: task.id,
       action: 'rename', previous: 'Первая задача', title: 'Новое название', version: 0});
@@ -130,7 +133,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await pending.waitFor();
     assert.equal(await confirmed.count(), 0);
     await rename();
-    await page.locator('#confirm-error').getByText('Ожидаем подтверждения изменения от компьютера-источника.').waitFor();
+    await page.locator('#confirm-error').getByText('Ожидаем подтверждения изменения от компьютера-источника').waitFor();
     assert.equal(writes.length, 1);
     await page.keyboard.press('Escape');
     result = 'committed';
@@ -143,7 +146,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('#task-head, .am-pane-tab').getByText('Новое название', {exact: true}).first().waitFor();
 
     await openMenu('Новое название', 'Отправить в архив');
-    await page.getByText('Ожидаем подтверждения изменения от компьютера-источника.').waitFor();
+    await page.getByText('Ожидаем подтверждения изменения от компьютера-источника').waitFor();
     assert.equal(writes[1].version, 0);
     assert.equal(writes[1].finished_at, at);
     result = 'committed';
@@ -155,12 +158,22 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await archived.click({button: 'right'});
     assert.equal(await menuItem('Убрать из архива навсегда').count(), 0);
     await menuItem('Восстановить из архива').click();
-    await page.getByText('Ожидаем подтверждения изменения от компьютера-источника.').waitFor();
+    await page.getByText('Ожидаем подтверждения изменения от компьютера-источника').waitFor();
     assert.equal(writes[2].version, 1);
     result = 'committed';
     await confirmed.waitFor();
     await acknowledge();
     await page.locator('.am-sidebar-task').filter({hasText: 'Новое название'}).waitFor();
+
+    await rename();
+    await pending.waitFor();
+    result = 'rejected';
+    const rejected = page.locator('.am-chat-footer .am-toast[role=status]').filter({
+      has: page.getByText('Название задачи уже изменилось', {exact: true}),
+    });
+    await rejected.waitFor();
+    await rejected.getByRole('button', {name: 'Закрыть', exact: true}).click();
+    await rejected.waitFor({state: 'hidden'});
 
     await row(legacy.title).click({button: 'right'});
     assert.equal(await menuItem('Переименовать задачу').count(), 0);

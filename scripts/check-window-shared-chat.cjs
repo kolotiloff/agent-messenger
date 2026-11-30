@@ -23,7 +23,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const part = (n, text = 'Сообщение ' + n) => ({key: String(n), message: n,
       item: {kind: 'text', author: 'worker', text, at}});
     const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
-    let updated = false, failOlder = true;
+    let updated = false, failInitial = true, failOlder = true;
     const requests = [], submissions = [];
     let noteState = '';
     const noteText = 'Сообщение с третьего компьютера';
@@ -75,6 +75,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (updated) return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
           after: '29.28', known: 'v2', parts: [...parts(10, 29), {...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
         await new Promise(resolve => setTimeout(resolve, 500));
+        if (failInitial) {
+          failInitial = false;
+          return route.fulfill({json: {state: 'timeout'}});
+        }
         return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
           after: '29.28', known: 'v1', parts: parts(10, 30)}});
       }
@@ -103,15 +107,31 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await row(task.title).click();
     const thread = page.locator('#thread');
     const message = text => thread.getByText(text, {exact: true});
-    await message('Загружаем переписку с ПК-2…').waitFor();
+    const composer = page.locator('#shared-compose');
+    const retry = thread.getByRole('button', {name: 'Повторить'});
+    const loading = message('Загружаем переписку с ПК-2…');
+    await loading.waitFor();
+    assert.equal(await composer.isVisible(), false, 'hide the composer while opening the chat');
+    await message('Нет ответа от ПК-2').waitFor();
+    assert.equal(await composer.isVisible(), false, 'a failed first page leaves the composer hidden');
+    await retry.click();
+    await loading.waitFor();
+    assert.equal(await composer.isVisible(), false, 'keep the composer hidden during retry');
     await message('Сообщение 29').waitFor();
+    await composer.waitFor();
+    const composerStyles = id => page.locator(id + ' .am-compose-field').evaluate(field => {
+      const {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft} = getComputedStyle(field);
+      return {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft};
+    });
+    assert.deepEqual(await composerStyles('#shared-compose'), await composerStyles('#compose'));
+    assert.notEqual((await composerStyles('#shared-compose')).paddingLeft, '0px');
     assert.equal(await message('Сообщение 0').count(), 0);
     assert.equal(await page.locator('#compose').isVisible(), false);
     assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop < 2));
     await thread.evaluate(node => { node.scrollTop = 0; });
     await thread.getByRole('status', {name: 'Загружаем предыдущие сообщения…'}).waitFor();
     await message('Нет ответа от ПК-2').waitFor();
-    const retry = thread.getByRole('button', {name: 'Повторить'});
+    assert.equal(await composer.isVisible(), true, 'a failed older page keeps the loaded chat writable');
     const anchor = message('Сообщение 10');
     const anchorY = (await anchor.boundingBox()).y;
     const anchorNode = await anchor.elementHandle();
@@ -133,7 +153,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const status = page.locator('#shared-note-status');
     await input.fill(noteText);
     await input.press('Enter');
-    await status.getByText('Отправка не подтверждена. Можно повторить без дубликата.').waitFor();
+    await status.getByText('Отправка не подтверждена. Можно повторить без дубликата', {exact: true}).waitFor();
     assert.equal(await input.inputValue(), noteText);
     assert.equal(submissions.length, 1);
     await row(legacy.title).click();
@@ -155,6 +175,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await message(noteText).count(), 1);
     await row(empty.title).click();
     await message('Сообщений пока нет').waitFor();
+    await composer.waitFor();
     await row(legacy.title).click();
     await message(legacy.report).waitFor();
     await thread.locator('.am-chat-status').getByText('Полная история задачи на ПК-2', {exact: true}).waitFor();

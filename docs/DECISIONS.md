@@ -1218,7 +1218,7 @@ Serve the text from the computer that published the task. Accept reads from a cu
 
 The relay carries requests and replies in the authenticated mailbox. The viewing computer holds its transcript only in the open window. Older brokers and sources keep the summary view. Inline file or HTML actions, attachments, work details, offline history and task control are outside this phase.
 
-While fetching the first page, show a chat status naming its source. Distinguish a confirmed empty transcript from a timed-out request with a retry action. The legacy summary names the computer without quotation marks and identifies a missing report in the same status line.
+While fetching the first page, show a chat status naming its source. Distinguish a confirmed empty transcript from a timed-out request with a retry action. Show the shared composer only after the first confirmed page, including a confirmed empty one. Keep an already loaded chat usable while refreshing or paging older messages. The legacy summary names the computer without quotation marks and identifies a missing report in the same status line.
 
 ## D-309 — Send ordinary text through the shared task origin
 
