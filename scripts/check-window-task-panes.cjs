@@ -1181,6 +1181,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     remoteCoordinatorStage='partial-first';
     await streamingReply.getByText('Проверяю',{exact:true}).waitFor();
     await coordinatorMark.waitFor();
+    assert.equal(await coordinatorMark.evaluate(mark => Boolean(mark.closest('.am-coordinator-running'))),false,
+      'a coordinator on a computer out of contact keeps only the neutral role mark');
     remoteCoordinatorStage='partial-second';
     await streamingReply.getByText('Проверяю результат',{exact:true}).waitFor();
     remoteCoordinatorStage='finished';

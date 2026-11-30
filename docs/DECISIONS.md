@@ -1138,7 +1138,7 @@ Use the same elapsed-time formatter for every agent and task state. At minute pr
 
 Use the system voice by default. The local Mac preview can install offline voices and read individual messages or opted-in replies. Default notifications cover new owner questions while the window is in the background. A coordination mark belongs to the session that has the stored project grant.
 
-Use the standard green for the coordinator mark immediately before the model icon. Voice download progress updates preserve the action button and its focus.
+Voice download progress updates preserve the action button and its focus. The coordinator mark follows D-319.
 
 On macOS post system notifications and let the owner test a banner in Settings. Surface authorization or delivery failures and check for events from the native window while it is in the background.
 
@@ -1279,3 +1279,7 @@ A member may request the ordered first inbox batch in its authenticated watch. T
 When the oldest queued operation is ready, the sender may include up to seven following operations for that recipient. It sends a lone operation immediately. Each broker insert checks membership and quotas, commits separately, and wakes the recipient. A response acknowledges the exact stored prefix. The sender removes only that prefix from its local queue. On a lost response the sender uses the original operation identities and the recipient applies each effect once. A legacy broker accepts the single-operation protocol. The executor continues to verify the final report through its ordinary run checks.
 
 A compatible broker stamps inbox responses with its current time. A recipient calculates the age of a read request from that stamp and its broker-assigned enqueue time, then tracks elapsed time locally. A legacy response retains the previous wall-clock calculation.
+
+## D-319 — Show when a coordinator session is working (T-401)
+
+Keep the 12 px role mark before the sidebar title with the same gap as the provider mark below. A confirmed running turn colors the mark green and sweeps green over the session name. Waiting, unconfirmed, disconnected and completed turns keep a static gray mark and an ordinary title. The sweep respects reduced motion.

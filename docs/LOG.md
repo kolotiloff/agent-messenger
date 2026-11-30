@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-401 — Indicate active coordinator turns
+
+Codex moved the small coordinator mark before the title. The mark and title use a green accent during observed work only. Idle sessions retain their neutral role mark. Chromium and WebKit verified the icon spacing, motion preference, and transitions between active and idle states.
+
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
 Combined the latency work with the remote chat and status, notification settings and activity icon changes from PRs 304–306.

@@ -289,7 +289,7 @@ const shots = process.env.SCREENSHOT_DIR;
       desktopPreview = true;
       liveChunks = [];
       tasks.Frame = [
-        {...task('live', 'Frame', 'Текущий чат', 'running'), chat_coordinator: true},
+        {...task('live', 'Frame', 'Текущий чат', 'running'), chat_coordinator: true, keep_open: true},
         {...task('archive-1', 'Frame', 'Мой архивный чат', 'done'), archived: true, archive_version: 1, can_continue: true},
         {...task('archive-2', 'Frame', 'Архивный чат с другого компьютера', 'done'), remote: {from: true, id: 'pc1', name: 'ПК-1'}},
       ];
@@ -382,11 +382,54 @@ const shots = process.env.SCREENSHOT_DIR;
       liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
       const thinking = thread.getByRole('status').filter({hasText: 'Думаю'});
       await thinking.locator('.am-activity-sweep').waitFor();
-      const coordinatorMark = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).getByRole('img', {name: 'Координатор'});
+      const coordinatorRow = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'});
+      const coordinatorMark = coordinatorRow.getByRole('img', {name: 'Координатор'});
+      const coordinatorSweep = coordinatorRow.locator('.am-activity-sweep');
       await coordinatorMark.waitFor();
-      assert(await coordinatorMark.evaluate(node => node.nextElementSibling?.matches('.am-provider-icon')));
-      assert.equal(await coordinatorMark.evaluate(node => getComputedStyle(node).color),
-        scheme === 'dark' ? 'rgb(140, 205, 166)' : 'rgb(35, 116, 73)');
+      const iconLayout = await coordinatorMark.evaluate(mark => {
+        const box = node => node.getBoundingClientRect();
+        const title = mark.nextElementSibling;
+        const provider = mark.closest('.am-sidebar-task').querySelector('.am-sidebar-task-meta > .am-provider-icon');
+        const top = box(mark.querySelector('svg')), bottom = box(provider.querySelector('svg'));
+        return {
+          width: top.width, height: top.height, title: title.matches('.am-sidebar-task-title'),
+          sameGap: Math.abs((box(title).left - top.right) - (box(provider.nextElementSibling).left - bottom.right)) < 0.5,
+          alignedIcons: Math.abs(top.left - bottom.left) < 0.5,
+        };
+      });
+      assert.deepEqual(iconLayout, {width: 12, height: 12, title: true, sameGap: true, alignedIcons: true});
+      const markColor = () => coordinatorMark.evaluate(node => getComputedStyle(node).color);
+      const activeMarkColor = scheme === 'dark' ? 'rgb(188, 243, 206)' : 'rgb(21, 117, 70)';
+      const assertIdleCoordinator = async () => {
+        await coordinatorSweep.waitFor({state:'detached'});
+        assert.equal(await coordinatorMark.evaluate(node => getComputedStyle(node).color ===
+          getComputedStyle(node.closest('.am-sidebar-task').querySelector('.am-sidebar-task-title .am-muted')).color), true);
+      };
+      assert.equal(await markColor(), activeMarkColor);
+      assert.equal(await coordinatorSweep.textContent(), 'Текущий чат');
+      assert.equal(await coordinatorSweep.evaluate(node => getComputedStyle(node).animationName), 'am-activity-sweep');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await coordinatorSweep.evaluate(node => getComputedStyle(node).animationName), 'none');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      const liveTask = tasks.Frame[0];
+      for (const condition of [
+        {pending_launch: true}, {quiet: {final_at: chunkAt}}, {state:'waiting_owner'},
+      ]) {
+        Object.assign(liveTask, condition);
+        await page.evaluate(() => window.messengerRefresh());
+        await assertIdleCoordinator();
+        for (const key of Object.keys(condition)) delete liveTask[key];
+        liveTask.state = 'running';
+        await page.evaluate(() => window.messengerRefresh());
+        await coordinatorSweep.waitFor();
+        assert.equal(await markColor(), activeMarkColor);
+      }
+      windowUnavailable = true;
+      await page.evaluate(() => window.messengerRefresh());
+      await assertIdleCoordinator();
+      windowUnavailable = false;
+      await page.evaluate(() => window.messengerRefresh());
+      await coordinatorSweep.waitFor();
       const chunk = text => ({kind: 'text_delta', at: chunkAt, run: 1, text});
       const ownerReply=thread.locator('.am-message-group').filter({hasText: 'Уточнение владельца.'});
       const replyActions=ownerReply.locator('.am-message-actions');
@@ -834,6 +877,7 @@ const shots = process.env.SCREENSHOT_DIR;
       });
       await page.waitForFunction(() => window.audioActions.some(action => action.action === 'notify' && action.background && action.caption === 'Координатор прислал сообщение') &&
         window.audioActions.some(action => action.action === 'speak' && action.automatic && action.text === 'Координатор закончил проверку.'));
+      await assertIdleCoordinator();
 
       await page.evaluate(() => { delete document.hidden; });
       draftProjectReady = true;

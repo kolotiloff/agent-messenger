@@ -2451,13 +2451,16 @@
         const machine=peer?sharedComputer(t,peer):computerName(taskComputer(t))||t.remote?.name||taskComputer(t);
         title.append(el('span',machine+', ','am-muted'));
       }else if(groupSelect.value==='computer'&&!sidebarProject)title.append(el('span',projectTitle(name)+', ','am-muted'));
-      title.append(t.title);
+      const coordinator=isCoordinatorChat(t);
       const meta=el('span',undefined,'am-small am-muted am-sidebar-task-meta am-task-model-line');
       const details=el('span');
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const identity=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
       const from=taskStart(t);
       const [status,color,tip,timer]=peer?sharedStatus(t,peer):taskStatus(t);
+      const coordinating=coordinator&&online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
+        !!(t.started_at||t.worker_observed||t.remote?.worker==='running'||peer&&sharedWorkerRunning(t));
+      title.append(coordinating?el('span',t.title,'am-activity-sweep am-coordinator-session-name'):t.title);
       if(color==='am-status-run'){
         details.append(el('span',identity,color));
         if(timer&&Number.isFinite(Date.parse(from)))details.append(elapsedLabel(from,', '));
@@ -2467,16 +2470,19 @@
         details.append(identity+', ',detail);
       }
       meta.append(providerIcon(t.agent),details);
-      if(isCoordinatorChat(t)){
+      if(coordinator){
+        const heading=el('span',undefined,'am-sidebar-coordinator-heading');
+        heading.classList.toggle('am-coordinator-running',coordinating);
         const mark=el('span',undefined,'am-provider-icon am-session-coordinator');
         mark.setAttribute('role','img');mark.setAttribute('aria-label',tr('Координатор'));
         mark.title=tr('Координатор');
         mark.append(svgIcon(['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3']));
-        meta.prepend(mark);
-      }
+        heading.append(mark,title);
+        row.append(heading);
+      }else row.append(title);
       title.title=title.textContent;
       meta.title=meta.textContent;
-      row.append(title,meta);
+      row.append(meta);
       row.addEventListener('click',()=>{
         if(tab!=='tasks')show('tasks');
         if(paneBoard&&!selection)switchActivePane(t,name);
@@ -4970,6 +4976,7 @@
     if(!t||!canStopTask(t)||stopProgress(t))return;
     stopSubmissions.set(t.id,'sending');
     if(selectedTask===t.id)renderStopControls(t);
+    if(taskSidebarPreview&&isCoordinatorChat(t))renderMachines();
     renderTaskList();
     try{
       await postAPI('/api/task-cancel',{task:t.id});
@@ -4981,6 +4988,7 @@
     }finally{
       if(stopSubmissions.get(t.id)==='sending')stopSubmissions.delete(t.id);
       if(selectedTask===t.id)renderStopControls(selectedTaskRow()||t);
+      if(taskSidebarPreview&&isCoordinatorChat(t))renderMachines();
       renderTaskList();
       feedSignature='';
       await refresh();loadProjectActivity();
