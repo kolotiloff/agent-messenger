@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-29 — T-397 — Show distinct icons for supported chat actions
 
-Used the window action icon style for shell commands, scripts, tests, folder listings, file reads and edits, local and web search, page opening, subtasks, legacy plan updates, connected tools and unknown tools. Preserved the search count for web events and the same history in all three display modes.
+Used the window action icon style for shell commands, scripts, tests, folder listings, file reads and edits, local and web search, page opening, subtasks, legacy plan updates, connected tools and unknown tools. Preserved the search count for web events and the same history in all three display modes. The owner chose the terminal icon for both shell commands and scripts.
 
 ## 2026-11-29 — T-397 — Distinguish chat action icons
 
