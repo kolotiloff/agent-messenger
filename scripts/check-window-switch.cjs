@@ -1047,7 +1047,11 @@ const shots = process.env.SCREENSHOT_DIR;
       }
       await noticeDismissal.click();
       await settings.getByRole('option', {name: 'Закрывать вручную', exact: true}).click();
-      await notifications.getByRole('button', {name: 'Проверить уведомление'}).click();
+      const notificationTest = notifications.locator('#notification-test-row');
+      const testLabel = notificationTest.getByText('Проверка уведомлений', {exact: true});
+      const runTest = notificationTest.getByRole('button', {name: 'Запустить', exact: true});
+      assert((await testLabel.boundingBox()).x < (await runTest.boundingBox()).x);
+      await runTest.click();
       assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)),
         {action: 'notification-test', caption: 'Тестовое уведомление от Kotel'});
       await page.evaluate(() => window.kotelNotificationResult('denied'));

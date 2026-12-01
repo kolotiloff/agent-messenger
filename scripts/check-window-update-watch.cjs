@@ -371,6 +371,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     finishVersionCheck();holdVersionCheck=null;
     const currentStatus=review.getByText('Установлена последняя версия',{exact:true});
     await currentStatus.waitFor();
+    const dividers=await review.locator('.am-network-update-row').evaluateAll(rows=>
+      rows.map(row=>getComputedStyle(row).borderBlockEndWidth));
+    assert(dividers.length>1);
+    assert.deepEqual(dividers,[...Array(dividers.length-1).fill('1px'),'0px']);
     const currentPeer=review.locator('li').filter({hasText:'ПК с последней версией'});
     assert.equal(await currentPeer.locator(':scope > span').nth(1).textContent(),'v1.0.7-preview.110');
     assert.equal(await currentStatus.evaluate(node=>{

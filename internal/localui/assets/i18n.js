@@ -34,6 +34,8 @@
   'МБ':'MB',
   'Не удалось озвучить сообщение':'Could not read the message aloud',
   'Проверить уведомление':'Test notification',
+  'Проверка уведомлений':'Notification test',
+  'Запустить':'Run',
   'Тестовое уведомление от Kotel':'Test notification from Kotel',
   'Уведомление передано macOS':'Notification submitted to macOS',
   'Разрешите уведомления Kotel в Системных настройках macOS':'Allow notifications for Kotel in macOS System Settings',

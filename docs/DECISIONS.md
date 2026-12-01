@@ -1362,7 +1362,7 @@ Restore the composer artwork and stroke from before the painted-height adjustmen
 
 Shorten the send glyph at its lower endpoint in all three composers for optical balance with the microphone.
 
-Give Update its own card in General, with a divider between the local version and network update rows.
+Give Update its own card in General, with a divider between the local version and network update rows. Draw dividers only between computers in the network update dialog. In Notifications, give the test its own row label and a Run button.
 
 Use the same roster header for downloadable voices. The local agent roster includes all supported CLIs and shows the reported installed version. Installation starts in the terminal. Keep the login requirement beside its action, with account and removal actions also available in agent settings.
 

@@ -229,6 +229,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-setting-row { display:flex; align-items:center; gap:var(--am-gap-section); padding-top:var(--am-gap-content); border-top:1px solid var(--am-line); }
 #am-concept .am-access-title { font-weight:400; }
 /* A setting's explanation reads as text, not as a hint: normal size, muted */
+#am-concept #notification-test-row .am-access-text:has(> #notification-test-status:empty) { gap:0; }
 #am-concept .am-access-note { font-size:var(--am-text-m); line-height:1.45; color:var(--am-muted); }
 /* A small on/off switch, one style for every switch of the window. */
 #am-concept button.am-switch { position:relative; flex-shrink:0; width:var(--am-switch-width); min-height:0; height:var(--am-switch-height); padding:0; border-radius:calc(var(--am-switch-height) / 2); background:color-mix(in srgb, var(--am-muted) 45%, transparent); }
@@ -532,7 +533,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-theme-setting.am-program-version > .am-program-update-actions { flex:0 0 auto; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--am-gap-control); max-inline-size:60%; }
 #am-concept .am-session-dialog.am-network-update-review { width:min(680px,calc(100vw - 2 * var(--am-gap-section))); max-height:calc(100dvh - 2 * var(--am-gap-section)); overflow:hidden; }
 #am-concept .am-network-update-rows { min-height:0; overflow-y:auto; overscroll-behavior:contain; list-style:none; margin:0; padding:0; }
-#am-concept .am-network-update-row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1.75fr); align-items:center; gap:var(--am-gap-content); padding-block:var(--am-space-2); overflow-wrap:anywhere; border-block-end:1px solid var(--am-line); }
+#am-concept .am-network-update-row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1.75fr); align-items:center; gap:var(--am-gap-content); padding-block:var(--am-space-2); overflow-wrap:anywhere; }
+#am-concept .am-network-update-row:not(:last-child) { border-block-end:1px solid var(--am-line); }
 #am-concept .am-network-update-outcome { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:var(--am-gap-control); text-align:end; }
 #am-concept .am-network-update-outcome button { min-height:var(--am-control-compact); }
 #am-concept .am-network-update-body { display:flex; flex-direction:column; min-height:0; gap:var(--am-gap-content); padding:var(--am-gap-control) var(--am-space-4) var(--am-space-4); }
