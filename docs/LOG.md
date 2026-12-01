@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-372 T-423 — Distinguish opening actions and list all Antigravity choices
+
+Codex put the three opening actions below the task operations and a divider. Open alongside creates a column and Open in a window provides the separate chat window. The Antigravity settings picker includes 20 options from CLI 1.5.21 and labels its enablement limit. The roster no longer repeats the switch instruction.
+
 ## 2026-12-01 — T-372 — Open a single task in a separate window
 
 Codex changed Open alongside to open one chat in a separate window and preserve the main window’s tabs. The menu omits both opening actions for open chats and restores them after closing a separate window. Chromium, WebKit, and an AppKit window connected to a fictional local client verified the three-task scenario.

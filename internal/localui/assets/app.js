@@ -1306,10 +1306,6 @@
     }
     const target=taskEditTarget(t,p,name);
     const entries=[];
-    if(taskSidebarPreview&&!p&&!taskIsOpen(t.id)){
-      entries.push({text:tr('Открыть во вкладке'),pick:()=>{if(!taskIsOpen(t.id))openTaskPane(t,name);}},
-        {text:tr('Открыть рядом'),pick:()=>openTaskWindow(t,name)});
-    }
     if(target||(!p&&!t.remote?.from)){
       entries.push({text:tr('Переименовать задачу'),pick:()=>renameTask(t,target)});
     }
@@ -1337,6 +1333,12 @@
       }else entries.push({text:tr('Отправить в архив'),pick:()=>changeTaskArchive(t,name,'archive',target)});
     }else if(!t.archived&&(finishedStates.includes(t.state)||(p&&!interrupted&&sharedLost(t,p)))){
       entries.push({text:tr('Удалить из списка'),pick:()=>askRemoveTask(t,p,name)});
+    }
+    if(taskSidebarPreview&&!p&&!taskIsOpen(t.id)){
+      if(entries.length)entries.push({separator:true});
+      entries.push({text:tr('Открыть во вкладке'),pick:()=>{if(!taskIsOpen(t.id))openTaskPane(t,name);}},
+        {text:tr('Открыть рядом'),pick:()=>{if(!taskIsOpen(t.id))openTaskPane(t,name,'alongside');}},
+        {text:tr('Открыть в окне'),pick:()=>openTaskWindow(t,name)});
     }
     popMenu(event.clientX,event.clientY,entries);
   }
@@ -1594,7 +1596,7 @@
     }
     syncSelects();
   }
-  // A right-click menu; entries are {text,pick}.
+  // A right-click menu; entries are actions or separators.
   function popMenu(x,y,entries,status=null,device='',trigger=null){
     if(!entries.length&&!status&&!device)return;
     let menu=$('device-menu');
@@ -1626,6 +1628,7 @@
     if(menu.parentElement!==layer)layer.append(menu);
     const items=[];
     for(const it of entries){
+      if(it.separator){items.push(el('hr',undefined,'am-context-divider'));continue;}
       const item=contextMenuItem(menu,it.text,it.pick);
       if(it.detail){
         const detail=el('span',it.detail,'am-small am-muted am-menu-option-detail');
@@ -7213,10 +7216,8 @@
       const version=cli&&check?.version?.state==='reported'?check.version.value:'';
       const programNote=rowNote.get(provider+':program')||
         (!installed&&(setupNotes.get(provider+':find')||setupNotes.get(provider+':program')));
-      const connectionNote=setupPrograms.has(provider)&&!a;
       const caption=programNote||(installed
-        ?((version?tr('Установлена версия {version}').replace('{version}',()=>version):tr('Установлен'))+
-          (connectionNote?' '+tr('Включите агента переключателем, чтобы давать ему задачи.'):''))
+        ?(version?tr('Установлена версия {version}').replace('{version}',()=>version):tr('Установлен'))
         :missing?tr('Не установлен'):tr('Проверяем'));
       const status=el('p',caption,'am-access-note am-agent-version');
       if(programNote)status.setAttribute('role','status');
@@ -8662,7 +8663,8 @@
     buttons.find(button=>button.dataset.model===previouslyFocused)?.focus({preventScroll:true});
   }
   function modelStatus(message){
-    const count=tr('Включено моделей: ')+modelEdit.enabled.size+' / '+modelEdit.limit;
+    const count=tr('Включено моделей: ')+tr('{count} (лимит {limit})')
+      .replace('{count}',modelEdit.enabled.size).replace('{limit}',modelEdit.limit);
     setStatus('agent-model-status',message||count);
   }
   function enableModel(id){

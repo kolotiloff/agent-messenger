@@ -1460,4 +1460,8 @@ After a reply is acknowledged, read the selected conversation so the queue can r
 
 ## D-347 — Open a single task in a separate window (T-372)
 
-Open alongside shows one conversation in a separate window. Use available screen space next to the main window when possible and preserve its tabs and splits. Dragging still creates splits inside the main window. The task menu hides both opening actions while the task is open in a tab or in a separate window. A sidebar click focuses an existing separate window. Closing the separate window restores the opening actions.
+Open in tab uses the focused pane. Open alongside adds a column beside that pane. Open in a window shows one conversation in a separate window and keeps the original layout. Use available screen space next to the main window when possible. Put the three actions below the task operations and a divider. Hide all three while the task is open in a tab or separate window. A sidebar click focuses an existing separate window. Closing it restores the opening actions.
+
+## D-348 — Separate Antigravity catalog entries from the enabled-model limit (T-423)
+
+Show the choices reported by the installed Antigravity CLI in the settings picker, including optional reasoning levels. The four starter choices remain the default enabled set. Label the maximum enabled count as a limit. Account access depends on the local CLI account.

@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
+const antigravityCatalog = require('../internal/modelcatalog/catalog.json').antigravity;
 const iconSize = icon => icon.evaluate(node => {
   const {width,height} = node.getBoundingClientRect();
   return [width,height];
@@ -146,7 +147,7 @@ const iconSize = icon => icon.evaluate(node => {
             computer_name: 'Theme test', tasks_enabled: true},
           '/api/agent-setup-status': setupStates,
           '/api/model-catalog': {models: new URL(route.request().url()).searchParams.get('provider')==='antigravity'
-            ? ['gemini-4-neon-high','gemini-4-carbon-medium','gemini-4-neon-medium','gemini-4-hydrogen-medium','gemini-4-argon-high','gemini-4-hydrogen-low'].map(model=>({model,name:model}))
+            ? antigravityCatalog
             : [{model:'gpt-6.2-sol[effort=medium]',name:'GPT-6.2 Sol Medium'}],limit:12},
           '/api/discovery': {agents: ['claude','codex','cursor'].map(provider => ({provider, state: 'not_found'}))},
           '/api/client-info': {client: 'running', outdated: false},
@@ -669,7 +670,8 @@ const iconSize = icon => icon.evaluate(node => {
       setupStates.push({provider:'antigravity',action:'install',id:'fake-agy',state:'found',cli:'/fictional/agy'});
       await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
       const agy=page.locator('article[data-provider=antigravity]');
-      await agy.getByText('Включите агента переключателем, чтобы давать ему задачи.').waitFor();
+      await agy.locator('.am-agent-version').getByText(/^Установлен/).waitFor();
+      assert.equal(await agy.getByText('Включите агента переключателем',{exact:false}).count(),0);
       for(const name of ['Войти','Удалить'])assert(await agentAction(agy,name).isVisible());
       assert.equal(await agy.getByRole('switch').getAttribute('aria-checked'),'false');
       assert.equal(await agentAction(agy,'Установить').count(),0);
@@ -678,7 +680,7 @@ const iconSize = icon => icon.evaluate(node => {
       await page.locator('article[data-provider=codex]:has([role=switch])').waitFor({timeout:10000});
       await codex.getByRole('heading',{name:'Codex CLI',exact:true}).waitFor();
       await codex.getByText('Установлена версия 0.155.1',{exact:true}).waitFor();
-      await agy.getByText('Включите агента переключателем, чтобы давать ему задачи.').waitFor();
+      await agy.locator('.am-agent-version').getByText(/^Установлен/).waitFor();
       assert.equal(writes.filter(w=>w.path==='/api/agent-setup-finish'&&w.body.provider==='antigravity').length,1);
       await agentAction(agy,'Войти').click();
       await agy.getByText('Завершите вход в терминале и вернитесь в Kotel',{exact:true}).waitFor();
@@ -691,10 +693,12 @@ const iconSize = icon => icon.evaluate(node => {
       await agentSetup.getByRole('button',{name:'Изменить модели'}).click();
       const agyPicker=page.locator('#agent-model-picker');
       await agyPicker.locator('[data-model="gemini-4-carbon-medium"]').waitFor();
-      assert.deepEqual(await agyPicker.locator('[data-model]').evaluateAll(nodes=>nodes.map(node=>node.dataset.model)),[
-        'gemini-4-argon-high','gemini-4-hydrogen-low','gemini-4-hydrogen-medium','gemini-4-carbon-medium',
-        'gemini-4-neon-medium','gemini-4-neon-high','legacy-custom-id',
-      ]);
+      const available=await agyPicker.locator('[data-model]').evaluateAll(nodes=>nodes.map(node=>node.dataset.model));
+      assert.deepEqual(new Set(available),new Set([...antigravityCatalog.map(option=>option.model),'legacy-custom-id']));
+      assert.deepEqual(available.filter(id=>id.startsWith('gemini-4-neon-')),
+        ['gemini-4-neon-low','gemini-4-neon-medium','gemini-4-neon-high','gemini-4-neon-xhigh']);
+      assert.equal(await agyPicker.locator('[data-model="gemini-4-neon-xhigh"]').getAttribute('aria-checked'),'false');
+      assert.equal(await agyPicker.locator('#agent-model-status').textContent(),'Включено моделей: 3 (лимит 12)');
       await agyPicker.locator('[data-model="legacy-custom-id"]').click();
       await agyPicker.locator('#agent-model-save').click();
       await agyPicker.waitFor({state:'hidden'});

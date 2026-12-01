@@ -114,6 +114,19 @@ func TestTaskWindowRoutes(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
+	catalogCode, catalog := do("GET", "/api/model-catalog?provider=antigravity", "")
+	var choices struct {
+		Models []struct {
+			Model string
+		}
+		Limit int
+	}
+	if err := json.Unmarshal([]byte(catalog), &choices); catalogCode != 200 || err != nil {
+		t.Fatalf("Antigravity catalog: status %d, %v", catalogCode, err)
+	}
+	if len(choices.Models) != 20 || choices.Limit != core.MaxAgentModels {
+		t.Fatalf("Antigravity catalog has %d models with limit %d", len(choices.Models), choices.Limit)
+	}
 	if code, _ := do("GET", "/api/window?project=Game", ""); code != 200 || got[0].Cmd != "window-view" || got[0].Alias != "Game" {
 		t.Fatalf("window %d %+v", code, got)
 	}

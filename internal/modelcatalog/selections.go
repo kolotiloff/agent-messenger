@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 )
 
-// catalog.json is a snapshot of the Codex app-server model/list and Cursor
-// CLI --list-models catalogs, and the Claude Code model configuration.
+// catalog.json is a snapshot of the Codex app-server model/list, Cursor
+// CLI --list-models, Antigravity CLI models, and the Claude Code model configuration.
 // Effort values are limited to those understood by Messenger.
 var (
 	//go:embed catalog.json
