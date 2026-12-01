@@ -8982,6 +8982,7 @@
   settingsDialog.addEventListener('close',()=>{if(tab==='voice')composerDictation?.cancel();});
   settingsDialog.addEventListener('close',()=>{if(settingsPointerDismissal)settingsTrigger.blur();});
   const microphonePaths=['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z','M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M9 21h6'];
+  const composerMicrophonePaths=['M12 3a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0v-5A3.5 3.5 0 0 0 12 3Z','M5 11v1a7 7 0 0 0 14 0v-1M12 19v3'];
   const speechPaths=['M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14'];
   const pauseSpeechPaths=['M9 5H6v14h3zM18 5h-3v14h3z'];
   const resumeSpeechPaths=['M8 5v14l11-7z'];
@@ -9510,7 +9511,9 @@
       });
       display.append(cancelButton,caption,meter);
       button.type='button';
-      button.append(svgIcon(microphonePaths));
+      const microphoneIcon=svgIcon(composerMicrophonePaths);
+      microphoneIcon.classList.add('am-composer-primary-glyph');
+      button.append(microphoneIcon);
       status.setAttribute('role','status');
       entry.append(display);
       if(taskSidebarPreview)entry.parentElement.append(button);

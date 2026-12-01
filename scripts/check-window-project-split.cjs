@@ -1126,13 +1126,18 @@ if (require.main === module) (async()=>{
       assert.equal(await replySend.isVisible(),false);
       const stopBounds=await replyStop.boundingBox();
       assert.equal(await replyStop.evaluate(button=>getComputedStyle(button).borderRadius),'12px');
+      assert.deepEqual(await replyStop.locator('svg').evaluate(icon=>{
+        const rect=icon.querySelector('rect');
+        return [icon.getBoundingClientRect().width,Math.round(rect.getBoundingClientRect().width),getComputedStyle(rect).stroke];
+      }),[20,9,'none']);
       await replyInput.fill('Проверка кнопки отправки');
       assert.equal(await replyStop.isVisible(),false);
       assert.deepEqual(await replySend.boundingBox(),stopBounds);
       assert.deepEqual(await replySend.evaluate(button=>{
         const style=getComputedStyle(button);
-        return [style.borderRadius,style.backgroundColor,button.querySelector('path').getAttribute('d')];
-      }),['12px','rgba(0, 0, 0, 0)','M12 20V4m-7 7 7-7 7 7']);
+        const icon=button.querySelector('svg');
+        return [style.borderRadius,style.backgroundColor,getComputedStyle(icon).width,icon.querySelector('path').getAttribute('d')];
+      }),['12px','rgba(0, 0, 0, 0)','20px','M12 21V3M5 10l7-7 7 7']);
       await replyInput.fill('');
       assert.equal(await replySend.isVisible(),false);
       assert.deepEqual(await replyStop.boundingBox(),stopBounds);

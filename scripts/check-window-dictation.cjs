@@ -179,6 +179,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const field = page.locator('#compose .am-compose-field');
     const fieldAtRest = await field.boundingBox();
     const micPath = mic.locator('svg');
+    const iconStyle = svg => svg.evaluate(icon=>{
+      const css=getComputedStyle(icon);
+      return [css.width,css.height,css.strokeWidth];
+    });
+    assert.deepEqual(await iconStyle(micPath),['20px','20px','1.8px']);
+    assert.deepEqual(await iconStyle(page.locator('#task-draft .am-dictation-button svg')),await iconStyle(micPath));
     const idleIcon = await micPath.innerHTML();
     const idleColor = await mic.evaluate(node=>getComputedStyle(node).color);
     await answer.evaluate(input => input.setSelectionRange(3,3));

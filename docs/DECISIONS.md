@@ -1296,6 +1296,8 @@ Withdrawn from draft PR 309 at the owner’s request. The original proposal was 
 
 Use the existing blue accent while the composer microphone is pressed. Increase the blue fill slightly on pointer hover and restore it on pointer exit. Restore the ordinary icon styling when the recording stops and show recognition progress in the field. Reserve the microphone slot in visible native composers when dictation is unavailable or the selected chat is loading. Use the disabled button styling in those states.
 
+Use 20 px artwork for the composer microphone and upward send arrow, with a rounded stroke around 1.5 px at display size. Use a centered filled square around 9 px for task stop. Keep the existing control dimensions.
+
 ## D-321 — Load earlier messages after scrolling past the start (T-413)
 
 Show no history loading control on opening a chat. For a chat with earlier pages, start a read after an explicit upward gesture at the top, including when the page fits. Center the muted activity mark within the scrolling thread, with equal gaps above and below that match outgoing-message spacing in the desktop layout. Use the same rotating mark by itself when opening a chat, with an accessible loading label. Keep the explicit retry on an older shared page failure.

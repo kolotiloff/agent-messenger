@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-412 — Apply the selected composer icons
+
+Codex applied the selected 20 px microphone and send artwork and the compact filled task stop in PR 316. The composer fixtures check the new geometry and the recording and stop-to-send transitions.
+
 ## 2026-11-30 — T-398 — Keep file availability on one line
 
 Codex moved the missing-file caption to the right of the path and updated the wording in PR 316. The split-pane fixture checks the caption alignment, visible file name, full path tooltip and line counts.

@@ -125,6 +125,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
   --am-chat-activity-icon-gap:var(--am-gap-control);
   --am-update-action-icon-size:18px;
   --am-action-icon-stroke:1.75;
+  --am-composer-primary-icon-size:20px;
   --am-button-height:var(--am-control);
   --am-control-chip:24px;
   --am-settings-control-width:12em;
@@ -885,8 +886,11 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept #task-draft { position:relative; }
 #am-concept #task-draft > .am-dictation-status { inset-block-start:0; inset-block-end:auto; translate:0 calc(-100% - var(--am-space-2)); }
 #am-concept .am-stop-btn { position:relative; width:var(--am-control); height:var(--am-control); padding:0; flex-shrink:0; border-radius:var(--am-radius-m); background:transparent; }
-#am-concept .am-stop-square { width:var(--am-action-icon-size); height:var(--am-action-icon-size); fill:currentColor; }
+#am-concept .am-stop-square { fill:currentColor; }
 #am-concept .am-compose-field :is(.am-send-icon,.am-stop-btn) > svg { width:var(--am-action-icon-size); height:var(--am-action-icon-size); stroke-width:var(--am-action-icon-stroke); }
+#am-concept .am-compose-field :is(.am-send-icon,.am-stop-btn) > .am-composer-primary-glyph {
+  width:var(--am-composer-primary-icon-size); height:var(--am-composer-primary-icon-size); stroke-width:1.8;
+}
 #am-concept .am-button-tooltip {
   --am-tooltip-shadow:0 2px 8px light-dark(#0002,#0005);
   position:fixed; inset:auto; margin:0;
