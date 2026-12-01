@@ -225,6 +225,20 @@ kill -HUP "$PPID"
 	if string(raw) != "interrupted\n\n" {
 		t.Fatalf("hangup receipt %q", raw)
 	}
+	s := &agentSetup{root: t.TempDir()}
+	receiptDir := s.dir("codex", "install")
+	if err := os.MkdirAll(receiptDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(receiptDir, "id"), []byte("interrupted-install"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(receiptDir, "result"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.status("codex", "install").State; got != "interrupted" {
+		t.Fatalf("interrupted receipt reported %s", got)
+	}
 	script, _ = setupScript("darwin", "codex", "find", dir)
 	os.WriteFile(path, []byte(script), 0600)
 	cmd = exec.Command("/bin/sh", path)
@@ -242,7 +256,7 @@ func TestSetupScriptsWithFakeInstaller(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX script; Windows search is tested separately")
 	}
-	for _, provider := range []string{"claude", "codex", "cursor"} {
+	for _, provider := range []string{"claude", "codex", "cursor", "antigravity"} {
 		for _, fail := range []bool{false, true} {
 			t.Run(provider+map[bool]string{false: "-success", true: "-failure"}[fail], func(t *testing.T) {
 				dir := t.TempDir()
@@ -252,6 +266,8 @@ func TestSetupScriptsWithFakeInstaller(t *testing.T) {
 				name := provider
 				if name == "cursor" {
 					name = "cursor-agent"
+				} else if name == "antigravity" {
+					name = "agy"
 				}
 				fake := filepath.Join(dir, "fake-tools")
 				os.Mkdir(fake, 0700)
@@ -265,7 +281,7 @@ chmod +x "$HOME/.local/bin/` + name + `"
 				}
 				fixture := filepath.Join(dir, "fake-installer")
 				os.WriteFile(fixture, []byte(installer), 0700)
-				url := map[string]string{"claude": "https://claude.ai/install.sh", "codex": "https://chatgpt.com/codex/install.sh", "cursor": "https://cursor.com/install"}[provider]
+				url := map[string]string{"claude": "https://claude.ai/install.sh", "codex": "https://chatgpt.com/codex/install.sh", "cursor": "https://cursor.com/install", "antigravity": "https://antigravity.google/cli/install.sh"}[provider]
 				os.WriteFile(filepath.Join(fake, "curl"), []byte("#!/bin/sh\n[ \"$2\" = \"$AM_TEST_INSTALLER_URL\" ] || exit 1\ncp \"$AM_TEST_INSTALLER\" \"$4\"\n"), 0700)
 				script, _ := setupScript(runtime.GOOS, provider, "install", dir)
 				script = strings.ReplaceAll(script, "/opt/homebrew/bin /usr/local/bin", shellLine([]string{filepath.Join(dir, "no-global-tools")}, nil))

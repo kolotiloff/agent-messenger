@@ -30,11 +30,12 @@ async function review(browser, colorScheme, output) {
     {kind:'command_start',title:'npm test -- settings',at:time(2000),run:1},
   ];
   let sequence = 0;
+  let feedRevision = 0, wakeFeedWatch;
   const notes = [];
   const fixtures = {
     '/api/window':{
       projects:[{name:task.project,folder:task.folder}], project:task.project, folder:task.folder,
-      computer_name:'Этот Mac', tasks_enabled:true, tasks:[task,siblingTask], shared:[],
+      computer_name:'Этот Mac', tasks_enabled:true, tasks:[task,siblingTask], shared:[], change_watch:true,
       agents:[{agent:'codex',cli:'/fictional/codex',models:[task.model]}],
     },
     '/api/server':{host:{running:false,enabled:false,addresses:[]}, member:{connected:false},peers:[],updates:[],accept:true},
@@ -59,6 +60,13 @@ async function review(browser, colorScheme, output) {
       else Object.assign(notes[i],{state:'steered',deletable_note:'',steerable_note:false});
     }else if(endpoint==='/api/task'){
       return route.fulfill({json:{task,items:[...thread,...notes]}});
+    }else if(endpoint==='/api/window-changes'){
+      // Sending a reply must show its queue entry even while the background
+      // watch is waiting and the task list revision stays the same.
+      if(url.searchParams.get('feed')===String(feedRevision)){
+        await new Promise(resolve=>{wakeFeedWatch=resolve;});
+      }
+      return route.fulfill({json:{window:'unchanged',feed:String(feedRevision)}});
     }
     if(endpoint.startsWith('/api/'))return route.fulfill({json:fixtures[endpoint]||{ok:true}});
     const file = endpoint==='/'?'index.html':endpoint.slice(1);
@@ -128,13 +136,20 @@ async function review(browser, colorScheme, output) {
     assert.deepEqual(actionGaps(sidebarTop),actionGaps(sidebarFooter),'the upper sidebar matches its footer');
     const composerFooter = await actionRects(page.locator('#answer-model + button, #answer-access, #answer-tokens'));
     assert.deepEqual(actionGaps(composerFooter),actionGaps(sidebarFooter),'model, access and usage match the sidebar footer');
-    const glyph = selector=>page.locator(selector).first().evaluate(svg=>{
+    const glyph = locator=>locator.first().evaluate(svg=>{
       const {width,height}=svg.getBoundingClientRect();
       return {width,height,stroke:getComputedStyle(svg).strokeWidth,
         paths:[...svg.querySelectorAll('path')].map(path=>path.getAttribute('d'))};
     });
-    assert.deepEqual(await glyph('#answer-project svg'),await glyph('.am-folder-heading[aria-expanded=true] svg'));
-    assert.deepEqual(await glyph('#answer-computer svg'),await glyph('.am-machine-presence.online svg'));
+    const project = page.locator('.am-sidebar-folder').filter({hasText:task.title}).locator('.am-folder-heading');
+    await project.click();
+    assert.equal(await project.getAttribute('aria-expanded'),'false');
+    const closedFolder = await glyph(project.locator('svg'));
+    assert.deepEqual(await glyph(page.locator('#answer-project svg')),closedFolder);
+    await project.click();
+    assert.equal(await project.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await glyph(page.locator('#answer-project svg')),closedFolder);
+    assert.deepEqual(await glyph(page.locator('#answer-computer svg')),await glyph(page.locator('.am-machine-presence.online svg')));
     await input.fill(first);
     await pause(650);
     await send.click();
@@ -260,6 +275,8 @@ async function review(browser, colorScheme, output) {
     assert.equal(await rows.getByText(first,{exact:true}).count(),0);
     await pause(800);
     Object.assign(notes.at(-1),{state:'delivered',deletable_note:'',steerable_note:false});
+    feedRevision++;
+    wakeFeedWatch?.();
     await history.getByText('Проверь фокус после закрытия окна по Escape.',{exact:true}).waitFor();
     await queue.waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
@@ -269,6 +286,7 @@ async function review(browser, colorScheme, output) {
     throw error;
   }finally{
     const video=page.video();
+    wakeFeedWatch?.();
     await context.close();
     if(video){
       await video.saveAs(path.join(output,'queue-demo.webm'));

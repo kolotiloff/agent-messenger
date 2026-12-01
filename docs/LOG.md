@@ -2,6 +2,38 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-416 — Keep task tooltips visible during background refresh
+
+The tooltip used to clear the native title attribute while hovered. The next sidebar refresh compared that row against an unchanged task with its title still present and replaced the hovered row. Sidebar and archive rows now supply the full title as a stable data attribute. The browser regression crosses both task lines and checks that a refresh preserves the hovered row.
+
+## 2026-12-01 — T-372 T-423 — Distinguish opening actions and list all Antigravity choices
+
+Codex put the three opening actions below the task operations and a divider. Open alongside creates a column and Open in a window provides the separate chat window. The Antigravity settings picker includes 20 options from CLI 1.5.21 and labels its enablement limit. The roster no longer repeats the switch instruction.
+
+## 2026-12-01 — T-372 — Open a single task in a separate window
+
+Codex changed Open alongside to open one chat in a separate window and preserve the main window’s tabs. The menu omits both opening actions for open chats and restores them after closing a separate window. Chromium, WebKit, and an AppKit window connected to a fictional local client verified the three-task scenario.
+
+## 2026-12-01 — T-372 — Show the new chat at submission
+
+Codex kept the composer on screen and displayed the outgoing message before the start reply. A refusal removes the pending bubble and displays the original draft and attachments. A later Codex spot check recorded two queued notes on one follow-up run from the installed 1.0.20 client with no explicit send-now delivery. The notes had been pending for almost nine and three seconds. The window now reads the conversation immediately after a reply is acknowledged. The queue fixture holds the background watch open while the first three submissions complete.
+
+## 2026-12-01 — T-372 T-417 — Show the first message, advance the queue one turn at a time, and distinguish tabs from splits
+
+Codex used the acknowledged task to render the first message while fetching the transcript. A new tab takes over the focused slot in a split and alongside adds a column. The menu hides both actions for open tasks. Automatic continuations take one pending note per run and report its delivery to the paired origin.
+
+## 2026-12-01 — T-387 T-423 — Clarify agent setup and model search
+
+Codex separated terminal installation evidence from background registration. A missing registration reply no longer hides a validated executable and its controls. The agent settings explain how to find a CLI after interruption. Antigravity uses dedicated terminal sign-in and account recognition by listing models without a prompt. The installed CLI returned a model listing with the owner's existing sign-in and an explicit sign-in requirement in an isolated profile. Model search offers known IDs and previously enabled selections, with a compact empty state. The running background process reported version 1.0.20.
+
+## 2026-12-01 — T-416 T-422 — Simplify task tooltips and open Projects first
+
+Codex moved the task hint to the whole sidebar or archive card and used the saved title as its content. The program settings menu activates Projects each time. Browser fixtures exercise both task lines, local and shared archives, and reopening settings after visiting another section.
+
+## 2026-12-01 — T-417 — Use the closed folder under the reply field
+
+Codex reused the collapsed sidebar project glyph in the reply footer. The queue fixture checked the same SVG paths, size and stroke across both sidebar states, in light and dark Chromium and WebKit.
+
 ## 2026-12-01 — T-417 T-421 T-422 T-423 — Integrate the next local Mac review
 
 Codex combined the four PRs opened after 1.0.20 and reconciled the Projects page and Antigravity filters in the same window. The combined project fixture expects Antigravity in the agent roster. Owner acceptance precedes publication.

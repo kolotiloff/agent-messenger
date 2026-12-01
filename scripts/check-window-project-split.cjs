@@ -1024,7 +1024,7 @@ if (require.main === module) (async()=>{
       await pendingUpdate.locator('#settings-dialog [data-tab=server]').click();
       assert.equal(await pendingUpdate.locator('#network-roster').count(),0);
     }finally{await pendingUpdate.close();}
-    let toolArchiveState='',toolArchiveVersion=0,pendingPick,toolsAntigravity=false;
+    let toolArchiveState='',toolArchiveVersion=0,pendingPick,pendingStart,pendingFirstFeed,toolsAntigravity=false;
     const archiveChanges=[];
     const editableProjects=projects.map(project=>({...project}));
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
@@ -1069,6 +1069,7 @@ if (require.main === module) (async()=>{
       if(url.pathname==='/api/task-start'){
         const {text}=JSON.parse(seen.at(-1).body);
         if(text==='Вложения\nbrief.dat')return {status:503,json:{ok:false,detail:'Тест: отправка временно недоступна'}};
+        await pendingStart;
         return {json:{ok:true,result:directTask.id}};
       }
       if(url.pathname==='/api/task-note')return {json:{ok:true}};
@@ -1078,6 +1079,7 @@ if (require.main === module) (async()=>{
         return {json:{ok:true,path:'/fictional/project/notes.txt',attachments:[{path:'notes.txt',data:'AAH/'}]}};
       }
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===directTask.id){
+        await pendingFirstFeed;
         const at=iso(24*60+5);
         return {json:{task:directTask,items:[{kind:'task',author:'owner',text:directTask.title,at},
           {kind:'text',run:1,text:'Проверяю настройки',at},{kind:'text',run:1,text:directReply,at},
@@ -1335,6 +1337,9 @@ if (require.main === module) (async()=>{
       await settingsNeutral();
       await settingsOpen.click();
       await draftPage.locator('#settings-menu-open').click();
+      assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'project');
+      await settingsDialog.getByRole('heading',{name:'Проекты',exact:true}).waitFor();
+      await settingsNav.locator('[data-tab=settings]').click();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
       assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications']);
@@ -1555,6 +1560,7 @@ if (require.main === module) (async()=>{
       await standaloneStats.locator('#stats-close').click();
       await settingsOpen.click();
       await draftPage.locator('#settings-menu-open').click();
+      assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'project');
       await settingsNav.locator('[data-tab=agents]').click();
       assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
       const roster=settingsDialog.getByRole('region',{name:'Доступные агенты'});
@@ -1599,7 +1605,11 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await modelRows.locator('[role=switch][aria-checked=true]').evaluateAll(nodes=>nodes.map(n=>n.dataset.model)),orderedCodex);
       assert(await modelRows.evaluateAll(rows=>rows.every(row=>getComputedStyle(row).borderBlockStartWidth==='0px')));
       await search.fill('учебная-модель');
-      await modelPicker.getByRole('button',{name:'Добавить свой вариант',exact:true}).waitFor();
+      const noModels=modelPicker.getByText('Модели не найдены',{exact:true});
+      await noModels.waitFor();
+      const searchBottom=await search.evaluate(input=>input.getBoundingClientRect().bottom);
+      assert((await noModels.boundingBox()).y-searchBottom<=12);
+      assert.equal(await modelPicker.getByRole('button',{name:'Добавить свой вариант',exact:true}).count(),0);
       await search.clear();
       await draftPage.mouse.move(0,0);
       await modelPicker.locator('#agent-model-save').evaluate(async button=>{
@@ -1819,6 +1829,9 @@ if (require.main === module) (async()=>{
       await form.locator('#task-draft-status').getByText('Тест: отправка временно недоступна').waitFor();
       assert.equal(await form.getByRole('button',{name:'Убрать вложение brief.dat'}).isVisible(),true);
       await form.locator('textarea').fill(directTask.title);
+      let confirmStart,showFirstFeed;
+      pendingStart=new Promise(resolve=>{confirmStart=resolve;});
+      pendingFirstFeed=new Promise(resolve=>{showFirstFeed=resolve;});
       const start=draftPage.waitForRequest(req=>new URL(req.url()).pathname==='/api/task-start');
       await form.locator('textarea').press('Enter');
       const {op_id,...payload}=(await start).postDataJSON();
@@ -1826,7 +1839,21 @@ if (require.main === module) (async()=>{
       assert.deepEqual(payload,{project:'tools',computer:'pc1',agent:'codex',model:'gpt-6.2-astra[effort=high]',text:directTask.title,attachments:[{path:'brief.dat',data:'AAH/'}]});
       const ownerBubble=draftPage.locator('#thread .am-outgoing').filter({hasText:directTask.title});
       const conversation=draftPage.locator('#thread');
+      await ownerBubble.waitFor();
+      assert.equal(await ownerBubble.getByText('brief.dat',{exact:true}).count(),1);
+      await form.locator('textarea').waitFor();
+      const opening=draftPage.locator('#thread + .am-pane-loading');
+      await opening.waitFor({state:'hidden'});
+      confirmStart();
+      const input=draftPage.locator('#answer-text');
+      await input.waitFor();
+      assert.equal(await input.evaluate(node=>node===document.activeElement),true);
+      await opening.waitFor({state:'hidden'});
+      assert.equal(await conversation.getAttribute('aria-busy'),'false');
+      assert.equal(await ownerBubble.count(),1);
+      showFirstFeed();
       await conversation.getByText('Настройки сохранены',{exact:true}).waitFor();
+      assert.equal(await ownerBubble.count(),1);
       assert.equal(await conversation.getByText('Настройки сохранены',{exact:true}).count(),1);
       assert.equal(await conversation.getByText('Проверяю настройки',{exact:true}).isVisible(),false);
       await conversation.getByText('Ищу последнюю запись',{exact:true}).waitFor();
@@ -2176,13 +2203,18 @@ if (require.main === module) (async()=>{
       assert.match(await time.textContent(),/^(Сегодня|Вчера) в \d{2}:\d{2}$/);
       assert.equal(await time.getAttribute('datetime'),tasks.game.find(t=>t.id==='game-3').finished_at);
       assert.equal(await time.evaluate(node=>node.parentElement.firstElementChild===node),true);
-      assert.match(await time.getAttribute('title'),/^Компьютер: ПК-2\n/);
+      assert.equal(await row.locator('[title]').count(),0);
+      const taskTooltip=draftPage.locator('.am-button-tooltip:popover-open');
+      await time.hover();
+      await taskTooltip.getByText('Звуки меню',{exact:true}).waitFor();
       assert.equal(await row.getAttribute('aria-description'),'Компьютер: ПК-2');
       assert.equal(await row.locator('.am-archive-task-meta').textContent(),'Codex Sol 6.2 Medium, 12 мин, 4,3 млн т.');
-      assert.match(await row.locator('.am-task-usage[title]').getAttribute('title'),/на входе/);
       const shared=archive.locator('.am-task').filter({hasText:'Отчёт другого компьютера'});
       assert.equal(await shared.locator('time').textContent(),'Вчера в 03:00');
-      assert.match(await shared.locator('time').getAttribute('title'),/^Компьютер: ПК-1\n/);
+      assert.equal(await shared.locator('[title]').count(),0);
+      await shared.locator('.am-archive-task-meta').hover();
+      await taskTooltip.getByText('Отчёт другого компьютера',{exact:true}).waitFor();
+      assert.equal(await shared.getAttribute('aria-description'),'Компьютер: ПК-1');
       assert.match(await shared.locator('.am-archive-task-meta').textContent(),/, 342 тыс\. т\.$/);
       for(const task of [row,local.locator('.am-sidebar-task').first()]){
         const icon=task.locator('.am-task-model-line [data-provider=codex] svg');
@@ -2219,7 +2251,7 @@ if (require.main === module) (async()=>{
       }
       for(const meta of [local.locator('.am-sidebar-task-meta').first(),row.locator('.am-archive-task-meta')]){
         assert.deepEqual(await meta.evaluate(node=>[getComputedStyle(node).whiteSpace,getComputedStyle(node).textOverflow]),['nowrap','ellipsis']);
-        assert.equal(await meta.getAttribute('title'),await meta.textContent());
+        assert.equal(await meta.getAttribute('title'),null);
       }
       await draftPage.locator('#task-panel > .am-splitter').press('Shift+ArrowLeft');
       const [, ,wideLeft,wideRight,wideWidth]=await metrics(row);

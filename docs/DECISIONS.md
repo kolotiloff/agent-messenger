@@ -1000,7 +1000,7 @@ The requesting client records an unread notice with the outgoing edit and its ou
 
 ## D-265 — Open concurrent task views inside the main window
 
-Use tabs for switching and closing task views. Clicking a task in the sidebar, Statistics, or Archive switches the active pane or focuses its existing visible pane. Read-only summaries from another computer still use the main view. The surrounding panes stay in place and the displaced conversation keeps its in-memory draft and scroll position. Drag an open tab or sidebar task over a conversation or its header to divide that pane. The header and the middle of the conversation choose a column by the pointer's horizontal position. The top and bottom bands around the horizontal center choose rows. Highlight the destination before the drop. Splits can be nested. Open alongside is available from the task menu. Each pane uses the regular conversation. A conversation opened in the main view, including the default selection, has the same closeable tab as a split pane. Remember the split arrangement with the open tabs. Closing the last tab clears the conversation selection and returns to the new-task screen. A background refresh preserves that screen. See T-372.
+Use tabs for switching and closing task views. Clicking a task in the sidebar, Statistics, or Archive switches the active pane or focuses its existing visible pane. Read-only summaries from another computer still use the main view. The surrounding panes stay in place and the displaced conversation keeps its in-memory draft and scroll position. Drag an open tab or sidebar task over a conversation or its header to divide that pane. The header and the middle of the conversation choose a column by the pointer's horizontal position. The top and bottom bands around the horizontal center choose rows. Highlight the destination before the drop. Splits can be nested. The task menu can open a separate task window (D-347). Each pane uses the regular conversation. A conversation opened in the main view, including the default selection, has the same closeable tab as a split pane. Remember the split arrangement with the open tabs. Closing the last tab clears the conversation selection and returns to the new-task screen. A background refresh preserves that screen. See T-372.
 
 ## D-266 — Stop a turn and keep the conversation available
 
@@ -1310,6 +1310,8 @@ Withdrawn from draft PR 309 at the owner’s request. The original proposal was 
 
 Route app-authored hover hints through the existing compact Statistics tooltip. Keep its theme tokens, delay, and keyboard behavior. Native operating-system surfaces retain their own tooltip handling.
 
+Give each sidebar and archive task card one tooltip on its full surface. Show the full saved task title without the project or computer prefix or the metadata line.
+
 ## D-324 — Keep one visible copy of a confirmed owner question (T-418)
 
 A run can record the same sentence as public worker text and as a question addressed to the owner. The transcript keeps the question when an earlier public text block in the same run has the exact same text. Keep the stored entries and the question's answer path. Require a known run number and a verified owner question before merging.
@@ -1420,6 +1422,8 @@ Group the Settings navigation by purpose. Place Projects, Agents and Network fir
 
 Combine the current project's title and the project picker in the first setting row. Edit the title in the field or use its trailing button to choose a project. Save the display title on Enter or focus loss and keep the project key for network routing. Show the key once in the note below the field.
 
+Open Projects as the first active section whenever the owner opens program settings from the gear menu.
+
 ## D-341 — Antigravity worker model defaults (T-423)
 
 Start with Hydrogen Medium, Carbon Medium, Neon Medium, and Neon High in that order. Prefer Neon Medium when opening a new task for the agent if the model is enabled. An existing selection or a saved default takes precedence. The starter list does not measure model access for a particular account.
@@ -1429,3 +1433,35 @@ Start with Hydrogen Medium, Carbon Medium, Neon Medium, and Neon High in that or
 Place the queue in a separate panel above the reply composer, with the same spacing as between adjacent sidebar task rows. The header uses one muted line for the title, plain count and delivery timing at the sidebar task metadata size. Use the same vertical spacing below the header, between previews and below the final preview. The message rows have no separators. Align the disclosure with the delete action and use the same spacing as the sidebar footer icon buttons. Keep the existing send arrow. During the wait, show the owner's own queued notes in the panel. On handoff to the worker, display the note in the existing transcript order. Preserve explicit outcomes when send-now or recall is unconfirmed. Keep the existing executor and peer delivery protocol. A paired note may be shown in the transcript until the executor confirms that it is queued. Legacy peers may supply no such confirmation.
 
 Offer the existing recall action and a separate delete action while the note is eligible. Send-now keeps the capability checks in D-313. Honor D-330 when moving a message back to the input.
+
+Use the collapsed sidebar project glyph for the project label under the reply field in every sidebar state.
+
+## D-343 — Show CLI installation and registration separately (T-387)
+
+Tell the owner to finish in the terminal and give the path to Find in the agent settings. Show a recorded interruption separately. A validated executable from a setup receipt remains visible when background registration is unconfirmed. Show the account, removal and enable controls for that executable. Refresh discovery on window focus. Registration still requires either a single receipt-based attempt or an explicit owner action after an uncertain result.
+
+For Antigravity, launch the CLI's dedicated terminal sign-in and recheck the account on return using its model listing. Recognize successful listing or the CLI's explicit sign-in requirement; leave other failures unknown. Never request a model turn or expose the listing or account details in the check result. Sign-out opens the interactive CLI and tells the owner how to run its own logout command. When an older background client refuses to register this provider, direct the owner to open the new build.
+
+## D-344 — Search the model catalog without adding search text (T-423)
+
+Show a compact empty search result. Keep existing saved IDs available in settings so the owner can remove them by turning them off and saving. The adapters still accept explicit model selections through their existing interfaces. Order known Antigravity families from lighter to stronger and order effort levels within each family.
+
+## D-345 — Show a new chat as soon as the owner sends its first message (T-372)
+
+Show the first outgoing message immediately on submission and keep the composer visible. After task creation is confirmed, use the acknowledged task ID and the message to keep the new chat visible through the initial read. Replace the pending bubble with the authoritative message. Return the message and its attachments to the draft if the start fails or remains unconfirmed.
+
+Open in tab puts the chosen task in the focused pane and keeps the previous task in the tab bar. Keep surrounding splits in place. See D-347 for separate windows and the open commands.
+
+## D-346 — Deliver one queued message per automatic continuation (T-085, T-417)
+
+After a verified report and run exit, the next automatic note run takes the oldest pending message. The following messages stay in the queue and get their own turns in the same session. Paired task origins receive delivery updates for the message selected for that run. Explicit send-now and the existing context handoff on question answers and explicit continuations retain their rules.
+
+After a reply is acknowledged, read the selected conversation so the queue can reflect its recorded state independently of task list changes and the ongoing watch.
+
+## D-347 — Open a single task in a separate window (T-372)
+
+Open in tab uses the focused pane. Open alongside adds a column beside that pane. Open in a window shows one conversation in a separate window and keeps the original layout. Use available screen space next to the main window when possible. Put the three actions below the task operations and a divider. Hide all three while the task is open in a tab or separate window. A sidebar click focuses an existing separate window. Closing it restores the opening actions.
+
+## D-348 — Separate Antigravity catalog entries from the enabled-model limit (T-423)
+
+Show the choices reported by the installed Antigravity CLI in the settings picker, including optional reasoning levels. The four starter choices remain the default enabled set. Label the maximum enabled count as a limit. Account access depends on the local CLI account.

@@ -106,6 +106,28 @@ func TestCheckCLIStopsBeforeAuthForUnknownVersionOrFailure(t *testing.T) {
 	}
 }
 
+func TestAntigravityCheckListsModelsWithoutStartingAConversation(t *testing.T) {
+	cli, home := checkFixture(t)
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	profile, err := DefaultProfile("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls [][]string
+	r, err := checkCLI(context.Background(), "antigravity", cli, profile, "darwin",
+		func(_ context.Context, _, _ string, _ []string, args []string) cliprobe.Output {
+			calls = append(calls, args)
+			if args[0] == "--version" {
+				return cliprobe.Output{Stdout: []byte("1.5.21\n")}
+			}
+			return cliprobe.Output{Stdout: []byte("gemini-4-neon-medium\tGemini 4 Neon (Medium)\n")}
+		})
+	if err != nil || r.Authentication.State != "authenticated" || !reflect.DeepEqual(calls, [][]string{{"--version"}, {"models"}}) {
+		t.Fatal(r, calls, err)
+	}
+}
+
 func TestCheckCLIRejectsImplicitPathsAndUnsupportedPlatform(t *testing.T) {
 	cli, profile := checkFixture(t)
 	runner := func(context.Context, string, string, []string, []string) cliprobe.Output {
@@ -156,6 +178,9 @@ func TestAuthenticationRequiresPositiveEvidenceAndNeverLeaksSecrets(t *testing.T
 		{"codex", cliprobe.Output{Stderr: []byte("Not logged in"), Exit: 1}, "not_authenticated"},
 		{"codex", cliprobe.Output{Stderr: []byte("Logged in using ChatGPT\n")}, "authenticated"},
 		{"codex", cliprobe.Output{Stderr: []byte("PRIVATE_NETWORK_ERROR"), Exit: 1}, "unknown"},
+		{"antigravity", cliprobe.Output{Stdout: []byte("gemini-4-neon-medium\tPRIVATE_LABEL"), Stderr: []byte("PRIVATE_WARNING")}, "authenticated"},
+		{"antigravity", cliprobe.Output{Stderr: []byte("Fetching available models...\r\nError: Please sign in to view available models. Launch the CLI without arguments to sign in.\r\n"), Exit: 1}, "not_authenticated"},
+		{"antigravity", cliprobe.Output{Stderr: []byte("PRIVATE_NETWORK_ERROR"), Exit: 1}, "unknown"},
 	} {
 		r := parseAuthentication(tc.provider, tc.output)
 		if r.State != tc.state {

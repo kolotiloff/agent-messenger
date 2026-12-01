@@ -86,11 +86,14 @@ func TestTaskWindowRoutes(t *testing.T) {
 		t.Skip("fixture uses POSIX folder and program paths")
 	}
 	var got []control.Request
-	reject, outdated := false, false
+	reject, outdated, olderAgentRoster := false, false, false
 	h := newHandler("127.0.0.1:1234", "secret", func(_ context.Context, r control.Request) (control.Response, error) {
 		got = append(got, r)
 		if outdated {
 			return control.Response{Error: "неизвестная команда"}, nil
+		}
+		if olderAgentRoster && r.Provider == "antigravity" {
+			return control.Response{Error: "rejected: unsupported agent"}, nil
 		}
 		if reject {
 			return control.Response{Error: "this question is no longer open"}, nil
@@ -110,6 +113,19 @@ func TestTaskWindowRoutes(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
+	}
+	catalogCode, catalog := do("GET", "/api/model-catalog?provider=antigravity", "")
+	var choices struct {
+		Models []struct {
+			Model string
+		}
+		Limit int
+	}
+	if err := json.Unmarshal([]byte(catalog), &choices); catalogCode != 200 || err != nil {
+		t.Fatalf("Antigravity catalog: status %d, %v", catalogCode, err)
+	}
+	if len(choices.Models) != 20 || choices.Limit != core.MaxAgentModels {
+		t.Fatalf("Antigravity catalog has %d models with limit %d", len(choices.Models), choices.Limit)
 	}
 	if code, _ := do("GET", "/api/window?project=Game", ""); code != 200 || got[0].Cmd != "window-view" || got[0].Alias != "Game" {
 		t.Fatalf("window %d %+v", code, got)
@@ -165,6 +181,11 @@ func TestTaskWindowRoutes(t *testing.T) {
 		t.Fatalf("older background client: %d %s", code, body)
 	}
 	outdated = false
+	olderAgentRoster = true
+	if code, body := do("POST", "/api/agent-set", `{"provider":"antigravity","cli":"/fixture/agy"}`); code != 409 || !strings.Contains(body, `"agent_client_outdated"`) {
+		t.Fatalf("older agent roster %d %s", code, body)
+	}
+	olderAgentRoster = false
 	if code, _ := do("GET", "/api/task", ""); code != 400 {
 		t.Fatalf("task without id %d", code)
 	}

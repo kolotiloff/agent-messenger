@@ -49,7 +49,7 @@ func TestOwnerNoteWaitsForTheRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	checkOrder := func(state string) {
+	checkOrder := func(first, second string) {
 		t.Helper()
 		feed, err := f.st.TaskFeed(id)
 		if err != nil {
@@ -59,14 +59,15 @@ func TestOwnerNoteWaitsForTheRun(t *testing.T) {
 		if len(feed.Items) < len(want)+1 {
 			t.Fatalf("feed: %+v", feed.Items)
 		}
+		states := map[string]string{"Use blue": first, "And bigger cells": second}
 		for index, text := range want {
 			item := feed.Items[index+1]
-			if item.Text != text || (item.Kind == "note" && item.State != state) {
-				t.Fatalf("feed item %d: got %+v, want %q (notes %s)", index+1, item, text, state)
+			if item.Text != text || (item.Kind == "note" && item.State != states[text]) {
+				t.Fatalf("feed item %d: got %+v, want %q (note state %s)", index+1, item, text, states[text])
 			}
 		}
 	}
-	checkOrder("pending")
+	checkOrder("pending", "pending")
 	// The coordinator hears that the owner wrote.
 	events, _, _ := f.st.TaskEvents("Game", AudienceCoordinator, 0, 50)
 	noted := 0
@@ -97,12 +98,12 @@ func TestOwnerNoteWaitsForTheRun(t *testing.T) {
 	if r2.Kind != "note" || r2.Ordinal != 2 {
 		t.Fatalf("run %+v", r2)
 	}
-	checkOrder("delivered")
+	checkOrder("delivered", "pending")
 	brief, err := f.st.ReadTask(r2.ID, r2.Receipt, false)
-	if err != nil || brief.Task != "" || brief.Note == "" || !strings.Contains(brief.OwnerNotes, "Use blue") || !strings.Contains(brief.OwnerNotes, "And bigger cells") || !strings.Contains(brief.HeldReport, "Grid built") {
+	if err != nil || brief.Task != "" || brief.Note == "" || brief.OwnerNotes != "Use blue" || !strings.Contains(brief.HeldReport, "Grid built") {
 		t.Fatalf("brief %+v %v", brief, err)
 	}
-	// The feed shows both notes as delivered and the first report as held.
+	// The first report is held while the second message remains queued.
 	feed, err := f.st.TaskFeed(id)
 	if err != nil {
 		t.Fatal(err)
@@ -119,11 +120,21 @@ func TestOwnerNoteWaitsForTheRun(t *testing.T) {
 			t.Fatalf("note shown as an answer: %+v", it)
 		}
 	}
-	if notes != 2 || !held {
+	if notes != 1 || !held {
 		t.Fatalf("feed %+v", feed.Items)
 	}
-	f.dispose(t, r2, DispositionReport, "Grid built, blue, bigger")
+	f.dispose(t, r2, DispositionReport, "Grid built, blue")
 	if _, err := f.st.FinishTaskRun(r2.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	r3 := f.launch(t, id, f.sessionOf(t, id))
+	brief, err = f.st.ReadTask(r3.ID, r3.Receipt, false)
+	if err != nil || r3.Kind != "note" || r3.Ordinal != 3 || brief.OwnerNotes != "And bigger cells" {
+		t.Fatalf("run %+v brief %+v %v", r3, brief, err)
+	}
+	checkOrder("delivered", "delivered")
+	f.dispose(t, r3, DispositionReport, "Grid built, blue, bigger")
+	if _, err := f.st.FinishTaskRun(r3.ID, cleanExit); err != nil {
 		t.Fatal(err)
 	}
 	if task, _ := f.st.TaskByID(id); task.State != "done" {
@@ -141,11 +152,11 @@ func TestOwnerNoteWaitsForTheRun(t *testing.T) {
 	if err := f.st.AddOwnerNote(id, "n3", "Different text"); !errors.Is(err, ErrRejected) {
 		t.Fatalf("op reused for a different follow-up: %v", err)
 	}
-	r3 := f.launch(t, id, session)
+	r4 := f.launch(t, id, session)
 	resumed, err := f.st.TaskByID(id)
-	if err != nil || r3.Kind != "continue" || r3.Ordinal != 3 || r3.Input != "Check the grid again" ||
+	if err != nil || r4.Kind != "continue" || r4.Ordinal != 4 || r4.Input != "Check the grid again" ||
 		resumed.SessionID != session || resumed.archiveState != "" || resumed.archiveVersion != 2 {
-		t.Fatalf("follow-up did not resume the existing conversation: %+v", r3)
+		t.Fatalf("follow-up did not resume the existing conversation: %+v", r4)
 	}
 }
 

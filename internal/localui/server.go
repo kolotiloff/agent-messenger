@@ -414,6 +414,12 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 					writeJSON(w, map[string]any{"ok": false, "state": "unconfirmed"})
 					return
 				}
+				if !response.OK && req.Provider == "antigravity" && (req.Cmd == "agent-register" || req.Cmd == "agent-set") &&
+					response.Error == "rejected: unsupported agent" {
+					w.WriteHeader(http.StatusConflict)
+					writeJSON(w, map[string]any{"ok": false, "state": "agent_client_outdated"})
+					return
+				}
 				if !response.OK && response.Error == "неизвестная команда" {
 					// The running client is older than this window.
 					w.Header().Set("Content-Type", "application/json; charset=utf-8")

@@ -338,12 +338,16 @@ async function assertOpening(loader) {
       await draftSend.click();
       const sending = draftField.getByRole('status').filter({hasText: 'Отправляем задачу…'});
       await sending.waitFor();
+      const firstBubble=page.locator('#thread .am-outgoing').getByText('Первая задача',{exact:true});
+      await firstBubble.waitFor();
+      await page.locator('#thread + .am-pane-loading').waitFor({state:'hidden'});
       assert.deepEqual(await draftLayout(), beforeSend);
       assert.equal(await draftSend.isDisabled(), true);
       assert.equal(await draftText.inputValue(), 'Первая задача');
       await draftText.press('Enter');
       rejectDraft();
       await page.locator('#task-draft-status').getByText('Агент не авторизован', {exact: true}).waitFor();
+      await firstBubble.waitFor({state:'hidden'});
       assert.equal(draftPosts, 1);
       assert.equal(await sending.count(), 0);
       assert.equal(await draftText.inputValue(), 'Первая задача');
@@ -426,19 +430,22 @@ async function assertOpening(loader) {
       const statsTooltip = await tooltipSurface();
       if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-stats-${scheme}.png`)});
       await page.mouse.move(1,1);
-      const taskMeta = page.locator('#machines .am-sidebar-task').filter({hasText:'Текущий чат'}).locator('.am-sidebar-task-meta');
-      const metadataHint = await taskMeta.getAttribute('title');
-      assert(metadataHint);
-      await taskMeta.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true})));
-      await tooltip.getByText(metadataHint,{exact:true}).waitFor();
+      const taskRow = page.locator('#machines .am-sidebar-task').filter({hasText:'Текущий чат'});
+      assert.equal(await taskRow.getAttribute('title'),'Текущий чат');
+      assert.equal(await taskRow.locator('[title]').count(),0);
+      for(const line of ['.am-sidebar-task-title','.am-sidebar-task-meta']){
+        await taskRow.locator(line).evaluate(node=>node.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true})));
+        await tooltip.getByText('Текущий чат',{exact:true}).waitFor();
+        assert.equal(await tooltip.count(),1);
+      }
       assert.deepEqual(await tooltipSurface(),statsTooltip);
       if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-task-${scheme}.png`)});
-      assert.equal(await taskMeta.getAttribute('title'),'');
-      await taskMeta.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerout',{
+      assert.equal(await taskRow.getAttribute('title'),'');
+      await taskRow.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerout',{
         pointerType:'mouse',bubbles:true,relatedTarget:document.body,
       })));
       assert.equal(await tooltip.count(),0);
-      assert.equal(await taskMeta.getAttribute('title'),metadataHint);
+      assert.equal(await taskRow.getAttribute('title'),'Текущий чат');
       const idleWidths = await chatWidths();
       await current.hover();
       assert.equal(await opacity(outgoingActions), '1');
@@ -764,14 +771,18 @@ async function assertOpening(loader) {
       await page.waitForFunction(() => document.querySelector('#answer-text').value === '');
       await queue.waitFor({state:'hidden'});
       await page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).click({button: 'right'});
-      await page.getByRole('menuitem', {name: 'Открыть во вкладке', exact: true}).click();
+      const openInTab=page.getByRole('menuitem', {name:'Открыть во вкладке',exact:true});
+      await page.getByRole('menuitem', {name:'Переименовать задачу',exact:true}).waitFor();
+      assert.equal(await openInTab.count(),0);
+      await page.keyboard.press('Escape');
       await page.locator('#list-toggle').click();
       const archive = page.locator('#task-list');
       let releaseFrame,releaseArchive;
       archiveFrame = new Promise(resolve => { releaseFrame = resolve; });
       archivedFeed = new Promise(resolve => { releaseArchive = resolve; });
       const requested = page.waitForRequest(request => /\/api\/task\?id=archive-1(?:&|$)/.test(request.url()));
-      await archive.getByRole('button', {name: /Мой архивный чат/}).click();
+      await archive.getByRole('button', {name: /Мой архивный чат/}).click({button:'right'});
+      await openInTab.click();
       const archivePane = page.locator('[data-task-pane="archive-1"]');
       const own = archivePane.frameLocator('iframe');
       assert.equal(await page.getByRole('tab', {name:'Мой архивный чат', exact:true}).getAttribute('aria-selected'), 'true');
@@ -912,7 +923,10 @@ async function assertOpening(loader) {
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
       const settings = page.locator('#settings-dialog');
-      if(shots&&scheme==='dark')await settings.locator('#settings-page .am-settings').screenshot({path:path.join(shots,'settings-general.png')});
+      if(shots&&scheme==='dark'){
+        await settings.locator('[data-tab=settings]').click();
+        await settings.locator('#settings-page .am-settings').screenshot({path:path.join(shots,'settings-general.png')});
+      }
       await settings.getByRole('button',{name:'Агенты',exact:true}).click();
       const codexRow=settings.locator('article[data-provider=codex]');
       const cliRemove=codexRow.getByRole('button',{name:'Удалить',exact:true});

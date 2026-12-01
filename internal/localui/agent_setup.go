@@ -77,6 +77,7 @@ func (s *agentSetup) status(provider, action string) setupState {
 	}
 	kind, path, _ := strings.Cut(strings.TrimSuffix(string(raw), "\n"), "\n")
 	if kind == "interrupted" {
+		st.State = "interrupted"
 		return st
 	}
 	if kind != "found" {
@@ -143,7 +144,7 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 				// Finding and registering the CLI resolves the setup UI, not the
 				// installer's unknown exit. Keep its evidence and never relaunch it.
 				install := s.status(in.Provider, "install")
-				if install.ID != "" && (install.State == "unknown" || install.State == "found" || install.State == "failed") {
+				if install.ID != "" && (install.State == "unknown" || install.State == "interrupted" || install.State == "found" || install.State == "failed" || install.State == "unconfirmed") {
 					_ = os.WriteFile(filepath.Join(s.dir(in.Provider, "install"), "recovered"), []byte(install.ID), 0600)
 				}
 			}
@@ -151,7 +152,7 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 		writeJSON(w, s.status(in.Provider, in.Action))
 		return
 	}
-	if st.State == "running" || st.State == "unknown" || st.State == "found" || st.State == "unconfirmed" || st.State == "recovered" {
+	if st.State == "running" || st.State == "unknown" || st.State == "interrupted" || st.State == "found" || st.State == "unconfirmed" || st.State == "recovered" {
 		writeJSON(w, st)
 		return
 	}

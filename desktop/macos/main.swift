@@ -159,6 +159,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var notificationPoll: Timer?
     var statusItem: NSStatusItem?
     private var reportWindows: [NSWindow] = []
+    private var taskWindows: [String: (window: NSWindow, web: WKWebView, url: URL)] = [:]
+    private weak var dictationView: WKWebView?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let renamed = BundleName.migrate(Bundle.main.bundleURL) {
@@ -217,24 +219,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.userContentController.add(self, name: "conversationAudio")
         config.userContentController.add(self, name: "reportFileSave")
         config.userContentController.add(self, name: "reportFileWindow")
+        config.userContentController.add(self, name: "taskWindow")
         dictation.onEvent = { [weak self] id, event, text in
             let payload = ["id": id, "event": event, "text": text ?? ""]
             guard let data = try? JSONSerialization.data(withJSONObject: payload),
                   let json = String(data: data, encoding: .utf8) else { return }
-            self?.web?.evaluateJavaScript("window.messengerDictationEvent?.(\(json))")
+            self?.dictationView?.evaluateJavaScript("window.messengerDictationEvent?.(\(json))")
         }
         dictation.onModels = { [weak self] models in
             guard let data = try? JSONSerialization.data(withJSONObject: models),
                   let json = String(data: data, encoding: .utf8) else { return }
-            self?.web?.evaluateJavaScript("window.messengerDictationModels?.(\(json))")
+            self?.notifyChatViews("window.messengerDictationModels?.(\(json))")
         }
         conversationAudio.onState = { [weak self] state in
             guard let data = try? JSONSerialization.data(withJSONObject: state),
                   let json = String(data: data, encoding: .utf8) else { return }
-            self?.web?.evaluateJavaScript("window.kotelConversationAudio?.(\(json))")
+            self?.notifyChatViews("window.kotelConversationAudio?.(\(json))")
         }
         conversationAudio.inBackground = { [weak self] in
-            !NSApp.isActive || self?.window?.isVisible != true || self?.window?.isMiniaturized == true
+            guard NSApp.isActive, let self else { return true }
+            if self.window?.isVisible == true && self.window?.isMiniaturized == false { return false }
+            return !self.taskWindows.values.contains { $0.window.isVisible && !$0.window.isMiniaturized }
         }
         conversationAudio.onNotificationResult = { [weak self] result in
             self?.web?.callAsyncJavaScript("window.kotelNotificationResult?.(result)",
@@ -322,10 +327,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         statusItem = item
     }
     func windowWillClose(_ notification: Notification) {
-        guard (notification.object as? NSWindow) === window else { return }
-        dictation.cancel()
-        web?.evaluateJavaScript("window.messengerCancelDictation?.()")
-        NSApp.setActivationPolicy(.accessory)
+        guard let closed = notification.object as? NSWindow else { return }
+        if closed === window {
+            cancelDictation(in: web)
+            if taskWindows.isEmpty { NSApp.setActivationPolicy(.accessory) }
+        } else if let id = taskWindows.first(where: { $0.value.window === closed })?.key,
+                  let task = taskWindows.removeValue(forKey: id) {
+            cancelDictation(in: task.web)
+            task.web.stopLoading()
+            taskWindowClosed(id)
+            if !window.isVisible && taskWindows.isEmpty { NSApp.setActivationPolicy(.accessory) }
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -398,6 +410,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc func automaticData() { UserDefaults.standard.removeObject(forKey: "dataRoot"); connect() }
     func stopUI() {
         dictation.cancel()
+        for task in Array(taskWindows.values) { task.window.close() }
         generation += 1
         // EOF revokes this app-owned HTTP server; never send shutdown to client.
         try? input?.fileHandleForWriting.close(); input = nil
@@ -485,12 +498,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
               url.scheme == allowed.scheme, url.host == allowed.host, url.port == allowed.port,
               url.user == nil, url.password == nil
         else { decisionHandler(.cancel); return }
-        let allowedPage = frame.isMainFrame ? (url.path == "/" && url.query == nil) : ["/task-pane", "/html-preview"].contains(url.path)
+        let allowedPage: Bool
+        if webView === web {
+            allowedPage = frame.isMainFrame ? (url.path == "/" && url.query == nil) : ["/task-pane", "/html-preview"].contains(url.path)
+        } else if let task = taskWindows.values.first(where: { $0.web === webView }) {
+            allowedPage = frame.isMainFrame ? (url.path == task.url.path && url.query == task.url.query) : url.path == "/html-preview"
+        } else { allowedPage = false }
         guard allowedPage else { decisionHandler(.cancel); return }
         decisionHandler(.allow)
     }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { statusSpinner.stopAnimation(nil); statusView.isHidden = true; web.isHidden = false; showUpdateStatus() }
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { dictation.cancel() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === web else { return }
+        statusSpinner.stopAnimation(nil); statusView.isHidden = true; web.isHidden = false; showUpdateStatus()
+    }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { cancelDictation(in: webView) }
     func showUpdateStatus() {
         let status: [String: Any] = ["version": updates.shownVersion ?? "", "installedVersion": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "channel": "github", "detail": updates.fetchStatus, "checking": updates.fetching || updates.waitingForDownload]
         guard let data = try? JSONSerialization.data(withJSONObject: status), let json = String(data: data, encoding: .utf8) else { return }
@@ -539,16 +560,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func applyTheme(_ theme: String) {
         NSApp.appearance = theme == "dark" ? NSAppearance(named: .darkAqua) : theme == "light" ? NSAppearance(named: .aqua) : nil
     }
-    private func saveReportFile(_ body: [String: String]) {
+    private func saveReportFile(_ body: [String: String], in source: WKWebView) {
         guard let id = body["id"].flatMap(UUID.init(uuidString:)) else { return }
         func finish(_ result: String) {
-            web?.evaluateJavaScript("window.taskFiles?.saved('\(id.uuidString.lowercased())', '\(result)')")
+            source.evaluateJavaScript("window.taskFiles?.saved('\(id.uuidString.lowercased())', '\(result)')")
         }
         guard let name = body["name"], !name.isEmpty, name != ".", name != "..",
               name.utf8.count <= 255, name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)) == nil,
               let encoded = body["data"], encoded.utf8.count <= 1_400_000,
               let data = Data(base64Encoded: encoded), data.count <= 1_048_576,
-              let window = window, window.isKeyWindow, window.attachedSheet == nil else { finish("failed"); return }
+              let window = source.window, window.isKeyWindow, window.attachedSheet == nil else { finish("failed"); return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         panel.canCreateDirectories = true
@@ -558,11 +579,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             catch { finish("failed") }
         }
     }
-    private func openReportWindow(_ body: [String: Any]) {
+    private func openReportWindow(_ body: [String: Any], in source: WKWebView) {
         let hasHTML = body["format"] as? String == "html"
         guard let name = body["name"] as? String, !name.isEmpty, name.utf8.count <= 1024,
               let text = body["text"] as? String, text.utf8.count <= (hasHTML ? 4_194_304 : 1_048_576),
-              window.isKeyWindow else { return }
+              source.window?.isKeyWindow == true else { return }
         let preview = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 680),
                                styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                backing: .buffered, defer: false)
@@ -606,7 +627,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         preview.center()
         preview.makeKeyAndOrderFront(nil)
     }
-    private func handleDictation(_ body: [String: Any]) {
+    private func notifyChatViews(_ script: String) {
+        web?.evaluateJavaScript(script)
+        for task in taskWindows.values { task.web.evaluateJavaScript(script) }
+    }
+    private func cancelDictation(in source: WKWebView) {
+        if dictationView === source { dictation.cancel(); dictationView = nil }
+        source.evaluateJavaScript("window.messengerCancelDictation?.()")
+    }
+    private func taskWindowClosed(_ id: String, failed: Bool = false) {
+        web?.callAsyncJavaScript("window.messengerTaskWindowClosed?.(id, failed)",
+                                 arguments: ["id": id, "failed": failed], in: nil, in: .page, completionHandler: nil)
+    }
+    private func handleTaskWindow(_ body: [String: Any]) {
+        guard let action = body["action"] as? String, let id = body["id"] as? String,
+              !id.isEmpty, id.utf8.count <= 256 else { return }
+        if let existing = taskWindows[id]?.window {
+            if existing.isMiniaturized { existing.deminiaturize(nil) }
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+        guard action == "open", window.isKeyWindow, let origin,
+              let project = body["project"] as? String, !project.isEmpty, project.utf8.count <= 1024,
+              let title = body["title"] as? String,
+              var route = URLComponents(url: origin, resolvingAgainstBaseURL: false) else {
+            taskWindowClosed(id, failed: action == "open")
+            return
+        }
+        route.path = "/task-pane"
+        route.queryItems = [URLQueryItem(name: "task", value: id), URLQueryItem(name: "project", value: project)]
+        route.percentEncodedQuery = route.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let url = route.url else { taskWindowClosed(id, failed: true); return }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = web.configuration.websiteDataStore
+        config.userContentController = web.configuration.userContentController
+        let chat = WKWebView(frame: .zero, configuration: config)
+        chat.navigationDelegate = self
+        let separate = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 720),
+                                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                backing: .buffered, defer: false)
+        separate.minSize = NSSize(width: 340, height: 300)
+        separate.isReleasedWhenClosed = false
+        separate.delegate = self
+        separate.title = title
+        separate.contentView = chat
+        if let screen = window.screen ?? NSScreen.main {
+            let bounds = screen.visibleFrame
+            let width = min(separate.frame.width, bounds.width)
+            let height = min(separate.frame.height, bounds.height)
+            let right = window.frame.maxX + 12
+            let left = window.frame.minX - 12 - width
+            let x = right + width <= bounds.maxX ? right : left >= bounds.minX ? left : bounds.maxX - width
+            let y = max(bounds.minY, min(window.frame.maxY, bounds.maxY) - height)
+            separate.setFrame(NSRect(x: x, y: y, width: width, height: height), display: false)
+        } else { separate.center() }
+        taskWindows[id] = (separate, chat, url)
+        separate.makeKeyAndOrderFront(nil)
+        chat.load(URLRequest(url: url))
+    }
+    private func handleDictation(_ body: [String: Any], in source: WKWebView) {
         switch body["action"] as? String {
         case "models": dictation.reportModels()
         case "download":
@@ -627,7 +706,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             guard let id = body["id"] as? String, UUID(uuidString: id) != nil else { return }
             switch body["action"] as? String {
             case "start", "test-microphone":
-                guard window.isKeyWindow else { dictation.onEvent?(id, "failed", nil); return }
+                guard source.window?.isKeyWindow == true else {
+                    source.callAsyncJavaScript("window.messengerDictationEvent?.({id, event:'failed'})",
+                                               arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+                    return
+                }
+                if dictationView !== source, let previous = dictationView { cancelDictation(in: previous) }
+                dictationView = source
                 let requestedLanguage = body["language"] as? String ?? "auto"
                 let language = ["ru", "en"].contains(requestedLanguage) ? requestedLanguage : "auto"
                 if body["action"] as? String == "test-microphone" {
@@ -644,25 +729,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame,
+              let source = message.webView,
               let page = message.frameInfo.request.url, let origin = origin,
-              page.scheme == origin.scheme, page.host == origin.host, page.port == origin.port, page.path == "/" else { return }
+              page.scheme == origin.scheme, page.host == origin.host, page.port == origin.port,
+              page.user == nil, page.password == nil else { return }
+        let primary = source === web && page.path == "/" && page.query == nil
+        if !primary {
+            guard let task = taskWindows.values.first(where: { $0.web === source }),
+                  page.path == task.url.path, page.query == task.url.query else { return }
+            if message.name == "taskWindow", let body = message.body as? [String: String],
+               body["action"] == "title", let title = body["title"] { task.window.title = title }
+        }
+        if message.name == "reportFileWindow", let body = message.body as? [String: Any] { openReportWindow(body, in: source) }
+        if message.name == "reportFileSave", let body = message.body as? [String: String] { saveReportFile(body, in: source) }
+        if message.name == "composerDictation", let body = message.body as? [String: Any] { handleDictation(body, in: source) }
+        if message.name == "conversationAudio", let body = message.body as? [String: Any] { conversationAudio.handle(body) }
+        guard primary else { return }
+        if message.name == "taskWindow", let body = message.body as? [String: Any] { handleTaskWindow(body) }
         if message.name == "updates", message.body as? String == "check" { updates.check() }
         if message.name == "updates", message.body as? String == "install" { updates.install() }
         if message.name == "folder", message.body as? String == "pick" { pickProjectFolder() }
-        if message.name == "reportFileWindow", let body = message.body as? [String: Any] { openReportWindow(body) }
-        if message.name == "reportFileSave", let body = message.body as? [String: String] { saveReportFile(body) }
-        if message.name == "composerDictation", let body = message.body as? [String: Any] {
-            handleDictation(body)
-        }
-        if message.name == "conversationAudio", let body = message.body as? [String: Any] {
-            conversationAudio.handle(body)
-        }
         // Quits only the app; the background client and its reservations stay.
         if message.name == "app", message.body as? String == "quit" { NSApp.terminate(nil) }
         if message.name == "appearance", let theme = message.body as? String, ["system", "light", "dark"].contains(theme) {
             UserDefaults.standard.set(theme, forKey: "appearance"); applyTheme(theme)
             // A reconnect creates a new document in the same WebView.
             refreshPageScripts(userContentController)
+            for task in taskWindows.values {
+                task.web.callAsyncJavaScript("window.messengerPaneAppearance?.(theme)",
+                                             arguments: ["theme": theme], in: nil, in: .page, completionHandler: nil)
+            }
         }
         if message.name == "windowPreference", let body = message.body as? [String: String],
            let key = body["key"], Self.windowPreferenceKeys.contains(key),
@@ -675,6 +771,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if message.name == "chatFont", let font = message.body as? String, Self.chatFonts.contains(font) {
             UserDefaults.standard.set(font, forKey: "chatFont")
             refreshPageScripts(userContentController)
+            for task in taskWindows.values {
+                task.web.callAsyncJavaScript("window.messengerPaneAppearance?.(undefined, font)",
+                                             arguments: ["font": font], in: nil, in: .page, completionHandler: nil)
+            }
         }
         // The empty parts of the page's top that move the window (T-082).
         if message.name == "titlebar", let body = message.body as? [String: Any], let view = web as? TitlebarWebView {
@@ -685,11 +785,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { message("Не удалось открыть окно: \(error.localizedDescription)") }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { message("Ошибка окна: \(error.localizedDescription)") }
+    private func windowFailed(_ source: WKWebView, _ text: String) {
+        if source === web { message(text) }
+        else if let task = taskWindows.first(where: { $0.value.web === source }) {
+            task.value.window.close()
+            taskWindowClosed(task.key, failed: true)
+        }
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { windowFailed(webView, "Не удалось открыть окно: \(error.localizedDescription)") }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { windowFailed(webView, "Ошибка окна: \(error.localizedDescription)") }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        dictation.cancel()
-        message("Окно было остановлено системой. Повторите подключение; сохранённые исходящие останутся в клиенте.")
+        cancelDictation(in: webView)
+        windowFailed(webView, "Окно было остановлено системой. Повторите подключение; сохранённые исходящие останутся в клиенте.")
     }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }

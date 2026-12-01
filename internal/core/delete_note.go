@@ -201,13 +201,13 @@ func applyNoteState(tx *sql.Tx, task string, b netBody) error {
 
 // Report when the worker's transaction takes or discards pending notes.
 // The caller changes their local state in the same transaction.
-func notifyPendingOwnerNotes(tx *sql.Tx, task, state string) error {
+func notifyPendingOwnerNotes(tx *sql.Tx, task, state, note string) error {
 	link, err := taskLink(tx, task)
 	if err != nil || link.origin == nil {
 		return err
 	}
 	rows, err := tx.Query(`SELECT op_id FROM task_owner_notes WHERE task_id=? AND author=? AND state='pending'
- AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id)`, task, AudienceOwner)
+ AND (?='' OR id=?) AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id)`, task, AudienceOwner, note, note)
 	if err != nil {
 		return err
 	}
