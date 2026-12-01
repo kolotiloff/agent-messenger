@@ -21,8 +21,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -53,7 +51,7 @@ type Updater struct {
 	Sync func(ctx context.Context) error
 	// Find returns the version of a newer signed release without
 	// downloading it, or "". nil means Look downloads like Check.
-	Find func(ctx context.Context) (string, error)
+	Find func(ctx context.Context) (updatefeed.SyncResult, error)
 	// Install puts a verified program into an installation made by
 	// `messenger install`; nil means the program is a plain file.
 	Install func(program string, info buildinfo.Info) (string, error)
@@ -66,16 +64,6 @@ type Updater struct {
 // Replace puts staged in place of executable, which may be running; the
 // Windows installer uses it too (T-053).
 func Replace(executable, staged string) error { return replace(executable, staged) }
-
-// Build returns the build number of a version like 0.0.0-preview.33.
-func Build(version string) int {
-	i := strings.LastIndex(version, ".")
-	if i < 0 {
-		return 0
-	}
-	n, _ := strconv.Atoi(version[i+1:])
-	return n
-}
 
 // Status returns the current state.
 func (u *Updater) Status() Status {
@@ -174,14 +162,14 @@ func (u *Updater) Look(ctx context.Context) Status {
 		return s
 	}
 	u.mu.Unlock()
-	version, err := u.Find(ctx)
+	result, err := u.Find(ctx)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.busy() {
 		return u.status
 	}
-	if err == nil && version != "" && Build(version) > u.Running {
-		u.status = Status{State: "found", Version: version}
+	if err == nil && result.State == "found" && result.Build > u.Running {
+		u.status = Status{State: "found", Version: result.Version}
 	} else if err == nil {
 		u.status = u.idle()
 	}
@@ -415,7 +403,8 @@ func checkProgram(ctx context.Context, path string, m updatefeed.Manifest) (buil
 		return buildinfo.Info{}, fmt.Errorf("новая версия не запустилась: %w", err)
 	}
 	var info buildinfo.Info
-	if json.Unmarshal(out, &info) != nil || info.Version != m.Version || info.Revision != m.Revision || info.OS != m.OS || info.Arch != m.Arch {
+	if json.Unmarshal(out, &info) != nil || info.Version != m.Version || info.Revision != m.Revision || info.OS != m.OS || info.Arch != m.Arch ||
+		(info.Build != m.Build && !(info.Build == 0 && buildinfo.LegacyBuild(info.Version) == m.Build)) {
 		return buildinfo.Info{}, errors.New("новая версия не совпадает с подписанным описанием")
 	}
 	return info, nil

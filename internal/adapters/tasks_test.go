@@ -306,8 +306,11 @@ func TestTaskFeedThinkingKeepsLifecycleAndPublicSummary(t *testing.T) {
 		}
 	}
 	var got []FeedEntry
-	stream := codexTaskStream{write: func(raw []byte) { got = append(got, TaskFeedEntries("codex", raw)...) }}
+	stream := codexTaskStream{thread: "thread-1", turn: "turn-1", write: func(raw []byte) { got = append(got, TaskFeedEntries("codex", raw)...) }}
 	item := json.RawMessage(`{"type":"reasoning","id":"item-1","content":["private"],"summary":["public"]}`)
+	stream.accept(codexFrame{Method: "item/reasoning/summaryTextDelta", Params: json.RawMessage(
+		`{"threadId":"thread-1","turnId":"turn-1","itemId":"item-1","delta":"unused"}`),
+	})
 	stream.item("item/started", item)
 	stream.item("item/completed", item)
 	if len(got) != 2 || got[0] != (FeedEntry{Kind: "thinking_start", Title: "item-1"}) ||

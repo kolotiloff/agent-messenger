@@ -30,9 +30,10 @@ const pickerDeadline = 10 * time.Minute
 
 var errNoPicker = errors.New("no file dialog on this computer")
 
-// pickCommand is the dialog program for a kind ("file" or "folder"). The
+// pickCommand is the dialog program for a path or attachment. The
 // start folder travels in an environment variable, never in the script.
 func pickCommand(goos, kind, start string) (*exec.Cmd, error) {
+	kind, attach := strings.CutPrefix(kind, "attach-")
 	folder := kind == "folder"
 	switch goos {
 	case "windows":
@@ -50,8 +51,13 @@ if($env:AM_PICK_START){$d.SelectedPath=$env:AM_PICK_START}
 if($d.ShowDialog($owner) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}`
 		} else {
 			script += `$d=New-Object System.Windows.Forms.OpenFileDialog
-$d.Filter='Программы (*.exe)|*.exe|Все файлы (*.*)|*.*'
-if($env:AM_PICK_START){$d.InitialDirectory=$env:AM_PICK_START}
+`
+			if attach {
+				script += "$d.Filter='Все файлы (*.*)|*.*'\n"
+			} else {
+				script += "$d.Filter='Программы (*.exe)|*.exe|Все файлы (*.*)|*.*'\n"
+			}
+			script += `if($env:AM_PICK_START){$d.InitialDirectory=$env:AM_PICK_START}
 if($d.ShowDialog($owner) -eq 'OK'){[Console]::Out.Write($d.FileName)}`
 		}
 		cmd := exec.Command(filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
@@ -160,7 +166,7 @@ func servePick(w http.ResponseWriter, r *http.Request, decoder *json.Decoder, pi
 		return
 	}
 	defer pickBusy.Unlock()
-	path, err := pick(r.Context(), kind, pickStart(req.Current))
+	path, err := pick(r.Context(), req.Kind, pickStart(req.Current))
 	if errors.Is(err, errNoPicker) {
 		w.WriteHeader(http.StatusNotImplemented)
 		writeJSON(w, map[string]any{"ok": false, "detail": "На этом компьютере нет окна выбора файлов. Вставьте путь вручную."})

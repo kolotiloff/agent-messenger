@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 )
 
 const chatCoordinatorEnabled = "chat_coordinator_enabled"
@@ -74,7 +76,7 @@ func refreshCoordinatorRow(tx *sql.Tx, task, kind, title string, activity bool) 
 }
 
 func peerReadsChatCoordinator(version string) bool {
-	if previewBuild.MatchString(version) {
+	if buildinfo.LegacyBuild(version) > 0 {
 		return peerBuildAtLeast(version, 184)
 	}
 	var major, minor, patch int

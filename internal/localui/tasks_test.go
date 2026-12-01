@@ -4,12 +4,82 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
+	"github.com/kolotiloff/agent-messenger/internal/core"
 )
+
+func TestPreviewWindowAttachmentsWithOlderClient(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses POSIX folder and program paths")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := core.Open(filepath.Join(root, "queue.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	preview, temporary := buildinfo.LocalDesktopPreview, core.TemporaryFolder
+	buildinfo.LocalDesktopPreview, core.TemporaryFolder = "1", func(string) bool { return false }
+	t.Cleanup(func() { buildinfo.LocalDesktopPreview, core.TemporaryFolder = preview, temporary })
+	if err := store.CreateProject("Fixture", root); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(root, "claude")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetComputerAgent("claude", program, "", "messenger-only"); err != nil {
+		t.Fatal(err)
+	}
+	png := []byte("\x89PNG\r\n\x1a\n")
+	id, _, err := store.StartTask(core.StartTaskRequest{
+		Project: "Fixture", OpID: "fixture", Text: "Image message", Provider: "claude", ByOwner: true,
+		Attachments: []core.TaskAttachment{{Path: "picture.png", Data: png}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := json.Marshal(map[string]any{"task": map[string]string{"id": id}, "cursor": "existing",
+		"items": []map[string]string{{"kind": "task", "text": "Image message"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const host = "127.0.0.1:1234"
+	handler := newDesktopHandler(host, "secret", func(_ context.Context, req control.Request) (control.Response, error) {
+		if req.Cmd != "task-feed" || req.MessageID != id {
+			t.Errorf("unexpected request to older client: %+v", req)
+		}
+		return control.Response{OK: true, Overview: old}, nil
+	}, nil, nil, Desktop{setupRoot: root})
+	get := func(path string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest("GET", "http://"+host+path, nil)
+		request.Header.Set("Authorization", "Bearer secret")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	response := get("/api/task?id=" + url.QueryEscape(id))
+	var feed core.TaskFeed
+	if err := json.Unmarshal(response.Body.Bytes(), &feed); err != nil || len(feed.Items) != 1 || feed.Cursor != "existing" ||
+		len(feed.Items[0].Attachments) != 1 || feed.Items[0].Attachments[0].Path != "picture.png" {
+		t.Fatalf("preview feed %d: %s (%v)", response.Code, response.Body, err)
+	}
+	image := get("/api/task-image?id=" + url.QueryEscape(feed.Items[0].Attachments[0].ImageID))
+	if image.Code != 200 || image.Header().Get("Content-Type") != "image/png" || image.Body.String() != string(png) {
+		t.Fatalf("preview image %d %s: %q", image.Code, image.Header().Get("Content-Type"), image.Body)
+	}
+}
 
 func TestTaskWindowRoutes(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -24,6 +94,9 @@ func TestTaskWindowRoutes(t *testing.T) {
 		}
 		if reject {
 			return control.Response{Error: "this question is no longer open"}, nil
+		}
+		if (r.Cmd == "shared-task-chat" || r.Cmd == "shared-task-chat-cache") && r.Before != "" {
+			return control.Response{OK: true, Overview: json.RawMessage(`{"state":"ready","start":1,"before":"1.previous"}`)}, nil
 		}
 		return control.Response{OK: true, Overview: json.RawMessage(`{"projects":[]}`)}, nil
 	}, func(context.Context) any { return nil })
@@ -54,6 +127,13 @@ func TestTaskWindowRoutes(t *testing.T) {
 	}
 	if code, _ := do("GET", "/api/shared-task-chat?peer=host&task=task-1&before=2.key&known=version", ""); code != 400 {
 		t.Fatalf("mixed shared chat cursors: %d", code)
+	}
+	for _, route := range []string{"shared-task-chat", "shared-task-chat-cache"} {
+		code, body := do("GET", "/api/"+route+"?peer=host&task=task-1&before=2.key", "")
+		req := got[len(got)-1]
+		if code != 200 || req.Cmd != route || req.Before != "2.key" || !strings.Contains(body, `"before":"1.previous"`) {
+			t.Fatalf("%s lost a shared history cursor: %d %s %+v", route, code, body, req)
+		}
 	}
 	if code, body := do("POST", "/api/shared-task-note", `{"peer":"host","task":"task-1","op_id":"note-1","text":"Hello"}`); code != 200 || !strings.Contains(body, `"result"`) {
 		t.Fatalf("shared note %d %s", code, body)
@@ -245,6 +325,9 @@ func TestTaskWindowRoutes(t *testing.T) {
 		{"/api/coordinator-connect", `{"project":"a/b"}`},
 		{"/api/coordinator-connect", `{"project":"Game","cli":"/bin/sh"}`},
 		{"/api/coordinator-connect", `{"project":"Game","agent":"unknown"}`},
+		{"/api/coordinator-remove", `{"project":"Game"}`},
+		{"/api/coordinator-remove", `{"project":"Game","agent":"unknown"}`},
+		{"/api/coordinator-remove", `{"project":"a/b","agent":"claude"}`},
 	} {
 		if code, _ := do("POST", bad.path, bad.body); code != 400 {
 			t.Fatalf("%s %s accepted: %d", bad.path, bad.body, code)
@@ -288,6 +371,12 @@ func TestTaskWindowRoutes(t *testing.T) {
 	}
 	if code, _ := do("POST", "/api/coordinator-connect", `{"project":"Моя игра","agent":"cursor"}`); code != 200 || got[len(got)-1].Provider != "cursor" {
 		t.Fatalf("cursor coordinator %d %+v", code, got[len(got)-1])
+	}
+	if code, _ := do("POST", "/api/coordinator-connect", `{"project":"Моя игра","agent":"antigravity"}`); code != 200 || got[len(got)-1].Provider != "antigravity" {
+		t.Fatalf("antigravity coordinator %d %+v", code, got[len(got)-1])
+	}
+	if code, _ := do("POST", "/api/coordinator-remove", `{"project":"Моя игра","agent":"antigravity"}`); code != 200 || got[len(got)-1].Cmd != "coordinator-remove" || got[len(got)-1].Alias != "Моя игра" || got[len(got)-1].Provider != "antigravity" {
+		t.Fatalf("remove coordinator %d %+v", code, got[len(got)-1])
 	}
 	reject = true
 	if code, body := do("POST", "/api/task-answer", `{"task":"task-1","question":"q-1","op_id":"op-2","text":"late"}`); code != 409 || !strings.Contains(body, "no longer open") {

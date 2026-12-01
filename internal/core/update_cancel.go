@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 )
 
 const updateCancelMinBuild = 100
@@ -110,7 +112,7 @@ func (s *Store) requestUpdateCancellation(computer, project, expectedBroker, exp
 			if r.Broker == "" || !ok || p.Reconnecting || (expectedID == "" && (p.Age < 0 || p.Age > PeerFresh)) {
 				return fmt.Errorf("%w: компьютер сейчас не на связи", ErrRejected)
 			}
-			if updateBuild(p.Version) < updateCancelMinBuild {
+			if !buildinfo.IsStable(p.Version) && buildinfo.LegacyBuild(updateVersion(p.Version)) < updateCancelMinBuild {
 				return fmt.Errorf("%w: компьютер «%s» пока не поддерживает отмену обновления. Установите Messenger 0.100 или новее на том компьютере", ErrRejected, p.Name)
 			}
 			if expectedBroker != "" && expectedBroker != r.Broker {

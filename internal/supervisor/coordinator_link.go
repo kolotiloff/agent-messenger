@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -125,8 +126,86 @@ func (s *Supervisor) CoordinatorLinkState(project string) CoordinatorLinkView {
 	return s.readCoordinatorLink(project, t)
 }
 
-// ConnectCoordinator is the window's «Подключить» (control command
-// coordinator-connect). agent is "claude" (the default), "codex" or "cursor".
+// RemoveCoordinator removes this project's own MCP registration and reads the
+// config back. It shares the install lock with user actions and stale repairs.
+func (s *Supervisor) RemoveCoordinator(project, agent string) (any, error) {
+	if !core.ValidProjectName(project) {
+		return nil, errors.New("нужен проект")
+	}
+	coordinatorConnect.Lock()
+	defer coordinatorConnect.Unlock()
+	t, view, ok := s.coordinatorTarget(project)
+	if !ok {
+		return CoordinatorLinkView{State: linkFailed, Detail: "Настройки проекта недоступны. " + view.Detail}, nil
+	}
+	var path string
+	read := s.readClaudeLocalLink
+	remove := func() error {
+		return adapters.RemoveJSONCoordinator(path, t.messenger, s.root, project)
+	}
+	switch agent {
+	case "claude":
+		remove = func() error {
+			if t.cli == "" {
+				return errors.New("Claude Code недоступен. Проверьте его путь в настройках агентов.")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), coordinatorAddTimeout)
+			defer cancel()
+			var output bytes.Buffer
+			args := adapters.ClaudeRemoveCoordinatorArgs(t.cli, view.ServerName)
+			err := runClaudeMCP(ctx, t.folder, args, &output)
+			if err != nil && strings.TrimSpace(output.String()) != "" {
+				return errors.New(strings.TrimSpace(output.String()))
+			}
+			return err
+		}
+	case "codex":
+		read = s.readCodexLink
+		remove = func() error {
+			return adapters.RemoveCodexCoordinator(adapters.CodexProjectConfig(t.folder), t.messenger, s.root, project)
+		}
+	case "cursor":
+		read, path = s.readCursorLink, adapters.CursorProjectConfig(t.folder)
+	case "antigravity":
+		read, path = s.readAntigravityLink, adapters.AntigravityProjectConfig(t.folder)
+	default:
+		return nil, errors.New("неизвестный MCP-плагин")
+	}
+	view = read(project, t)
+	switch view.State {
+	case adapters.LinkMissing, linkNoClaude, linkNoCodex, linkNoCursor:
+		return view, nil
+	case adapters.LinkConnected, adapters.LinkStale:
+	default:
+		return CoordinatorLinkView{State: linkFailed, Detail: "Не удалось подтвердить, что эта запись MCP принадлежит Kotel для текущего проекта."}, nil
+	}
+	removeErr := remove()
+	after := read(project, t)
+	switch after.State {
+	case adapters.LinkMissing, linkNoClaude, linkNoCodex, linkNoCursor:
+		return after, nil
+	}
+	detail := "Не удалось подтвердить удаление записи MCP."
+	if removeErr != nil {
+		detail = removeErr.Error()
+		if len(detail) > 600 {
+			detail = detail[:600] + "…"
+		}
+	}
+	return CoordinatorLinkView{State: linkFailed, Detail: detail}, nil
+}
+
+func (s *Supervisor) readClaudeLocalLink(project string, t coordinatorTarget) CoordinatorLinkView {
+	state, name, err := adapters.ClaudeLocalCoordinatorEntry(t.config, t.folder, t.messenger, s.root, project)
+	view := CoordinatorLinkView{State: state, ServerName: name}
+	if err != nil {
+		view.Detail = err.Error()
+	}
+	return view
+}
+
+// ConnectCoordinator is the window's «Установить» (control command
+// coordinator-connect). agent is "claude" (the default), "codex", "cursor" or "antigravity".
 func (s *Supervisor) ConnectCoordinator(project, agent string) (any, error) {
 	switch agent {
 	case "", "claude":
@@ -135,8 +214,10 @@ func (s *Supervisor) ConnectCoordinator(project, agent string) (any, error) {
 		return s.connectCodexCoordinator(project), nil
 	case "cursor":
 		return s.connectCursorCoordinator(project), nil
+	case "antigravity":
+		return s.connectAntigravityCoordinator(project), nil
 	default:
-		return CoordinatorLinkView{State: linkFailed, Detail: "Координатором может быть Claude Code, Codex или Cursor."}, nil
+		return CoordinatorLinkView{State: linkFailed, Detail: "Координатором может быть Claude Code, Codex, Grok Build или Google Antigravity."}, nil
 	}
 }
 
@@ -158,12 +239,7 @@ func (s *Supervisor) connectCoordinator(project string) CoordinatorLinkView {
 	defer cancel()
 	var out bytes.Buffer
 	run := func(args []string) error {
-		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-		cmd.Dir = t.folder
-		cmd.WaitDelay = time.Second
-		platform.HideConsole(cmd)
-		cmd.Stdout, cmd.Stderr = &out, &out
-		return cmd.Run()
+		return runClaudeMCP(ctx, t.folder, args, &out)
 	}
 	var runErr error
 	if before.State == adapters.LinkStale {
@@ -194,6 +270,15 @@ func (s *Supervisor) connectCoordinator(project string) CoordinatorLinkView {
 		detail = "Claude не сообщил об ошибке, но подключения в его настройках нет."
 	}
 	return CoordinatorLinkView{State: linkFailed, Detail: detail}
+}
+
+func runClaudeMCP(ctx context.Context, folder string, args []string, output *bytes.Buffer) error {
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = folder
+	cmd.WaitDelay = time.Second
+	platform.HideConsole(cmd)
+	cmd.Stdout, cmd.Stderr = output, output
+	return cmd.Run()
 }
 
 func (s *Supervisor) readCodexLink(project string, t coordinatorTarget) CoordinatorLinkView {
@@ -307,7 +392,41 @@ func (s *Supervisor) connectCursorCoordinator(project string) CoordinatorLinkVie
 	}
 	after := s.readCursorLink(project, t)
 	if after.State != adapters.LinkConnected {
-		return CoordinatorLinkView{State: linkFailed, Detail: "Cursor не записал подключение."}
+		return CoordinatorLinkView{State: linkFailed, Detail: "Grok Build не записал подключение."}
+	}
+	return after
+}
+
+func (s *Supervisor) readAntigravityLink(project string, t coordinatorTarget) CoordinatorLinkView {
+	state, name, err := adapters.AntigravityCoordinatorLink(adapters.AntigravityProjectConfig(t.folder), t.messenger, s.root, project)
+	view := CoordinatorLinkView{State: state, ServerName: name}
+	if err != nil {
+		view.Detail = err.Error()
+	}
+	return view
+}
+
+func (s *Supervisor) connectAntigravityCoordinator(project string) CoordinatorLinkView {
+	coordinatorConnect.Lock()
+	defer coordinatorConnect.Unlock()
+	t, view, ok := s.coordinatorTarget(project)
+	if !ok {
+		return view
+	}
+	before := s.readAntigravityLink(project, t)
+	if before.State != adapters.LinkMissing && before.State != adapters.LinkStale {
+		return before
+	}
+	path := adapters.AntigravityProjectConfig(t.folder)
+	if err := adapters.EnsureAntigravityCoordinator(path, t.messenger, s.root, project); err != nil {
+		return CoordinatorLinkView{State: linkFailed, Detail: err.Error()}
+	}
+	after := s.readAntigravityLink(project, t)
+	if after.State != adapters.LinkConnected {
+		if after.Detail != "" {
+			return CoordinatorLinkView{State: linkFailed, Detail: after.Detail}
+		}
+		return CoordinatorLinkView{State: linkFailed, Detail: "Не удалось подтвердить запись подключения Google Antigravity."}
 	}
 	return after
 }

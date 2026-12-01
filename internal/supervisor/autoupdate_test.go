@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
 // waitAutoLook waits until the background look for a release has ended.
@@ -71,9 +72,10 @@ func TestAutoUpdateQueuesEachReleaseOnce(t *testing.T) {
 		return nil
 	}
 	var mu sync.Mutex
-	looks, release := 0, "0.0.0-preview.99"
+	looks := 0
+	release := updatefeed.SyncResult{Version: "1.0.20", Build: 249}
 	var lookErr error
-	s.findUpdate = func(context.Context) (string, error) {
+	s.findUpdate = func(context.Context) (updatefeed.SyncResult, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		looks++
@@ -147,7 +149,7 @@ func TestAutoUpdateQueuesEachReleaseOnce(t *testing.T) {
 
 	// A failed look changes nothing.
 	mu.Lock()
-	release, lookErr = "0.0.0-preview.100", errors.New("offline")
+	release, lookErr = updatefeed.SyncResult{Version: "1.0.21", Build: 250}, errors.New("offline")
 	mu.Unlock()
 	lookAgain(s)
 	round()
@@ -187,7 +189,10 @@ func TestAutoUpdateRefusedWhereUnsupported(t *testing.T) {
 	s, _ := netComputer(t, ctx, "mac")
 	s.startUpdate = func(string, RemoteUpdate) error { return nil }
 	looks := 0
-	s.findUpdate = func(context.Context) (string, error) { looks++; return "0.0.0-preview.99", nil }
+	s.findUpdate = func(context.Context) (updatefeed.SyncResult, error) {
+		looks++
+		return updatefeed.SyncResult{Version: "0.0.0-preview.99", Build: 99}, nil
+	}
 	for _, os := range []string{"darwin", "linux"} {
 		updateOS = os
 		if os == "linux" {
@@ -206,7 +211,10 @@ func TestAutoUpdateRefusedWhereUnsupported(t *testing.T) {
 		t.Fatal(err)
 	}
 	updateOS = "darwin"
-	s.findUpdate = func(context.Context) (string, error) { looks++; return "0.0.0-preview.99", nil }
+	s.findUpdate = func(context.Context) (updatefeed.SyncResult, error) {
+		looks++
+		return updatefeed.SyncResult{Version: "0.0.0-preview.99", Build: 99}, nil
+	}
 	s.networkRound(ctx)
 	waitAutoLook(t, s)
 	if looks != 0 {

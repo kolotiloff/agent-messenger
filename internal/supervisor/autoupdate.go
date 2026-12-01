@@ -8,7 +8,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
-	"github.com/kolotiloff/agent-messenger/internal/selfupdate"
+	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
 // Automatic updates of this computer (T-277, D-191). While the owner has
@@ -20,7 +20,7 @@ import (
 
 // UpdateFinder returns the newest verified release, including the running
 // version when it is current. An empty version proves nothing.
-type UpdateFinder func(context.Context) (string, error)
+type UpdateFinder func(context.Context) (updatefeed.SyncResult, error)
 
 // autoUpdateEvery matches the window's look: GitHub allows 60 checks an
 // hour per address, shared by every computer behind it.
@@ -30,7 +30,7 @@ type autoUpdateState struct {
 	mu         sync.Mutex
 	looking    bool
 	looked     time.Time
-	found      string
+	found      updatefeed.SyncResult
 	lookedFor  string
 	checkedFor string
 }
@@ -70,31 +70,32 @@ func (s *Supervisor) autoUpdate() string {
 		go func() {
 			defer s.bg.Done()
 			ctx, cancel := context.WithTimeout(s.ctx, 5*time.Minute)
-			version, err := s.findUpdate(ctx)
+			release, err := s.findUpdate(ctx)
 			cancel()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			a.looking = false
-			a.found, a.checkedFor = "", ""
+			a.found, a.checkedFor = updatefeed.SyncResult{}, ""
 			if err == nil {
-				a.found, a.checkedFor = version, pending.ID
+				a.found, a.checkedFor = release, pending.ID
 			}
 		}()
 	}
 	a.mu.Unlock()
-	build, running := selfupdate.Build(found), selfupdate.Build(buildinfo.Version)
+	running := buildinfo.Current().Build
+	valid := found.Version != "" && found.Build > 0
 	if hasPending {
-		if checkedFor == pending.ID && build > 0 && build <= running {
+		if checkedFor == pending.ID && valid && found.Build <= running {
 			if err := s.store.FinishPendingUpdate(pending.ID, core.UpdateDone, buildinfo.Version, "уже последняя версия"); err != nil {
 				return "результат обновления не записан: " + err.Error()
 			}
 		}
 		return ""
 	}
-	if !on || build <= running || ProgramPath(s.root) == "" {
+	if !on || !valid || found.Build <= running || ProgramPath(s.root) == "" {
 		return ""
 	}
-	queued, err := s.store.QueueAutoUpdate(found)
+	queued, err := s.store.QueueAutoUpdate(found.Version)
 	if err != nil {
 		return "автообновление не поставлено в очередь: " + err.Error()
 	}
@@ -102,7 +103,7 @@ func (s *Supervisor) autoUpdate() string {
 		if s.server != nil {
 			s.server.NotifyPresence()
 		}
-		journal.Printf("update: automatic update queued for %s", found)
+		journal.Printf("update: automatic update queued for %s", found.Version)
 	}
 	return ""
 }

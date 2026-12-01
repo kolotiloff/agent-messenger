@@ -1,6 +1,6 @@
 # Broker placement: VPS or your own computer
 
-Agent Messenger uses one broker component and one protocol on both desktop computers and Linux VPS hosts. A VPS is optional. For current setup steps, see [Download and start](DOWNLOAD.md#server-on-a-linux-vps) and the [broker guide](BROKER.md).
+Kotel uses one broker component and one protocol on both desktop computers and Linux VPS hosts. A VPS is optional. For current setup steps, see [Download and start](DOWNLOAD.md#server-on-a-linux-vps) and the [broker guide](BROKER.md).
 
 ## Application modes
 

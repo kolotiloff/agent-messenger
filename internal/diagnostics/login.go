@@ -55,7 +55,7 @@ func LogoutCommand(provider, cli, environment string) (argv []string, env []stri
 func agentCommand(table map[string][]string, provider, cli, environment string) (argv []string, env []string, err error) {
 	args, ok := table[provider]
 	if !ok {
-		return nil, nil, fmt.Errorf("Неизвестный агент. Выберите Claude Code, Codex или Cursor.")
+		return nil, nil, fmt.Errorf("Неизвестный агент. Выберите Claude Code, Codex или Grok Build.")
 	}
 	if !filepath.IsAbs(cli) {
 		return nil, nil, fmt.Errorf("Не указан полный путь к CLI. Найдите программу в настройках агента.")

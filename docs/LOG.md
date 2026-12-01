@@ -2,9 +2,185 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-336 T-420 T-421 — Prepare the approved release
+
+Codex matched the inline network and project name fields to the shared settings control width and updated the Project fixture for the MCP roster without manual setup. The owner reviewed the resulting screenshots and approved publication. Integration PR #320 combines #316–319. The window fixture scopes the agent icon to its visible roster, reads the computed SVG fill through CSSOM, and checks reply resize at an earlier reading position outside the end-following threshold in both composer heights. The complete Go race checks passed on the integrated source. The installed build 227 window opened after closing the local build 249, which shares its desktop lock. Ten older local review outputs were moved to Trash and the newest review archive was kept.
+
+## 2026-12-01 — T-413 — Preserve reading position when earlier pages arrive
+
+Codex starts an earlier-page request as an upward gesture approaches the top. The pending mark overlays the transcript, ready pages have no dwell time, and a prepend retains the visible position on both long and short pages. Chromium and WebKit passed the archive, shared chat and task-pane fixtures. The local UI race tests passed. The arm64 package from `96139d8bce82106b2a6d08804cef94febb4622fe` passed archive checksum, signature and version checks, and the native window opened with the running client. Physical trackpad acceptance remains open. Git HTTPS lacks push credentials.
+
+## 2026-12-01 — T-413 T-420 — Read history on demand and keep the chat width stable
+
+Codex removed automatic earlier-page reads and the saved-to-fresh double presentation when opening reachable shared archives. Earlier pages load on an upward gesture, including with a short first page. Live replies still update, and a temporarily unavailable shared source can fall back to the saved page. Chat scrollbar space is accounted for before displaying the transcript, and the Project page omits manual MCP commands. Chromium and WebKit verified local and shared archive request counts, chat width through overflow, MCP controls and live updates. Local UI race tests passed. The arm64 window from `eac14ca43e01a9a0d33b282b09b5c445cce48d7b` opened with the existing background client. The archive passed checksum, signature and version checks. Git HTTPS lacks push credentials.
+
+## 2026-12-01 — T-413 — Stabilize archive opens and selection
+
+Codex kept one fixed loading cover from embedded startup until the first transcript was positioned. A shared archive now replaces the visible local chat and clears its own highlight when a local chat takes over. A mismatched first transcript shows Retry in the selected chat. Chromium and WebKit covered delayed frame and feed startup, retry, shared archive selection and pagination. Local UI race tests passed. The project split check still reports the known Server alignment difference. The arm64 review window from `84e6b1f74156a322fbe48262dd0b56b293135c26` opened with the existing background client, and the archive passed checksum, signature and version checks. Git HTTPS lacks push credentials.
+
+## 2026-12-01 — T-413 T-420 — Open chats immediately and simplify MCP status
+
+Codex replaced the outgoing transcript immediately on selection, centered the activity mark while opening a chat, and kept the retry here after a failed first read. An installed Codex MCP registration shows Installed and Remove even when the agent needs project trust. Switch, shared chat, pane, computer and MCP control fixtures passed in Chromium and WebKit. Sidebar checks passed within the project split fixture before its existing Server alignment failure. The local UI race tests passed. The signed arm64 archive from `a42c2316444931d513e7c3b48628744554967eb8` passed checksum and version verification, and the Mac window opened with the running client. Git HTTPS still lacks push credentials.
+
+## 2026-12-01 — T-413 — Keep earlier-page activity visible
+
+Codex handles an upward gesture that reaches the top without a second event there, and keeps the existing activity mark visible for fast previous-page responses. A shared tail with no boundary keeps its retry after refresh. Chromium and WebKit covered both archive routes and the mark on a fast response. The single-wheel regression fails on the pre-fix window and passes in both engines on the new window. The full Go checks passed for the MCP changes, and the local UI race tests passed again with the final history assets. The combined arm64 review archive from `57ede0af7c5d1d127aaea5a6fc837daf753d8277` passed checksum, signature and version checks. Native acceptance and publication await owner review.
+
+## 2026-12-01 — T-412 T-420 — Fix Mac MCP status and support removal
+
+Codex added project-scoped Remove for confirmed Kotel registrations and matched the installed Mac app when a review copy had recorded its executable. Read-only checks recognized the existing Claude Code, Codex, and Grok Build registrations on this Mac. Go race fixtures covered removal for all four providers and HTTP request validation. Chromium and WebKit covered confirmation, cancellation, retry, reinstall, and the General update rows with their heading hidden. The arm64 package from `06d4165507fbdd594acecff089dc2132df4d91ab` passed archive checksum, app signature and version checks. Git HTTPS lacks credentials. Release publication awaits owner review.
+
+## 2026-12-01 — T-420 — Show the Antigravity mark and install captions
+
+Codex updated the MCP action and captions, and used the official one-color Antigravity mark in the roster and task messages. Browser fixtures checked both icon sizes and the install action. Race tests checked local UI and coordinator attribution in local and paired feeds. The rebuilt Mac review source is `132d3b655146288bfd8545f593e916215997c023`. The integration branch remains local because HTTPS Git has no credentials.
+
+## 2026-12-01 — T-387 T-420 — Align the MCP roster and trust icon for Mac review
+
+Codex reused the available-agent roster layout for MCP plugins and centered the standard error notice icon in the project trust row. Chromium and WebKit checked the roster geometry, notice icon, and connection and trust actions. The integration passed `scripts/check.sh`, and the updated embedded interface passed the local UI race tests. Both rebuilt archives passed checksum, signature and revision checks, and the arm64 preview opened alongside the installed app. The review source is `44ce40c3a4b73dfacf5e71f1de426614d7b6f365`.
+
+## 2026-12-01 — T-419 T-420 T-421 — Assemble PRs #316–319 for Mac review
+
+Codex built and checked the arm64 preview and full ZIP from `89eb6e7084aa0d49bbfe726ad55001624d394620`. The preview opened against the installed client. Targeted Go scenarios and six window fixtures passed in Chromium and WebKit. The project-split fixture still reports a server settings alignment mismatch that also reproduces on PR #316. Owner review and publication are pending.
+
+## 2026-12-01 — T-420 — Compact MCP settings and CLI maintenance
+
+Codex reused the agent roster styling for project MCP settings, and aligned native removal with the Grok Build companion commands and Codex standalone layouts. The POSIX fixture tests cover all three CLI removals, cancellation and retained settings. The required Windows job includes native install and uninstall fixtures, with the older Grok Build wrapper covered too. Live provider acceptance remains open. [PR 319](https://github.com/kolotiloff/kotel/pull/319).
+
+## 2026-12-01 — T-420 — Align names and connect Antigravity
+
+Codex updated Kotel documentation and repository links, changed the existing provider label to Grok Build, and added external Antigravity coordinator setup to the Project page. The worker provider ID and commands are unchanged. Focused Go race tests and Chromium and WebKit fixtures passed. The installed `agent --version` still returns the legacy date-based version. Live provider acceptance is pending.
+
+## 2026-12-01 — T-419 — Deliver saved Codex reports while the worker exits
+
+Codex included the worker's saved report text in the existing delayed-exit event after a successful turn. The event reaches the assigning coordinator while the task still holds its locks. Fake-worker and paired-store checks cover delivery, replay and the later verified outcome. Installed Windows acceptance remains open.
+
+## 2026-12-01 — T-421 — Separate Kotel release and build numbers
+
+Prepared the stable version and two-stage signed transition from public build 227 on top of PR #316. Kept the review app's separate bundle identifier. Verified the production signatures for all five targets, both staged native Mac updates, and both installations on Linux ARM64. Added Windows CI coverage for both installation legs with signed test packages. No release was published.
+
+## 2026-12-01 — T-387 — Agent account icons
+
+Codex added matching sign-in and sign-out icons to the local agent roster and restored direct access to agent settings from the gear. Review continues in PR 316.
+
+## 2026-12-01 — T-387 — CLI icons and project trust
+
+Codex moved install and removal to icon buttons on the agent roster. The gear menu gives access to Settings and account actions. The per-agent dialog keeps its configuration controls and the project trust action with a round help mark. Review continues in PR 316.
+
+## 2026-12-01 — T-413 and T-414 — Archive opening and profile action
+
+Codex restored the latest-message position when a local archive pane reopens and when short history fills in the background. Agent settings shows a Separate profile row with a Create button and an explanation. Review continues in PR 316.
+
+## 2026-12-01 — T-412 — Settings row and list dividers
+
+Codex labeled the notification test and removed the trailing divider from network updates. Review continues in PR 316.
+
+## 2026-12-01 — T-387, T-397, T-412 and T-413 — Agent and chat preview
+
+Codex added the CLI version and sign-in action to the local agent roster and applied the same header to downloadable voices. Routine delivery receipts are hidden in chat. Complete live transcripts stay intact on completion, recent local chats retain their position, and an upward wheel input at the archive boundary starts loading immediately. Preview 244 shortens the send stem while keeping the microphone artwork. Review continues in PR 316.
+
+## 2026-11-30 — T-389 — Attachment-only drafts and native picker results
+
+Codex enabled attachment-only submission in the new-task composer and kept the native results tied to the original draft or chat across menu dismissal. The Windows attachment dialog opens with all file types. Review continues in PR 316.
+
+General Settings now has a separate Update card for the local version and network updates.
+
+## 2026-11-30 — T-412 — Uniform Settings selectors and Dictation cards
+
+Codex applied the Notifications selector width across Settings, keeping the content-sized menus. The recognition roster stands on its own, with speech language in the microphone card. Composer icons use the previous contours and stroke in the shared 18 px boxes. Review continues in PR 316.
+
+## 2026-11-30 — T-412 and T-413 — Composer sizes, Settings layout and short archive pages
+
+The preview 236 follow-up redraws the arrow, microphone and attachment plus to fill the same vertical span, including their stroke. General Settings shows the version and network updates as one group and keeps the divider before Sleep. The speech sample uses the chat speaker beside the selected voice. Notification selectors have a common closed width.
+
+The owner chose the tinted roster header for both Agents and the recognition model list. The network message identifies the current server that needs to be disconnected.
+
+Use 18 px for send, microphone and Attach, and retain the established control sizes. Put the Whisper rows in an outlined roster. Keep dropdowns compact without a visible scrollbar, align the sample below the voice selector and use normal-size card titles. Show the archive spinner immediately, recheck short pages after layout and request a fresh shared boundary when a saved tail is incomplete. The preceding local build 235 opened on macOS.
+
+## 2026-11-30 — T-344, T-389, T-397, T-412 and T-413 — Preview acceptance follow-ups
+
+Codex added immediate recall, attachment reads for older installed clients, inline archive loading, an equal-height send glyph, automatic transcription-error dismissal, and reasoning lifecycle detection on streamed activity. Chromium and WebKit fixtures and the focused Go checks passed. Review continues in PR 316.
+
+## 2026-11-30 — T-389, T-413 and T-418 — Sent attachments and chat feedback
+
+Codex displayed outgoing attachment tiles, fitted value dropdowns to their options, surfaced archive loading above the retained pane, and deferred the unpublished warning until verification fails. Chromium and WebKit fixtures passed. Store tests covered attachments on local and remote outgoing messages, including older remote history. The combined preview uses PR 316.
+
+## 2026-11-30 — T-398 — Align the file list disclosure chevron
+
+Codex matched the visible gap between the disclosure label and the chevron in both states in PR 316. The split-pane fixture measures the visible mark relative to each label.
+
+## 2026-11-30 — T-412 — Apply the selected composer icons
+
+Codex applied the selected 20 px microphone and send artwork and the compact filled task stop in PR 316. The composer fixtures check the new geometry and the recording and stop-to-send transitions.
+
+## 2026-11-30 — T-398 — Keep file availability on one line
+
+Codex moved the missing-file caption to the right of the path and updated the wording in PR 316. The split-pane fixture checks the caption alignment, visible file name, full path tooltip and line counts.
+
+## 2026-11-30 — T-412 — Brighten the recording microphone on hover
+
+The enabled recording toggle now uses a slightly stronger blue fill while hovered. Its icon color and dimensions stay stable. The dictation fixture exercises pointer entry and exit in both themes.
+
+## 2026-11-30 — T-372, T-397, T-401, T-412–T-418 — Integrate the next preview
+
+Codex combined the chat and settings changes from PRs 309–315 on top of the Windows caption fix. The candidate also includes equal split caption heights and the live reasoning mark from two local patches. The reasoning presentation uses the same artwork and reduced-motion rule as the chat loading indicator. The split-pane fixture checks that the microphone stays in place while pressed and that sending still submits the transcript once.
+
+## 2026-11-30 — T-372 T-413 T-416 — Integrate window and agent profile follow-ups
+
+Codex combined PRs 308–315, reconciled overlay and pagination changes in the shared chat, and carried forward the local queued-message follow-up and 44 px split pane captions. Combined checks and signed release verification are tracked separately.
+
 ## 2026-11-30 — T-062 — Fix the Windows caption inset
 
 Codex removed the native Windows caption style and corrected both forms of the client rectangle calculation. The maximized top inset now uses the border Windows calculated for the same window. The shared title row measures 44 CSS px in Chromium and WebKit fixtures. The Windows Server 2025 WebView2 preview measured zero native top inset in regular and maximized windows. Native Windows and Ubuntu GTK screenshots show the same 44 px title row. [Capture run](https://github.com/kolotiloff/kotel/actions/runs/46496348896).
+## 2026-11-30 — T-414 / T-418 — Record chat follow-ups
+
+Codex clarified the task and acceptance criteria for separate default profiles and duplicate questions in the backlog. This was a documentation update.
+
+## 2026-11-30 — T-411 / T-415 / T-417 — Restore existing status presentation
+
+Codex restored the question caption, turn progress appearance, and outcome text to main at the owner's request. No composer notification or delivery mockups were applied. Draft PR 309 retains the microphone, conversation loading, earlier history pagination, and unified hover hints.
+
+## 2026-11-30 — T-413 — Use the activity mark when opening chats
+
+Codex replaced the spinner and visible loading caption with the shared muted activity mark when opening conversations. The accessible status label, shared-chat error and retry, and previous conversation during a slow switch remain available. [Draft PR 309](https://github.com/kolotiloff/kotel/pull/309).
+
+## 2026-11-30 — T-412 / T-413 — Stable composer and history retry
+
+Codex kept the disabled microphone visible while the next conversation loads and restored dictation when a writable composer returns. Retrying an older shared page preserves the reading position through the change from the error row to the loader.
+
+## 2026-11-30 — T-413 / T-415 / T-416 — Activity mark, failures, and tooltips
+
+Codex reused the approved muted activity mark from the earlier preview for older history, first-reply wait, and thinking. The chat now explains an occupied provider session and keeps the raw output in the recorded run. The Statistics tooltip also serves app-authored hints on plain text.
+
+## 2026-11-30 — T-412 / T-413 — Dictation and scrolling history
+
+Codex kept the microphone icon during recording and restored its idle styling immediately on stop. Older history loads after an upward gesture with the application icon inside the thread. Chromium and WebKit checked the composer toggle and both older-history paths. The first-run managed profile default is tracked separately.
+
+## 2026-11-30 — T-411 — Mark the executor's open question
+
+Codex updated the waiting caption and verified the transition after an answer in Chromium and WebKit, in both themes. Read-only investigation found an identical public reply and recorded owner question in the same turn, plus a subsequent provider writer conflict during resume.
+## 2026-11-30 — T-413 — Open and page shared archive chats
+
+Codex carried over the activity mark and upward gesture from the chat controls draft. A truncated tail with no preceding key had been mistaken for a suffix of the loaded transcript, leaving its start offset at zero. The window now requires a matching key, and the cache restores a missing cursor from the stored offset and preceding key. Chromium and WebKit covered opening, two anchored prepends, offline and stale retry, and the beginning. Focused Go race tests covered the broker, both SQLite layouts and the HTTP routes. No installed peer or account was used.
+## 2026-11-30 — T-401 — Simplify notification settings
+
+Codex gave questions and completions their own sender choices and mapped the previous coordinator reply switch into the completion setting. Chromium and WebKit checked migration and background delivery. The change is on [the T-401 review branch](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Acodex%2Ft401-notification-scope).
+## 2026-11-30 — T-418 — Match the question caption to the waiting status color
+
+Codex found the earlier color rule in T-411, which was withdrawn from draft PR 309 along with a wording change. The owner chose “Waiting for a reply” in the existing waiting color while the question is open. Chromium and WebKit verified the caption and color against the task row in both themes and checked that the history caption returns after the owner answers. [PR #312](https://github.com/kolotiloff/kotel/pull/312).
+
+## 2026-11-30 — T-418 — Merge an identical owner question in the transcript
+
+Codex reproduced the duplicate with fictional data. The store returned two rows with identical text and the same run number: one from the worker's public output and one from the recorded question after run verification. The chat's feed renderer now keeps the confirmed question. Chromium and WebKit verified the live update, reopening, preservation of a previous run and distinct progress, and submission through the question endpoint. The Go fixture verified the stored rows and accepted an answer. [PR #312](https://github.com/kolotiloff/kotel/pull/312).
+## 2026-11-30 — T-414 — Set separate first-install agent defaults
+
+Codex added a first-install marker and routed registration, discovery, login and task launches to the same managed profile. Upgrade tests preserved default and custom paths. Fixture CLIs discovered and resumed the same session after the computer profile changed. Installed status checks observed fresh Codex and Claude profiles signed out and shared Cursor sign-in. The Cursor empty-chat check timed out. Live sign-in and model-backed resume remain open.
+## 2026-11-30 — T-401 — Use the standard green for the active coordinator mark
+
+Codex removed motion and color changes from the sidebar session title. The 12 px coordinator mark sits at the trailing edge of the title line and uses the standard green during confirmed work. Long titles truncate before it. [PR 315](https://github.com/kolotiloff/kotel/pull/315).
+
+## 2026-11-30 — T-401 — Indicate active coordinator turns
+
+Codex moved the small coordinator mark before the title. The mark and title use a green accent during observed work only. Idle sessions retain their neutral role mark. Chromium and WebKit verified the icon spacing, motion preference, and transitions between active and idle states.
 
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
@@ -651,63 +827,63 @@ Codex moved the network update check into General, directly after the local vers
 
 ## 2026-11-28 — T-384, T-386, T-388, T-389, T-391 and T-392
 
-Codex integrated the first-run flow, normal Codex worker streaming, local Codex usage, binary attachments for new tasks, manual update checks, and sleep modes on [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257). Window review checked both themes and browser engines, and corrected settings heading hierarchy, notice stacking and keyboard focus. See [HANDOFF.md](HANDOFF.md) for remaining installed checks and follow-up scope.
+Codex integrated the first-run flow, normal Codex worker streaming, local Codex usage, binary attachments for new tasks, manual update checks, and sleep modes on [PR #257](https://github.com/kolotiloff/kotel/pull/257). Window review checked both themes and browser engines, and corrected settings heading hierarchy, notice stacking and keyboard focus. See [HANDOFF.md](HANDOFF.md) for remaining installed checks and follow-up scope.
 
 ## 2026-11-28 — T-390 Sidebar limits
 
-Codex added a sidebar popover for recorded agent usage windows and preserved the optional account plan from the existing limit read. Fixture checks in Chromium and WebKit cover usage, reset timing and stale remote snapshots. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex added a sidebar popover for recorded agent usage windows and preserved the optional account plan from the existing limit read. Fixture checks in Chromium and WebKit cover usage, reset timing and stale remote snapshots. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-387 Group shortcut hover refinement
 
-Codex moved the trailing New Task shortcut to the outermost group headers. It appears on row hover or keyboard focus and shares the row highlight. The button uses the row inset and centers vertically. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex moved the trailing New Task shortcut to the outermost group headers. It appears on row hover or keyboard focus and shares the row highlight. The button uses the row inset and centers vertically. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-387 Task shortcuts and composer inputs
 
-Codex added project and computer shortcuts, a consistent context percentage label, installation groups, attachment chips and drop handling, and a slash picker for built-in window actions. The screenshots use the embedded window assets and fictional data in WebKit. Provider-native commands, remote binary transfer, and a Finder drop in an installed build are still unverified. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex added project and computer shortcuts, a consistent context percentage label, installation groups, attachment chips and drop handling, and a slash picker for built-in window actions. The screenshots use the embedded window assets and fictional data in WebKit. Provider-native commands, remote binary transfer, and a Finder drop in an installed build are still unverified. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-385 Chat activity and manual archive
 
-Codex added activity feedback, Claude Code reply fragments, a one-minute delay for the final process warning, and owner-controlled archives for personal chats. Scoped coordinator MCP archive reuses the task history action. The Codex worker transport remains T-386. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex added activity feedback, Claude Code reply fragments, a one-minute delay for the final process warning, and owner-controlled archives for personal chats. Scoped coordinator MCP archive reuses the task history action. The Codex worker transport remains T-386. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-383 Rendered icon audit and T-384 First-run setup outline
 
-Codex measured painted SVG bounds and control hover fills in WebKit, shared the folder and dynamic close artwork, and aligned the local update status viewport with the action button. The optional first-run setup is recorded in T-384. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex measured painted SVG bounds and control hover fills in WebKit, shared the folder and dynamic close artwork, and aligned the local update status viewport with the action button. The optional first-run setup is recorded in T-384. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-382 Lighter task window headings
 
-Codex reduced the project, conversation, archive, and computer heading weights and compared both revisions in WebKit. The published README images were refreshed in the branch. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex reduced the project, conversation, archive, and computer heading weights and compared both revisions in WebKit. The published README images were refreshed in the branch. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-381 Keep the composer available while stopping
 
-Codex kept the owner’s composer editable through the stop transition and verified draft preservation. The Apple Speech notice reflects that error 201 can refer to Siri or Dictation. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex kept the owner’s composer editable through the stop transition and verified draft preservation. The Apple Speech notice reflects that error 201 can refer to Siri or Dictation. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-380 Dictation layout and action icons
 
-Codex found the macOS Dictation-disabled error in the speech service logs, added a specific UI status and kept it out of composer layout. The selected model separates provider and model visually. Updated action icon geometry and the fictional HiDPI README screenshots. The data move sequence is recorded in D-248. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex found the macOS Dictation-disabled error in the speech service logs, added a specific UI status and kept it out of composer layout. The selected model separates provider and model visually. Updated action icon geometry and the fictional HiDPI README screenshots. The data move sequence is recorded in D-248. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-379 Reply footer and icon inventory
 
-Codex centered reply labels using the selected font's cap height and aligned them to the shield and meter. An icon inventory identified the 20 px archive artwork as a candidate for sharing the 16 px model group size. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex centered reply labels using the selected font's cap height and aligned them to the shield and meter. An icon inventory identified the 20 px archive artwork as a candidate for sharing the 16 px model group size. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-378 Computer versions in context menus
 
-Codex removed the version footer and update actions from project folders and kept them on computer headings. Chromium and WebKit passed the grouped sidebar checks. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex removed the version footer and update actions from project folders and kept them on computer headings. Chromium and WebKit passed the grouped sidebar checks. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-377 Task grouping and draft workspace controls
 
-Codex added project-first computer grouping, routed Open folder through the existing project setup, and confined model scrolling to the options. The reply footer aligns its labels and icons. The update action uses the standard highlighted menu row. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex added project-first computer grouping, routed Open folder through the existing project setup, and confined model scrolling to the options. The reply footer aligns its labels and icons. The update action uses the standard highlighted menu row. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-28 — T-376 Coordinator link detection and menu polish
 
-Codex fixed recognition of existing MCP connections through the app's compatibility link, clarified the folder-scoped connection status, and adjusted the update labels, task status separators, grouping menu and model list. The packaged macOS icon fills more of the tile. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex fixed recognition of existing MCP connections through the app's compatibility link, clarified the folder-scoped connection status, and adjusted the update labels, task status separators, grouping menu and model list. The packaged macOS icon fills more of the tile. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-27 — T-375 Conversation footer and shared controls
 
-Codex moved the access detail below the reply input, aligned message times to the corresponding text edge, and displayed Stop as a system event. Task tabs and drop targets follow the toolbar spacing. Archive and main window icon buttons share the same compact style. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex moved the access detail below the reply input, aligned message times to the corresponding text edge, and displayed Stop as a system event. Task tabs and drop targets follow the toolbar spacing. Archive and main window icon buttons share the same compact style. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-27 — T-374 Project reference tabs and compact controls
 
-Codex added document tabs, a separate preview action, provider sections in model search, and text actions in update menus. Inter is the initial font, Settings navigation is wider, and message actions appear on hover and keyboard focus. See [PR #257](https://github.com/kolotiloff/agent-messenger/pull/257).
+Codex added document tabs, a separate preview action, provider sections in model search, and text actions in update menus. Inter is the initial font, Settings navigation is wider, and message actions appear on hover and keyboard focus. See [PR #257](https://github.com/kolotiloff/kotel/pull/257).
 
 ## 2026-11-27 — T-373 Resumable conversations and window edges
 
@@ -719,7 +895,7 @@ Codex fixed secondary feeds to match the window API and verified simultaneous ta
 
 ## 2026-11-27 — T-338 and T-365 build 119
 
-[PR #253](https://github.com/kolotiloff/agent-messenger/pull/253) merged the desktop migration and task controls after [all eight checks passed](https://github.com/kolotiloff/agent-messenger/actions/runs/46090410913). The font menu sizes itself to its longest label. Chromium and WebKit verified the complete label and its checkmark. The [signed release workflow](https://github.com/kolotiloff/agent-messenger/actions/runs/46092302620) was dispatched for 1.0.16-preview.119 from the merged source.
+[PR #253](https://github.com/kolotiloff/kotel/pull/253) merged the desktop migration and task controls after [all eight checks passed](https://github.com/kolotiloff/kotel/actions/runs/46090410913). The font menu sizes itself to its longest label. Chromium and WebKit verified the complete label and its checkmark. The [signed release workflow](https://github.com/kolotiloff/kotel/actions/runs/46092302620) was dispatched for 1.0.16-preview.119 from the merged source.
 
 ## 2026-11-27 — T-338 and T-361 through T-372 desktop integration
 
@@ -731,7 +907,7 @@ Codex moved the offline timestamp into the computer row, compacted Statistics, m
 
 ## 2026-11-27 — T-370 through T-372 Task window review
 
-Codex refined the Statistics insets, matched Efficiency row spacing to Archive, widened Settings navigation, aligned context details, and added last-contact information for offline computers. [PR #253](https://github.com/kolotiloff/agent-messenger/pull/253) carries the window changes. T-371 and T-372 specify shared task naming and lifecycle, and simultaneous task conversations.
+Codex refined the Statistics insets, matched Efficiency row spacing to Archive, widened Settings navigation, aligned context details, and added last-contact information for offline computers. [PR #253](https://github.com/kolotiloff/kotel/pull/253) carries the window changes. T-371 and T-372 specify shared task naming and lifecycle, and simultaneous task conversations.
 
 The T-365 follow-up groups the update control with the installed version, aligns the menu insets with shared menus, and adds an optional dismissal timer to the standard notice close control.
 
@@ -741,7 +917,7 @@ Codex restored the Connection mode styles, pinned update notices above the conve
 
 ## 2026-11-27 — T-363 Change summary layout
 
-Codex recorded the owner's reference for the task summary in [PR #253](https://github.com/kolotiloff/agent-messenger/pull/253). Show task totals prominently below the final answer, with three file rows and a control to reveal the rest. The card is read-only and appears only when a task has verified file changes, including documentation and other project files.
+Codex recorded the owner's reference for the task summary in [PR #253](https://github.com/kolotiloff/kotel/pull/253). Show task totals prominently below the final answer, with three file rows and a control to reveal the rest. The card is read-only and appears only when a task has verified file changes, including documentation and other project files.
 
 ## 2026-11-27 — T-364 through T-366 Dock label, update actions, notices and response fonts
 
@@ -757,7 +933,7 @@ Codex paired the current icon with the Kotel name for both GitHub themes. The ap
 
 ## 2026-11-27 — T-358 Build 118 publication and GitHub overview
 
-[Kotel 1.0.15](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.15-preview.118) is public. [Run 109](https://github.com/kolotiloff/agent-messenger/actions/runs/46073340337) verified the signed upgrade from build 117 on macOS arm64, Windows x64 and ARM64, and Linux x64 and ARM64. The GitHub overview uses the approved Kotel icon, window, Statistics and Network screenshots with fictional data, and links to the five current downloads.
+[Kotel 1.0.15](https://github.com/kolotiloff/kotel/releases/tag/v1.0.15-preview.118) is public. [Run 109](https://github.com/kolotiloff/kotel/actions/runs/46073340337) verified the signed upgrade from build 117 on macOS arm64, Windows x64 and ARM64, and Linux x64 and ARM64. The GitHub overview uses the approved Kotel icon, window, Statistics and Network screenshots with fictional data, and links to the five current downloads.
 
 ## 2026-11-27 — T-359 Network roster layout
 
@@ -787,7 +963,7 @@ Applied the approved primary, secondary, running and waiting colors at the windo
 
 ## 2026-11-27 — T-343 public channel, T-346 and T-352
 
-[Release 117](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.14-preview.117) is published. The signed draft resumed without rebuilding or re-signing after correcting the Mac test harness. Five native updates and the public channel passed in [run 106](https://github.com/kolotiloff/agent-messenger/actions/runs/46039004148). A stock Mac 116 discovered and downloaded 117 through its original channel, the bundle signature passed and 117 reported current.
+[Release 117](https://github.com/kolotiloff/kotel/releases/tag/v1.0.14-preview.117) is published. The signed draft resumed without rebuilding or re-signing after correcting the Mac test harness. Five native updates and the public channel passed in [run 106](https://github.com/kolotiloff/kotel/actions/runs/46039004148). A stock Mac 116 discovered and downloaded 117 through its original channel, the bundle signature passed and 117 reported current.
 
 Post-117 changes include durable, per-attempt context measurements and a shared archive pagination action. At 128 pixels the installed Mac bundle icon and the neighboring bundle icons measured 104 by 104 opaque pixels. Assigning the raw Kotel resource produced 116 by 118. The shell now requests the system-framed bundle image for the Dock. The compact labels use regular weight for roles and collapsed task counts. Computers, tasks and the New Task action share their row hover. New Task uses the shared 4 px vertical and 12 px horizontal row padding. The sidebar controls and statistics periods share the filters’ 8 px gap. Compact task and computer lists keep their 4 px gap. The date is the first item in the conversation and scrolls with the messages. The report closing line uses the same section gap as command summaries.
 
@@ -839,59 +1015,59 @@ Integrated the T-336 interface and the Kotel pot artwork with a raised lid and w
 
 ## 2026-11-27 — Codex (T-336 settings order)
 
-Ordered Settings as General, Project, Agents and Server, and verified the order in the shared preview. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Ordered Settings as General, Project, Agents and Server, and verified the order in the shared preview. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 first-run setup)
 
-Replaced the first-run explanation with an in-window checklist and direct links to setup. The buttons describe their actions, including creating a project, configuring agents, and setting up the network connection. Verified the links and the transition to an enabled New Task composer in Chromium and WebKit, including the narrow layout. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Replaced the first-run explanation with an in-window checklist and direct links to setup. The buttons describe their actions, including creating a project, configuring agents, and setting up the network connection. Verified the links and the transition to an enabled New Task composer in Chromium and WebKit, including the narrow layout. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 clear archive button)
 
-Used the compact filled button for Clear Archive and aligned its leading edge with the archive cards. Measured the 28 px button height and shared left edge in the preview. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Used the compact filled button for Clear Archive and aligned its leading edge with the archive cards. Measured the 28 px button height and shared left edge in the preview. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 expanded efficiency details)
 
-Reduced the leading offset of the details panel, aligned its trailing edge with the model row, and used a speedometer icon. Measured the 16 px offset and 12 px inner insets in the shared preview. Window controls passed in Chromium and WebKit at 1100 px and 600 px. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Reduced the leading offset of the details panel, aligned its trailing edge with the model row, and used a speedometer icon. Measured the 16 px offset and 12 px inner insets in the shared preview. Window controls passed in Chromium and WebKit at 1100 px and 600 px. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 task toolbar and footer)
 
-Extended the task toolbar to the right edge and placed Archive below it. Aligned the visible footer edges and measured the laptop update confirmation in the shared preview. Chromium and WebKit checks passed, including the narrow Archive overlay. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Extended the task toolbar to the right edge and placed Archive below it. Aligned the visible footer edges and measured the laptop update confirmation in the shared preview. Chromium and WebKit checks passed, including the narrow Archive overlay. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 shared insets and pane headers)
 
-Aligned the three workspace header dividers and normalized insets in report cards, efficiency details, menus and outgoing messages. Measured the header, confirmation, table, menu and server settings spacing in the shared preview. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Aligned the three workspace header dividers and normalized insets in report cards, efficiency details, menus and outgoing messages. Measured the header, confirmation, table, menu and server settings spacing in the shared preview. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 collapsed rows and context formatting)
 
-Show collapsed computer counts in parentheses, move the task date into the thread, left-align the context details and reduce the lower inset in the Statistics task card. Verified the count and context wording in the open preview. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Show collapsed computer counts in parentheses, move the task date into the thread, left-align the context details and reduce the lower inset in the Statistics task card. Verified the count and context wording in the open preview. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 statistics rows and context ring)
 
-Extended the Statistics highlight and actions across task and efficiency model rows. Kept date and time on one line, shortened settings headings and gave Efficiency a target icon. Added the two-line context summary and a proportional ring in the shared preview. Production context telemetry is pending. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Extended the Statistics highlight and actions across task and efficiency model rows. Kept date and time on one line, shortened settings headings and gave Efficiency a target icon. Added the two-line context summary and a proportional ring in the shared preview. Production context telemetry is pending. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 statistics task links)
 
-Matched Statistics task and efficiency highlights to computer rows. Aligned the headings above cards and the first fields across settings sections. Unified the standard dialog headers, including Feedback and New Project. Verified the layouts and navigation in Chromium and WebKit. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Matched Statistics task and efficiency highlights to computer rows. Aligned the headings above cards and the first fields across settings sections. Unified the standard dialog headers, including Feedback and New Project. Verified the layouts and navigation in Chromium and WebKit. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 settings rows)
 
-Removed model-row dividers and moved the network-name field beside its label at the General selector width. Checked alignment and model search in the live preview in Chromium and WebKit. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Removed model-row dividers and moved the network-name field beside its label at the General selector width. Checked alignment and model search in the live preview in Chromium and WebKit. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 composer labels)
 
-Matched the project, computer and model selectors in a task draft to the regular 13 px model label in a reply. Verified matching typography in the shared preview and the project suite in Chromium and WebKit. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Matched the project, computer and model selectors in a task draft to the regular 13 px model label in a reply. Verified matching typography in the shared preview and the project suite in Chromium and WebKit. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 control heights and row insets)
 
-Replaced the token chart glyph with a neutral ring, matched settings inputs to the standard 28 px controls, and tightened active task rows to the same 4 px vertical inset as computer headings. Archive rows retain 8 px. Recorded the inset examples in UI_STYLE.md. Verified the example settings and task rows in the shared preview and the project suite in Chromium and WebKit. The Go suite passed for composer parity, and the local UI race tests passed with the new assets. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Replaced the token chart glyph with a neutral ring, matched settings inputs to the standard 28 px controls, and tightened active task rows to the same 4 px vertical inset as computer headings. Archive rows retain 8 px. Recorded the inset examples in UI_STYLE.md. Verified the example settings and task rows in the shared preview and the project suite in Chromium and WebKit. The Go suite passed for composer parity, and the local UI race tests passed with the new assets. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 composer parity)
 
-Matched the draft and reply field padding, focus border and Send arrow. Moved the read-only access label to the left above both fields. Verified matching geometry and icons, shared Add menu and access placement in the loopback preview and the Chromium and WebKit window suite. The release remains on hold. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Matched the draft and reply field padding, focus border and Send arrow. Moved the read-only access label to the left above both fields. Verified matching geometry and icons, shared Add menu and access placement in the loopback preview and the Chromium and WebKit window suite. The release remains on hold. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-336 window audit)
 
-Consolidated button sizes and neutral fills, added the shared path menu to replies, exposed model and access information with a token popover below the composer, used neutral computer icons, refined Copy, removed worker hover timestamps, and highlighted shell command text. Audited chat constraints, sidebar and archive rows, settings, model selection and Statistics. A pending efficiency request now hides old results. Seven window checks passed in Chromium and WebKit, and the Go check suite passed. The ordinary route serves the new layout in the handler test. Native smoke launch remains unverified. The release remains on hold. [PR #233](https://github.com/kolotiloff/agent-messenger/pull/233).
+Consolidated button sizes and neutral fills, added the shared path menu to replies, exposed model and access information with a token popover below the composer, used neutral computer icons, refined Copy, removed worker hover timestamps, and highlighted shell command text. Audited chat constraints, sidebar and archive rows, settings, model selection and Statistics. A pending efficiency request now hides old results. Seven window checks passed in Chromium and WebKit, and the Go check suite passed. The ordinary route serves the new layout in the handler test. Native smoke launch remains unverified. The release remains on hold. [PR #233](https://github.com/kolotiloff/kotel/pull/233).
 
 ## 2026-11-27 — Codex (T-335 task composer)
 
@@ -899,11 +1075,11 @@ Integrated the compact composer with selectors below the field, path insertion f
 
 ## 2026-11-27 — Codex (T-334 message and row spacing)
 
-Balanced outgoing bubble, active task and archive row padding in the existing window preview. Reduced the Send and Stop glyphs within their existing hit areas. The browser check measures the padding and icon sizes and still checks the alignment and width of active task rows. [PR #231](https://github.com/kolotiloff/agent-messenger/pull/231).
+Balanced outgoing bubble, active task and archive row padding in the existing window preview. Reduced the Send and Stop glyphs within their existing hit areas. The browser check measures the padding and icon sizes and still checks the alignment and width of active task rows. [PR #231](https://github.com/kolotiloff/kotel/pull/231).
 
 ## 2026-11-27 — Codex (T-334 efficiency row refinement)
 
-Used an outlined robot icon for Agents and removed the model disclosure arrows. The model label and details advance by one control gap each. Verified the indents, mouse expansion and keyboard collapse in the live preview with Chromium and WebKit. Updated [PR #231](https://github.com/kolotiloff/agent-messenger/pull/231).
+Used an outlined robot icon for Agents and removed the model disclosure arrows. The model label and details advance by one control gap each. Verified the indents, mouse expansion and keyboard collapse in the live preview with Chromium and WebKit. Updated [PR #231](https://github.com/kolotiloff/kotel/pull/231).
 
 ## 2026-11-27 — Codex (T-334 statistics dialog)
 
@@ -915,7 +1091,7 @@ Reproduced the layout difference reported in 1.0.12. The desktop window now acti
 
 ## 2026-11-27 — Codex (1.0.12 release)
 
-Published [1.0.12, build 115](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.12-preview.115) from `de265537fdea48361593f9efa4a0af86a1c674ea` after merging [PR #228](https://github.com/kolotiloff/agent-messenger/pull/228). All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45927077746) passed, including the public signed upgrade path from 0.99 on five targets. Verified the public tag and all 22 uploaded files. No real agents ran during verification.
+Published [1.0.12, build 115](https://github.com/kolotiloff/kotel/releases/tag/v1.0.12-preview.115) from `de265537fdea48361593f9efa4a0af86a1c674ea` after merging [PR #228](https://github.com/kolotiloff/kotel/pull/228). All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45927077746) passed, including the public signed upgrade path from 0.99 on five targets. Verified the public tag and all 22 uploaded files. No real agents ran during verification.
 
 ## 2026-11-27 — Codex (T-332 completion in the window preview)
 
@@ -955,16 +1131,16 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-27 — Codex (T-326, T-327 window controls and archive)
 
-- Matched the typography of computer and message roles to their names, using muted comma-separated labels. Kept the updater next to the version at the right and matched the three footer glyphs, button sizes and neutral rounded-square hover fills, and used the same 4px gap between update and version in the footer and computer rows. Put a single New Task plus beside the Projects picker and aligned the model picker to the right below the composer. Selecting another task leaves the composer. Removed the chat tab strip, moved the task-list toggle into the window corner, and matched update buttons and task text spacing across the window. Moved planned and attention-needed tasks into the computer groups and reserved the optional right panel for the archive. Extended the sidebar dividers to the panel edges, matched the composer radius to task cards, and limited the computer fill to hover, focus and the drag image. In [PR #228](https://github.com/kolotiloff/agent-messenger/pull/228).
+- Matched the typography of computer and message roles to their names, using muted comma-separated labels. Kept the updater next to the version at the right and matched the three footer glyphs, button sizes and neutral rounded-square hover fills, and used the same 4px gap between update and version in the footer and computer rows. Put a single New Task plus beside the Projects picker and aligned the model picker to the right below the composer. Selecting another task leaves the composer. Removed the chat tab strip, moved the task-list toggle into the window corner, and matched update buttons and task text spacing across the window. Moved planned and attention-needed tasks into the computer groups and reserved the optional right panel for the archive. Extended the sidebar dividers to the panel edges, matched the composer radius to task cards, and limited the computer fill to hover, focus and the drag image. In [PR #228](https://github.com/kolotiloff/kotel/pull/228).
 
 ## 2026-11-27 — Codex (T-326 sidebar refinement)
 
-- Refined the resting and hover fills, moved the local version and updater into the footer with matching version typography and a fictional preview offer, and revealed remote update details on hover and keyboard focus. Grouped the former top tabs under the footer gear. Joined chat roles inline, and added a blue insertion line and translucent drag image for computer sorting. Kept the task fill immediate during disclosure and used the same gap between collapsed and expanded groups. In [PR #228](https://github.com/kolotiloff/agent-messenger/pull/228).
+- Refined the resting and hover fills, moved the local version and updater into the footer with matching version typography and a fictional preview offer, and revealed remote update details on hover and keyboard focus. Grouped the former top tabs under the footer gear. Joined chat roles inline, and added a blue insertion line and translucent drag image for computer sorting. Kept the task fill immediate during disclosure and used the same gap between collapsed and expanded groups. In [PR #228](https://github.com/kolotiloff/kotel/pull/228).
 
 ## 2026-11-27 — Codex (T-326, T-327)
 
 - Added a subtle resting fill for computer headers, matched computer hover to task and icon-button hover, made task-card horizontal insets equal, and used equal padding around outgoing messages. Chromium and WebKit measured the right task list before and after resizing and verified the matching hover fills.
-- Added a direct task composer, the authenticated window action and owner-side delivery. Fixture tests cover duplicate-safe start, question, answer and report locally and across the network, including the older worker's question audience. Chromium and WebKit sent a fictional task to a selected computer and model and showed the simulated reply. The feature stays in [PR #228](https://github.com/kolotiloff/agent-messenger/pull/228) for a later update.
+- Added a direct task composer, the authenticated window action and owner-side delivery. Fixture tests cover duplicate-safe start, question, answer and report locally and across the network, including the older worker's question audience. Chromium and WebKit sent a fictional task to a selected computer and model and showed the simulated reply. The feature stays in [PR #228](https://github.com/kolotiloff/kotel/pull/228) for a later update.
 
 - Restored a gear icon for Settings and made the new-task plus visible at rest.
 
@@ -973,7 +1149,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 - Started the chosen layout in the real window by emphasizing the local monitor outline without moving the label or changing the online dot. Added a loopback preview using the existing window fixtures. Chromium verified the fixture chat, the identical icon dimensions and alignment, the unchanged online dots and the right panel toggle.
 - Moved the chosen layout into the real window assets behind the preview flag. Chromium and WebKit exercised project scope, task opening across projects, gray selection, collapsible computer groups, the full task list, and the narrow layout. Widened spacing around command summaries to the section token and verified that grouped commands still expand.
 - Dragged the sidebar divider in Chromium and WebKit. Every title and subtitle kept its left edge as the extra space reduced wrapping.
-- Refined compact task spacing, moved the project picker beside the heading, and aligned the desktop browser header rows and dividers. Moved the project name before the task title in the All scope. Chromium and WebKit checked alignment, spacing, selection, project filtering and resizing on the loopback preview in [PR #228](https://github.com/kolotiloff/agent-messenger/pull/228).
+- Refined compact task spacing, moved the project picker beside the heading, and aligned the desktop browser header rows and dividers. Moved the project name before the task title in the All scope. Chromium and WebKit checked alignment, spacing, selection, project filtering and resizing on the loopback preview in [PR #228](https://github.com/kolotiloff/kotel/pull/228).
 - Made computer headers full-width disclosure buttons and removed the dividers between groups. Added independent project and computer filters in Statistics and a local-first computer picker in Agents. Kept efficiency and export beside the Statistics filters as the pane narrows.
 - Recorded the live loopback preview as the default workflow for reviewing future window changes.
 - Added space below the Projects divider, matched the trailing insets on computer and task rows, and expanded the fictional conversation with multiline messages. Matched the chat roles to the model typography.
@@ -985,8 +1161,8 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-27 — Codex (T-324 and T-325 release)
 
-- Integrated the Statistics project filter and combined task list from [PR #224](https://github.com/kolotiloff/agent-messenger/pull/224) and [PR #226](https://github.com/kolotiloff/agent-messenger/pull/226). The final source passed Chromium, WebKit and the local macOS race suite.
-- Published [1.0.11, build 114](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.11-preview.114) from `ae5ba1f757d0d1a49139f238fee284fe57dd0de3`. All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45897527560) passed. The release contains 22 files and the public upgrade route offers five signed target packages.
+- Integrated the Statistics project filter and combined task list from [PR #224](https://github.com/kolotiloff/kotel/pull/224) and [PR #226](https://github.com/kolotiloff/kotel/pull/226). The final source passed Chromium, WebKit and the local macOS race suite.
+- Published [1.0.11, build 114](https://github.com/kolotiloff/kotel/releases/tag/v1.0.11-preview.114) from `ae5ba1f757d0d1a49139f238fee284fe57dd0de3`. All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45897527560) passed. The release contains 22 files and the public upgrade route offers five signed target packages.
 
 ## 2026-11-27 — Codex (T-325 split task list)
 
@@ -999,11 +1175,11 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 ## 2026-11-26 — Codex (T-323 separated project tiles)
 
 - Replaced the split computer card's tint with two rounded tiles separated by the project picker gap. The left tile carries computer identity, and the right carries update controls and version. Chromium and WebKit exercised matching colors, stable heights, hover, independent selection, the update dialog and single-project behavior.
-- Published [1.0.10, build 113](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.10-preview.113) from `7810178550ba4caa6ba64553d4312559507ec9d1` via [PR #223](https://github.com/kolotiloff/agent-messenger/pull/223). [Release attempt 2](https://github.com/kolotiloff/agent-messenger/actions/runs/45889431263/attempts/2) passed all four jobs after attempt 1 hit the Linux race suite's time limit. The public channel provides five signed packages and 22 uploaded files.
+- Published [1.0.10, build 113](https://github.com/kolotiloff/kotel/releases/tag/v1.0.10-preview.113) from `7810178550ba4caa6ba64553d4312559507ec9d1` via [PR #223](https://github.com/kolotiloff/kotel/pull/223). [Release attempt 2](https://github.com/kolotiloff/kotel/actions/runs/45889431263/attempts/2) passed all four jobs after attempt 1 hit the Linux race suite's time limit. The public channel provides five signed packages and 22 uploaded files.
 
 ## 2026-11-26 — Codex (T-320 through T-322 release)
 
-- Published [1.0.9, build 112](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.9-preview.112) from `654ba47651e7cfa5d7ae08af2accdee5b8f73e64` via [PR #221](https://github.com/kolotiloff/agent-messenger/pull/221). All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45882901446) passed, including signed update delivery on all five supported targets. The release tag points to the checked revision and has 22 uploaded files.
+- Published [1.0.9, build 112](https://github.com/kolotiloff/kotel/releases/tag/v1.0.9-preview.112) from `654ba47651e7cfa5d7ae08af2accdee5b8f73e64` via [PR #221](https://github.com/kolotiloff/kotel/pull/221). All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45882901446) passed, including signed update delivery on all five supported targets. The release tag points to the checked revision and has 22 uploaded files.
 
 ## 2026-11-26 — Codex (T-321 coordinator label and T-322 update wait)
 
@@ -1011,7 +1187,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-26 — Codex (T-319 release)
 
-- Published [1.0.8, build 111](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.8-preview.111) from `43535577935cab08cde7c07452b5ca111ff9731f` via [PR #220](https://github.com/kolotiloff/agent-messenger/pull/220). All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45875009911) passed, including delivery of signed updates on all five supported targets. The public release tag matches the checked revision and contains 22 uploaded files.
+- Published [1.0.8, build 111](https://github.com/kolotiloff/kotel/releases/tag/v1.0.8-preview.111) from `43535577935cab08cde7c07452b5ca111ff9731f` via [PR #220](https://github.com/kolotiloff/kotel/pull/220). All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45875009911) passed, including delivery of signed updates on all five supported targets. The public release tag matches the checked revision and contains 22 uploaded files.
 
 ## 2026-11-26 — Codex (T-320 split sidebar hover)
 
@@ -1023,7 +1199,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-26 — Codex (T-317–T-318 release)
 
-- Published [1.0.7, build 110](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.7-preview.110) from `c71dffead7df31e42dcd28517dc59f2348a07f32` with [PR #217](https://github.com/kolotiloff/agent-messenger/pull/217) and [PR #218](https://github.com/kolotiloff/agent-messenger/pull/218). All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45869548677) passed, including the public upgrade path from 0.99 for all five targets. The latest tag points to the checked revision and has 22 uploaded files.
+- Published [1.0.7, build 110](https://github.com/kolotiloff/kotel/releases/tag/v1.0.7-preview.110) from `c71dffead7df31e42dcd28517dc59f2348a07f32` with [PR #217](https://github.com/kolotiloff/kotel/pull/217) and [PR #218](https://github.com/kolotiloff/kotel/pull/218). All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45869548677) passed, including the public upgrade path from 0.99 for all five targets. The latest tag points to the checked revision and has 22 uploaded files.
 
 ## 2026-11-26 — Codex (T-318 project computer selection)
 
@@ -1035,7 +1211,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-26 — Codex (T-314–T-316 release)
 
-- Published [1.0.6, build 109](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.6-preview.109) from `829a0567fc5bee4c965c354d2104e8872de2f178` via [PR #215](https://github.com/kolotiloff/agent-messenger/pull/215) after the [eight client checks](https://github.com/kolotiloff/agent-messenger/actions/runs/45841685798) passed. The [four release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45848162519) verified the public upgrade route on five platforms.
+- Published [1.0.6, build 109](https://github.com/kolotiloff/kotel/releases/tag/v1.0.6-preview.109) from `829a0567fc5bee4c965c354d2104e8872de2f178` via [PR #215](https://github.com/kolotiloff/kotel/pull/215) after the [eight client checks](https://github.com/kolotiloff/kotel/actions/runs/45841685798) passed. The [four release jobs](https://github.com/kolotiloff/kotel/actions/runs/45848162519) verified the public upgrade route on five platforms.
 - The published 1.0.5 Mac client found and downloaded 1.0.6. The isolated desktop upgrade retained both projects and reproduced their separate and combined totals and exports. Both project databases passed integrity checks.
 
 ## 2026-11-26 — Codex (T-314–T-316 integration)
@@ -1057,7 +1233,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-26 — Codex (T-309–T-313 release)
 
-- Merged [PR #210](https://github.com/kolotiloff/agent-messenger/pull/210) with a source tree identical to the verified PR head. Published [1.0.5, build 108](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.5-preview.108) from `4c3c685df2d9e3aa2502deb858b6343c6452294e`. All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45711532504) passed, including the signed public update channel on five targets.
+- Merged [PR #210](https://github.com/kolotiloff/kotel/pull/210) with a source tree identical to the verified PR head. Published [1.0.5, build 108](https://github.com/kolotiloff/kotel/releases/tag/v1.0.5-preview.108) from `4c3c685df2d9e3aa2502deb858b6343c6452294e`. All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45711532504) passed, including the signed public update channel on five targets.
 - The published Apple Silicon 1.0.4 client found and downloaded the signed 1.0.5 package. The desktop bridge restarted the isolated background client with the published binary and preserved two projects' history and usage. Project-specific JSON exports, reopening the window and integrity checks passed.
 
 ## 2026-11-26 — Codex (T-311 export verification)
@@ -1071,27 +1247,27 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 ## 2026-11-25 — Codex (T-313 task counts and update preflight)
 
 - Show the group task count on the same baseline and in the same type as the model, using the existing localized task count. Chromium and WebKit fixtures verify the label, spacing, and disclosure.
-- A signed copy of the published 1.0.4 binary created two isolated projects. The local build 108 restarted that background client from the desktop bridge, preserved legacy task history and usage, reopened the window, and exported each project separately. Both project databases passed SQLite integrity checks. This exercised the client handoff only, without a public 1.0.5 update or a real workspace. [PR #209](https://github.com/kolotiloff/agent-messenger/pull/209).
+- A signed copy of the published 1.0.4 binary created two isolated projects. The local build 108 restarted that background client from the desktop bridge, preserved legacy task history and usage, reopened the window, and exported each project separately. Both project databases passed SQLite integrity checks. This exercised the client handoff only, without a public 1.0.5 update or a real workspace. [PR #209](https://github.com/kolotiloff/kotel/pull/209).
 
 ## 2026-11-25 — Codex (T-313 statistics toolbar)
 
-- Kept period, agent and model filters together on the left. Added right-aligned chart and upward export icon buttons with tooltips and keyboard labels. Used the same vertical spacing on both sides of the tab divider and balanced the rules between efficiency groups. [PR #209](https://github.com/kolotiloff/agent-messenger/pull/209).
+- Kept period, agent and model filters together on the left. Added right-aligned chart and upward export icon buttons with tooltips and keyboard labels. Used the same vertical spacing on both sides of the tab divider and balanced the rules between efficiency groups. [PR #209](https://github.com/kolotiloff/kotel/pull/209).
 
 ## 2026-11-25 — Codex (T-313 expanded efficiency panel)
 
-- Applied the outgoing message background, radius and padding to the expanded model details. Group headings and summary rows retain their plain surface. [PR #209](https://github.com/kolotiloff/agent-messenger/pull/209).
+- Applied the outgoing message background, radius and padding to the expanded model details. Group headings and summary rows retain their plain surface. [PR #209](https://github.com/kolotiloff/kotel/pull/209).
 
 ## 2026-11-25 — Codex (T-313 efficiency presentation)
 
-- Show exact fractions on hover or keyboard focus. Use a single background, rules between groups and an indented breakdown. Chromium and WebKit fixtures cover both ways of revealing the counts. [PR #209](https://github.com/kolotiloff/agent-messenger/pull/209).
+- Show exact fractions on hover or keyboard focus. Use a single background, rules between groups and an indented breakdown. Chromium and WebKit fixtures cover both ways of revealing the counts. [PR #209](https://github.com/kolotiloff/kotel/pull/209).
 
 ## 2026-11-25 — Codex (T-313 efficiency details)
 
-- Renamed the control to Efficiency. Added rounded acceptance percentages and kept the exact fractions beside them. Moved the disclosure arrow before the model and aligned the detailed numbers in a table with a plain description of the 90% threshold. [PR #209](https://github.com/kolotiloff/agent-messenger/pull/209).
+- Renamed the control to Efficiency. Added rounded acceptance percentages and kept the exact fractions beside them. Moved the disclosure arrow before the model and aligned the detailed numbers in a table with a plain description of the 90% threshold. [PR #209](https://github.com/kolotiloff/kotel/pull/209).
 
 ## 2026-11-25 — Codex (T-313 comparison layout)
 
-- Renamed the control to Model comparison and separated the summary from row details. The initial table has acceptance counts and medians. Group headings identify comparable work. Chromium and WebKit fixtures verified row disclosure and filter behavior. [PR #209](https://github.com/kolotiloff/agent-messenger/pull/209).
+- Renamed the control to Model comparison and separated the summary from row details. The initial table has acceptance counts and medians. Group headings identify comparable work. Chromium and WebKit fixtures verified row disclosure and filter behavior. [PR #209](https://github.com/kolotiloff/kotel/pull/209).
 
 ## 2026-11-25 — Codex (T-312 and T-313)
 
@@ -1107,20 +1283,20 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-25 — Codex (T-310)
 
-- Implemented the approved expanded computer row. Running rows show the agent name, followed by the model when reported, then a comma and gray elapsed time. The window fixture covers missing model data, a model arriving while the group is open, and the inline timer. [PR #207](https://github.com/kolotiloff/agent-messenger/pull/207).
+- Implemented the approved expanded computer row. Running rows show the agent name, followed by the model when reported, then a comma and gray elapsed time. The window fixture covers missing model data, a model arriving while the group is open, and the inline timer. [PR #207](https://github.com/kolotiloff/kotel/pull/207).
 
 ## 2026-11-25 — Codex (1.0.4 release, T-304, T-306–T-308)
 
-- Combined [PR #202](https://github.com/kolotiloff/agent-messenger/pull/202) and [PR #204](https://github.com/kolotiloff/agent-messenger/pull/204). The full Go check and all six window fixture scripts passed on the integrated source in Chromium and WebKit.
-- Published [1.0.4, build 107](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.4-preview.107) from `4822cfd` with 22 assets. All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45626722653) passed, including the signed upgrade check on all five targets.
+- Combined [PR #202](https://github.com/kolotiloff/kotel/pull/202) and [PR #204](https://github.com/kolotiloff/kotel/pull/204). The full Go check and all six window fixture scripts passed on the integrated source in Chromium and WebKit.
+- Published [1.0.4, build 107](https://github.com/kolotiloff/kotel/releases/tag/v1.0.4-preview.107) from `4822cfd` with 22 assets. All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45626722653) passed, including the signed upgrade check on all five targets.
 
 ## 2026-11-25 — Codex (T-308)
 
-- Separated authenticated contact from agent report freshness on the broker and in the window. Kept presence reads independent of other SQLite writers. A current worker report takes precedence over a queued launch in the task views for that executor and task ID. [PR #204](https://github.com/kolotiloff/agent-messenger/pull/204).
+- Separated authenticated contact from agent report freshness on the broker and in the window. Kept presence reads independent of other SQLite writers. A current worker report takes precedence over a queued launch in the task views for that executor and task ID. [PR #204](https://github.com/kolotiloff/kotel/pull/204).
 
 ## 2026-11-25 — Codex (T-307)
 
-- Aligned computer names and roles on a shared baseline, and centered the version and icon viewports. Matched the monitor, role and update glyph sizes. The browser fixtures cover alignment, online and offline markers, and updates on local and remote cards. [PR #202](https://github.com/kolotiloff/agent-messenger/pull/202).
+- Aligned computer names and roles on a shared baseline, and centered the version and icon viewports. Matched the monitor, role and update glyph sizes. The browser fixtures cover alignment, online and offline markers, and updates on local and remote cards. [PR #202](https://github.com/kolotiloff/kotel/pull/202).
 
 ## 2026-11-25 — Codex (T-306)
 
@@ -1132,8 +1308,8 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-25 — Codex (1.0.3 release, T-296–T-299 and T-301–T-303)
 
-- Merged the seven fixes in [PR #200](https://github.com/kolotiloff/agent-messenger/pull/200) as `bb9afce`. All eight [client jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45570210886) passed, including the final task stop fixture in Chromium and WebKit.
-- Published [1.0.3, build 106](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.3-preview.106) with 22 assets. All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45572340945) passed. Independently verified the public upgrade route, signatures, archive hashes and source revision for macOS ARM64 and both architectures of Windows and Linux.
+- Merged the seven fixes in [PR #200](https://github.com/kolotiloff/kotel/pull/200) as `bb9afce`. All eight [client jobs](https://github.com/kolotiloff/kotel/actions/runs/45570210886) passed, including the final task stop fixture in Chromium and WebKit.
+- Published [1.0.3, build 106](https://github.com/kolotiloff/kotel/releases/tag/v1.0.3-preview.106) with 22 assets. All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45572340945) passed. Independently verified the public upgrade route, signatures, archive hashes and source revision for macOS ARM64 and both architectures of Windows and Linux.
 
 ## 2026-11-25 — Codex (T-303)
 
@@ -1164,25 +1340,25 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-25 — Codex (1.0.2 release, T-290–T-295)
 
-- Merged [PR #198](https://github.com/kolotiloff/agent-messenger/pull/198) as `41dc97c` after all required checks passed. All eight [client jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45519001699) completed successfully. The release also incorporates the verified 1.0.1 record from #197.
-- Published [1.0.2, build 105](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.2-preview.105) with 22 assets. All five signed public update targets passed independent verification. The [post-publication job](https://github.com/kolotiloff/agent-messenger/actions/runs/45521441937/attempts/2) passed on its own retry after a GitHub API rate limit.
+- Merged [PR #198](https://github.com/kolotiloff/kotel/pull/198) as `41dc97c` after all required checks passed. All eight [client jobs](https://github.com/kolotiloff/kotel/actions/runs/45519001699) completed successfully. The release also incorporates the verified 1.0.1 record from #197.
+- Published [1.0.2, build 105](https://github.com/kolotiloff/kotel/releases/tag/v1.0.2-preview.105) with 22 assets. All five signed public update targets passed independent verification. The [post-publication job](https://github.com/kolotiloff/kotel/actions/runs/45521441937/attempts/2) passed on its own retry after a GitHub API rate limit.
 
 ## 2026-11-25 — Codex (T-292)
 
-- Implemented the approved red offline cross. The cross and online dot share an 8 by 8 px footprint and position. The gap to the computer name follows the approved mockup. [PR #198](https://github.com/kolotiloff/agent-messenger/pull/198).
+- Implemented the approved red offline cross. The cross and online dot share an 8 by 8 px footprint and position. The gap to the computer name follows the approved mockup. [PR #198](https://github.com/kolotiloff/kotel/pull/198).
 
 ## 2026-11-25 — Codex (T-295)
 
-- Reviewed window tooltip wording. Gave the cancel-update control a short action label and exposed its status separately. Normalized update, server and task hover text in both dictionaries. [PR #198](https://github.com/kolotiloff/agent-messenger/pull/198).
+- Reviewed window tooltip wording. Gave the cancel-update control a short action label and exposed its status separately. Normalized update, server and task hover text in both dictionaries. [PR #198](https://github.com/kolotiloff/kotel/pull/198).
 
 ## 2026-11-25 — Codex (T-290, T-291)
 
 - Added Codex command observations and a project-scoped advisory for unexplained silence. Kept the existing completed-turn exit warning. Added Stop the task to eligible rows with the composer stop guard.
-- Used the download arrow with tray in the local and remote update controls. [PR #198](https://github.com/kolotiloff/agent-messenger/pull/198).
+- Used the download arrow with tray in the local and remote update controls. [PR #198](https://github.com/kolotiloff/kotel/pull/198).
 
 ## 2026-11-25 — Codex (1.0.1 release)
 
-- Published [1.0.1, build 104](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.1-preview.104) from `f2f6f4c` after all eight [main checks](https://github.com/kolotiloff/agent-messenger/actions/runs/45497895256/attempts/2) passed. The first Linux run with Go 1.22 timed out waiting for the command socket in four fixture tests. The targeted retry passed on the same revision. All four [release jobs](https://github.com/kolotiloff/agent-messenger/actions/runs/45504161598) passed, including signed upgrade verification for all five targets. Verified 22 uploaded release assets.
+- Published [1.0.1, build 104](https://github.com/kolotiloff/kotel/releases/tag/v1.0.1-preview.104) from `f2f6f4c` after all eight [main checks](https://github.com/kolotiloff/kotel/actions/runs/45497895256/attempts/2) passed. The first Linux run with Go 1.22 timed out waiting for the command socket in four fixture tests. The targeted retry passed on the same revision. All four [release jobs](https://github.com/kolotiloff/kotel/actions/runs/45504161598) passed, including signed upgrade verification for all five targets. Verified 22 uploaded release assets.
 
 ## 2026-11-25 — Codex (T-291)
 
@@ -1199,7 +1375,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 ## 2026-11-25 — Codex (T-292, T-293, T-294)
 
 - Refined computer cards in both themes and changed the Mac menu bar click behavior. Verified the cards in Chromium and WebKit and built the native Mac application. Live menu bar clicks remain unverified.
-- Updated [PR #198](https://github.com/kolotiloff/agent-messenger/pull/198) with a larger green dot at the lower right of the monitor, a wider gap before the name, and muted names with crossed monitors for offline computers.
+- Updated [PR #198](https://github.com/kolotiloff/kotel/pull/198) with a larger green dot at the lower right of the monitor, a wider gap before the name, and muted names with crossed monitors for offline computers.
 - Added a pending update cancellation indicator with redraw, reopening and lost response coverage. A three-computer fixture checks repeated submission and receiver confirmation. Branch `codex/t292-computer-card-headers`.
 
 ## 2026-11-25 — Codex (T-285)
@@ -1214,7 +1390,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-24 — Codex (T-283, T-284, T-286)
 
-- Published [1.0](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.0-preview.103) with 22 assets. All four jobs in the [release workflow](https://github.com/kolotiloff/agent-messenger/actions/runs/45459724676) passed. The shipping 0.99 and 0.101 Mac programs each found and downloaded signed build 103 from the public list. The owner’s Mac staged it without an installation or restart.
+- Published [1.0](https://github.com/kolotiloff/kotel/releases/tag/v1.0.0-preview.103) with 22 assets. All four jobs in the [release workflow](https://github.com/kolotiloff/kotel/actions/runs/45459724676) passed. The shipping 0.99 and 0.101 Mac programs each found and downloaded signed build 103 from the public list. The owner’s Mac staged it without an installation or restart.
 - After the release, marked the local computer with a thin neutral stripe independent of selection and online state. WebKit computer switching and control checks passed, including light and dark at 600 and 1100 pixels. Added T-285 for the planned task section.
 
 ## 2026-11-24 — Codex (T-288)
@@ -1237,13 +1413,13 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 ## 2026-11-24 — Codex (T-282)
 
 - Reproduced the false current-version result from the installed 0.99 binary. The GitHub response listed builds 99, 98, and 100 in that order. Select by numeric preview build and require a signed version matching its tag. The updater race tests passed, and the patched 0.99 test binary found the real signed 0.100 in a separate home directory. Also verified the signature on the direct Mac download. The published 0.100 binaries predate this updater fix.
-- Published [0.101](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.101) from `e84576b`. GitHub cancelled the signing job before it received an ARM runner; the [second attempt](https://github.com/kolotiloff/agent-messenger/actions/runs/45437843015/attempts/2) succeeded. Verified 22 uploaded assets and all five update sets (signatures, hashes, sizes and source revision). The live response put builds 99 and 98 before 101. The original 0.99 check still reported itself current, and the patched test binary found 0.101. No live upgrade was performed.
+- Published [0.101](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.101) from `e84576b`. GitHub cancelled the signing job before it received an ARM runner; the [second attempt](https://github.com/kolotiloff/kotel/actions/runs/45437843015/attempts/2) succeeded. Verified 22 uploaded assets and all five update sets (signatures, hashes, sizes and source revision). The live response put builds 99 and 98 before 101. The original 0.99 check still reported itself current, and the patched test binary found 0.101. No live upgrade was performed.
 
 ## 2026-11-24 — Codex (T-280)
 
 - Confirmed the affected computer still reported 0.99 and a machine-wide queued update. Added safe version reconciliation and a coordinator cancellation tied to the queued request ID. Verified the two-computer and split-store scenarios with fixture data.
 - `scripts/check.sh` and cross-build checks passed locally. Recorded T-281 for a future release, covering every provider in the computer sidebar.
-- Published [0.100](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.100) from `8ca1dfe` in [workflow 45428605429](https://github.com/kolotiloff/agent-messenger/actions/runs/45428605429). Verified the Latest designation, all 22 uploaded assets, and all five signed update sets (signatures, revision, hashes, sizes). No live update was performed.
+- Published [0.100](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.100) from `8ca1dfe` in [workflow 45428605429](https://github.com/kolotiloff/kotel/actions/runs/45428605429). Verified the Latest designation, all 22 uploaded assets, and all five signed update sets (signatures, revision, hashes, sizes). No live update was performed.
 
 ## 2026-11-24 — Claude Code (T-278, T-279)
 
@@ -1251,7 +1427,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-24 — Claude Code (0.98 release)
 
-- Published [0.98](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.98) from `1fac081` with T-268 to T-277. Verified 22 assets and all five signed update sets (signature, version, source SHA, archive hash and length). Before the merge, the WebKit window checks on PR #183 failed four times on test-environment issues, fixed in the test scripts only: the picture fixture now serves PNG and lets `blob:` loads through, the settings read is awaited from before the click, the action group is reopened after a lost click, and cancelled requests while the switch check leaves the page are expected. No installed-app or VPS upgrade was performed.
+- Published [0.98](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.98) from `1fac081` with T-268 to T-277. Verified 22 assets and all five signed update sets (signature, version, source SHA, archive hash and length). Before the merge, the WebKit window checks on PR #183 failed four times on test-environment issues, fixed in the test scripts only: the picture fixture now serves PNG and lets `blob:` loads through, the settings read is awaited from before the click, the action group is reopened after a lost click, and cancelled requests while the switch check leaves the page are expected. No installed-app or VPS upgrade was performed.
 
 ## 2026-11-24 — Claude Code (T-277)
 
@@ -1267,7 +1443,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-23 — Claude Code (0.97 release)
 
-- Published [0.97](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.97) from `5de88fc` with T-264 to T-267. Verified 22 assets and all five signed update sets (signature, version, source SHA, archive hash and length). The owner moved the picture viewer (T-268) to the next release. No installed-app or VPS upgrade was performed.
+- Published [0.97](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.97) from `5de88fc` with T-264 to T-267. Verified 22 assets and all five signed update sets (signature, version, source SHA, archive hash and length). The owner moved the picture viewer (T-268) to the next release. No installed-app or VPS upgrade was performed.
 
 ## 2026-11-23 — Claude Code (T-264, CI of PR #182)
 
@@ -1291,7 +1467,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-23 — Codex (0.96 release)
 
-- Published [0.96](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.96) from `b28a5cb` with T-262 and T-263. Verified all five signed update sets, 22 assets, the release tag and the VPS installer syntax. The Linux test timeout and signing runner queue required two separate job retries. No installed-app or VPS upgrade was performed.
+- Published [0.96](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.96) from `b28a5cb` with T-262 and T-263. Verified all five signed update sets, 22 assets, the release tag and the VPS installer syntax. The Linux test timeout and signing runner queue required two separate job retries. No installed-app or VPS upgrade was performed.
 
 ## 2026-11-23 — Codex (T-263)
 
@@ -1308,7 +1484,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-22 — Codex (0.94 release)
 
-- Published [0.94](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.94) from `d0e3a4e` and verified the five signed update sets. Corrected the browser regression test to read computed padding and color inside the page before returning simple values. Both browsers passed.
+- Published [0.94](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.94) from `d0e3a4e` and verified the five signed update sets. Corrected the browser regression test to read computed padding and color inside the page before returning simple values. Both browsers passed.
 
 ## 2026-11-22 — Codex (0.94 candidate)
 
@@ -1341,7 +1517,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-22 — Codex (T-241 to T-245)
 
-- Published [0.93](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.93) from `efd0e83` and verified the five manifest signatures and archive digests.
+- Published [0.93](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.93) from `efd0e83` and verified the five manifest signatures and archive digests.
 
 ## 2026-11-22 — Codex (T-245)
 
@@ -1363,7 +1539,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-21 — Codex (T-237 to T-239)
 
-- Published [0.92](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.92) from `644d7b8` and verified the five manifest signatures and archive digests.
+- Published [0.92](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.92) from `644d7b8` and verified the five manifest signatures and archive digests.
 
 ## 2026-11-20 — Codex (T-239)
 
@@ -1379,7 +1555,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-20 — Codex (T-235 and T-236)
 
-- Published [0.91](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.91) from `e49c54f` and verified all five signed update manifests and archives.
+- Published [0.91](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.91) from `e49c54f` and verified all five signed update manifests and archives.
 
 ## 2026-11-20 — Codex (T-236)
 
@@ -1392,11 +1568,11 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 ## 2026-11-20 — Codex (T-234)
 
 - Made the sidebar agent rows and task card text the same size. Put the muted running duration after a comma, with no background.
-- Published [0.90](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.90) from `cd92102` and verified all five signed update manifests and archives.
+- Published [0.90](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.90) from `cd92102` and verified all five signed update manifests and archives.
 
 ## 2026-11-20 — Codex (T-229 to T-233)
 
-- Published [0.89](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.89) from `8ff9acc` and verified all five signed update manifests and archives.
+- Published [0.89](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.89) from `8ff9acc` and verified all five signed update manifests and archives.
 
 ## 2026-11-20 — Codex (T-233)
 
@@ -1408,7 +1584,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-20 — Codex (T-231)
 
-- Aligned the task header and known sidebar activity with the list, and updated running durations even with no new messages. The Chromium fixture passed with an older conversation response and stale remote presence. Included in [PR #147](https://github.com/kolotiloff/agent-messenger/pull/147).
+- Aligned the task header and known sidebar activity with the list, and updated running durations even with no new messages. The Chromium fixture passed with an older conversation response and stale remote presence. Included in [PR #147](https://github.com/kolotiloff/kotel/pull/147).
 
 ## 2026-11-20 — Codex (T-230)
 
@@ -1421,12 +1597,12 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 ## 2026-11-20 — Codex (T-226 to T-228)
 
 - Combined the command group status, on-demand agent versions and separate amber update arrow for 0.88.
-- Published [0.88](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.88) from `d81bbc4` and verified all five signed manifests.
+- Published [0.88](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.88) from `d81bbc4` and verified all five signed manifests.
 
 ## 2026-11-20 — Codex (T-223 to T-225)
 
 - Combined session timestamps, queued owner notes for remote workers and readable action labels for 0.87. Unified the window fixture so it exercises all three changes together.
-- Published [0.87](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.87) from `7fd6c19` and verified all five signed manifests.
+- Published [0.87](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.87) from `7fd6c19` and verified all five signed manifests.
 
 ## 2026-11-19 — Codex (T-222)
 
@@ -1434,7 +1610,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-19 — Codex (T-215–T-221 release)
 
-- Published [0.86](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.86) from `55e31e2b54d01cad088c2675786b1f1879e81b82` in [run 44499053023](https://github.com/kolotiloff/agent-messenger/actions/runs/44499053023). GitHub uploaded all 22 assets. Verified the five update manifests against the app’s public key and matched their revisions and archive sizes.
+- Published [0.86](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.86) from `55e31e2b54d01cad088c2675786b1f1879e81b82` in [run 44499053023](https://github.com/kolotiloff/kotel/actions/runs/44499053023). GitHub uploaded all 22 assets. Verified the five update manifests against the app’s public key and matched their revisions and archive sizes.
 
 ## 2026-11-19 — Codex (T-220, T-221)
 
@@ -1446,7 +1622,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-19 — Codex (T-218)
 
-- Moved the connected server card action beside the connection details. Added it to [PR #132](https://github.com/kolotiloff/agent-messenger/pull/132) for the 0.86 preview requested by the owner.
+- Moved the connected server card action beside the connection details. Added it to [PR #132](https://github.com/kolotiloff/kotel/pull/132) for the 0.86 preview requested by the owner.
 
 ## 2026-11-19 — Codex (T-215–T-217)
 
@@ -1462,18 +1638,18 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 - T-207: connecting an agent stored the file its command link pointed at, so the Mac kept the old Codex after `codex update`; the link is now stored, and old rows switch to a known link that still points at the stored file. T-214: statistics default to the latest tasks; no repeated heading. Q-030 asked again (needed for T-205).
 - T-204, T-203 and T-210 fixed on the branch (stale update flag on the coordinator; stall limit instead of a total limit for update downloads; long op id of a window answer over the network). T-213 done on the branch: `update-find`; the Mac only looks in the background and downloads on the button.
 - Read the Mac feedback export of 11-18 (50 remarks; new since 11-16: nine). Recorded T-204 to T-212; the worker Claude percent remark joins T-191. The Mac could not fetch 0.84 on a 33 KB/s link: T-203.
-- Released [0.84](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.84) from `5d04fd6` via PR #129 (release run 44349253768, third attempt: the first two got no Mac runner); 22 assets, five update feeds and the Linux x64 checksum checked.
+- Released [0.84](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.84) from `5d04fd6` via PR #129 (release run 44349253768, third attempt: the first two got no Mac runner); 22 assets, five update feeds and the Linux x64 checksum checked.
 - T-202: task rows show the model after the status; the computer name stays (owner's choice).
 - T-201: statistics by agent and model; the model counts only tasks known here, since other computers report per agent.
 - T-200: the owner's Mac listed its paused agents in the left panel; this computer's card now leaves them out like the other computers do.
-- Released [0.83](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.83) from `1ab2415` via PR #127 (release run 44332389459); 22 assets, five update feeds and the Linux x64 checksum checked.
+- Released [0.83](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.83) from `1ab2415` via PR #127 (release run 44332389459); 22 assets, five update feeds and the Linux x64 checksum checked.
 - Owner asked to do the nearest tasks too: T-197 statistics sort, T-184 tray (Windows, Linux, Mac), T-199 Mac update dialog (Sparkle user driver). Linux tray tried under Xvfb with stalonetray.
 - Checked the 0.82 release (run, 22 assets). Owner asked for one layout of the computer cards: dot before the name, version top right, update bottom right, also for this computer. Done on `claude/eager-volta-6sbjsa`; checked in Chromium with fictional data.
 
 ## 2026-11-18 — Codex (T-192, T-193, T-195, T-196)
 
 - Prepared the next preview: GPT-6.2 Codex starter models including Sol Low, one model list per provider on the coordinator computer, project menu stability and early worker presence.
-- The owner chose central lists instead of a remote settings command. Released [0.82](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.82) from `f1f5c6132a4b24f4792791b3c8a5969d6ee1d420`, [run](https://github.com/kolotiloff/agent-messenger/actions/runs/44295419912). All 22 published assets checked including five signed updates. Full local, browser and [PR CI](https://github.com/kolotiloff/agent-messenger/actions/runs/44293474608) checks passed.
+- The owner chose central lists instead of a remote settings command. Released [0.82](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.82) from `f1f5c6132a4b24f4792791b3c8a5969d6ee1d420`, [run](https://github.com/kolotiloff/kotel/actions/runs/44295419912). All 22 published assets checked including five signed updates. Full local, browser and [PR CI](https://github.com/kolotiloff/kotel/actions/runs/44293474608) checks passed.
 
 ## 2026-11-17 — Claude Code (T-194)
 
@@ -1543,7 +1719,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-14 — Codex (T-168–T-171 release 0.72)
 
-- Released [0.72](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.72), source `f3bd2d45e9f18890419e09996bb7a97bb3b009bd`, [run](https://github.com/kolotiloff/agent-messenger/actions/runs/43600787465). PR #105 and PR #106 checks passed; exact checked #106 head `baf18d23021164c4babc4b96f381c1a15a5f6543`.
+- Released [0.72](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.72), source `f3bd2d45e9f18890419e09996bb7a97bb3b009bd`, [run](https://github.com/kolotiloff/kotel/actions/runs/43600787465). PR #105 and PR #106 checks passed; exact checked #106 head `baf18d23021164c4babc4b96f381c1a15a5f6543`.
 - Verified all 21 public assets and five signed manifests/archives, revision, version/build, sizes and checksums. No installation on the owner's computers, real model, installer or account login was run.
 - Includes explicit install recovery, Cursor sidebar names, first-login profile validation and current worker model/effort choices. Custom lists and recorded tasks stay unchanged. Windows account acceptance remains with the owner.
 
@@ -1566,8 +1742,8 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 
 ## 2026-11-14 — Codex (T-153/T-163–T-167 release 0.71)
 
-- Owner explicitly requested the combined release. Merged [PR #103](https://github.com/kolotiloff/agent-messenger/pull/103), exact checked head `14212a16d4e5a47ccfc7f0680eb6c8aa46f0bf25`, at `daae5642bf80fc6193a05fa143678ecf0bcca1cc` after mandatory checks passed.
-- [Release 0.71](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.71) published through [run 43591866974](https://github.com/kolotiloff/agent-messenger/actions/runs/43591866974); all 21 public assets, five signed update feeds/archives and checksums verified. Local full race/cross-build/browser checks and PR CI passed. Real clean-machine installation, login and two-Windows-machine LAN acceptance remain outstanding.
+- Owner explicitly requested the combined release. Merged [PR #103](https://github.com/kolotiloff/kotel/pull/103), exact checked head `14212a16d4e5a47ccfc7f0680eb6c8aa46f0bf25`, at `daae5642bf80fc6193a05fa143678ecf0bcca1cc` after mandatory checks passed.
+- [Release 0.71](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.71) published through [run 43591866974](https://github.com/kolotiloff/kotel/actions/runs/43591866974); all 21 public assets, five signed update feeds/archives and checksums verified. Local full race/cross-build/browser checks and PR CI passed. Real clean-machine installation, login and two-Windows-machine LAN acceptance remain outstanding.
 - Inspected the reported Cursor connection read-only: the project's messenger source was Disabled in Cursor, although its configuration and executable existed. Showed the owner the Enable switch; no working-chat test, permission change or real model call. Release record on `codex/t153-t167-release-71`.
 
 ## 2026-11-14 — Codex (T-153/T-165/T-166/T-167 combined follow-up)
@@ -1585,7 +1761,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 ## 2026-11-14 — Codex (T-154/T-161/T-162 release 0.70)
 
 - Owner explicitly requested publication. Merged PR #101 at `4b7c687eda006e5556536fd18ddbb35d9bcd2670` after required CI checks passed (the informational Windows suite was still running).
-- Published [0.70](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.70) through [release run 43584251128](https://github.com/kolotiloff/agent-messenger/actions/runs/43584251128). All 21 public assets, five signed update feeds/archive signatures, source revision and checksums verified. Full PR CI and another local `scripts/check.sh` passed. No owner installation or real-model acceptance; T-161/T-162 retain those checks. Release record branch: `codex/t154-t161-t162-release-70`.
+- Published [0.70](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.70) through [release run 43584251128](https://github.com/kolotiloff/kotel/actions/runs/43584251128). All 21 public assets, five signed update feeds/archive signatures, source revision and checksums verified. Full PR CI and another local `scripts/check.sh` passed. No owner installation or real-model acceptance; T-161/T-162 retain those checks. Release record branch: `codex/t154-t161-t162-release-70`.
 
 ## 2026-11-14 — Codex (T-154 cards, T-161 waiting, T-162 Cursor coordinator)
 
@@ -2096,7 +2272,7 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 - T-024: task core (projects, folders, tasks, runs, worker tools, verification, events). T-025: coordinator MCP with `wait`. T-026: worker profile and trust check.
 - Real Codex 0.155.1 and Claude Code 2.1.319 ran the worker path against local fake model APIs. Found that Claude 2.1.319 defers MCP tools behind ToolSearch (Q-010).
 - T-029: the new window from the approved mockup, checked in headless Chromium. Q-009 (how the window allows task launches) and D-027 recorded.
-- All on `claude/task-core-night`, [PR #36](https://github.com/kolotiloff/agent-messenger/pull/36). Next: T-027 on the Mac.
+- All on `claude/task-core-night`, [PR #36](https://github.com/kolotiloff/kotel/pull/36). Next: T-027 on the Mac.
 
 ## 2026-11-06 — Claude Code with the owner (window direction)
 
@@ -2153,52 +2329,52 @@ Matched the Archive header and filter insets to Projects, aligned the header row
 ## 2026-11-06 — Claude Code (T-004 on the Mac)
 
 - Released preview.21 from CI. The owner updated, logged in to a separate Codex profile and created a Codex session from the window. Real Codex answered both messages, with both turns verified.
-- Found and fixed: the Codex setup from the window did not resume the paused queue. [PR #33](https://github.com/kolotiloff/agent-messenger/pull/33).
+- Found and fixed: the Codex setup from the window did not resume the paused queue. [PR #33](https://github.com/kolotiloff/kotel/pull/33).
 
 ## 2026-11-06 — Claude Code (releases from CI, T-006)
 
-- The owner added the `SPARKLE_ED_PRIVATE_KEY` secret. Merged [PR #31](https://github.com/kolotiloff/agent-messenger/pull/31) and started the first CI release, preview.20.
-- T-006: a Codex session can be created from the window in one confirmed step. [PR #32](https://github.com/kolotiloff/agent-messenger/pull/32).
+- The owner added the `SPARKLE_ED_PRIVATE_KEY` secret. Merged [PR #31](https://github.com/kolotiloff/kotel/pull/31) and started the first CI release, preview.20.
+- T-006: a Codex session can be created from the window in one confirmed step. [PR #32](https://github.com/kolotiloff/kotel/pull/32).
 
 ## 2026-11-06 — Claude Code (incident: app would not open after reboot)
 
 - preview.19 window failed with "environment must be an existing directory". The reservations pointed to `/private/tmp/am-claude-nee2aviw`, which macOS had deleted on reboot. The owner verified the evidence and moved the registry aside; the window works again with empty history.
-- Added `recover-missing-root`, the window's refusal of temporary data directories, and a rule against `/tmp` data directories in acceptance runs. Fixed a CI race in the test helper that waited for the control socket. All of this is in [PR #31](https://github.com/kolotiloff/agent-messenger/pull/31).
+- Added `recover-missing-root`, the window's refusal of temporary data directories, and a rule against `/tmp` data directories in acceptance runs. Fixed a CI race in the test helper that waited for the control socket. All of this is in [PR #31](https://github.com/kolotiloff/kotel/pull/31).
 
 ## 2026-11-06 — Claude Code (T-008)
 
-- Persistent Claude streams now run in their own goroutines; the main loop no longer blocks on one. `current` became a job map, `stop-job` and shutdown stop every stream, and the limit is 4 concurrent streams. Test: two sessions, two processes, two turns each. [PR #31](https://github.com/kolotiloff/agent-messenger/pull/31).
+- Persistent Claude streams now run in their own goroutines; the main loop no longer blocks on one. `current` became a job map, `stop-job` and shutdown stop every stream, and the limit is 4 concurrent streams. Test: two sessions, two processes, two turns each. [PR #31](https://github.com/kolotiloff/kotel/pull/31).
 
 ## 2026-11-06 — Claude Code (T-003)
 
 - Found on real Codex 0.155.1 that `config/read` returns config keys in a different order on every call. Fingerprints are now taken over canonical JSON. Without this, every re-check would have refused the turn.
-- The config is re-checked before every turn; a mismatch returns the unsent message to the queue. Added a schema version with refusal of newer databases. [PR #30](https://github.com/kolotiloff/agent-messenger/pull/30).
+- The config is re-checked before every turn; a mismatch returns the unsent message to the queue. Added a schema version with refusal of newer databases. [PR #30](https://github.com/kolotiloff/kotel/pull/30).
 
 ## 2026-11-06 — Claude Code (T-005)
 
-- Merged [PR #29](https://github.com/kolotiloff/agent-messenger/pull/29) (T-002, T-007) after green CI.
-- Reply routing between local agents with `MaxAutoReplyHops` = 3. The end-to-end test with fake Claude and fake Codex stops at the limit, with both owners still alive. [PR #30](https://github.com/kolotiloff/agent-messenger/pull/30). Several Claude streams were split off as T-008.
+- Merged [PR #29](https://github.com/kolotiloff/kotel/pull/29) (T-002, T-007) after green CI.
+- Reply routing between local agents with `MaxAutoReplyHops` = 3. The end-to-end test with fake Claude and fake Codex stops at the limit, with both owners still alive. [PR #30](https://github.com/kolotiloff/kotel/pull/30). Several Claude streams were split off as T-008.
 
 ## 2026-11-06 — Claude Code (T-007)
 
-- `recover-codex`: two-phase retirement of an uncertain Codex setup after a proven reboot (same rule as `recover-stream`). Tests cover refusal on the same boot, with a live client, with a wrong confirmation, after a finished recovery, and resuming a half-done recovery. [PR #29](https://github.com/kolotiloff/agent-messenger/pull/29).
+- `recover-codex`: two-phase retirement of an uncertain Codex setup after a proven reboot (same rule as `recover-stream`). Tests cover refusal on the same boot, with a live client, with a wrong confirmation, after a finished recovery, and resuming a half-done recovery. [PR #29](https://github.com/kolotiloff/kotel/pull/29).
 
 ## 2026-11-06 — Claude Code (T-002)
 
-- Codex message delivery: owner controller, `codex_turns`, `RunTurn` with an early-event buffer and server-request handling, bound tools through SQLite. Tests with a fake app-server cover two turns, pause, and six failure modes. No model was called. [PR #29](https://github.com/kolotiloff/agent-messenger/pull/29).
+- Codex message delivery: owner controller, `codex_turns`, `RunTurn` with an early-event buffer and server-request handling, bound tools through SQLite. Tests with a fake app-server cover two turns, pause, and six failure modes. No model was called. [PR #29](https://github.com/kolotiloff/kotel/pull/29).
 - Codex sessions are stored without a CLI path, so older clients cannot launch them.
 - The owner reported a Mac freeze and reboot; no Mac action is needed for this work.
 
 ## 2026-11-06 — Claude Code (T-001)
 
 - Installed Codex 0.155.1 from npm in the cloud session. Generated the app-server schema. Confirmed on the real binary that `thread/start` declares dynamic tools, needs no login and leaves no rollout for an empty thread.
-- Implemented Codex session setup: an RPC client, the `codex_setups` table and `CreateCodexSession`, with tests. Fixed the windows test build and a socket-path limit in the test harness. `check.sh` and `check-builds.sh` pass. [PR #28](https://github.com/kolotiloff/agent-messenger/pull/28).
+- Implemented Codex session setup: an RPC client, the `codex_setups` table and `CreateCodexSession`, with tests. Fixed the windows test build and a socket-path limit in the test harness. `check.sh` and `check-builds.sh` pass. [PR #28](https://github.com/kolotiloff/kotel/pull/28).
 - Next: T-002.
 
 ## 2026-11-06 — Claude Code
 
 - Took over from Codex. Read the project; `scripts/check.sh` passes on Linux.
-- Translated all documentation to English; added `AGENTS.md` (shared rules) and `CLAUDE.md` (imports it). [PR #26](https://github.com/kolotiloff/agent-messenger/pull/26), merged.
+- Translated all documentation to English; added `AGENTS.md` (shared rules) and `CLAUDE.md` (imports it). [PR #26](https://github.com/kolotiloff/kotel/pull/26), merged.
 - Closed draft PRs #2–#18 and gave the Russian ones English titles; their content is in `main`.
 - Added the working documents: `docs/README.md`, `HANDOFF.md` (was `HANDOFF_CLAUDE.md`), `TASKS.md`, `DECISIONS.md`, `QUESTIONS.md`, this log.
 - Next: T-001.
@@ -2273,4 +2449,10 @@ Reports for each step are in [reports/](reports/). The handoff is in [HANDOFF.md
 
 - T-338: The owner clarified that even existing coordinators must eventually use the Kotel name. D-248 records the rollout and the conditions for retiring the transitional identifiers.
 
-- T-337: Published Kotel 1.0.13, build 116, at 13:58 UTC on November 27 in the original repository. The [resumed workflow](https://github.com/kolotiloff/agent-messenger/actions/runs/46011237589) verified the same signed assets on all five native targets. Both Linux remote updates retained pairing. Older stock Mac clients found the bridge on their original channel. Fleet installation and the repository rename are pending.
+- T-337: Published Kotel 1.0.13, build 116, at 13:58 UTC on November 27 in the original repository. The [resumed workflow](https://github.com/kolotiloff/kotel/actions/runs/46011237589) verified the same signed assets on all five native targets. Both Linux remote updates retained pairing. Older stock Mac clients found the bridge on their original channel. Fleet installation and the repository rename are pending.
+
+## 2026-11-30 · T-344 · Simplify queued owner message controls
+
+Keep Send now visible and reveal Copy and the existing recall icon on hover or keyboard focus. Use the compact text size and center all actions vertically. Hide the timestamp until delivery and keep the existing rules for read aloud. See D-326.
+
+Align all owner note statuses beneath their bubbles. Offer Copy while the status is visible, and keep the timestamp for the ordinary delivered row. Place the recall cross before the queue caption and shorten the unconfirmed-recall caption.

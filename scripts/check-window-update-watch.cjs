@@ -60,6 +60,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         '/api/self-update':{installed_version:'1.0.1-preview.104',...(releaseChecked?{state:'available',version:'1.0.1-preview.104'}:{})},
         '/api/update-check':{ok:true,installed_version:'1.0.1-preview.104',version:published},
         '/api/update-progress':downloadProgress,
+        '/api/sleep-mode':{ok:true,mode:'always',active:true},
         '/api/server':server,
         '/api/task':{task,items:[]},
       };
@@ -304,6 +305,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert(await networkCheck.isVisible());
     assert.equal(await networkCheck.textContent(),await page.locator('#settings-update-check').textContent());
     assert.equal(await page.locator('.am-program-version + #settings-network-update-row').count(),1);
+    const general=page.locator('#settings-dialog');
+    const updateCard=general.getByRole('region',{name:'Обновление',exact:true});
+    assert.equal(await updateCard.getByRole('heading').count(),0);
+    assert.equal(await updateCard.locator('.am-theme-setting').count(),2);
+    const topRule=selector=>updateCard.locator(selector).evaluate(row=>getComputedStyle(row).borderTopWidth);
+    assert.equal(await topRule('.am-program-version:not(#settings-network-update-row)'),'0px');
+    assert.equal(await topRule('#settings-network-update-row'),'1px');
+    const sleep=general.locator('.am-theme-setting:has(#sleep-setting)');
+    await sleep.waitFor();
+    assert.equal(await updateCard.locator('#sleep-setting').count(),0);
+    assert.equal(await sleep.evaluate(row=>getComputedStyle(row).borderTopWidth),'1px');
+    if(process.env.SCREENSHOT_DIR)await general.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'general-update-and-sleep.png')});
     const localCheckBox=await page.locator('#settings-update-check').boundingBox();
     const networkCheckBox=await networkCheck.boundingBox();
     assert.equal(localCheckBox.x+localCheckBox.width,networkCheckBox.x+networkCheckBox.width);
@@ -359,6 +372,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     finishVersionCheck();holdVersionCheck=null;
     const currentStatus=review.getByText('Установлена последняя версия',{exact:true});
     await currentStatus.waitFor();
+    const dividers=await review.locator('.am-network-update-row').evaluateAll(rows=>
+      rows.map(row=>getComputedStyle(row).borderBlockEndWidth));
+    assert(dividers.length>1);
+    assert.deepEqual(dividers,[...Array(dividers.length-1).fill('1px'),'0px']);
     const currentPeer=review.locator('li').filter({hasText:'ПК с последней версией'});
     assert.equal(await currentPeer.locator(':scope > span').nth(1).textContent(),'v1.0.7-preview.110');
     assert.equal(await currentStatus.evaluate(node=>{

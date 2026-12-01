@@ -33,7 +33,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     let stoppedPrimary=false,resumedPrimary=false,remoteCoordinatorStage="",reportRevision=0,originalSecondDate;
     const reportAt=new Date().toISOString();
     const longMissingPath='D:\\Project\\Diagnostics\\'+'LongFolderName'.repeat(10)+'\\One.cs';
+    const reportedMissingPath='Diagnostics/'+'LongFolderName'.repeat(10)+'/One.cs';
     let startedTask=null;
+    let sentAttachmentNote=null;
     let pickedAttachments=[{path:'photo.png',data:png}];
     let updateBlocked=true;
     let showFirstFrame;
@@ -48,7 +50,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         }};
       }
       const every = window.setInterval;
-      window.setInterval = (callback, delay, ...args) => every(callback, delay===2000 ? 200 : delay, ...args);
+      window.setInterval = (callback, delay, ...args) => delay===2000
+        ? every(() => { if(!window.pauseFixturePolling)callback(...args); },200)
+        : every(callback,delay,...args);
     },macTitlebar);
     await page.route('https://messenger-preview.test/**', async route => {
       const request = route.request();
@@ -68,7 +72,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             return route.fulfill({json:{name:path.basename(file),path:'/fixture/'+file,format:markdown?'markdown':'text',text:markdown?'# Guide\n\n| InterchangeableLookSlot | Variant A coverage and remaining geometry |\n| --- | --- |\n| FaceGear | Detailed coverage across several groups of objects. More details after wrapping. |':'console.log("script");'}});
           }
           if(url.pathname==='/api/task-file-status')
-            return route.fulfill({json:{ok:true,missing:request.postDataJSON().paths.filter(file=>file===longMissingPath)}});
+            return route.fulfill({json:{ok:true,missing:request.postDataJSON().paths.filter(file=>file===longMissingPath||file===reportedMissingPath)}});
           if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:pickedAttachments}});
           if(url.pathname==='/api/task-start'){
             const payload=request.postDataJSON();
@@ -76,11 +80,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             startedTask={...existing,id:'draft-started',title:payload.text};
             return route.fulfill({json:{ok:true,result:startedTask.id}});
           }
+          if(url.pathname==='/api/task-note'){
+            const payload=request.postDataJSON();
+            if(payload.task==='game-1'&&payload.attachments?.length){
+              sentAttachmentNote={kind:'note',author:'owner',at:new Date().toISOString(),text:payload.text,
+                attachments:payload.attachments.map(file=>file.path==='photo.png'
+                  ? {path:file.path,image_id:'attachment|game-1|note.fixture|0'}
+                  : {path:file.path,preview:Buffer.from(file.data,'base64').toString('utf8')})};
+            }
+          }
           return route.fulfill({json:{ok:true}});
         }
         if(url.pathname==='/api/task'&&startedTask&&url.searchParams.get('id')===startedTask.id)
           return route.fulfill({json:{task:startedTask,items:[{kind:'task',author:'owner',at:startedTask.created_at,text:startedTask.title}]}});
-        if(url.pathname==='/api/task-image')return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBC4AAAAASUVORK5CYII=','base64')});
+        if(url.pathname==='/api/task-image'){
+          const data=url.searchParams.get('id')?.startsWith('attachment|')?png:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBC4AAAAASUVORK5CYII=';
+          return route.fulfill({contentType:'image/png',body:Buffer.from(data,'base64')});
+        }
         const json=reply(url,url.searchParams.get('project') || 'game',projects);
         if(url.pathname==='/api/window'&&startedTask?.project===json.project)json.tasks=[...json.tasks,startedTask];
         if(url.pathname==='/api/usage-stats')json.recent.push({
@@ -101,7 +117,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             json.task.state='interrupted';
             json.task.can_continue=true;
             json.task.remote={id:'pc1',name:'Проверочный компьютер'};
-            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли. '+reportRevision+'\n[Messenger] Tokens of this task so far: new input 100, output 10.', images:[{id:'fixture-image',name:'check.png'}]});
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'Готово.\nФайлы: '+reportedMissingPath+', Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли. '+reportRevision+'\n[Messenger] Tokens of this task so far: new input 100, output 10.', images:[{id:'fixture-image',name:'check.png'}]});
+            if(sentAttachmentNote)json.items.push(sentAttachmentNote);
           }
           if(json.task.id==='game-4'&&remoteCoordinatorStage){
             const finished=remoteCoordinatorStage==='finished';
@@ -213,8 +230,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await open(first);
     const loadingFrame=panel(first).locator('iframe');
     assert.equal(await loadingFrame.evaluate(node=>getComputedStyle(node).visibility),'hidden');
+    const frameMark=panel(first).locator('.am-pane-frame-loading .am-activity-mark');
+    await frameMark.waitFor();
+    assert.equal(await frameMark.evaluate(node=>{
+      const mark=node.getBoundingClientRect(), pane=node.closest('.am-pane-conversation').getBoundingClientRect();
+      return Math.abs(mark.x+mark.width/2-pane.x-pane.width/2)<1&&Math.abs(mark.y+mark.height/2-pane.y-pane.height/2)<1;
+    }),true);
     showFirstFrame();
     await content(first).locator('.am-disposition').getByText(/Тесты прошли/).waitFor();
+    await frameMark.waitFor({state:'hidden'});
     const modelTrigger=content(first).locator('#answer-context').getByRole('button',{name:'Модель',exact:true});
     await modelTrigger.click();
     const remoteModels=content(first).locator('#answer-model-menu:popover-open');
@@ -231,8 +255,50 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await content(first).locator('html').getAttribute('data-theme'),await page.locator('html').getAttribute('data-theme'));
     const reportedFiles=content(first).locator('.am-file-changes');
     await reportedFiles.getByText('Файлы из отчёта (4)',{exact:true}).waitFor();
-    assert.equal(await reportedFiles.getByRole('button').count(),3);
+    async function checkMissingFile(card,path,withCounts){
+      const row=card.locator('.am-file-change-row').filter({hasText:path});
+      const note=row.getByText('Файл отсутствует на этом компьютере',{exact:true});
+      await note.waitFor();
+      assert.equal(await row.getByRole('button').count(),0);
+      const missingPath=row.locator('.am-file-path');
+      assert.equal(await missingPath.getAttribute('title'),path);
+      const geometry=await note.evaluate(note=>{
+        const row=note.closest('.am-file-change-row');
+        const path=row.querySelector('.am-file-path');
+        const nameBox=path.getBoundingClientRect(),noteBox=note.getBoundingClientRect();
+        const rowBox=row.getBoundingClientRect(),countBox=row.querySelector('.am-file-counts')?.getBoundingClientRect();
+        const full=path.querySelector('bdi').firstChild;
+        const range=document.createRange();
+        range.setStart(full,full.length-'One.cs'.length);
+        range.setEnd(full,full.length);
+        const tail=range.getBoundingClientRect();
+        range.setStart(full,0);
+        return {
+          aligned:Math.abs(nameBox.y-noteBox.y)<1&&nameBox.right<noteBox.left,
+          fits:note.scrollWidth<=note.clientWidth+1,
+          right:!countBox&&Math.abs(noteBox.right-rowBox.right)<1,
+          counts:!!countBox&&noteBox.right<countBox.left&&Math.abs(countBox.right-rowBox.right)<1,
+          tail:range.getBoundingClientRect().left<nameBox.left&&tail.left>=nameBox.left&&tail.right<=nameBox.right+1,
+        };
+      });
+      assert(geometry.aligned&&geometry.fits&&(withCounts?geometry.counts:geometry.right),JSON.stringify(geometry));
+      assert(geometry.tail,'the file name stays visible when a long path is cut on the left');
+      return missingPath;
+    }
+    const reportedPath=await checkMissingFile(reportedFiles,reportedMissingPath,false);
+    assert.equal(await reportedFiles.getByRole('button').count(),2);
     assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
+    await reportedPath.evaluate(()=>{window.pauseFixturePolling=true;});
+    try {
+      await reportedPath.scrollIntoViewIfNeeded();
+      await reportedFiles.locator('.am-card-head').hover();
+      await reportedPath.hover();
+      const pathTooltip=content(first).locator('.am-button-tooltip:popover-open');
+      await pathTooltip.waitFor();
+      assert.equal(await pathTooltip.textContent(),reportedMissingPath);
+    } finally {
+      await reportedPath.evaluate(()=>{window.pauseFixturePolling=false;});
+    }
     async function checkFileSpacing(card){
       const measure=()=>card.evaluate(card=>{
         if(!card.isConnected)return null;
@@ -276,6 +342,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     }
     await checkFileSpacing(reportedFiles);
     const moreFiles=reportedFiles.getByText('Показать ещё (1)',{exact:true});
+    const disclosureSpacing=label=>label.evaluate(node=>{
+      const icon=node.parentNode.querySelector('svg');
+      const path=[...icon.querySelectorAll('path')].find(path=>getComputedStyle(path).display!=='none');
+      const labelRect=node.getBoundingClientRect(),iconRect=icon.getBoundingClientRect(),mark=path.getBoundingClientRect();
+      return [iconRect.left-labelRect.right,mark.left-labelRect.right,(mark.top+mark.bottom-labelRect.top-labelRect.bottom)/2];
+    });
+    const collapsedSpacing=await disclosureSpacing(moreFiles);
+    assert.deepEqual(collapsedSpacing,[8,10,0]);
     await moreFiles.hover();
     await page.mouse.down();
     reportRevision=1;
@@ -285,6 +359,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await finalFile.waitFor();
     const collapseFiles=reportedFiles.getByText('Свернуть список',{exact:true});
     await collapseFiles.waitFor();
+    assert.deepEqual(await disclosureSpacing(collapseFiles),collapsedSpacing);
     assert.equal(await moreFiles.isVisible(),false);
     assert((await collapseFiles.boundingBox()).y>(await finalFile.boundingBox()).y);
     await checkFileSpacing(reportedFiles);
@@ -458,6 +533,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const photoPreview=tray.getByRole('img',{name:'photo.png',exact:true});
     await photoPreview.waitFor();
     assert.equal(await photoPreview.evaluate(image=>image.naturalWidth),240);
+    const draftTile=await photoPreview.boundingBox();
     const inputWithAttachment=await draft.boundingBox(), trayBox=await tray.boundingBox();
     assert(trayBox.y+trayBox.height < inputWithAttachment.y,'previews must sit above the input row');
     assert.equal(inputWithAttachment.x,inputBeforeAttachment.x);
@@ -480,7 +556,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await folder.locator('.am-attachment-kind').textContent(),'Папка');
     if(output)await page.screenshot({path:path.join(output,'composer-attachment-previews.png')});
     await folder.getByRole('button',{name:'Убрать вложение Документы',exact:true}).click();
-    await textCard.getByRole('button',{name:'Убрать вложение check_preview.py',exact:true}).click();
     for (const [kind, name, attachments] of [
       ['file','oversize.bin',[{path:'oversize.bin',data:Buffer.alloc(112*1024).toString('base64')}]],
       ['folder','fixture',[{path:'fixture',dir:true},...Array.from({length:63},(_,i)=>({path:'fixture/'+i}))]]
@@ -498,12 +573,31 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await send.isEnabled(),true);
       assert.equal(await status.textContent(),'','Resolving the attachment limit must clear its error');
     }
+    if(output)await content(first).locator('#compose .am-compose-field').screenshot({path:path.join(output,'attachments-in-composer.png')});
     const replyRequest=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/task-note');
     await content(first).getByRole('button',{name:'Отправить сообщение'}).click();
     const sentReply=(await replyRequest).postDataJSON();
     assert.equal(sentReply.task,'game-1');
-    assert.equal(sentReply.text,'Отдельный черновик\n\nВложения\nphoto.png');
-    assert.deepEqual(sentReply.attachments,[{path:'photo.png',data:png}]);
+    assert.equal(sentReply.text,'Отдельный черновик\n\nВложения\nphoto.png\ncheck_preview.py');
+    assert.deepEqual(sentReply.attachments,[{path:'photo.png',data:png},{path:'check_preview.py',data:Buffer.from(sourceText).toString('base64')}]);
+    const messageWithPhoto=content(first).locator('.am-outgoing').filter({hasText:'Отдельный черновик'});
+    const sentTile=messageWithPhoto.getByRole('button',{name:'photo.png',exact:true});
+    const sentImage=sentTile.locator('img');
+    await sentImage.waitFor();
+    const sentTileBox=await sentImage.boundingBox();
+    assert.deepEqual([sentTileBox.width,sentTileBox.height],[draftTile.width,draftTile.height]);
+    assert.equal(await sentTile.evaluate(node=>getComputedStyle(node.querySelector('img')).objectFit),'cover');
+    assert.equal(await messageWithPhoto.locator('.am-message-content').textContent(),'Отдельный черновик');
+    assert.equal(await messageWithPhoto.locator('.am-attachment-with-text pre').textContent(),sourceText);
+    assert.equal(await sentTile.locator('.am-attachment-remove').count(),0);
+    if(output)await messageWithPhoto.screenshot({path:path.join(output,'attachments-in-chat.png')});
+    await sentTile.click();
+    const sentViewer=page.getByRole('dialog',{name:'photo.png'});
+    await sentViewer.waitFor();
+    await page.waitForFunction(()=>document.getElementById('picture-image').naturalWidth===240);
+    if(output)await sentViewer.screenshot({path:path.join(output,'attachment-open.png')});
+    await page.keyboard.press('Escape');
+    await sentViewer.waitFor({state:'hidden'});
     assert.equal(writes.find(write=>write.path==='/api/pick').body.kind,'attach-file');
     assert.equal(await primary.inputValue(),'Основной черновик');
     await tab(first).focus();
@@ -594,30 +688,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const changedFiles=content(second).locator('.am-file-changes');
     await changedFiles.getByText('Изменённые файлы (5)',{exact:true}).waitFor();
     await checkFileSpacing(changedFiles);
-    const missingRow=changedFiles.locator('.am-file-change-row').filter({hasText:longMissingPath});
-    const missingNote=missingRow.getByText('(нет на этом компьютере)',{exact:true});
-    const missingPath=missingRow.locator('.am-file-path');
-    await missingNote.waitFor();
-    const geometry=await missingNote.evaluate(note=>{
-      const row=note.closest('.am-file-change-row');
-      const [nameBox,noteBox,countBox,rowBox]=[row.querySelector('.am-file-path'),note,row.querySelector('.am-file-counts'),row]
-        .map(node=>node.getBoundingClientRect());
-      return {aligned:Math.abs(nameBox.x-noteBox.x)<1&&noteBox.y>=nameBox.bottom,
-        inside:nameBox.right<=countBox.left&&countBox.right<=rowBox.right+1};
-    });
-    assert(geometry.aligned&&geometry.inside);
-    assert.equal(await missingRow.getByRole('button').count(),0);
-    assert.equal(await missingPath.getAttribute('title'),longMissingPath);
-    assert(await missingPath.evaluate(node=>{
-      const full=node.querySelector('bdi').firstChild;
-      const range=document.createRange();
-      range.setStart(full,full.length-'One.cs'.length);
-      range.setEnd(full,full.length);
-      const tail=range.getBoundingClientRect(),box=node.getBoundingClientRect();
-      range.setStart(full,0);
-      const original=range.getBoundingClientRect();
-      return original.left<box.left&&tail.left>=box.left&&tail.right<=box.right+1;
-    }),'the file name stays visible when a long path is cut on the left');
+    const missingPath=await checkMissingFile(changedFiles,longMissingPath,true);
     await missingPath.dispatchEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:100});
     const pathMenu=content(second).locator('.am-context-menu:popover-open');
     await pathMenu.waitFor();
@@ -783,6 +854,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       }
       const [left,right,below]=positions;
       assert(right.x>left.x&&right.y===left.y&&below.y>left.y&&below.x===left.x&&below.width>left.width+right.width-2);
+      assert.equal(below.height,left.height,'the lower pane header matches the top row');
     }
     await verifySplit();
     await open(first);
@@ -1044,25 +1116,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     },recording.id);
     assert.equal(await replyBox(second).inputValue(),'Проверочный голос');
     await replyBox(second).fill('');
-    await content(second).locator('#compose .am-dictation-button').click();
+    const microphone=content(second).locator('#compose .am-dictation-button');
+    const microphoneAtRest=await microphone.boundingBox();
+    await microphone.click();
     const sendRecording=await page.evaluate(()=>window.dictationCommands.at(-1));
     await page.evaluate(id=>window.messengerDictationEvent({id,event:'recording'}),sendRecording.id);
     const sendVoiceReply=content(second).locator('#answer-send');
-    const dictationStop=content(second).locator('#compose .am-dictation-stop');
-    const rightMic=await dictationStop.boundingBox();
-    assert((await sendVoiceReply.boundingBox()).x<rightMic.x);
-    const buttonStyle=button=>button.evaluate(async node=>{
-      await new Promise(resolve=>requestAnimationFrame(resolve));
-      await Promise.all(node.getAnimations().map(animation=>animation.finished.catch(()=>{})));
-      const style=getComputedStyle(node);
-      return [style.borderRadius,style.backgroundColor,style.borderTopWidth];
-    });
-    await page.mouse.move(1,1);
-    assert.deepEqual(await buttonStyle(dictationStop),await buttonStyle(sendVoiceReply));
-    await dictationStop.hover();
-    const stopHover=await buttonStyle(dictationStop);
-    await sendVoiceReply.hover();
-    assert.deepEqual(stopHover,await buttonStyle(sendVoiceReply));
+    assert.equal(await microphone.getAttribute('aria-pressed'),'true');
+    assert.deepEqual(await microphone.boundingBox(),microphoneAtRest);
+    assert((await sendVoiceReply.boundingBox()).x<microphoneAtRest.x);
     const voiceReply=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/task-answer');
     await sendVoiceReply.click();
     assert.equal(await sendVoiceReply.isDisabled(),true);
@@ -1159,34 +1221,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(continuation.model,'gpt-6.2-astra[effort=high]');
     assert.equal(continuation.access,'standard');
     resumedPrimary=true;
-    const thinking=page.locator('#thread .am-message-content > .am-turn-progress').getByText('Думаю',{exact:true});
+    const thinking=page.locator('#thread .am-message-content > .am-turn-progress').getByText('Размышляю',{exact:true});
     await thinking.waitFor();
-    const statusFontSize=await thinking.evaluate(note=>getComputedStyle(note.closest('.am-chat-status')).fontSize);
     assert(await stopped.evaluate(note=>note.closest('article').nextElementSibling.querySelector('.am-outgoing').textContent.includes('Продолжи проверку')));
     assert.equal(await thinking.evaluate(note=>note.closest('article').querySelectorAll('.am-meta').length),0);
     remoteCoordinatorStage='pending';
-    const delivery=page.locator('#thread .am-message-delivery-footer').first();
-    await delivery.getByText('Ждём подтверждения от ПК-1',{exact:true}).waitFor();
-    const deliveryMetrics=()=>delivery.evaluate(footer=>{
-      const label=footer.querySelector('.am-message-delivery'),time=footer.querySelector('time');
-      return [footer.getBoundingClientRect().height,
-        footer.previousElementSibling.getBoundingClientRect().height,
-        getComputedStyle(label).fontSize,getComputedStyle(time).fontSize];
-    });
-    const pendingMetrics=await deliveryMetrics();
-    assert.equal(pendingMetrics[2],statusFontSize,'delivery captions use the same type as worker statuses');
+    await thinking.waitFor({state:'detached'});
+    const transportReceipts=page.locator('#thread').getByText(/Ждём подтверждения от|Принято на компьютере/);
+    assert.equal(await transportReceipts.count(),0);
     const coordinatorMark=page.locator('#machines .am-sidebar-task').filter({hasText:third}).locator('[title="Координатор"]');
     assert.equal(await coordinatorMark.count(),0,'the opening directive alone must not add the mark');
     const streamingReply=page.locator('#thread .am-message-content');
     remoteCoordinatorStage='partial-first';
     await streamingReply.getByText('Проверяю',{exact:true}).waitFor();
     await coordinatorMark.waitFor();
+    assert.equal(await coordinatorMark.evaluate(mark => Boolean(mark.closest('.am-coordinator-running'))),false,
+      'a coordinator on a computer out of contact keeps only the neutral role mark');
     remoteCoordinatorStage='partial-second';
     await streamingReply.getByText('Проверяю результат',{exact:true}).waitFor();
     remoteCoordinatorStage='finished';
     await page.getByText('Задача отправлена на Мак.',{exact:true}).waitFor();
-    await delivery.getByText('Принято на компьютере ПК-1',{exact:true}).waitFor();
-    assert.deepEqual(await deliveryMetrics(),pendingMetrics);
+    assert.equal(await transportReceipts.count(),0);
     if(output)await page.locator('.am-chat-body').screenshot({path:path.join(output,'remote-delivery.png')});
     await primary.fill('Как ты отправил задачу?');
     assert(await page.locator('#answer-send').isEnabled(),'the completed conversation feed must unblock a follow-up ahead of the sidebar');

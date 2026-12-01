@@ -30,6 +30,9 @@ func TestClientOutdatedNeverOffersADowngrade(t *testing.T) {
 		{"dev", "0.1.0-preview.27", false},
 		{"0.1.0-preview.27", "dev", false},
 		{"dev", "dev", false},
+		{"1.0.19-preview.248", "1.0.20", true},
+		{"1.0.20", "1.0.19-preview.248", false},
+		{"1.0.20", "1.0.21", true},
 	} {
 		if got := clientOutdated(tc.client, tc.window); got != tc.want {
 			t.Errorf("clientOutdated(%q, %q) = %v", tc.client, tc.window, got)

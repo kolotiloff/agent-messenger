@@ -17,16 +17,17 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/diagnostics"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
+	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
@@ -86,11 +87,11 @@ func RunWindow(ctx context.Context, root string, port int, out io.Writer, deskto
 			Environment string `json:"environment,omitempty"`
 		}
 		list := []candidate{}
-		home, _ := os.UserHomeDir()
 		for _, a := range r.Agents {
-			profile := ""
-			if home != "" {
-				profile = filepath.Join(home, "."+a.Provider)
+			profile, err := supervisor.DefaultAgentEnvironment(root, a.Provider)
+			if err != nil {
+				list = append(list, candidate{Provider: a.Provider, Name: a.Name, State: "profile_unavailable"})
+				continue
 			}
 			list = append(list, candidate{a.Provider, a.Name, a.CLI.State, a.CLI.Path, profile})
 		}
@@ -178,6 +179,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				"/": "index.html", "/task-pane": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
 				"/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css",
 				"/html-preview":      "html-preview.html",
+				"/activity-mark.png": "activity-mark.png",
 				"/fonts/Inter.woff2": "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
 			}
 			name, ok := files[r.URL.Path]
@@ -197,6 +199,8 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			case strings.HasSuffix(name, ".svg"):
 				w.Header().Set("Content-Type", "image/svg+xml")
+			case strings.HasSuffix(name, ".png"):
+				w.Header().Set("Content-Type", "image/png")
 			case strings.HasSuffix(name, ".woff2"):
 				w.Header().Set("Content-Type", "font/woff2")
 			default:
@@ -291,7 +295,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			}
 			deadline = selfUpdateDeadline
 		}
-		if r.URL.Path == "/api/coordinator-connect" {
+		if r.URL.Path == "/api/coordinator-connect" || r.URL.Path == "/api/coordinator-remove" {
 			// One `claude mcp add` run, bounded at 30 s by the client.
 			// Codex only writes a file and returns inside the same wait.
 			deadline = 45 * time.Second
@@ -636,7 +640,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		case "/api/task-image":
 			req.Cmd = "task-image"
 			req.MessageID = r.URL.Query().Get("id")
-			if req.MessageID == "" || len(req.MessageID) > 64 {
+			if req.MessageID == "" || len(req.MessageID) > 256 || len(req.MessageID) > 64 && !strings.HasPrefix(req.MessageID, core.WindowAttachmentImagePrefix) {
 				http.Error(w, "invalid picture", 400)
 				return
 			}
@@ -692,6 +696,15 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			http.NotFound(w, r)
 			return
 		}
+		preview := buildinfo.LocalDesktopPreview == "1" && desktop.setupRoot != ""
+		if preview && req.Cmd == "task-image" && strings.HasPrefix(req.MessageID, core.WindowAttachmentImagePrefix) {
+			kind, data, err := core.PreviewWindowAttachmentImage(ctx, desktop.setupRoot, req.MessageID)
+			if err == nil {
+				w.Header().Set("Content-Type", kind)
+				_, _ = w.Write(data)
+				return
+			}
+		}
 		response, err := call(ctx, req)
 		if err != nil {
 			http.Error(w, "client_unavailable: local client unavailable or request rejected", http.StatusServiceUnavailable)
@@ -718,7 +731,13 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			status := *response.Status
 			status.Detail = ""
 			writeJSON(w, status)
-		case "overview", "window-view", "project-activity", "task-feed", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
+		case "task-feed":
+			raw := response.Overview
+			if preview {
+				raw = previewAttachmentFeed(ctx, desktop.setupRoot, req.MessageID, raw)
+			}
+			writeRaw(w, raw)
+		case "overview", "window-view", "project-activity", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)
@@ -728,6 +747,43 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 	})
 }
 
+func previewAttachmentFeed(ctx context.Context, root, task string, raw json.RawMessage) json.RawMessage {
+	var feed core.TaskFeed
+	if json.Unmarshal(raw, &feed) != nil || feed.Task.ID != task || len(feed.Items) == 0 {
+		return raw
+	}
+	if err := core.PreviewWindowAttachments(ctx, root, &feed); err != nil {
+		return raw
+	}
+	var items []json.RawMessage
+	var envelope map[string]json.RawMessage
+	if json.Unmarshal(raw, &envelope) != nil || json.Unmarshal(envelope["items"], &items) != nil {
+		return raw
+	}
+	changed := false
+	for i, item := range feed.Items {
+		if len(item.Attachments) == 0 {
+			continue
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(items[i], &fields) != nil || fields == nil || fields["attachments"] != nil {
+			continue
+		}
+		fields["attachments"], _ = json.Marshal(item.Attachments)
+		items[i], _ = json.Marshal(fields)
+		changed = true
+	}
+	if !changed {
+		return raw
+	}
+	envelope["items"], _ = json.Marshal(items)
+	result, err := json.Marshal(envelope)
+	if err != nil {
+		return raw
+	}
+	return result
+}
+
 // writeImage serves a worker's picture (T-175) as itself, only when it is
 // one of the accepted picture types.
 func writeImage(w http.ResponseWriter, raw json.RawMessage) {
@@ -735,7 +791,7 @@ func writeImage(w http.ResponseWriter, raw json.RawMessage) {
 		Type string `json:"type"`
 		Data []byte `json:"data"`
 	}
-	if json.Unmarshal(raw, &img) != nil || !core.TaskImageTypes[img.Type] || len(img.Data) == 0 {
+	if json.Unmarshal(raw, &img) != nil || !core.WindowImageType(img.Type) || len(img.Data) == 0 {
 		http.Error(w, "invalid picture", 502)
 		return
 	}
@@ -770,7 +826,7 @@ func taskMutation(path string) bool {
 	switch path {
 	case "/api/task-note-delete", "/api/task-note-steer", "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
 		return true
-	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/shared-task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
+	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/shared-task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/coordinator-remove", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true
 	}
 	return false
@@ -859,7 +915,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			return control.Request{}, false
 		}
 		return control.Request{Cmd: "project-remove", Alias: in.Name}, true
-	case "/api/coordinator-connect":
+	case "/api/coordinator-connect", "/api/coordinator-remove":
 		var in struct {
 			Project string `json:"project"`
 			Agent   string `json:"agent,omitempty"`
@@ -867,13 +923,13 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		if decoder.Decode(&in) != nil || !core.ValidProjectName(in.Project) {
 			return control.Request{}, false
 		}
-		if in.Agent == "" {
+		if in.Agent == "" && path == "/api/coordinator-connect" {
 			in.Agent = "claude"
 		}
-		if in.Agent != "claude" && in.Agent != "codex" && in.Agent != "cursor" {
+		if in.Agent != "claude" && in.Agent != "codex" && in.Agent != "cursor" && in.Agent != "antigravity" {
 			return control.Request{}, false
 		}
-		return control.Request{Cmd: "coordinator-connect", Alias: in.Project, Provider: in.Agent}, true
+		return control.Request{Cmd: strings.TrimPrefix(path, "/api/"), Alias: in.Project, Provider: in.Agent}, true
 	case "/api/task-start":
 		var in struct {
 			Attachments []core.TaskAttachment `json:"attachments"`
@@ -1059,14 +1115,21 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		return control.Request{Cmd: "task-hide", Alias: in.Peer, MessageID: in.Task}, true
 	case "/api/agent-set":
 		var in struct {
-			Provider    string `json:"provider"`
-			CLI         string `json:"cli"`
-			Environment string `json:"environment"`
+			Provider    string  `json:"provider"`
+			CLI         string  `json:"cli"`
+			Environment *string `json:"environment"`
 		}
-		if decoder.Decode(&in) != nil || !core.TaskProviders[in.Provider] || !filepath.IsAbs(in.CLI) || len(in.CLI) > 4096 || (in.Environment != "" && !filepath.IsAbs(in.Environment)) || len(in.Environment) > 4096 {
+		if decoder.Decode(&in) != nil || !core.TaskProviders[in.Provider] || !filepath.IsAbs(in.CLI) || len(in.CLI) > 4096 {
 			return control.Request{}, false
 		}
-		return control.Request{Cmd: "agent-set", Provider: in.Provider, CLI: in.CLI, Environment: in.Environment}, true
+		if in.Environment == nil {
+			return control.Request{Cmd: "agent-register", Provider: in.Provider, CLI: in.CLI}, true
+		}
+		env := *in.Environment
+		if len(env) > 4096 || (env != "" && !filepath.IsAbs(env)) {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "agent-set", Provider: in.Provider, CLI: in.CLI, Environment: env}, true
 	case "/api/agent-remove":
 		var in struct {
 			Provider string `json:"provider"`

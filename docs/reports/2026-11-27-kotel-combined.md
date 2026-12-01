@@ -1,6 +1,6 @@
 # Combined Kotel development build 118
 
-The baseline is [public 1.0.14-preview.117](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.14-preview.117). The combined branch includes the approved [window changes](https://github.com/kolotiloff/agent-messenger/pull/247) and [MCP migration work](https://github.com/kolotiloff/agent-messenger/pull/242). Version 1.0.15-preview.118 identifies the local test builds. Public release signing and distribution are pending.
+The baseline is [public 1.0.14-preview.117](https://github.com/kolotiloff/kotel/releases/tag/v1.0.14-preview.117). The combined branch includes the approved [window changes](https://github.com/kolotiloff/kotel/pull/247) and [MCP migration work](https://github.com/kolotiloff/kotel/pull/242). Version 1.0.15-preview.118 identifies the local test builds. Public release signing and distribution are pending.
 
 ## Client checks
 

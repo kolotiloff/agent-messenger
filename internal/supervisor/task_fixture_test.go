@@ -28,9 +28,15 @@ func taskWorkerFixture(mode string) int {
 		cursor = cursor || a == "--approve-mcps"
 	}
 	wd, _ := os.Getwd()
+	profileVar := "CLAUDE_CONFIG_DIR"
+	if codex {
+		profileVar = "CODEX_HOME"
+	} else if cursor {
+		profileVar = "CURSOR_CONFIG_DIR"
+	}
 	logRun := func(sandbox, resumed string) {
 		if logPath := os.Getenv("MESSENGER_TASK_LOG"); logPath != "" {
-			line, _ := json.Marshal(map[string]any{"args": args, "cwd": wd, "worker_run": os.Getenv(adapters.WorkerRunVariable), "sandbox": sandbox, "resumed": resumed})
+			line, _ := json.Marshal(map[string]any{"args": args, "cwd": wd, "worker_run": os.Getenv(adapters.WorkerRunVariable), "sandbox": sandbox, "resumed": resumed, "environment": os.Getenv(profileVar), "cursor_data": os.Getenv("CURSOR_DATA_DIR")})
 			if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
 				f.Write(append(line, '\n'))
 				f.Close()

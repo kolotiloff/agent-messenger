@@ -12,7 +12,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
-	"github.com/kolotiloff/agent-messenger/internal/selfupdate"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // Updating this computer at another computer's request (T-078, D-100,
@@ -156,6 +156,9 @@ func InstallPrefix(executable string) string {
 // update moves to the new version.
 func CoordinatorProgram(root string) (string, error) {
 	if p := ProgramPath(root); p != "" {
+		if runtime.GOOS == "darwin" {
+			p = macCoordinatorProgram(root, p)
+		}
 		if prefix := InstallPrefix(p); prefix != "" {
 			link := filepath.Join(prefix, "bin", "messenger")
 			if fi, err := os.Stat(link); err == nil && fi.Mode().IsRegular() {
@@ -170,6 +173,33 @@ func CoordinatorProgram(root string) (string, error) {
 		return p, nil
 	}
 	return os.Executable()
+}
+
+// A standalone Mac review copy can record itself when opened with the regular
+// data directory. Project integrations should still use the installed app.
+func macCoordinatorProgram(root, recorded string) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return recorded
+	}
+	defaultRoot, err := platform.DefaultRoot()
+	if err != nil || filepath.Clean(root) != filepath.Clean(defaultRoot) ||
+		!strings.HasSuffix(filepath.ToSlash(recorded), "/Kotel.app/Contents/Resources/kotel") {
+		return recorded
+	}
+	applications := []string{filepath.Join(home, "Applications"), "/Applications"}
+	for _, dir := range applications {
+		if recorded == filepath.Join(dir, "Kotel.app", "Contents", "Resources", "kotel") {
+			return recorded
+		}
+	}
+	for _, dir := range applications {
+		installed := filepath.Join(dir, "Kotel.app", "Contents", "Resources", "kotel")
+		if fi, err := os.Stat(installed); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
+			return installed
+		}
+	}
+	return recorded
 }
 
 // WriteProgramPath records the program file the owner installed.
@@ -424,8 +454,7 @@ func (s *Supervisor) startQueuedUpdate(now time.Time) string {
 	if !ok || s.updateBusy() {
 		return ""
 	}
-	running := selfupdate.Build(buildinfo.Version)
-	if target := selfupdate.Build(p.Target); target > 0 && running >= target {
+	if order, known := buildinfo.CompareVersions(p.Target, buildinfo.Version); known && order <= 0 {
 		if err := s.store.FinishPendingUpdate(p.ID, core.UpdateDone, buildinfo.Version, "запрошенная версия уже установлена"); err != nil {
 			return "результат обновления не записан: " + err.Error()
 		}

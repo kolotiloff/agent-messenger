@@ -5,7 +5,7 @@
 # list. With UPDATEDIR, also the update archives the window installs by
 # itself (D-048): <os>-<arch>.zip with only messenger or messenger.exe
 # inside; they are signed later, on the release job, never here.
-# Usage: package-others.sh VERSION REVISION OUTDIR [UPDATEDIR]
+# Usage: package-others.sh VERSION REVISION OUTDIR [UPDATEDIR [BUILD_NUMBER]]
 set -euo pipefail
 
 version="$1"
@@ -13,11 +13,11 @@ revision="$2"
 out="$3"
 updates="${4:-}"
 go_bin="${GO_BIN:-go}"
-[[ "$version" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "bad version" >&2; exit 1; }
+build="$(python3 scripts/release_version.py --allow-ci --build-number "$version" "${@:5}")"
 mkdir -p "$out"
 public_key="$(cat desktop/macos/update-public-key.txt)"
 [[ "$public_key" =~ ^[A-Za-z0-9/+]{43}=$ ]] || { echo 'Invalid update public key' >&2; exit 1; }
-flags="-X github.com/kolotiloff/agent-messenger/internal/buildinfo.Version=$version -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Revision=$revision -X github.com/kolotiloff/agent-messenger/internal/buildinfo.UpdatePublicKey=$public_key"
+flags="-X github.com/kolotiloff/agent-messenger/internal/buildinfo.Version=$version -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Build=$build -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Revision=$revision -X github.com/kolotiloff/agent-messenger/internal/buildinfo.UpdatePublicKey=$public_key"
 names=()
 for target in windows/amd64:AgentMessenger-Windows-x64.exe windows/arm64:AgentMessenger-Windows-ARM64.exe \
   linux/amd64:AgentMessenger-Linux-x64 linux/arm64:AgentMessenger-Linux-ARM64; do

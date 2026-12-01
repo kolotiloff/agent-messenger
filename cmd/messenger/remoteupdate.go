@@ -222,7 +222,7 @@ func (r *remoteUpdate) run(ctx context.Context) (string, string, string) {
 	}
 	// No newer signed release. A client older than the program file (the
 	// window was updated, the client was not restarted) is restarted.
-	if client, err := r.clientVersion(ctx); err == nil && selfupdate.Build(client) < selfupdate.Build(r.running) {
+	if client, err := r.clientVersion(ctx); err == nil && buildinfo.Older(client, r.running) {
 		if err := r.restart(ctx, r.program); err != nil {
 			return core.UpdateFailed, "", "фоновый клиент не перезапущен: " + err.Error()
 		}
@@ -244,20 +244,20 @@ func autoUpdateFinder() supervisor.UpdateFinder {
 		return nil
 	}
 	channel := updatefeed.Channel{Directory: filepath.Join(home, "updates"), PublicKey: buildinfo.UpdatePublicKey}
-	running := selfupdate.Build(buildinfo.Version)
+	running := buildinfo.Current().Build
 	if running <= 0 {
 		return nil
 	}
-	return func(ctx context.Context) (string, error) {
+	return func(ctx context.Context) (updatefeed.SyncResult, error) {
 		// A release already downloaded here counts without asking GitHub,
 		// which would answer "current" for it.
 		if m, err := channel.Load(); err == nil && m.Build > running {
-			return m.Version, nil
+			return updatefeed.SyncResult{State: "downloaded", Version: m.Version, Build: m.Build}, nil
 		}
 		r, err := channel.FindGitHub(ctx, running)
 		if err != nil || (r.State != "found" && r.State != "current") {
-			return "", err
+			return updatefeed.SyncResult{}, err
 		}
-		return r.Version, nil
+		return r, nil
 	}
 }

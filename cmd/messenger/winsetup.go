@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/distribution"
-	"github.com/kolotiloff/agent-messenger/internal/selfupdate"
 )
 
 // Windows installation (T-053, D-082). A downloaded .exe started with a
@@ -51,7 +51,7 @@ func winInstallAction(running, installed, version, installedVersion string, inst
 	if strings.EqualFold(filepath.Clean(running), filepath.Clean(installed)) {
 		return ""
 	}
-	if installedExists && installedVersion != "" && selfupdate.Build(installedVersion) >= selfupdate.Build(version) {
+	if order, known := buildinfo.CompareVersions(installedVersion, version); installedExists && installedVersion != "" && (!known || order >= 0) {
 		return "open-installed"
 	}
 	return "install"

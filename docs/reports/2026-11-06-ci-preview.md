@@ -2,7 +2,7 @@
 
 ## Verified state
 
-PR [#15](https://github.com/kolotiloff/agent-messenger/pull/15), head `b31596c999f17fffa71bf4b336fd63f97c7f5457`. All four jobs of [run 42125645635](https://github.com/kolotiloff/agent-messenger/actions/runs/42125645635) completed successfully. The pull request check uses the merge revision `dc73edc21112bb81804f069430d85fbec9791730`; the archive records it as the source. This is not a public release and not a merge of the draft PR chain.
+PR [#15](https://github.com/kolotiloff/kotel/pull/15), head `b31596c999f17fffa71bf4b336fd63f97c7f5457`. All four jobs of [run 42125645635](https://github.com/kolotiloff/kotel/actions/runs/42125645635) completed successfully. The pull request check uses the merge revision `dc73edc21112bb81804f069430d85fbec9791730`; the archive records it as the source. This is not a public release and not a merge of the draft PR chain.
 
 | Environment | Confirmed |
 |---|---|

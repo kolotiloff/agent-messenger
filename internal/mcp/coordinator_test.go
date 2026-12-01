@@ -459,6 +459,9 @@ func TestTaskFeedKeepsTheAssigningChat(t *testing.T) {
 	codex := startCoordinator(t, st, "Game")
 	codex.send(1, "initialize", map[string]any{"clientInfo": map[string]string{"name": "codex"}})
 	codex.expect(1, 5*time.Second)
+	antigravity := startCoordinator(t, st, "Game")
+	antigravity.send(1, "initialize", map[string]any{"clientInfo": map[string]string{"name": "Google Antigravity"}})
+	antigravity.expect(1, 5*time.Second)
 	var started struct {
 		TaskID string `json:"task_id"`
 	}
@@ -470,6 +473,9 @@ func TestTaskFeedKeepsTheAssigningChat(t *testing.T) {
 		t.Fatalf("feed %+v, err %v", feed, err)
 	}
 	if result, ok := codex.tool("note_task", map[string]any{"task_id": started.TaskID, "op_id": "sender-note", "text": "Note from Codex"}, nil); !ok {
+		t.Fatal(result)
+	}
+	if result, ok := antigravity.tool("note_task", map[string]any{"task_id": started.TaskID, "op_id": "sender-antigravity", "text": "Note from Antigravity"}, nil); !ok {
 		t.Fatal(result)
 	}
 	finishRun(t, st, started.TaskID, core.DispositionAsk, "Which option?")
@@ -491,6 +497,7 @@ func TestTaskFeedKeepsTheAssigningChat(t *testing.T) {
 	want := map[string]core.MessageSender{
 		"Work":                  {Agent: "claude", Model: "claude-opus-5-5"},
 		"Note from Codex":       {Agent: "codex"},
+		"Note from Antigravity": {Agent: "antigravity"},
 		"Answer from Codex":     {Agent: "codex", Model: "gpt-6.2-sol"},
 		"Follow-up from Claude": {Agent: "claude"},
 	}
@@ -681,7 +688,7 @@ func TestCoordinatorWaitWakesForCodexExitDelay(t *testing.T) {
 	waitID = c.next
 	c.send(waitID, "tools/call", map[string]any{"name": "wait", "arguments": map[string]any{"after": quiet.Events[0].Seq, "timeout_seconds": 30}})
 	c.none(waitID, 300*time.Millisecond)
-	if err := st.NotifyCodexStillRunning(run); err != nil {
+	if err := st.NotifyCodexStillRunning(run, true); err != nil {
 		t.Fatal(err)
 	}
 	resp, _ = c.expect(waitID, 3*time.Second)

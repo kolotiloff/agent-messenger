@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	brokerapi "github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
 
@@ -692,7 +693,7 @@ func peerVersionText(version string) string {
 // usesCoordinatorModels marks the first release that accepts the model
 // selected by the coordinator without consulting an executor-side list.
 func usesCoordinatorModels(version string) bool {
-	return version == "dev" || (previewBuild.MatchString(version) && peerBuildAtLeast(version, 82))
+	return version == "dev" || (buildinfo.IsRelease(version) && peerBuildAtLeast(version, 82))
 }
 
 // startRemoteTask records a task for another computer of the network and
@@ -741,10 +742,10 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	if r.ByOwner && isChatCoordinatorRequest(r.Text) && !peerReadsChatCoordinator(peer.Version) {
 		return cfg, fmt.Errorf("%w: update the selected computer to start a coordinator chat there", ErrRejected)
 	}
-	if r.Access != "" && (!previewBuild.MatchString(peer.Version) || !peerBuildAtLeast(peer.Version, 118)) {
+	if r.Access != "" && (!buildinfo.IsRelease(peer.Version) || !peerBuildAtLeast(peer.Version, 118)) {
 		return cfg, fmt.Errorf("%w: update the executor to build 118 or later before requesting per-task access", ErrRejected)
 	}
-	if len(r.Attachments) > 0 && (!previewBuild.MatchString(peer.Version) || !peerBuildAtLeast(peer.Version, 120)) {
+	if len(r.Attachments) > 0 && (!buildinfo.IsRelease(peer.Version) || !peerBuildAtLeast(peer.Version, 120)) {
 		return cfg, fmt.Errorf("%w: update the executor to build 120 or later before sending attachments", ErrRejected)
 	}
 	centralModels := usesCoordinatorModels(peer.Version)
@@ -1722,7 +1723,11 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		if b.State != "running" || t.State != "running" || t.CancelRequested || t.Provider != "codex" || (b.Audience != AudienceCoordinator && t.SenderAgent != AudienceOwner) {
 			return nil
 		}
-		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, b.Event, clip(b.Text, 2000), "")
+		limit := 2000
+		if b.Event == TaskEventWorkerStillRunning {
+			limit = MaxDispositionText + 1000
+		}
+		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, b.Event, clip(b.Text, limit), "")
 	}
 	// The owner closed it here (T-131): what that computer reports later is
 	// kept in the log and does not reopen the task.

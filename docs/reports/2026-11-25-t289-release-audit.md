@@ -1,6 +1,6 @@
 # T-289 — Release readiness audit
 
-The candidate integrates PRs [#192](https://github.com/kolotiloff/agent-messenger/pull/192), [#193](https://github.com/kolotiloff/agent-messenger/pull/193), [#194](https://github.com/kolotiloff/agent-messenger/pull/194) and [#195](https://github.com/kolotiloff/agent-messenger/pull/195), on top of the local computer marker already in `main` (#191). The installed release baseline is `v1.0.0-preview.103`.
+The candidate integrates PRs [#192](https://github.com/kolotiloff/kotel/pull/192), [#193](https://github.com/kolotiloff/kotel/pull/193), [#194](https://github.com/kolotiloff/kotel/pull/194) and [#195](https://github.com/kolotiloff/kotel/pull/195), on top of the local computer marker already in `main` (#191). The installed release baseline is `v1.0.0-preview.103`.
 
 ## Findings fixed
 

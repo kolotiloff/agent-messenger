@@ -22,7 +22,7 @@ var versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-preview[0-9A-Za
 var revisionPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 func ValidBuild(version, revision string) bool {
-	return len(version) <= 80 && versionPattern.MatchString(version) && revisionPattern.MatchString(revision)
+	return len(version) <= 80 && (buildinfo.IsStable(version) || versionPattern.MatchString(version)) && revisionPattern.MatchString(revision)
 }
 
 // Install does not start a process, modify shell files, migrate SQLite or remove

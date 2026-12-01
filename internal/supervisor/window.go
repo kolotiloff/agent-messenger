@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
@@ -32,9 +33,11 @@ type windowView struct {
 	DataRoot  string `json:"data_root"`
 	// CoordinatorLink says whether Claude has the coordinator for the
 	// project folder. CodexLink is the same for Codex (T-160).
-	CoordinatorLink *CoordinatorLinkView `json:"coordinator_link,omitempty"`
-	CodexLink       *CoordinatorLinkView `json:"codex_link,omitempty"`
-	CursorLink      *CoordinatorLinkView `json:"cursor_link,omitempty"`
+	CoordinatorLink    *CoordinatorLinkView `json:"coordinator_link,omitempty"`
+	CodexLink          *CoordinatorLinkView `json:"codex_link,omitempty"`
+	CursorLink         *CoordinatorLinkView `json:"cursor_link,omitempty"`
+	AntigravityLink    *CoordinatorLinkView `json:"antigravity_link,omitempty"`
+	CoordinatorProgram string               `json:"coordinator_program,omitempty"`
 	// FeedbackCount is how many remarks the feedback journal holds (T-135).
 	FeedbackCount int `json:"feedback_count"`
 	// FeedbackNew is how many of them were in no export yet: the next export
@@ -94,15 +97,18 @@ func (s *Supervisor) WindowViewFiltered(project, agent, computer, version string
 	if v.Project != "" {
 		s.repairStaleCoordinator(v.Project)
 		t, state, ok := s.resolveCoordinatorTarget(target)
-		claude, codex, cursor := state, state, state
+		claude, codex, cursor, antigravity := state, state, state, state
 		if ok {
+			out.CoordinatorProgram = t.messenger
 			claude = s.readCoordinatorLink(v.Project, t)
 			codex = s.readCodexLink(v.Project, t)
 			cursor = s.readCursorLink(v.Project, t)
+			antigravity = s.readAntigravityLink(v.Project, t)
 		}
 		out.CoordinatorLink = &claude
 		out.CodexLink = &codex
 		out.CursorLink = &cursor
+		out.AntigravityLink = &antigravity
 	}
 	return out, nil
 }
@@ -191,9 +197,13 @@ func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, w
 	}
 }
 
-// TaskImage is a worker's picture for the window (T-175).
+// TaskImage opens a stored report picture or an outgoing attachment preview.
 func (s *Supervisor) TaskImage(id string) (any, error) {
-	kind, data, err := s.store.TaskImageData(id)
+	read := s.store.TaskImageData
+	if strings.HasPrefix(id, core.WindowAttachmentImagePrefix) {
+		read = s.store.WindowAttachmentImage
+	}
+	kind, data, err := read(id)
 	if err != nil {
 		return nil, err
 	}
@@ -283,6 +293,13 @@ func (s *Supervisor) OwnerMessageWithAttachments(task, question, op, text string
 // SetAgent registers an agent program for tasks with the worker profile.
 func (s *Supervisor) SetAgent(provider, cli, environment string) error {
 	return s.store.SetComputerAgent(provider, cli, environment, "worker")
+}
+
+// RegisterAgent connects a discovered or manually selected executable.
+func (s *Supervisor) RegisterAgent(provider, cli string) error {
+	return s.store.RegisterComputerAgent(provider, cli, func() (string, error) {
+		return DefaultAgentEnvironment(s.root, provider)
+	})
 }
 
 // SetProjectWorkerRules stores the owner's rules for a project's workers (T-050).

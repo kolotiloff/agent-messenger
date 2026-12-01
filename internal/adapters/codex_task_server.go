@@ -206,6 +206,8 @@ func codexTaskNotification(method string) bool {
 	switch method {
 	case "item/agentMessage/delta", "item/started", "item/completed", "turn/plan/updated", "turn/completed", "thread/tokenUsage/updated", "error":
 		return true
+	case "item/reasoning/summaryTextDelta", "item/reasoning/summaryPartAdded", "item/reasoning/textDelta":
+		return true
 	}
 	return false
 }
@@ -218,6 +220,7 @@ type codexTaskStream struct {
 	baseline     *codexTokenCounts
 	usage        *codexTokenCounts
 	waits        map[string]struct{}
+	reasoning    map[string]struct{}
 }
 
 type codexTokenCounts struct {
@@ -279,6 +282,20 @@ func (s *codexTaskStream) emit(event map[string]any) {
 	s.write(raw)
 }
 
+func (s *codexTaskStream) startReasoning(id string) {
+	if id == "" {
+		return
+	}
+	if _, seen := s.reasoning[id]; seen {
+		return
+	}
+	if s.reasoning == nil {
+		s.reasoning = make(map[string]struct{})
+	}
+	s.reasoning[id] = struct{}{}
+	s.emit(map[string]any{"type": "item.started", "item": map[string]string{"type": "reasoning", "id": id}})
+}
+
 func (s *codexTaskStream) accept(frame codexFrame) bool {
 	if !codexTaskNotification(frame.Method) {
 		return false
@@ -308,6 +325,8 @@ func (s *codexTaskStream) accept(frame codexFrame) bool {
 		return false
 	}
 	switch frame.Method {
+	case "item/reasoning/summaryTextDelta", "item/reasoning/summaryPartAdded", "item/reasoning/textDelta":
+		s.startReasoning(event.ItemID)
 	case "item/agentMessage/delta":
 		if event.ItemID != "" && event.Delta != "" {
 			s.emit(map[string]any{"type": "item.text_delta", "delta": event.Delta})
@@ -377,7 +396,11 @@ func (s *codexTaskStream) item(method string, raw json.RawMessage) {
 	}
 	event := map[string]any{"type": "item.completed"}
 	if method == "item/started" {
-		if item.Type != "commandExecution" && item.Type != "reasoning" {
+		if item.Type == "reasoning" {
+			s.startReasoning(item.ID)
+			return
+		}
+		if item.Type != "commandExecution" {
 			return
 		}
 		event["type"] = "item.started"

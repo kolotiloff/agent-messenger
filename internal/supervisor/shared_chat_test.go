@@ -95,7 +95,7 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if err := b.store.BindTaskSession(run, session); err != nil {
 				t.Fatal(err)
 			}
-			for i := 0; i < 28; i++ {
+			for i := 0; i < 52; i++ {
 				if err := b.store.AppendTaskRunItem(run, "text", "commentary", "Previous worker message", ""); err != nil {
 					t.Fatal(err)
 				}
@@ -169,17 +169,20 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if tail.State != "ready" || tail.Before == "" || tail.Parts[len(tail.Parts)-1].Item.Text != "Latest worker response" {
 				t.Fatalf("unexpected tail: %+v", tail)
 			}
-			early := read(tail.Before, "", "")
-			if early.State != "ready" || early.Start != 0 || early.Parts[0].Item.Text != "First message" {
-				t.Fatalf("unexpected older page: %+v", early)
+			middle := read(tail.Before, "", "")
+			if middle.State != "ready" || middle.Start <= 0 || middle.Before == "" || middle.Before == tail.Before {
+				t.Fatalf("missing second older boundary: state=%s start=%d", middle.State, middle.Start)
 			}
-			cached, err := c.CachedSharedTaskChat(origin.Self, id, "")
-			if err != nil || cached.Known != tail.Known || len(cached.Parts) != len(tail.Parts) {
-				t.Fatalf("missing cached tail: %s %v", cached.State, err)
+			early := read(middle.Before, "", "")
+			if early.State != "ready" || early.Start != 0 || early.Before != "" || early.Parts[0].Item.Text != "First message" {
+				t.Fatalf("unexpected start: %+v", early)
 			}
-			cached, err = c.CachedSharedTaskChat(origin.Self, id, tail.Before)
-			if err != nil || len(cached.Parts) != len(early.Parts) {
-				t.Fatalf("missing earlier page: %s %v", cached.State, err)
+			for cursor, want := range map[string]core.SharedChatPage{"": tail, tail.Before: middle, middle.Before: early} {
+				cached, err := c.CachedSharedTaskChat(origin.Self, id, cursor)
+				if err != nil || cached.Known != want.Known || cached.Start != want.Start ||
+					cached.Before != want.Before || len(cached.Parts) != len(want.Parts) {
+					t.Fatalf("cache changed a source boundary: state=%s start=%d err=%v", cached.State, cached.Start, err)
+				}
 			}
 			if still := read("", tail.Known, tail.After); still.State != "unchanged" || len(still.Parts) != 0 {
 				t.Fatalf("unchanged tail was resent: %+v", still)
