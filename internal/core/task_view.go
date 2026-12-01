@@ -674,13 +674,14 @@ type FeedItem struct {
 	Run            int    `json:"run,omitempty"`
 	// Verified is false for a worker's report or question that was not
 	// published because its run failed verification.
-	Verified      bool             `json:"verified"`
-	Audience      string           `json:"audience,omitempty"`
-	State         string           `json:"state,omitempty"`
-	SteerableNote bool             `json:"steerable_note,omitempty"`
-	DeletableNote string           `json:"deletable_note,omitempty"`
-	NoteID        string           `json:"note_id,omitempty"`
-	NoteFiles     []TaskAttachment `json:"note_files,omitempty"`
+	Verified      bool               `json:"verified"`
+	Audience      string             `json:"audience,omitempty"`
+	State         string             `json:"state,omitempty"`
+	SteerableNote bool               `json:"steerable_note,omitempty"`
+	DeletableNote string             `json:"deletable_note,omitempty"`
+	NoteID        string             `json:"note_id,omitempty"`
+	NoteFiles     []TaskAttachment   `json:"note_files,omitempty"`
+	Attachments   []WindowAttachment `json:"attachments,omitempty"`
 	// Images are the pictures the worker attached to this report or
 	// question (T-175).
 	Images      []TaskImage        `json:"images,omitempty"`
@@ -901,6 +902,9 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 			}
 		}
 		if page != nil {
+			if !public {
+				return addWindowAttachments(tx, &f)
+			}
 			return nil
 		}
 		notes, err := ownerNoteItems(tx, id, !public && !t.FromNetwork, t.Provider == "codex" && t.Profile == "worker" && f.Task.State == "running")
@@ -908,6 +912,9 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 			return err
 		}
 		f.Items = mergeByTime(f.Items, notes)
+		if !public {
+			return addWindowAttachments(tx, &f)
+		}
 		return nil
 	})
 	return f, err
@@ -950,8 +957,14 @@ func (s *Store) remoteFeed(f *TaskFeed, public bool) error {
 	// T-149: the coordinator's notes sent to the worker there.
 	if err := s.tx(func(tx *sql.Tx) error {
 		notes, err := ownerNoteItems(tx, f.Task.ID, !public, f.Task.Agent == "codex" && f.Task.State == "running" && f.Task.Remote.CanSteerNotes && !f.Task.Remote.Lost)
+		if err != nil {
+			return err
+		}
 		f.Items = append(f.Items, notes...)
-		return err
+		if !public {
+			return addWindowAttachments(tx, f)
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -1017,7 +1030,7 @@ func (s *Store) remoteEvents(f *TaskFeed, public bool) error {
 		case "failed", "blocked", "interrupted", "cancelled", "continue_refused":
 			f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: text, At: at, State: kind, Verified: true})
 		}
-		if public && len(f.Items) > start {
+		if len(f.Items) > start {
 			f.Items[start].sourceID = fmt.Sprintf("event.%d", seq)
 		}
 	}

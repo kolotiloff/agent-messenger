@@ -75,8 +75,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     questionItems.push(
       questionItem('text',10,{run:3,title:'final_answer',text:questionText}),
       questionItem('text',11,{run:3,title:'commentary',text:progress}),
-      questionItem('question',12,{run:3,text:questionText,verified:true,audience:'owner'}),
+      questionItem('question',12,{run:3,text:questionText,verified:false,state:'running',audience:'owner'}),
     );
+    chatFeed.task = {...chatFeed.task,updated_at:at(12)};
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.locator('.am-disposition').getByText(questionText,{exact:true}).waitFor();
+    const failedPublication = thread.getByText('Не опубликовано: запуск не прошёл проверку',{exact:true});
+    assert.equal(await failedPublication.count(),0,'a recorded question may still be verified on normal exit');
+    questionItems[questionItems.length-1]={...questionItems.at(-1),verified:true,state:'finished'};
     chatFeed.task = {...chatFeed.task,state:'waiting_owner',updated_at:at(12),
       owner_question:{id:'fixture-question',text:questionText}};
     const verifyQuestion = async () => {
@@ -114,7 +120,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await waitingCaption.count(),0);
     assert.equal(await questionCaption.count(),2);
     assert.equal(await color(questionCaption.last()),await color(questionCaption.first()));
-    console.log('Verified owner question passed live, after reopening, and on submission');
+    questionItems.push(questionItem('question',14,{run:4,text:'Failed publication fixture',verified:false,state:'failed',audience:'owner'}));
+    chatFeed.task = {...chatFeed.task,state:'failed',updated_at:at(14)};
+    await page.evaluate(()=>window.messengerRefresh());
+    await failedPublication.waitFor();
+    console.log('Owner question passed pending verification, confirmed publication and actual failure');
 
     // A normal reply to the owner can arrive over the network after a
     // clipped, unlabelled preview. Reuse that bubble and keep the composer.

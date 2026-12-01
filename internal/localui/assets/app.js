@@ -119,8 +119,13 @@
   // visible list is a top-layer popover, so neither pane clips it or grows.
   function positionPopover(menu,trigger,minWidth,alignEnd=false,preferAbove=false){
     const rect=trigger.getBoundingClientRect(),gap=6,margin=8;
-    menu.style.width=minWidth==null?'':Math.min(innerWidth-2*margin,Math.max(rect.width,minWidth))+'px';
     menu.style.maxHeight='none';
+    let contentWidth=0;
+    if(menu.classList.contains('am-value-menu')){
+      menu.style.width='max-content';
+      contentWidth=Math.ceil(menu.getBoundingClientRect().width);
+    }
+    menu.style.width=minWidth==null?'':Math.min(innerWidth-2*margin,Math.max(rect.width,minWidth,contentWidth))+'px';
     const below=innerHeight-rect.bottom-gap-margin,above=rect.top-gap-margin;
     const upwards=(preferAbove||below<Math.min(300,menu.scrollHeight))&&above>below;
     const maxHeight=menu.classList.contains('am-searchable-select')?460:360;
@@ -129,6 +134,12 @@
     menu.style.left=Math.max(margin,Math.min(left,innerWidth-width-margin))+'px';
     menu.style.top=upwards?'auto':rect.bottom+gap+'px';
     menu.style.bottom=upwards?innerHeight-rect.top+gap+'px':'auto';
+    if(contentWidth){
+      for(const label of menu.querySelectorAll('.am-select-option-label')){
+        if(label.scrollWidth>label.clientWidth)label.title=label.parentElement.dataset.searchLabelFull;
+        else label.removeAttribute('title');
+      }
+    }
   }
   window.messengerPositionPopover=positionPopover;
   function enhanceSelect(select, searchable=false, iconPaths=null) {
@@ -141,7 +152,7 @@
       trigger.classList.add('am-sidebar-picker','am-icon-btn','am-chrome-icon');
       trigger.replaceChildren(svgIcon(iconPaths));
     }
-    const menu=document.createElement('div');menu.id=select.id+'-menu';menu.className='am-select-menu';menu.setAttribute('popover','auto');menu.setAttribute('role',searchable?'dialog':'listbox');menu.setAttribute('aria-label',label);menu.tabIndex=-1;
+    const menu=document.createElement('div');menu.id=select.id+'-menu';menu.className='am-select-menu am-value-menu';menu.setAttribute('popover','auto');menu.setAttribute('role',searchable?'dialog':'listbox');menu.setAttribute('aria-label',label);menu.tabIndex=-1;
     let search,empty;
     const list=searchable?el('div',undefined,'am-draft-model-options'):menu;
     const grouped=['task-draft-model','answer-model'].includes(select.id);
@@ -233,7 +244,8 @@
           row.setAttribute('aria-label',option.textContent);
         }
         row.dataset.searchLabel=option.textContent.toLocaleLowerCase();
-        const text=document.createElement('span');renderLabel(text,option,provider);
+        row.dataset.searchLabelFull=option.textContent;
+        const text=el('span',undefined,'am-select-option-label');renderLabel(text,option,provider);
         if(option.dataset.provider)row.append(providerIcon(option.dataset.provider));
         const check=document.createElement('span');check.className='am-select-check';check.setAttribute('aria-hidden','true');if(option.selected)check.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg>';row.append(text,check);
         if(option.disabled)row.setAttribute('aria-disabled','true');
@@ -241,12 +253,7 @@
       });
       if(search){search.value='';empty.hidden=options.length>0;}
       menu.showPopover();trigger.setAttribute('aria-expanded','true');
-      let minWidth=searchable?276:220;
-      if(select.id==='chat-font-select'||select.id==='sidebar-group'){
-        menu.style.width='max-content';
-        minWidth=Math.max(minWidth,Math.ceil(menu.getBoundingClientRect().width));
-      }
-      positionPopover(menu,trigger,minWidth,searchable||!!iconPaths);
+      positionPopover(menu,trigger,searchable?276:220,searchable||!!iconPaths);
       if(search){list.scrollTop=0;search.focus({preventScroll:true});}
       else{
         const row=options[select.selectedIndex]||options[0];row?.scrollIntoView({block:'nearest'});
@@ -922,12 +929,14 @@
     const created=!pane;
     if(created)pane=openTaskPane(task,name,'parked',true);
     pendingPaneSwitch={previous,pane,created};
+    if(finishedStates.includes(task.state)&&!task.keep_open)setArchiveLoader(previous.cell,true);
     paneVisibility(pane,false);
   }
   function cancelPaneSwitch(){
     if(!pendingPaneSwitch)return;
-    const {pane,created}=pendingPaneSwitch;
+    const {pane,previous,created}=pendingPaneSwitch;
     pendingPaneSwitch=null;
+    setArchiveLoader(previous.cell,false);
     paneVisibility(pane,!pane.node.hidden&&!pane.cell.hidden);
     if(created){
       taskPanes.delete(pane.id);
@@ -945,6 +954,7 @@
       return;
     }
     pendingPaneSwitch=null;
+    setArchiveLoader(pending.previous.cell,false);
     replacePaneTask(pending.previous,pending.pane,pending.pane.project);
   };
   function replacePaneTask(previous,task,name){
@@ -4075,7 +4085,9 @@
     $('task-panel').hidden=!panelOpen;$('task-layout').classList.toggle('am-queue-collapsed',!panelOpen);
     syncPaneExpansion();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');
+    const chat=thread.closest('.am-chat-body');
     if(draftOpen){
+      setArchiveLoader(chat,false);
       closeSharedChat();
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
       $('answer-token-menu').hidePopover();
@@ -4090,9 +4102,11 @@
     }
     if(thread.dataset.draft==='true'){delete thread.dataset.draft;head.replaceChildren();}
     const sameProject=view?.project===project;
-    const task=sameProject&&selectedTask&&feed?.task.id===selectedTask?selectedTaskRow():null;
+    const selected=sameProject&&selectedTask?selectedTaskRow():null;
+    const task=feed?.task.id===selectedTask?selected:null;
     const shared=sameProject?sharedSelection():null;
     const pending=!sameProject||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
+    setArchiveLoader(chat,pending&&!!feedShown&&finishedStates.includes(selected?.state)&&!selected?.keep_open);
     thread.setAttribute('aria-busy',String(pending));
     $('compose').inert=pending;$('lost-bar').inert=pending;
     composerDictation?.sync();
@@ -4313,6 +4327,11 @@
   function historyLoader(){
     return activityLoader('am-history-loader',tr('Загружаем предыдущие сообщения…'));
   }
+  function setArchiveLoader(host,show){
+    const loader=host.querySelector(':scope > .am-archive-switch-loading');
+    if(show&&!loader)host.append(activityLoader('am-archive-switch-loading',tr('Загрузка…')));
+    else if(!show)loader?.remove();
+  }
   function sharedChatLoading(target,computer,older){
     const label=older?tr('Загружаем предыдущие сообщения…'):tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer);
     const status=chatStatus(undefined,older?'am-history-loader':'am-shared-chat-loading');
@@ -4522,6 +4541,8 @@
             // A cached page is addressed by the exact boundary of the loaded
             // transcript. The tail refresh checks the source separately.
             if(older)return;
+            sharedChatLoading(target,computer,false);
+            target.prepend(chatStatus(tr('Сохранённая копия')));
             if(chat.known)params.set('known',chat.known);
             if(chat.after)params.set('after',chat.after);
           }
@@ -5175,6 +5196,50 @@
       box.append(img);
     }
     return box;
+  }
+  function sentAttachments(files){
+    const box=el('div',undefined,'am-sent-attachments');
+    box.setAttribute('role','group');
+    box.setAttribute('aria-label',tr('Вложения'));
+    const images=files.filter(file=>file.image_id).map(file=>({id:file.image_id,name:file.path}));
+    for(const file of files){
+      const label=el('span',file.path,'am-attachment-name');
+      if(file.image_id){
+        const button=el('button',undefined,'am-attachment am-attachment-with-preview am-sent-image');
+        button.type='button';button.title=file.path;button.setAttribute('aria-label',file.path);
+        const img=el('img',undefined,'am-attachment-preview');
+        img.alt='';img.hidden=true;
+        button.append(img,label);
+        img.addEventListener('load',()=>{img.hidden=false;label.hidden=true;},{once:true});
+        button.addEventListener('click',()=>openPicture(images,images.findIndex(image=>image.id===file.image_id)));
+        const known=pictureURLs.get(file.image_id);
+        if(known)img.src=known;
+        else loadPicture(file.image_id).then(url=>{if(url)img.src=url;});
+        box.append(button);
+      }else{
+        const card=el('div',undefined,'am-attachment');
+        card.title=file.path;
+        const suffix=file.path.match(/\.([a-z0-9]{1,8})$/i)?.[1];
+        const info=el('div',undefined,'am-attachment-info');
+        info.append(label,el('span',file.dir?tr('Папка'):suffix?.toUpperCase()||tr('Файл'),'am-attachment-kind'));
+        if(file.preview){
+          card.classList.add('am-attachment-with-text');
+          card.append(el('pre',file.preview,'am-attachment-text'));
+        }
+        card.append(info);
+        box.append(card);
+      }
+    }
+    return box;
+  }
+  function sentMessageText(item){
+    const text=item.text||'',files=item.attachments;
+    if(item.kind==='task'||!files?.length)return text;
+    const separator=text.lastIndexOf('\n\n');
+    const [heading,...paths]=text.slice(separator<0?0:separator+2).split('\n');
+    if((heading==='Вложения'||heading==='Attachments')&&paths.length===files.length&&
+        files.every(file=>paths.includes(file.path)))return separator<0?'':text.slice(0,separator);
+    return text;
   }
   // T-172: a run of this computer whose worker went quiet, or wrote its
   // final message while its process kept running. Only described: the run
@@ -5993,7 +6058,12 @@
         }
         body.append(meta);
       }
-      const content=el('div',undefined,'am-message-content');content.append(richText(it.text,undefined,reportFiles));body.append(content);row.append(body);g.append(row);
+      const message=sentMessageText(it);
+      if(it.attachments?.length)body.append(sentAttachments(it.attachments));
+      if(message||!it.attachments?.length){
+        const content=el('div',undefined,'am-message-content');content.append(richText(message,undefined,reportFiles));body.append(content);
+      }
+      row.append(body);g.append(row);
       const identity=JSON.stringify([it.kind,it.at,it.author]);
       const occurrence=outgoingOccurrences.get(identity)||0;
       outgoingOccurrences.set(identity,occurrence+1);
@@ -6182,7 +6252,7 @@
         }
         if(listed?.files.size)c.append(fileChangeCard(listed.files,'report-'+fileKey,reportFiles,true));
         let note;
-        if(!it.verified&&it.kind==='report'&&it.state==='running'){group=null;continue;}
+        if(!it.verified&&['intent','launching','running'].includes(it.state)){group=null;continue;}
         if(!it.verified)note=chatStatus(it.kind==='report'?tr('Отчёт сохранён без подтверждения запуска'):tr('Не опубликовано: запуск не прошёл проверку'),'am-status-bad');
         else if(it.kind==='report'&&it.audience==='held')note=chatStatus(tr('Промежуточный отчёт: исполнитель продолжает с вашим сообщением'),'am-status-wait');
         else if(it.kind==='report'){

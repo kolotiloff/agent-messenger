@@ -124,7 +124,8 @@ func continueRemoteTask(machine, tx *sql.Tx, task string, remote netLink, opID, 
 	if _, err := tx.Exec(`UPDATE tasks SET finished_at=NULL,failure_reason=NULL,failure_reset=NULL,cancel_requested=0 WHERE id=?`, task); err != nil {
 		return err
 	}
-	if err := insertTaskEvent(tx, t.Project, task, AudienceLog, "continued", text, "", sender); err != nil {
+	// The event's reference links the outgoing transcript entry to this operation.
+	if err := insertTaskEvent(tx, t.Project, task, AudienceLog, "continued", text, "attachment."+opID, sender); err != nil {
 		return err
 	}
 	if err := enqueueTaskMessage(machine, tx, remote, "continue."+opID, task, opID, netBody{Kind: kind, Task: task, OpID: opID, Text: text, SenderAgent: sender.Agent, SenderModel: sender.Model, Model: options.Model, Access: options.Access}); err != nil {

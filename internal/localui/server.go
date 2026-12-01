@@ -639,7 +639,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		case "/api/task-image":
 			req.Cmd = "task-image"
 			req.MessageID = r.URL.Query().Get("id")
-			if req.MessageID == "" || len(req.MessageID) > 64 {
+			if req.MessageID == "" || len(req.MessageID) > 256 || len(req.MessageID) > 64 && !strings.HasPrefix(req.MessageID, core.WindowAttachmentImagePrefix) {
 				http.Error(w, "invalid picture", 400)
 				return
 			}
@@ -738,7 +738,7 @@ func writeImage(w http.ResponseWriter, raw json.RawMessage) {
 		Type string `json:"type"`
 		Data []byte `json:"data"`
 	}
-	if json.Unmarshal(raw, &img) != nil || !core.TaskImageTypes[img.Type] || len(img.Data) == 0 {
+	if json.Unmarshal(raw, &img) != nil || !core.WindowImageType(img.Type) || len(img.Data) == 0 {
 		http.Error(w, "invalid picture", 502)
 		return
 	}

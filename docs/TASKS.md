@@ -225,6 +225,8 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 ## Next
 
+- Combined preview follow-ups on `codex/t389-sent-attachment-previews`. T-389 shows sent image tiles and file previews in the ordinary task window. T-413 keeps the loading mark visible when opening an archive with an existing chat on screen. T-418 keeps an unverified question neutral while its run is active. D-328 applies a shared width rule to value dropdowns.
+
 - T-386. Stream Codex worker text through app-server. Preserve saved sessions, scoped tools, worker identity, cancellation and receipt verification. Verify incremental text, restart and remote delivery before switching the normal worker path. See D-274. Build 203 uses app-server for Codex workers. On the build 203 source, fixture tasks delivered two fragments before completion on the executor and on the originating side of a test broker. Real Codex timing on an isolated Mac and on a connected computer remains open.
 
 - T-389. New tasks, notes, answers and continuations can transfer bounded binary attachments and directories. Local and remote store tests exercise retry identity, refusal by old peers and access from the receiving run only. A loopback broker delivered a file and directory through ordinary compose, answer and continuation with matching digests and an empty child directory. The composer clears the limit warning after the draft is reduced. A row above the input previews raster images and the first lines of text files, with name and type cards for other files and folders. The attachment menu keeps distinct option spacing and neutral disabled rows while a system picker is pending. Physical two-device acceptance remains open.

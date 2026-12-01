@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
@@ -191,9 +192,13 @@ func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, w
 	}
 }
 
-// TaskImage is a worker's picture for the window (T-175).
+// TaskImage opens a stored report picture or an outgoing attachment preview.
 func (s *Supervisor) TaskImage(id string) (any, error) {
-	kind, data, err := s.store.TaskImageData(id)
+	read := s.store.TaskImageData
+	if strings.HasPrefix(id, core.WindowAttachmentImagePrefix) {
+		read = s.store.WindowAttachmentImage
+	}
+	kind, data, err := read(id)
 	if err != nil {
 		return nil, err
 	}

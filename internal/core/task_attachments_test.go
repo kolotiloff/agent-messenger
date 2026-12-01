@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -13,10 +14,18 @@ func TestTaskAttachmentRetryAndValidation(t *testing.T) {
 	req.Attachments = []TaskAttachment{
 		{Path: "assets/payload.dat", Data: []byte{0, 1, 255}},
 		{Path: "assets/empty", Dir: true},
+		{Path: "initial.png", Data: []byte("\x89PNG\r\n\x1a\n")},
 	}
 	id, created, err := f.st.StartTask(req)
 	if err != nil || !created {
 		t.Fatalf("create: %s, %t, %v", id, created, err)
+	}
+	feed, err := f.st.TaskFeed(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := feed.Items[0].Attachments; len(a) != 2 || a[0].Path != "assets" || !a[0].Dir || a[1].Path != "initial.png" || a[1].ImageID == "" {
+		t.Fatalf("opening attachments: %+v", a)
 	}
 	req.Attachments[0], req.Attachments[1] = req.Attachments[1], req.Attachments[0]
 	repeated, created, err := f.st.StartTask(req)
@@ -86,6 +95,7 @@ func TestOwnerMessageAttachmentsReachOnlyTheirRun(t *testing.T) {
 				origin = newTaskFixture(t)
 				worker = origin
 			}
+			png := []byte("\x89PNG\r\n\x1a\n")
 			id, _, err := origin.st.StartTask(req)
 			if err != nil {
 				t.Fatal(err)
@@ -98,7 +108,7 @@ func TestOwnerMessageAttachmentsReachOnlyTheirRun(t *testing.T) {
 			}
 			const session = "019a0000-0000-7000-8000-0000000000b1"
 			run := worker.launch(t, workerID, session)
-			files := []TaskAttachment{{Path: "photo.png", Data: []byte{0, 1, 255}}}
+			files := []TaskAttachment{{Path: "photo.png", Data: png}}
 			send := func(question, op string) error {
 				return origin.st.AddOwnerMessageWithAttachments(id, question, op, "Look at this", files)
 			}
@@ -123,7 +133,7 @@ func TestOwnerMessageAttachmentsReachOnlyTheirRun(t *testing.T) {
 			if err := send("", "note"); !errors.Is(err, ErrRejected) {
 				t.Fatalf("changed retry: %v", err)
 			}
-			files[0].Data = []byte{0, 1, 255}
+			files[0].Data = png
 			relay(t, true)
 			check := func(run TaskRun, expected []TaskAttachment) {
 				t.Helper()
@@ -177,6 +187,60 @@ func TestOwnerMessageAttachmentsReachOnlyTheirRun(t *testing.T) {
 			}
 			relay(t, true)
 			check(worker.launch(t, workerID, session), nil)
+			feed, err := origin.st.TaskFeed(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var pictures int
+			for _, item := range feed.Items {
+				for _, file := range item.Attachments {
+					if file.ImageID == "" {
+						continue
+					}
+					pictures++
+					kind, data, err := origin.st.WindowAttachmentImage(file.ImageID)
+					if err != nil || kind != "image/png" || string(data) != string(png) {
+						t.Fatalf("picture %s: %s, %v, %v", file.Path, kind, data, err)
+					}
+				}
+			}
+			if pictures != 3 {
+				t.Fatalf("note, answer and follow-up pictures: got %d", pictures)
+			}
+			if origin != worker {
+				// Older coordinator databases store the continuation operation
+				// only in the retry metadata.
+				if err := origin.st.tx(func(tx *sql.Tx) error {
+					_, err := tx.Exec("UPDATE task_events SET question_id=NULL WHERE task_id=? AND kind='continued'", id)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				legacy, err := origin.st.TaskFeed(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pictures := 0
+				for _, item := range legacy.Items {
+					for _, file := range item.Attachments {
+						if file.ImageID != "" {
+							pictures++
+						}
+					}
+				}
+				if pictures != 3 {
+					t.Fatalf("pictures in older history: got %d", pictures)
+				}
+			}
+			shared, err := origin.st.taskFeed(id, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range shared.Items {
+				if len(item.Attachments) != 0 {
+					t.Fatalf("attachment metadata in shared transcript: %+v", item)
+				}
+			}
 		})
 	}
 }

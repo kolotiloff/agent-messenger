@@ -1327,3 +1327,11 @@ For an owner message eligible for Send now, keep the compact text action visible
 ## D-327 — Show when a coordinator session is working (T-401)
 
 Place the 12 px role mark at the trailing edge of the sidebar title line. Long titles truncate before the mark. Use the standard green on the mark during a confirmed running turn. Waiting, unconfirmed, disconnected and completed turns keep a gray mark. The title keeps its normal color and remains static in every state.
+
+## D-328 — Fit dropdown options on one line
+
+Use each value menu's existing minimum width and expand to fit its longest option when open. Keep the menu inside the available window and the labels on one line. Show a tooltip with the full label if it exceeds the available window width.
+
+## D-329 — Show sent attachments in the task window (T-389)
+
+Show saved attachments above their outgoing text with the same tile geometry as the composer. Image tiles open the existing image viewer. Files show their name, type and bounded text preview when available. Keep image bytes behind the authenticated picture route and attachment metadata in the task's own window transcript.

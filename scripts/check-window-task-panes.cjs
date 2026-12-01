@@ -35,6 +35,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const longMissingPath='D:\\Project\\Diagnostics\\'+'LongFolderName'.repeat(10)+'\\One.cs';
     const reportedMissingPath='Diagnostics/'+'LongFolderName'.repeat(10)+'/One.cs';
     let startedTask=null;
+    let sentAttachmentNote=null;
     let pickedAttachments=[{path:'photo.png',data:png}];
     let updateBlocked=true;
     let showFirstFrame;
@@ -79,11 +80,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             startedTask={...existing,id:'draft-started',title:payload.text};
             return route.fulfill({json:{ok:true,result:startedTask.id}});
           }
+          if(url.pathname==='/api/task-note'){
+            const payload=request.postDataJSON();
+            if(payload.task==='game-1'&&payload.attachments?.length){
+              sentAttachmentNote={kind:'note',author:'owner',at:new Date().toISOString(),text:payload.text,
+                attachments:payload.attachments.map(file=>file.path==='photo.png'
+                  ? {path:file.path,image_id:'attachment|game-1|note.fixture|0'}
+                  : {path:file.path,preview:Buffer.from(file.data,'base64').toString('utf8')})};
+            }
+          }
           return route.fulfill({json:{ok:true}});
         }
         if(url.pathname==='/api/task'&&startedTask&&url.searchParams.get('id')===startedTask.id)
           return route.fulfill({json:{task:startedTask,items:[{kind:'task',author:'owner',at:startedTask.created_at,text:startedTask.title}]}});
-        if(url.pathname==='/api/task-image')return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBC4AAAAASUVORK5CYII=','base64')});
+        if(url.pathname==='/api/task-image'){
+          const data=url.searchParams.get('id')?.startsWith('attachment|')?png:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBC4AAAAASUVORK5CYII=';
+          return route.fulfill({contentType:'image/png',body:Buffer.from(data,'base64')});
+        }
         const json=reply(url,url.searchParams.get('project') || 'game',projects);
         if(url.pathname==='/api/window'&&startedTask?.project===json.project)json.tasks=[...json.tasks,startedTask];
         if(url.pathname==='/api/usage-stats')json.recent.push({
@@ -105,6 +118,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             json.task.can_continue=true;
             json.task.remote={id:'pc1',name:'Проверочный компьютер'};
             json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'Готово.\nФайлы: '+reportedMissingPath+', Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли. '+reportRevision+'\n[Messenger] Tokens of this task so far: new input 100, output 10.', images:[{id:'fixture-image',name:'check.png'}]});
+            if(sentAttachmentNote)json.items.push(sentAttachmentNote);
           }
           if(json.task.id==='game-4'&&remoteCoordinatorStage){
             const finished=remoteCoordinatorStage==='finished';
@@ -512,6 +526,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const photoPreview=tray.getByRole('img',{name:'photo.png',exact:true});
     await photoPreview.waitFor();
     assert.equal(await photoPreview.evaluate(image=>image.naturalWidth),240);
+    const draftTile=await photoPreview.boundingBox();
     const inputWithAttachment=await draft.boundingBox(), trayBox=await tray.boundingBox();
     assert(trayBox.y+trayBox.height < inputWithAttachment.y,'previews must sit above the input row');
     assert.equal(inputWithAttachment.x,inputBeforeAttachment.x);
@@ -534,7 +549,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await folder.locator('.am-attachment-kind').textContent(),'Папка');
     if(output)await page.screenshot({path:path.join(output,'composer-attachment-previews.png')});
     await folder.getByRole('button',{name:'Убрать вложение Документы',exact:true}).click();
-    await textCard.getByRole('button',{name:'Убрать вложение check_preview.py',exact:true}).click();
     for (const [kind, name, attachments] of [
       ['file','oversize.bin',[{path:'oversize.bin',data:Buffer.alloc(112*1024).toString('base64')}]],
       ['folder','fixture',[{path:'fixture',dir:true},...Array.from({length:63},(_,i)=>({path:'fixture/'+i}))]]
@@ -552,12 +566,31 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await send.isEnabled(),true);
       assert.equal(await status.textContent(),'','Resolving the attachment limit must clear its error');
     }
+    if(output)await content(first).locator('#compose .am-compose-field').screenshot({path:path.join(output,'attachments-in-composer.png')});
     const replyRequest=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/task-note');
     await content(first).getByRole('button',{name:'Отправить сообщение'}).click();
     const sentReply=(await replyRequest).postDataJSON();
     assert.equal(sentReply.task,'game-1');
-    assert.equal(sentReply.text,'Отдельный черновик\n\nВложения\nphoto.png');
-    assert.deepEqual(sentReply.attachments,[{path:'photo.png',data:png}]);
+    assert.equal(sentReply.text,'Отдельный черновик\n\nВложения\nphoto.png\ncheck_preview.py');
+    assert.deepEqual(sentReply.attachments,[{path:'photo.png',data:png},{path:'check_preview.py',data:Buffer.from(sourceText).toString('base64')}]);
+    const messageWithPhoto=content(first).locator('.am-outgoing').filter({hasText:'Отдельный черновик'});
+    const sentTile=messageWithPhoto.getByRole('button',{name:'photo.png',exact:true});
+    const sentImage=sentTile.locator('img');
+    await sentImage.waitFor();
+    const sentTileBox=await sentImage.boundingBox();
+    assert.deepEqual([sentTileBox.width,sentTileBox.height],[draftTile.width,draftTile.height]);
+    assert.equal(await sentTile.evaluate(node=>getComputedStyle(node.querySelector('img')).objectFit),'cover');
+    assert.equal(await messageWithPhoto.locator('.am-message-content').textContent(),'Отдельный черновик');
+    assert.equal(await messageWithPhoto.locator('.am-attachment-with-text pre').textContent(),sourceText);
+    assert.equal(await sentTile.locator('.am-attachment-remove').count(),0);
+    if(output)await messageWithPhoto.screenshot({path:path.join(output,'attachments-in-chat.png')});
+    await sentTile.click();
+    const sentViewer=page.getByRole('dialog',{name:'photo.png'});
+    await sentViewer.waitFor();
+    await page.waitForFunction(()=>document.getElementById('picture-image').naturalWidth===240);
+    if(output)await sentViewer.screenshot({path:path.join(output,'attachment-open.png')});
+    await page.keyboard.press('Escape');
+    await sentViewer.waitFor({state:'hidden'});
     assert.equal(writes.find(write=>write.path==='/api/pick').body.kind,'attach-file');
     assert.equal(await primary.inputValue(),'Основной черновик');
     await tab(first).focus();

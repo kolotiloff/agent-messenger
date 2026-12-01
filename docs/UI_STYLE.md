@@ -45,6 +45,10 @@ Older history uses the muted 16 px activity mark inside the scrolling thread. Ce
 
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 
+Value dropdowns expand from their minimum width to accommodate the longest option on one line. Clamp the expanded menu to the edges of its window and show the full option in a tooltip when it exceeds that width.
+
+Sent attachments keep the composer's tile geometry. Place them above the outgoing text. Images open the conversation picture viewer.
+
 ## Radii
 
 | Token | Size | Where |

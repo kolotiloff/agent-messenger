@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-389 shows saved outgoing attachments above their message using the composer tiles and existing image viewer. Value dropdowns use their standard minimum width and expand to fit single-line options. T-413 shows the activity mark while an archive transcript is opening, including when the prior pane stays visible. T-418 suppresses the unpublished warning while a recorded question's run is still in progress.
+
 T-412 uses the owner's chosen composer icon set. The microphone and send arrow have 20 px artwork, and the filled task stop square is about 9 px. The existing controls retain their dimensions and the recording microphone retains its blue hover treatment.
 
 T-398 keeps the missing-file caption on the same line as the path, at the right of the file name column. Long paths are shortened from the left, with the full path available on hover and in the copy menu. Both file list disclosure labels have the same visible gap to the chevron.

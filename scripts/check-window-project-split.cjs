@@ -2388,6 +2388,29 @@ if (require.main === module) (async()=>{
       const combined=groupingMenu.getByRole('option',{name:'По компьютеру и проекту',exact:true});
       assert.equal(await combined.locator(':scope > span').first().evaluate(label=>
         Math.round(label.getBoundingClientRect().height)===Math.round(parseFloat(getComputedStyle(label).lineHeight))),true);
+      const groupingWidth=(await groupingMenu.boundingBox()).width;
+      assert(groupingWidth>=220&&groupingWidth<300);
+      await groupingMenu.getByRole('option').first().press('Escape');
+      const names=['Computers with ongoing cross-platform integration and packaging checks',
+        'Client for a long running build '.repeat(30).trim()];
+      for(const [index,name] of names.entries()){
+        const select=browserPreview.locator('#sidebar-group');
+        await select.evaluate((node,label)=>node.add(new Option(label,'preview-width')),name);
+        await grouping.click();
+        const option=groupingMenu.getByRole('option',{name,exact:true}).locator('.am-select-option-label');
+        const geometry=await option.evaluate(label=>{
+          const menu=label.closest('[popover]'),box=menu.getBoundingClientRect();
+          return {inside:box.left>=8&&box.right<=innerWidth-8,width:box.width,
+            singleLine:getComputedStyle(label).whiteSpace==='nowrap',
+            clipped:label.scrollWidth>label.clientWidth,title:label.getAttribute('title')};
+        });
+        assert(geometry.inside&&geometry.width>groupingWidth&&geometry.singleLine);
+        assert.equal(geometry.clipped,index===1);
+        assert.equal(geometry.title,index===1?name:null);
+        await groupingMenu.getByRole('option').first().press('Escape');
+        await select.evaluate(node=>node.querySelector('[value="preview-width"]').remove());
+      }
+      await grouping.click();
       if(process.env.SCREENSHOT_DIR)await groupingMenu.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'task-grouping.png')});
       await combined.click();
       const localGame=card(browserPreview,'local').locator('.am-sidebar-folder').filter({has:browserPreview.getByRole('button',{name:'Игра',exact:true})});

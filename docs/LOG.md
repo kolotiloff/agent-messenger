@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-389, T-413 and T-418 — Sent attachments and chat feedback
+
+Codex displayed outgoing attachment tiles, fitted value dropdowns to their options, surfaced archive loading above the retained pane, and deferred the unpublished warning until verification fails. Chromium and WebKit fixtures passed. Store tests covered attachments on local and remote outgoing messages, including older remote history. The combined preview uses PR 316.
+
 ## 2026-11-30 — T-398 — Align the file list disclosure chevron
 
 Codex matched the visible gap between the disclosure label and the chevron in both states in PR 316. The split-pane fixture measures the visible mark relative to each label.
