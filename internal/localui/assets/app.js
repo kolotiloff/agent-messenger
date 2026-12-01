@@ -7573,7 +7573,7 @@
       }else if(!dialog.open)dialog.showModal();
     }
     renderNotices();
-    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проект'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
     if(tab==='tasks'&&combinedTasks()){renderTaskList();loadProjectActivity();}
@@ -8227,6 +8227,7 @@
     status.textContent=settingsProjectError||(name?'':tr('Загружаем настройки проекта…'));
     $('project-settings-retry').hidden=!settingsProjectError;
     $('project-none').hidden=!!selection;
+    $('project-page-fields').hidden=!name;
     $('project-page').hidden=!name;
     if(!name){projectPageFor='';return;}
     const fresh=projectPageFor!==name;

@@ -1433,12 +1433,16 @@ if (require.main === module) (async()=>{
           await expectCentered(row.locator('span'),name);
         }
         if(section==='project'){
-          const selector=screen.locator('#project-settings-select + button');
-          const heading=screen.locator('#project-page-title');
-          const [pickerBox,headingBox]=await Promise.all([selector.boundingBox(),heading.boundingBox()]);
-          assert.equal(pickerBox.y,headingBox.y);
+          assert.equal(await settingsNav.locator('[data-tab=project]').textContent(),'Проекты');
+          const selector=screen.getByRole('button',{name:'Проект для настройки',exact:true});
+          const heading=screen.getByRole('heading',{name:'Проекты',exact:true});
+          const name=screen.locator('#project-page-name');
+          const [pickerBox,headingBox,nameBox]=await Promise.all([selector.boundingBox(),heading.boundingBox(),name.boundingBox()]);
+          assert(pickerBox.y>=headingBox.y+headingBox.height);
+          assert(pickerBox.y+pickerBox.height<=nameBox.y);
+          assert.equal(pickerBox.x+pickerBox.width,nameBox.x+nameBox.width);
           assert.equal(pickerBox.width,settingsControlWidth);
-          assert(pickerBox.x>=headingBox.x+headingBox.width);
+          await expectCentered(screen.locator('[for=project-settings-select]'),selector);
           assert.equal(await selector.textContent(),'Игра');
           for(const selector of ['#project-settings-select + button','#project-page-name','#project-page-folder','#project-page-pick']){
             assert.equal(await height(selector),28,selector);
