@@ -199,7 +199,9 @@ jobs:
           go-version: stable
           cache: false
       - name: Build the downloads (the release builds them the same way)
-        run: bash scripts/package-others.sh 1.0.20 "$GITHUB_SHA" "$RUNNER_TEMP/others" "$RUNNER_TEMP/updates" 249
+        run: |
+          bash scripts/package-others.sh 1.0.20 "$GITHUB_SHA" "$RUNNER_TEMP/others" "$RUNNER_TEMP/updates" 249
+          bash scripts/package-others.sh 1.0.19-preview.248 "$GITHUB_SHA" "$RUNNER_TEMP/bridge" "$RUNNER_TEMP/bridge-updates" 248
       - name: The update archives are signed and checked (throwaway key)
         run: |
           # The release signs with the real key on the macOS job; here a
@@ -234,8 +236,27 @@ jobs:
           python3 scripts/sign-other-updates.py "$RUNNER_TEMP/updates" --version 1.0.20 --build 249 --revision "$GITHUB_SHA" \
             --notes "$RUNNER_TEMP/notes.txt" --sign "$RUNNER_TEMP/test-signer -p" \
             --public-key "$("$RUNNER_TEMP/test-signer" public)" --out "$RUNNER_TEMP/signed"
-          ls "$RUNNER_TEMP/signed"
-          [[ $(ls "$RUNNER_TEMP/signed" | wc -l) == 12 ]]
+          python3 scripts/sign-other-updates.py "$RUNNER_TEMP/bridge-updates" --version 1.0.19-preview.248 --build 248 --revision "$GITHUB_SHA" \
+            --notes "$RUNNER_TEMP/notes.txt" --sign "$RUNNER_TEMP/test-signer -p" \
+            --public-key "$("$RUNNER_TEMP/test-signer" public)" --out "$RUNNER_TEMP/bridge-signed"
+          root="$RUNNER_TEMP/windows-transition"
+          mkdir -p "$root"
+          "$RUNNER_TEMP/test-signer" public > "$root/test-public-key.txt"
+          for pair in signed:v1.0.20 bridge-signed:v1.0.19-preview.248; do
+            from="$RUNNER_TEMP/${pair%%:*}"
+            dest="$root/${pair#*:}"
+            [[ $(ls "$from" | wc -l) == 12 ]]
+            mkdir -p "$dest"
+            name=update-windows-amd64.json
+            digest="$(jq -r .sha256 "$from/$name")"
+            cp "$from/$name" "$from/$name.sig" "$from/$digest.zip" "$dest/"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-signed-transition-${{ github.sha }}
+          path: ${{ runner.temp }}/windows-transition
+          if-no-files-found: error
+          retention-days: 3
       - name: The Linux download installs and starts the client
         run: |
           dir="$RUNNER_TEMP/smoke"
@@ -266,6 +287,17 @@ jobs:
       run:
         shell: bash
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: stable
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-signed-transition-${{ github.sha }}
+          path: ${{ runner.temp }}/windows-transition
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: others-ci-${{ github.sha }}
@@ -307,3 +339,12 @@ jobs:
           for i in $(seq 1 30); do [ -e "$LOCALAPPDATA/Programs/Agent Messenger" ] || break; sleep 1; done
           test ! -e "$LOCALAPPDATA/Programs/Agent Messenger"
           test -f "$LOCALAPPDATA/AgentMessenger/keep.txt"
+      - name: Apply both signed upgrades with the previous Windows updaters
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRIDGE_TARGET: windows-amd64
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: |
+          export KOTEL_SIGNED_FIXTURES="$(cygpath -m "$RUNNER_TEMP/windows-transition")"
+          PREVIOUS_TAG=v1.0.19-preview.227 VERSION=1.0.19-preview.248 BUILD_NUMBER=248 python scripts/check-signed-install.py
+          PREVIOUS_TAG=v1.0.19-preview.248 VERSION=1.0.20 BUILD_NUMBER=249 python scripts/check-signed-install.py

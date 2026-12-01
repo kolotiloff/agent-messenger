@@ -105,27 +105,35 @@ def package(tag):
     folder.mkdir()
     name = "update-" + target + ".json"
 
+    fixtures = os.environ.get("KOTEL_SIGNED_FIXTURES")
+    fixture = Path(fixtures) / tag if fixtures else None
+    if fixture is not None and not fixture.is_dir():
+        fixture = None
+    # PR checks can use a separate key for locally staged packages. The
+    # historical public package still has to verify with the release key.
+    fixture_key = Path(fixtures) / "test-public-key.txt" if fixture is not None else None
+    manifest_key = fixture_key.read_text().strip() if fixture_key and fixture_key.is_file() else key
+
     def download(asset):
-        fixtures = os.environ.get("KOTEL_SIGNED_FIXTURES")
-        if fixtures:
-            return Path(shutil.copyfile(Path(fixtures) / tag / asset, folder / asset))
+        if fixture is not None:
+            return Path(shutil.copyfile(fixture / asset, folder / asset))
         run("gh", "release", "download", tag, "--repo", os.environ["GITHUB_REPOSITORY"],
             "--pattern", asset, "--dir", folder)
         return folder / asset
 
     manifest = download(name)
     signature = download(name + ".sig")
-    run(verify, key, manifest, signature.read_text().strip())
+    run(verify, manifest_key, manifest, signature.read_text().strip())
     data = json.loads(manifest.read_bytes())
     assert data["version"] == tag[1:] and data["os"] == system and data["arch"] == machine
     assert re.fullmatch(r"[0-9a-f]{64}", data["sha256"])
     archive = download(data["sha256"] + ".zip")
     assert archive.stat().st_size == data["length"]
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == data["sha256"]
-    run(verify, key, archive, data["signature"])
+    run(verify, manifest_key, archive, data["signature"])
     manifest.rename(folder / "manifest.json")
     signature.rename(folder / "manifest.sig")
-    return folder, archive, data
+    return folder, archive, data, manifest_key
 
 
 def unpack(archive, dest):
@@ -144,8 +152,8 @@ def unpack(archive, dest):
     return exe
 
 
-_, old_zip, old_meta = package(previous_tag)
-channel, new_zip, new_meta = package("v" + version)
+_, old_zip, old_meta, _ = package(previous_tag)
+channel, new_zip, new_meta, candidate_key = package("v" + version)
 assert new_meta["revision"] == os.environ["CANDIDATE_REVISION"]
 assert new_meta["build"] == int(os.environ["BUILD_NUMBER"]) > old_meta["build"]
 # All network access is complete. The packaged programs receive no GitHub token.
@@ -212,7 +220,7 @@ try:
     assert len(before["Requests"]) == 1 and not before["Attempts"]
 finally:
     stop()
-run(install, channel, key, exe, str(old_meta["build"]), version, env=env)
+run(install, channel, candidate_key, exe, str(old_meta["build"]), version, env=env)
 if system == "darwin":
     # Sparkle installs a whole bundle. Overlaying an archive would retain
     # resources removed in this version and invalidate the code signature.
