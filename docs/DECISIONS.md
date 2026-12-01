@@ -1417,3 +1417,5 @@ The MCP roster offers Remove for the current project’s installed or outdated r
 Name the settings section Projects. Place the shared settings dropdown in the first row of the card, with the label Current project. Show the current project on open and use the project's display title in the menu. Changing the dropdown updates the folder, worker instructions, and MCP roster in the open settings window. Writes, installation and removal use the settings selection's project key. Keep project settings selection independent of the task filter and the open conversation.
 
 Group the Settings navigation by purpose. Place Projects, Agents and Network first, then add an inset divider before General, Dictation, Speech and Notifications. Keep the same groups at narrow widths and show audio settings where supported.
+
+Combine the current project's title and the project picker in the first setting row. Edit the title in the field or use its trailing button to choose a project. Save the display title on Enter or focus loss and keep the project key for network routing.

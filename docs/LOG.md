@@ -6,6 +6,8 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 Codex grouped Projects, Agents and Network above an inset divider. General, Dictation, Speech and Notifications are below it. The navigation keeps the same groups when the narrow layout wraps.
 
+The Current project row now has one editable title field with a trailing dropdown button. The field saves on Enter or focus loss, and the dropdown shows the saved title without changing the project key.
+
 ## 2026-12-01 — T-422 — Choose a project from its settings page
 
 Codex added a project selector and moved it to the first row in the Projects section after reviewing the preview with the owner. The owner chose Current project as the row label. Chromium and WebKit fixtures cover the initial project, switching its settings, and routing Antigravity install and removal to the selected project while keeping the sidebar filter and open conversation. The change is on `codex/t422-project-settings-picker` for separate review. Installed-window acceptance is pending.

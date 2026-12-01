@@ -364,6 +364,7 @@
   'Название':'Name',
   'Папка проекта':'Project folder',
   'Текущий проект':'Current project',
+  'Выбрать проект':'Choose project',
   'Загружаем настройки проекта…':'Loading project settings…',
   'Не удалось открыть настройки проекта.':'Could not open project settings.',
   'Выбрать':'Choose',
