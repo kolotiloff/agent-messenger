@@ -51,6 +51,71 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       return route.fulfill({body,contentType:filename.endsWith('.js')?'text/javascript':filename.endsWith('.css')?'text/css':'text/html'});
     });
     const thread = page.locator('#thread');
+    const questionText = 'Which file should I update?';
+    const otherQuestion = 'Which file should I read?';
+    const progress = 'I checked the project folder.';
+    const oldReply = 'The folder is ready.';
+    const questionItem = (kind, seconds, fields) => item(kind,seconds,{author:'worker',...fields});
+    const questionItems = [
+      items[0],
+      questionItem('text',2,{title:'commentary',text:questionText}),
+      questionItem('report',3,{text:oldReply,verified:true}),
+      item('answer',4,{run:2,author:'owner',text:'Check the config.'}),
+      questionItem('text_delta',5,{run:2,text:otherQuestion}),
+      questionItem('question',6,{run:2,text:'Which folder should I read?',verified:true,audience:'owner'}),
+      item('answer',7,{run:3,author:'owner',text:'Use the project folder.'}),
+      questionItem('text_delta',8,{run:3,text:'Which file '}),
+      questionItem('text_delta',9,{run:3,text:'should I update?'}),
+    ];
+    chatFeed = {task:{...task,keep_open:true,updated_at:at(9)},items:questionItems};
+    await page.goto('https://messenger.test/#fixture');
+    const questionCopies = thread.getByText(questionText,{exact:true});
+    await questionCopies.last().waitFor();
+    assert.equal(await questionCopies.count(),2,'the public text and the earlier run are both visible');
+    questionItems.push(
+      questionItem('text',10,{run:3,title:'final_answer',text:questionText}),
+      questionItem('text',11,{run:3,title:'commentary',text:progress}),
+      questionItem('question',12,{run:3,text:questionText,verified:true,audience:'owner'}),
+    );
+    chatFeed.task = {...chatFeed.task,state:'waiting_owner',updated_at:at(12),
+      owner_question:{id:'fixture-question',text:questionText}};
+    const verifyQuestion = async () => {
+      await thread.locator('.am-disposition').getByText(questionText,{exact:true}).waitFor();
+      assert.equal(await questionCopies.count(),2,'only the public copy from the same run is merged');
+      for (const text of [otherQuestion,'Which folder should I read?',progress]) {
+        assert.equal(await thread.getByText(text,{exact:true}).count(),1);
+      }
+      await page.locator('#answer-text').waitFor();
+    };
+    await page.evaluate(()=>window.messengerRefresh());
+    await verifyQuestion();
+    await page.reload();
+    await verifyQuestion();
+    const waitingCaption = thread.getByText('Ожидает ответа',{exact:true});
+    const questionCaption = thread.getByText('Вопрос вам',{exact:true});
+    const color = locator => locator.evaluate(node=>getComputedStyle(node).color);
+    for (const colorScheme of ['light','dark']) {
+      await page.emulateMedia({colorScheme});
+      const waitingColor = await color(page.getByText('Ждёт вашего ответа',{exact:true}).first());
+      assert.equal(await color(waitingCaption),waitingColor);
+      assert.notEqual(await color(questionCaption.first()),waitingColor);
+    }
+    await page.emulateMedia({colorScheme:'light'});
+    await page.locator('#answer-text').fill('Update config.json.');
+    const answerRequest = page.waitForRequest(request=>new URL(request.url()).pathname==='/api/task-answer');
+    await page.locator('#answer-send').click();
+    const answer = (await answerRequest).postDataJSON();
+    assert.equal(answer.question,'fixture-question');
+    assert.equal(answer.text,'Update config.json.');
+    questionItems.push(item('answer',13,{run:4,author:'owner',text:answer.text}));
+    chatFeed.task = {...chatFeed.task,state:'running',updated_at:at(13),owner_question:undefined};
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText(answer.text,{exact:true}).waitFor();
+    assert.equal(await waitingCaption.count(),0);
+    assert.equal(await questionCaption.count(),2);
+    assert.equal(await color(questionCaption.last()),await color(questionCaption.first()));
+    console.log('Verified owner question passed live, after reopening, and on submission');
+
     // A normal reply to the owner can arrive over the network after a
     // clipped, unlabelled preview. Reuse that bubble and keep the composer.
     const clarification = 'Что именно проверить? ' + 'Подробности запроса. '.repeat(60).trim();
@@ -62,7 +127,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       {...item('report',17,{author:'worker',text:clarification,verified:true}),run:0},
     ];
     chatFeed = {task:remoteChat,items:remoteItems};
-    await page.goto('http://messenger.test/#fixture');
+    await page.reload();
     await thread.getByText(clarification,{exact:true}).waitFor();
     assert.equal(await thread.getByText(clipped,{exact:true}).count(),0);
     assert.equal(await thread.getByText(clarification,{exact:true}).count(),1);

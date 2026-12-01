@@ -19,6 +19,7 @@ func (s *Store) CachedSharedChat(peer, task, boundary string) (SharedChatPage, e
 		return page, err
 	}
 	err = json.Unmarshal(raw, &page)
+	page.restoreBefore()
 	return page, err
 }
 
@@ -73,6 +74,7 @@ func recordSharedChatPage(tx *sql.Tx, broker, self, peer, task, boundary string,
 			return err
 		}
 	}
+	page.restoreBefore()
 	if boundary == "" && page.Start > 0 {
 		// Preserve the overlapping prefix of a previously cached tail.
 		var raw []byte
@@ -82,6 +84,7 @@ func recordSharedChatPage(tx *sql.Tx, broker, self, peer, task, boundary string,
 		}
 		var prev SharedChatPage
 		if err == nil && json.Unmarshal(raw, &prev) == nil {
+			prev.restoreBefore()
 			n := page.Start - prev.Start
 			if n > 0 && n <= len(prev.Parts) && prev.Parts[n-1].Key == page.Previous {
 				combined := append(prev.Parts[:n:n], page.Parts...)

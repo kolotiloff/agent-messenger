@@ -33,7 +33,7 @@ const shots = process.env.SCREENSHOT_DIR;
       let firstRun = false, desktopPreview = false, folder = '', modelReady = false;
       let draftStart, draftPosts = 0;
       let draftMessage = 'Первая задача';
-      let archivedFeed, archivedReply;
+      let archivedFeed, archivedReply, releaseOlder;
       let archivePosts = 0;
       let deletePosts = 0, steerPosts = 0;
       let liveChunks = [], newTask, newTaskItems = [], draftProjectReady = false;
@@ -110,7 +110,14 @@ const shots = process.env.SCREENSHOT_DIR;
           ]}});
           if (id === 'archive-1' && archivedFeed) await archivedFeed;
           const row = Object.values(tasks).flat().find(t => t.id === id);
-          return route.fulfill({json: {task: row, items: [
+          const paged = id === 'archive-1' && url.searchParams.has('history');
+          if (paged && url.searchParams.has('before')) {
+            await new Promise(resolve => { releaseOlder = resolve; });
+            return route.fulfill({json:{task:row, history_version:'v1', items:[
+              {kind:'task', author:'owner', text:'Начало архивной переписки.', at:began},
+            ]}});
+          }
+          return route.fulfill({json: {task: row, ...(paged ? {history_version:'v1', history_before:'older', owner_thread:true} : {}), items: [
             {kind: 'task', author: id === 'live' ? 'owner' : 'coordinator', text: id === 'live' ? 'Ты координатор проекта. Задача: ' + row.title : 'Задача: ' + row.title, at: began, sender_agent: 'codex'},
             ...(id === 'live' ? [{kind: 'accepted', text: 'ПК-1', at: began}] : []),
             {kind: 'text', text: 'Работаю над задачей.', at: began, run: 1},
@@ -132,13 +139,14 @@ const shots = process.env.SCREENSHOT_DIR;
         if (url.pathname === '/blank') return route.fulfill({body: '', contentType: 'text/html'});
         const filename = ['/', '/task-pane'].includes(url.pathname) ? 'index.html'
           : url.pathname === '/html-preview' ? 'html-preview.html' : url.pathname.slice(1);
-        if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html'].includes(filename)) return route.fulfill({status: 404, body: ''});
+        if (filename === 'activity-mark.png') return route.fulfill({contentType:'image/png',body:await fs.readFile(path.join(assets,filename))});
+        if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html', 'icon.svg'].includes(filename)) return route.fulfill({status: 404, body: ''});
         const source = await fs.readFile(path.join(assets, filename), 'utf8');
         const body = (firstRun || desktopPreview) && filename === 'index.html'
           ? source.replace('<body>', '<body class="am-mac-titlebar">')
               .replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"') : source;
         await route.fulfill({body, contentType:
-          filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
+          filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : filename.endsWith('.svg') ? 'image/svg+xml' : 'text/html'});
       });
       // Record every welcome that is ever attached to the conversation pane.
       await page.addInitScript(() => {
@@ -177,12 +185,17 @@ const shots = process.env.SCREENSHOT_DIR;
       };
 
       // A slow switch keeps the old conversation on screen until the feed is ready.
+      const mic = page.locator('#compose .am-dictation-button');
+      await page.evaluate(() => window.messengerDictationModels({supported:true, enabled:true, ready:true, models:[]}));
+      assert.equal(await mic.isEnabled(), true);
       windowDelay = 700; feedDelay = 700;
       await page.evaluate(() => { window.welcomeSeen = 0; });
       await select('Site');
       await page.waitForFunction(() => document.querySelector('#thread').getAttribute('aria-busy') === 'true');
       assert.equal(await page.locator('#thread').getByText('Задача: Проверить сборку сцены').count(), 1);
       assert.equal(await page.locator('#thread .am-pane-loading').count(), 0);
+      assert.equal(await mic.isVisible(), true, 'the microphone retains its slot while the next chat loads');
+      assert.equal(await mic.isDisabled(), true, 'dictation cannot start in the old chat during a switch');
       if (shots) await page.screenshot({path: path.join(shots, `switch-pending-${scheme}.png`)});
       await page.locator('#thread').getByText('Задача: Собрать страницу загрузки').waitFor();
       assert.equal(await page.evaluate(() => window.welcomeSeen), 0, 'welcome flashed during a slow switch');
@@ -191,6 +204,7 @@ const shots = process.env.SCREENSHOT_DIR;
       windowDelay = 0; feedDelay = 0;
       await select('Frame');
       await page.locator('#thread').getByText('Задача: Проверить сборку сцены').waitFor();
+      assert.equal(await mic.isEnabled(), true, 'the microphone is enabled again in a writable chat');
       assert.equal(await page.evaluate(() => window.welcomeSeen), 0, 'welcome flashed during a fast switch');
       if (shots) await page.screenshot({path: path.join(shots, `switch-task-${scheme}.png`)});
 
@@ -289,11 +303,16 @@ const shots = process.env.SCREENSHOT_DIR;
       desktopPreview = true;
       liveChunks = [];
       tasks.Frame = [
-        {...task('live', 'Frame', 'Текущий чат', 'running'), chat_coordinator: true},
+        {...task('live', 'Frame', 'Текущий чат', 'running'), chat_coordinator: true, keep_open: true},
         {...task('archive-1', 'Frame', 'Мой архивный чат', 'done'), archived: true, archive_version: 1, can_continue: true},
         {...task('archive-2', 'Frame', 'Архивный чат с другого компьютера', 'done'), remote: {from: true, id: 'pc1', name: 'ПК-1'}},
       ];
       await page.setViewportSize({width: 1100, height: 410});
+      if (scheme === 'dark') {
+        await page.evaluate(() => localStorage.setItem('kotel-conversation-audio', JSON.stringify({
+          questions: true, finished: false, coordinatorMessages: true, sender: 'all', when: 'background',
+        })));
+      }
       await page.reload();
       const current = page.locator('#thread').getByText('Ты координатор проекта. Задача: Текущий чат', {exact: true});
       await current.waitFor();
@@ -338,6 +357,29 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await deliveryCaption.isVisible(), true);
       assert.equal(await thread.locator('.am-outgoing .am-chat-status').count(), 0);
       assert.equal(await thread.getByText('Ответ записан. Исполнитель продолжит в той же сессии.', {exact: true}).count(), 0);
+      const tooltip = page.locator('.am-button-tooltip:popover-open');
+      const tooltipSurface = () => tooltip.evaluate(node => {
+        const style=getComputedStyle(node);
+        return [style.backgroundColor,style.borderRadius,style.boxShadow,style.fontSize,style.padding];
+      });
+      await page.locator('#stats-open').hover();
+      await tooltip.getByText('Статистика',{exact:true}).waitFor();
+      const statsTooltip = await tooltipSurface();
+      if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-stats-${scheme}.png`)});
+      await page.mouse.move(1,1);
+      const taskMeta = page.locator('#machines .am-sidebar-task').filter({hasText:'Текущий чат'}).locator('.am-sidebar-task-meta');
+      const metadataHint = await taskMeta.getAttribute('title');
+      assert(metadataHint);
+      await taskMeta.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true})));
+      await tooltip.getByText(metadataHint,{exact:true}).waitFor();
+      assert.deepEqual(await tooltipSurface(),statsTooltip);
+      if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-task-${scheme}.png`)});
+      assert.equal(await taskMeta.getAttribute('title'),'');
+      await taskMeta.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerout',{
+        pointerType:'mouse',bubbles:true,relatedTarget:document.body,
+      })));
+      assert.equal(await tooltip.count(),0);
+      assert.equal(await taskMeta.getAttribute('title'),metadataHint);
       const idleWidths = await chatWidths();
       await current.hover();
       assert.equal(await opacity(outgoingActions), '1');
@@ -380,13 +422,63 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.setViewportSize({width: 1100, height: 700});
       assert.equal((await footerLayout()).lines, 1);
       liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
-      const thinking = thread.getByRole('status').filter({hasText: 'Думаю'});
+      const thinking = thread.getByRole('status').filter({hasText: 'Размышляю'});
       await thinking.locator('.am-activity-sweep').waitFor();
-      const coordinatorMark = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).getByRole('img', {name: 'Координатор'});
+      const coordinatorRow = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'});
+      const coordinatorMark = coordinatorRow.getByRole('img', {name: 'Координатор'});
+      const runningCoordinator = coordinatorRow.locator('.am-coordinator-running');
       await coordinatorMark.waitFor();
-      assert(await coordinatorMark.evaluate(node => node.nextElementSibling?.matches('.am-provider-icon')));
-      assert.equal(await coordinatorMark.evaluate(node => getComputedStyle(node).color),
-        scheme === 'dark' ? 'rgb(140, 205, 166)' : 'rgb(35, 116, 73)');
+      const iconLayout = await coordinatorMark.evaluate(mark => {
+        const box = node => node.getBoundingClientRect();
+        const title = mark.previousElementSibling;
+        const initial = box(mark);
+        const {width, height} = box(mark.querySelector('svg'));
+        const originalText = title.lastChild.data;
+        title.lastChild.data = originalText.repeat(12);
+        const longTitle = box(title), after = box(mark);
+        const ellipsis = title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis';
+        title.lastChild.data = originalText;
+        return {width, height, ellipsis,
+          afterTitle: title.matches('.am-sidebar-task-title') && after.left > longTitle.right,
+          atEdge: Math.abs(initial.right - box(mark.parentElement).right) < 0.5 && Math.abs(after.right - initial.right) < 0.5,
+        };
+      });
+      assert.deepEqual(iconLayout, {width: 12, height: 12, ellipsis: true, afterTitle: true, atEdge: true});
+      const markColor = () => coordinatorMark.evaluate(node => getComputedStyle(node).color);
+      const activeMarkColor = scheme === 'dark' ? 'rgb(140, 205, 166)' : 'rgb(35, 116, 73)';
+      const coordinatorTitleStyle = () => coordinatorRow.locator('.am-sidebar-task-title').evaluate(title => {
+        const {color, animationName} = getComputedStyle(title);
+        return {color, animationName, sweep: Boolean(title.querySelector('.am-activity-sweep'))};
+      });
+      const titleStyle = await coordinatorTitleStyle();
+      assert.equal(titleStyle.animationName, 'none');
+      assert.equal(titleStyle.sweep, false);
+      const assertIdleCoordinator = async () => {
+        await runningCoordinator.waitFor({state:'detached'});
+        assert.equal(await coordinatorMark.evaluate(node => getComputedStyle(node).color ===
+          getComputedStyle(node.closest('.am-sidebar-task').querySelector('.am-sidebar-task-title .am-muted')).color), true);
+        assert.deepEqual(await coordinatorTitleStyle(), titleStyle);
+      };
+      assert.equal(await markColor(), activeMarkColor);
+      const liveTask = tasks.Frame[0];
+      for (const condition of [
+        {pending_launch: true}, {quiet: {final_at: chunkAt}}, {state:'waiting_owner'},
+      ]) {
+        Object.assign(liveTask, condition);
+        await page.evaluate(() => window.messengerRefresh());
+        await assertIdleCoordinator();
+        for (const key of Object.keys(condition)) delete liveTask[key];
+        liveTask.state = 'running';
+        await page.evaluate(() => window.messengerRefresh());
+        await runningCoordinator.waitFor();
+        assert.equal(await markColor(), activeMarkColor);
+      }
+      windowUnavailable = true;
+      await page.evaluate(() => window.messengerRefresh());
+      await assertIdleCoordinator();
+      windowUnavailable = false;
+      await page.evaluate(() => window.messengerRefresh());
+      await runningCoordinator.waitFor();
       const chunk = text => ({kind: 'text_delta', at: chunkAt, run: 1, text});
       const ownerReply=thread.locator('.am-message-group').filter({hasText: 'Уточнение владельца.'});
       const replyActions=ownerReply.locator('.am-message-actions');
@@ -509,8 +601,18 @@ const shots = process.env.SCREENSHOT_DIR;
         ['pending', null],
         ['sent', null],
         ['delivered', null],
+        ['steer_deferred', 'В очереди'],
         ['undelivered', 'Не передано исполнителю'],
+        ['delete_unknown', 'Отзыв не подтверждён'],
+        ['delete_refused', 'Сообщение уже нельзя вернуть'],
       ];
+      const assertCaptionAtBubbleEdge = async caption => {
+        const offset = await caption.evaluate(node => {
+          const bubble = node.closest('.am-message-group').querySelector('.am-outgoing');
+          return bubble.getBoundingClientRect().right - node.getBoundingClientRect().right;
+        });
+        assert(Math.abs(offset) < 1, 'the status ends at the right edge of the outgoing bubble: '+offset);
+      };
       for (const [state] of noteDelivery) {
         liveChunks.push({kind: 'note', state, author: 'owner', text: 'Сообщение ' + state, at: chunkAt});
       }
@@ -518,8 +620,13 @@ const shots = process.env.SCREENSHOT_DIR;
         const note = thread.locator('.am-message-group').filter({hasText: 'Сообщение ' + state});
         await note.waitFor();
         const footer = note.locator('.am-message-delivery-footer');
-        if (caption) await footer.getByText(caption, {exact: true}).waitFor();
-        else assert.equal(await footer.count(), 0, 'no queue caption for an old or delivered note');
+        if (caption) {
+          const label = footer.getByText(caption, {exact: true});
+          await label.waitFor();
+          await assertCaptionAtBubbleEdge(label);
+          assert.equal(await footer.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
+          assert.equal(await note.locator('time').count(), 0);
+        } else assert.equal(await footer.count(), 0, 'no queue caption for an old or delivered note');
       }
       const steered = {kind:'note', state:'pending', author:'owner', text:'Тест.',
         at:chunkAt, note_id:'steered-note', deletable_note:'steered-note', steerable_note:true};
@@ -528,13 +635,16 @@ const shots = process.env.SCREENSHOT_DIR;
       const sendNow = steerMessage.getByRole('button', {name:'Отправить сейчас', exact:true});
       await sendNow.waitFor();
       await page.mouse.move(0, 0);
-      const queuedActions = steerMessage.locator('.am-message-actions');
+      const queuedActions = steerMessage.locator('.am-message-delivery-footer');
+      const hoverActions = queuedActions.locator('.am-message-actions');
+      const copyQueued = queuedActions.getByRole('button', {name:'Скопировать сообщение', exact:true});
       const recallQueued = steerMessage.getByRole('button', {name:'Вернуть в поле ввода', exact:true});
-      assert.equal(await opacity(queuedActions), '0', 'queued message tools are hidden until interaction');
+      assert.equal(await opacity(sendNow), '1', 'Send now stays visible');
+      assert.equal(await opacity(hoverActions), '0', 'queued copy and recall start hidden');
+      assert.equal(await hoverActions.evaluate(node => getComputedStyle(node).pointerEvents), 'none');
       assert.equal(await steerMessage.locator('.am-message-delivery').count(), 0, 'the send action replaces the queue caption');
-      assert.equal(await queuedActions.locator('time').count(), 1);
-      assert.equal(await queuedActions.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
-      assert.equal(await queuedActions.getByRole('button', {name:'Озвучить', exact:true}).count(), 1);
+      assert.equal(await queuedActions.locator('time').count(), 0);
+      assert.equal(await queuedActions.getByRole('button', {name:'Озвучить', exact:true}).count(), 0);
       await steerMessage.evaluate(message => {
         const bubble = message.querySelector('.am-outgoing').getBoundingClientRect();
         const footer = message.querySelector('.am-message-queue-actions').getBoundingClientRect();
@@ -542,20 +652,70 @@ const shots = process.env.SCREENSHOT_DIR;
           throw new Error('The short bubble keeps its own width and shares the footer’s right edge.');
         }
       });
-      const sendBackground = () => sendNow.evaluate(button => getComputedStyle(button).backgroundColor);
-      const idleBackground = await sendBackground();
-      assert.equal(idleBackground, 'rgba(0, 0, 0, 0)');
+      await sendNow.evaluate(async button => {
+        getComputedStyle(button).paddingTop;
+        await Promise.allSettled(button.getAnimations().map(animation => animation.finished));
+      });
+      const controlCenters = await queuedActions.locator('button').evaluateAll(buttons =>
+        buttons.map(button => {
+          const {top, height} = button.getBoundingClientRect();
+          return top + height / 2;
+        }));
+      assert.equal(controlCenters.length, 3);
+      assert(Math.max(...controlCenters) - Math.min(...controlCenters) < 1, 'the queue controls share a center line');
+      const spacing = await queuedActions.evaluate(row => {
+        const icon = row.querySelector('.am-close-x svg');
+        const {x, width} = icon.querySelector('path').getBBox();
+        const iconBox = icon.getBoundingClientRect();
+        const label = row.querySelector('.am-message-steer');
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const {left, right} = text.getBoundingClientRect();
+        return {
+          gap: left - (iconBox.left + (x + width) * iconBox.width / 24),
+          inset: label.getBoundingClientRect().right - right,
+          paddingTop: getComputedStyle(label).paddingTop,
+          paddingBottom: getComputedStyle(label).paddingBottom,
+          iconCenter: iconBox.top + iconBox.height / 2,
+          rowCenter: row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2,
+        };
+      });
+      assert(spacing.gap >= 10 && spacing.gap <= 15, JSON.stringify(spacing));
+      assert(Math.abs(spacing.inset) < 1, JSON.stringify(spacing));
+      assert.equal(spacing.paddingTop, spacing.paddingBottom);
+      assert(Math.abs(spacing.iconCenter - spacing.rowCenter) < 1, JSON.stringify(spacing));
+      const sendStyle = () => sendNow.evaluate(button => {
+        const {backgroundColor, color} = getComputedStyle(button);
+        return {backgroundColor, color};
+      });
+      const idle = await sendStyle();
+      assert.equal(idle.backgroundColor, 'rgba(0, 0, 0, 0)');
+      const idlePosition = await sendNow.boundingBox();
       if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-idle-${engine}-${scheme}.png`)});
       await steerMessage.locator('.am-outgoing').hover();
-      assert.equal(await opacity(queuedActions), '1', 'hover reveals the message tools');
-      assert.equal(await recallQueued.isEnabled(), true);
-      assert.notEqual(await sendBackground(), idleBackground, 'hover over the bubble adds the send button background');
-      if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-hover-${engine}-${scheme}.png`)});
+      assert.equal(await opacity(hoverActions), '1', 'hovering the message reveals copy and recall');
+      assert.equal(await recallQueued.isVisible(), true);
+      assert.deepEqual(await sendNow.boundingBox(), idlePosition, 'revealing the other actions leaves Send now in place');
+      assert.deepEqual(await sendStyle(), idle);
+      await sendNow.hover();
+      await sendNow.evaluate(async button => {
+        await Promise.allSettled(button.getAnimations().map(animation => animation.finished));
+      });
+      const hover = await sendStyle();
+      assert.equal(hover.backgroundColor, idle.backgroundColor);
+      assert.notEqual(hover.color, idle.color);
+      if (scheme === 'dark') assert.equal(hover.color, 'rgb(255, 255, 255)');
+      if (shots) {
+        await steerMessage.screenshot({path:path.join(shots, `queue-hover-${engine}-${scheme}.png`)});
+        await page.screenshot({path:path.join(shots, `queue-window-${engine}-${scheme}.png`)});
+      }
+      await copyQueued.click();
+      assert.equal(await page.evaluate(() => window.copiedText), steered.text);
       await page.mouse.move(0, 0);
       await page.keyboard.press('Tab');
       await sendNow.focus();
       assert.equal(await sendNow.evaluate(button => button.matches(':focus-visible')), true);
-      assert.equal(await opacity(queuedActions), '1', 'keyboard focus on send reveals the message tools');
+      assert.equal(await opacity(hoverActions), '1', 'keyboard focus reveals queued copy and recall');
       const bubbleWidth = (await steerMessage.locator('.am-outgoing').boundingBox()).width;
       const checkCaption = async text => {
         const caption = steerMessage.getByText(text, {exact:true});
@@ -569,6 +729,8 @@ const shots = process.env.SCREENSHOT_DIR;
       };
       await sendNow.click();
       await checkCaption('Отправляем…');
+      assert.equal(await copyQueued.count(), 1);
+      assert.equal(await steerMessage.locator('time').count(), 0);
       assert.equal(await sendNow.count(), 0, 'a sending note cannot be sent again');
       steered.state = 'steer_inflight';
       await page.setViewportSize({width: 330, height: 700});
@@ -580,6 +742,10 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(steerPosts, 1);
       steered.state = 'steered';
       await steerMessage.locator('.am-message-delivery-footer').waitFor({state:'detached'});
+      assert.equal(await steerMessage.locator('time').count(), 1);
+      assert.equal(await steerMessage.getByRole('button', {name:'Скопировать сообщение'}).count(), 1);
+      assert.equal(await sendNow.count(), 0);
+      assert.equal(await recallQueued.count(), 0);
       tasks.Frame[0].remote = {id:'legacy-peer', name:'ПК-2', worker:'running'};
       const unconfirmed = {kind:'note', state:'sent', author:'owner', text:'Вопрос на старую сборку', at:chunkAt};
       liveChunks.push(unconfirmed);
@@ -601,31 +767,32 @@ const shots = process.env.SCREENSHOT_DIR;
       queued.deletable_note = 'queued-note';
       await deleteButton.waitFor();
       await queuedMessage.getByText('В очереди', {exact: true}).waitFor();
+      await assertCaptionAtBubbleEdge(queuedMessage.locator('.am-message-delivery'));
+      assert.equal(await queuedMessage.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
+      assert.equal(await queuedMessage.locator('time').count(), 0);
       const taking = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
         text: 'Локальное сообщение в очереди', note_id: 'taking-note', deletable_note: 'taking-note'};
       liveChunks.push(taking);
       const takingMessage = thread.locator('.am-message-group').filter({hasText: taking.text});
       const takingButton = takingMessage.getByRole('button', {name: recallLabel, exact: true});
       await takingMessage.getByText('В очереди', {exact: true}).waitFor();
+      await assertCaptionAtBubbleEdge(takingMessage.locator('.am-message-delivery'));
       const placement = await takingButton.evaluate(button => {
-        const caption = button.previousElementSibling;
-        const range = document.createRange();
-        range.selectNodeContents(caption);
-        const firstLine = range.getClientRects()[0];
+        const caption = button.nextElementSibling.getBoundingClientRect();
         const icon = button.querySelector('svg').getBoundingClientRect();
         const footer = button.closest('.am-message-delivery-footer');
         const bubble = footer.previousElementSibling.getBoundingClientRect();
         return {
-          gap: button.getBoundingClientRect().left - caption.getBoundingClientRect().right,
+          gap: caption.left - button.getBoundingClientRect().right,
           footerGap: footer.getBoundingClientRect().top - bubble.bottom,
           buttonGap: button.getBoundingClientRect().top - bubble.bottom,
-          centerOffset: (icon.top + icon.bottom - firstLine.top - firstLine.bottom) / 2,
+          centerOffset: (icon.top + icon.bottom - caption.top - caption.bottom) / 2,
           glyph: button.querySelector('path').getAttribute('d'),
           outsideHoverActions: !button.closest('.am-message-actions'),
         };
       });
       assert(placement.outsideHoverActions, 'the close button is part of the status');
-      assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon is centered on the first line of the status: '+JSON.stringify(placement));
+      assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon sits to the left and is centered vertically: '+JSON.stringify(placement));
       assert(placement.footerGap === 4 && placement.buttonGap >= 0, 'the queued footer stays close to the bubble without overlapping it: '+JSON.stringify(placement));
       assert.equal(placement.glyph, 'M6 6l12 12M18 6L6 18', 'recall uses the close icon');
       taking.state = 'delivered';
@@ -656,11 +823,12 @@ const shots = process.env.SCREENSHOT_DIR;
       await composer.fill('Текущий черновик');
       await deleteButton.click();
       await deleteButton.waitFor({state: 'hidden'});
+      await queuedMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
       assert.equal(await page.getByRole('alertdialog').count(), 0, 'recall does not ask for confirmation');
       assert.equal(await queuedMessage.isVisible(), true, 'the note remains in the chat until the remote acknowledgement');
       assert.equal(await composer.inputValue(), 'Текущий черновик', 'a queued remote request cannot yet restore the note');
       const copy = queuedMessage.getByRole('button', {name: 'Скопировать сообщение', exact: true});
-      assert.equal(await copy.count(), 1, 'copy remains available while waiting for confirmation');
+      assert.equal(await copy.count(), 0, 'a queued note being recalled has no copy action');
       liveChunks = liveChunks.filter(item => item !== queued);
       await queuedMessage.waitFor({state: 'detached'});
       await page.waitForFunction(() => document.querySelector('#answer-text').value === 'Текущий черновик\n\nСообщение для возврата');
@@ -703,6 +871,28 @@ const shots = process.env.SCREENSHOT_DIR;
       const own = page.locator('[data-task-pane="archive-1"]').frameLocator('iframe');
       await own.getByText('Задача: Мой архивный чат', {exact: true}).waitFor();
       await assertAtEnd(own.locator('#thread'), 'the prefetched archive pane appears at the end');
+      const archiveThread = own.locator('#thread');
+      const historyLoader = archiveThread.getByRole('status', {name:'Загружаем предыдущие сообщения…'});
+      assert.equal(await archiveThread.getByRole('button', {name:'Загрузить предыдущие сообщения'}).count(), 0);
+      await archiveThread.evaluate(node => { node.scrollTop = 0; });
+      assert.equal(await historyLoader.count(), 0);
+      await archiveThread.evaluate(node => node.dispatchEvent(new WheelEvent('wheel', {deltaY:-12})));
+      assert.equal(await historyLoader.count(), 0);
+      await archiveThread.evaluate(node => node.dispatchEvent(new WheelEvent('wheel', {deltaY:-48})));
+      await historyLoader.waitFor();
+      const historyMark = historyLoader.locator('.am-activity-mark');
+      assert.match(await historyMark.evaluate(node=>getComputedStyle(node).maskImage),/activity-mark\.png/);
+      assert.equal(await historyMark.evaluate(node=>getComputedStyle(node).animationName),'am-spin');
+      const gaps = await historyLoader.evaluate(loader => {
+        const thread = loader.parentElement;
+        return [loader.getBoundingClientRect().top - thread.getBoundingClientRect().top,
+          loader.nextElementSibling.getBoundingClientRect().top - loader.getBoundingClientRect().bottom];
+      });
+      assert.deepEqual(gaps,[48,48]);
+      if (shots) await archiveThread.screenshot({path:path.join(shots,`chat-history-loading-${scheme}.png`)});
+      releaseOlder();
+      await archiveThread.getByText('Начало архивной переписки.', {exact:true}).waitFor();
+      await historyLoader.waitFor({state:'detached'});
       const inPane=own.locator('.am-message-group').filter({hasText:'Уточнение владельца.'});
       await inPane.getByText('Уточнение владельца.').hover();
       assert.equal(await opacity(inPane.locator('.am-message-actions')),'1','hover also works in a separate chat pane');
@@ -808,32 +998,46 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await notifications.getByText('Не удалось отправить уведомление').isVisible(), true);
       await page.evaluate(() => window.kotelNotificationResult('sent'));
       assert.equal(await notifications.getByText('Уведомление передано macOS').isVisible(), true);
-      const toggles = notifications.getByRole('switch');
-      assert.deepEqual(await toggles.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))), ['true', 'false', 'false']);
-      for (const width of [600, 1100]) {
+      const questionsScope = notifications.locator('#notify-questions');
+      const finishedScope = notifications.locator('#notify-finished');
+      const finishedSelector = notifications.getByRole('button', {name: 'Задача завершена'});
+      assert.equal(await questionsScope.inputValue(), 'all');
+      assert.equal(await finishedScope.inputValue(), scheme === 'dark' ? 'coordinator' : 'off');
+      assert.equal(await notifications.getByText('Координатор прислал сообщение', {exact: true}).count(), 0);
+      assert.equal(await notifications.getByText('От кого', {exact: true}).count(), 0);
+      await finishedSelector.click();
+      await settings.locator('#notify-finished-menu').getByRole('option', {name: 'Только от координаторов', exact: true}).click();
+      assert.deepEqual(await page.evaluate(() => {
+        const {questions, finished} = JSON.parse(localStorage.getItem('kotel-conversation-audio'));
+        return {questions, finished};
+      }), {questions: 'all', finished: 'coordinator'});
+      for (const width of [390, 600, 1100]) {
         await page.setViewportSize({width, height: 700});
-        for (const toggle of await toggles.all()) {
-          assert(await toggle.evaluate(node => {
-            const {right, width} = node.getBoundingClientRect();
-            return right === node.parentElement.getBoundingClientRect().right && width === parseFloat(getComputedStyle(node).getPropertyValue('--am-switch-width'));
-          }), 'notification switches use the standard size and align right');
-        }
+        assert(await finishedSelector.locator('.am-select-value').evaluate(node => node.scrollWidth <= node.clientWidth),
+          'the coordinator option remains readable');
         if (shots) await notifications.screenshot({path: path.join(shots, `notifications-${scheme}-${width}.png`)});
       }
-      const coordinatorToggle = notifications.getByRole('switch', {name: 'Координатор прислал сообщение'});
-      await coordinatorToggle.press('Space');
-      assert.equal(await coordinatorToggle.getAttribute('aria-checked'), 'true');
-      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kotel-conversation-audio')).coordinatorMessages), true);
       await settings.locator('#settings-close').click();
       const finished = new Date().toISOString();
       liveChunks.push({kind: 'report', text: 'Координатор закончил проверку.', verified: true, at: finished, run: 1});
       Object.assign(tasks.Frame[0], {state: 'done', finished_at: finished});
+      const workerQuestion = {...task('worker-question', 'Frame', 'Вопрос исполнителя', 'running'),
+        owner_question: {id: 'question', text: 'Продолжать?'}};
+      const workerFinished = {...task('worker-finished', 'Frame', 'Исполнитель закончил', 'done'), finished_at: finished};
+      tasks.Frame.push(workerFinished, workerQuestion);
       await page.evaluate(() => {
         Object.defineProperty(document, 'hidden', {value: true, configurable: true});
         window.kotelCheckBackgroundNotifications();
       });
-      await page.waitForFunction(() => window.audioActions.some(action => action.action === 'notify' && action.background && action.caption === 'Координатор прислал сообщение') &&
+      await page.waitForFunction(() => window.audioActions.some(action => action.action === 'notify' && action.task === 'worker-question') &&
         window.audioActions.some(action => action.action === 'speak' && action.automatic && action.text === 'Координатор закончил проверку.'));
+      assert.deepEqual(await page.evaluate(() => window.audioActions.filter(action => action.action === 'notify')
+        .map(({task, caption, background}) => ({task, caption, background}))), [
+        {task: 'live', caption: 'Задача завершена', background: true},
+        {task: 'worker-question', caption: 'Ждёт моего ответа', background: true},
+      ]);
+      tasks.Frame.splice(-2);
+      await assertIdleCoordinator();
 
       await page.evaluate(() => { delete document.hidden; });
       draftProjectReady = true;

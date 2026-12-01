@@ -492,6 +492,15 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: "result unavailable"}
 		}
 		return Response{OK: true, Overview: raw}
+	case "agent-register":
+		h, ok := handler.(interface{ RegisterAgent(string, string) error })
+		if !ok {
+			return Response{Error: "agent registration requires an updated background client"}
+		}
+		if err := h.RegisterAgent(request.Provider, request.CLI); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case "project-create", "project-folder", "task-owner-answer", "agent-set", "task-cancel":
 		h, ok := handler.(interface {
 			CreateProject(string, string) error

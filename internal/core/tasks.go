@@ -595,6 +595,16 @@ func (s *Store) Projects() ([]Project, error) {
 // SetComputerAgent registers an agent program on this computer. profile is
 // "worker" (normal tools, D-023) or "messenger-only" (automated tests).
 func (s *Store) SetComputerAgent(provider, cli, environment, profile string) error {
+	return s.setComputerAgent(provider, cli, environment, profile, nil)
+}
+
+// RegisterComputerAgent uses the installation default only for a new
+// registration. Discovery of a new executable preserves a saved agent's settings.
+func (s *Store) RegisterComputerAgent(provider, cli string, defaultEnvironment func() (string, error)) error {
+	return s.setComputerAgent(provider, cli, "", "worker", defaultEnvironment)
+}
+
+func (s *Store) setComputerAgent(provider, cli, environment, profile string, defaultEnvironment func() (string, error)) error {
 	if !TaskProviders[provider] {
 		return fmt.Errorf("%w: unsupported agent", ErrRejected)
 	}
@@ -618,6 +628,20 @@ func (s *Store) SetComputerAgent(provider, cli, environment, profile string) err
 		computer, err := localComputer(tx)
 		if err != nil {
 			return err
+		}
+		if defaultEnvironment != nil {
+			res, err := tx.Exec(`UPDATE computer_agents SET cli_path=?, updated_at=? WHERE computer=? AND provider=?`, cli, now(), computer, provider)
+			if err != nil {
+				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil || n != 0 {
+				return err
+			}
+			environment, err = defaultEnvironment()
+			if err != nil {
+				return err
+			}
 		}
 		// A newly connected worker agent may run any command (owner, D-067);
 		// saving it again keeps the owner's later choice.

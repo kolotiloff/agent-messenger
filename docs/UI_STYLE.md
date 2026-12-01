@@ -39,6 +39,8 @@ The reply footer aligns the cap-height center of its selected-font labels with t
 
 Start the scrolling conversation below its tab. Center the date as the first item in the thread, with one region gap plus one control gap both above the date and before the opening message. If a resize would leave the opening date clipped while the thread follows the end, show the opening in full.
 
+Older history uses the muted 16 px activity mark inside the scrolling thread. Center it between two copies of the outgoing-message gap. Opening a conversation shows the same mark on its own, with an accessible label. Respect reduced motion.
+
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 
 ## Radii
@@ -60,9 +62,9 @@ The conversation and composer share a centered column up to `--am-chat-max` (760
 
 Tab close and sidebar group add buttons use a transparent background. On hover, keyboard focus or press, highlight the icon using the primary text color.
 
-Pane tabs in the top row align with the window controls. Lower panes keep a tab at the top of their own content. A tab spans its header height and has a trailing divider. Use the sidebar task fills for selection and hover. Keep the archive toggle at the same trailing inset when the workspace splits. When the archive sits beside side-by-side chat panes, extend its left divider through the caption row. The primary labels in the left sidebar use `--am-sidebar-text`, with a modest increase in dark-mode brightness.
+Pane tabs in the top row align with the window controls. Each pane has a tab at the top of its content, and every pane header uses the shared caption height. A tab spans its header height and has a trailing divider. Use the sidebar task fills for selection and hover. Keep the archive toggle at the same trailing inset when the workspace splits. When the archive sits beside side-by-side chat panes, extend its left divider through the caption row. The primary labels in the left sidebar use `--am-sidebar-text`, with a modest increase in dark-mode brightness.
 
-Message actions and the timestamp share a compact row. The executor’s timestamp starts at the text edge, followed by the actions. An outgoing row ends at the bubble edge, with the timestamp before the actions. On hover-capable desktop windows, use 48 px on both sides of outgoing bubbles, including adjacent activity blocks. In these gaps, inset the standalone action row 8 px from the message it belongs to. Other adjacent messages use 32 px. Keep delivery captions and their controls in flow and leave the end-of-chat footer spacing intact. Show the queue caption and recall control together after the executor confirms it is holding the owner’s note. For messages with a send-now action, use a single right-aligned row without a queue caption. The timestamp and message actions reveal on hover or keyboard focus, when the send button gains a quiet fill. Keep the bubble at its content width and align the independent action row to its right edge. Use that same alignment for the sending and unconfirmed delivery captions.
+Message actions and the timestamp share a compact row. The executor’s timestamp starts at the text edge, followed by the actions. An outgoing row ends at the bubble edge, with the timestamp before the actions. On hover-capable desktop windows, use 48 px on both sides of outgoing bubbles, including adjacent activity blocks. In these gaps, inset the standalone action row 8 px from the message it belongs to. Other adjacent messages use 32 px. Keep delivery captions and their controls in flow and leave the end-of-chat footer spacing intact. Align every owner note status to the right edge of its bubble and offer Copy on hover or keyboard focus. Place the recall cross to the left of the queue caption after the executor confirms it is holding the owner’s note. For messages with a send-now action, keep the muted, compact text button visible in a right-aligned row. Reveal Copy and the recall cross to its left on hover or keyboard focus. Show all three actions on devices without hover. Vertically center them and reserve the icon space so the label stays in place. Brighten the button label on hover or keyboard focus. Show the ordinary timestamp and copy action after delivery. Keep the bubble at its content width and align the independent action row to its right edge. Use that same alignment for the sending and unconfirmed delivery captions.
 
 Use adjacent 24 px buttons in every message action row. Leave 8 px between the timestamp and the button group. Coordinator captions show the recorded sender model alongside the agent name when the feed supplies it.
 
@@ -87,6 +89,10 @@ Use adjacent 24 px buttons in every message action row. Leave 8 px between the t
 - Status texts: `.am-status-good/-bad/-run/-wait`; dots: `.am-dot-run/-idle/-offline`.
 
 Window-wide connectivity and launch warnings use the floating notification cards. The cards do not add space above the conversation tabs.
+
+## Tooltips
+
+Use the compact Statistics tooltip for window hints, including buttons, clipped labels, task metadata and paths. Use the borderless theme surface, small radius and compact type from D-294 and D-295. The shared component supplies placement, hover delay and keyboard focus behavior.
 
 ## Checking a change
 

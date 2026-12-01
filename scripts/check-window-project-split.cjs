@@ -102,10 +102,11 @@ if (require.main === module) (async()=>{
         return route.fulfill(override||{json:reply(url,p,available)});
       }
       const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','application/javascript'],'/i18n.js':['i18n.js','application/javascript'],'/file-viewer.js':['file-viewer.js','application/javascript'],'/file-viewer.css':['file-viewer.css','text/css'],'/app.css':['app.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml'],
+        '/activity-mark.png':['activity-mark.png','image/png'],
         '/fonts/Inter.woff2':['fonts/Inter.woff2','font/woff2'],'/fonts/SourceSans3.woff2':['fonts/SourceSans3.woff2','font/woff2']};
       const file=files[url.pathname];
       if(!file)return route.fulfill({status:404,body:''});
-      if(file[1]==='font/woff2')return route.fulfill({contentType:file[1],body:await fs.readFile(path.join(assets,file[0]))});
+      if(file[1]==='font/woff2'||file[1]==='image/png')return route.fulfill({contentType:file[1],body:await fs.readFile(path.join(assets,file[0]))});
       let body=await fs.readFile(path.join(assets,file[0]),'utf8');
       if(preview&&url.pathname==='/')body=body.replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
       return route.fulfill({contentType:file[1],body});
@@ -289,7 +290,7 @@ if (require.main === module) (async()=>{
     replyItems=[];
     await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
     replyItems.push({kind:'thinking_start',title:'fixture',at:iso(0)});
-    await status.getByText('Думаю',{exact:true}).waitFor();
+    await status.getByText('Размышляю',{exact:true}).waitFor();
     replyItems.push({kind:'thinking_end',title:'fixture',at:iso(0)});
     await status.getByText('Ожидаем ответ',{exact:true}).waitFor();
     replyItems.push(
@@ -603,12 +604,23 @@ if (require.main === module) (async()=>{
 
     cursorEvent('command_end',{title:'revision'});
     await commandHeading.getByText('Сверить последнюю ревизию',{exact:true}).waitFor();
-    await cursorPhase.getByText('Думаю',{exact:true}).waitFor();
+    await cursorPhase.getByText('Размышляю',{exact:true}).waitFor();
+    const mark=cursorPhase.locator('.am-activity-mark');
+    await cursorPage.evaluate(async()=>{
+      const image=new Image();
+      image.src='/activity-mark.png';
+      await image.decode();
+    });
+    assert.deepEqual(await mark.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return [node===node.parentElement.firstElementChild,style.width,style.animationName,node.getAttribute('aria-hidden')];
+    }),[true,'16px','am-spin','true']);
     assert.equal(await commandHeading.evaluate(box=>box.getBoundingClientRect().y),headingY);
     assert.equal(await commands.getAttribute('open'),'');
     await capture('cursor-03-thinking');
     await cursorPage.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'none');
+    assert.equal(await mark.evaluate(node=>getComputedStyle(node).animationName),'none');
 
     await cursorPage.emulateMedia({reducedMotion:'no-preference'});
     cursorEvent('thinking_end',{title:'thinking'});
@@ -719,6 +731,9 @@ if (require.main === module) (async()=>{
     const deliveryFailure=sentMessage.getByText('Не передано исполнителю',{exact:true});
     cursorItems.at(-1).state='undelivered';
     await deliveryFailure.waitFor({state:'attached'});
+    assert(await sentMessage.evaluate(node=>node.contains(window.fixtureOutgoing)&&
+      !node.querySelector('time')&&node.querySelector('.am-message-actions button')),
+      'a pending delivery status keeps the existing bubble and offers Copy without a timestamp');
     cursorItems.at(-1).state='delivered';
     await deliveryFailure.waitFor({state:'detached'});
     assert(await sentMessage.evaluate(node=>node.contains(window.fixtureOutgoing)&&

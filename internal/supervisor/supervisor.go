@@ -184,6 +184,9 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	journal.Printf("client started, version %s", buildinfo.Current().Version)
 	defer journal.Printf("client stopped")
 	dbPath := filepath.Join(root, dbName)
+	if err := initializeAgentProfiles(root, dbPath); err != nil {
+		return fmt.Errorf("prepare first-install agent profiles: %w", err)
+	}
 	if err := platform.MarkFreshWindowSetup(root, dbPath); err != nil {
 		journal.Printf("record first window setup: %v", err)
 	}

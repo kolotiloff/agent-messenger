@@ -94,6 +94,24 @@ func TestSharedChatCacheGrant(t *testing.T) {
 	if len(got.Parts) != 2 || got.Parts[1].Key != "revised" || got.Known != "v2" {
 		t.Fatal(got)
 	}
+	// Emulate a saved tail from a client that kept Previous but omitted Before.
+	legacy := SharedChatPage{State: "ready", Start: 2, Previous: "k2", Parts: []SharedChatPart{{Key: "k3"}}}
+	raw, err := json.Marshal(legacy)
+	check(err)
+	_, err = st.db.Exec(`UPDATE shared_chat_pages SET page=? WHERE boundary=''`, raw)
+	check(err)
+	got, err = st.CachedSharedChat("src", "t", "")
+	check(err)
+	if got.Before != "2.k2" {
+		t.Fatalf("cached boundary was lost: %+v", got)
+	}
+	suffix := SharedChatPage{State: "ready", Start: 3, Previous: "k3", Parts: []SharedChatPart{{Key: "k4"}}}
+	check(st.RecordSharedChatPage("broker", "self", "src", "t", "", suffix))
+	got, err = st.CachedSharedChat("src", "t", "")
+	check(err)
+	if got.Start != 2 || got.Before != "2.k2" || len(got.Parts) != 2 {
+		t.Fatalf("merging a live suffix lost the cached boundary: %+v", got)
+	}
 	check(st.SetNetTasks(nil))
 	check(st.RecordSharedChatPage("broker", "self", "src", "t", "", page))
 	got, err = st.CachedSharedChat("src", "t", "")

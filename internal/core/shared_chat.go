@@ -41,6 +41,14 @@ type SharedChatPage struct {
 	Parts    []SharedChatPart `json:"parts,omitempty"`
 }
 
+// restoreBefore keeps a partially recorded page navigable when an older copy
+// retained the preceding part's key but omitted the cursor formed from it.
+func (page *SharedChatPage) restoreBefore() {
+	if page.State == "ready" && page.Before == "" && page.Start > 0 && page.Previous != "" {
+		page.Before = strconv.Itoa(page.Start) + "." + page.Previous
+	}
+}
+
 // SharedChatSource verifies the locally selected route before any network read.
 func (s *Store) SharedChatSource(broker, peer, task string) (string, error) {
 	return s.sharedChatSource(broker, peer, task, false)
@@ -180,6 +188,7 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 	if ok, err := scope.cachedTranscriptPage(task, "shared", version, before, &cached); err != nil {
 		return refused, err
 	} else if ok {
+		cached.restoreBefore()
 		return trimCachedTail(cached, after), nil
 	}
 	return scope.buildSharedPage(task, before, after, position, version)

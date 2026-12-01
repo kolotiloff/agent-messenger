@@ -1138,9 +1138,13 @@ Use the same elapsed-time formatter for every agent and task state. At minute pr
 
 Use the system voice by default. The local Mac preview can install offline voices and read individual messages or opted-in replies. Default notifications cover new owner questions while the window is in the background. A coordination mark belongs to the session that has the stored project grant.
 
-Use the standard green for the coordinator mark immediately before the model icon. Voice download progress updates preserve the action button and its focus.
+Voice download progress updates preserve the action button and its focus. The coordinator mark follows D-327.
 
 On macOS post system notifications and let the owner test a banner in Settings. Surface authorization or delivery failures and check for events from the native window while it is in the background.
+
+### Independent notification senders (T-401)
+
+Owner questions and task completions each have three choices: off, all agents, or coordinators only. A coordinator reply previously used the task-completion event, so the completion setting covers it. Preserve the effective sender scope of each event when reading saved switches. In particular, a coordinator-only reply preference becomes coordinator-only completions.
 
 ### Windows and Linux follow-up (T-402)
 
@@ -1270,6 +1274,8 @@ Continue to accept optional retired fields from an open coordinator chat's cache
 
 The recent publication window (seven days or fifty newer tasks) controls discovery. A reader that already opened a chat may keep reading its saved copy offline and request older pages or changes from its origin on reconnect. The origin records the existing reader's grant and checks membership and task visibility on each read. The reader pins a local tail for each retained conversation. Older pages share a bounded cache. The reader revalidates after reconnect and removes saved pages and the catalog entry after a confirmed hide, removal or revocation. A different membership starts without access to previous snapshots. Retention confers read access only. A first open requires a reachable, publishing source.
 
+T-413 starts at the latest shared message and follows the end through the saved-to-fresh transition until the reader moves up. An upward gesture at the top requests one earlier page, including when the visible page fits. Keep the visible reply in place after prepending. A partial page may recover its cursor from its start offset and preceding part key. A stale or missing boundary offers an explicit tail refresh. An offline page read offers an explicit retry for that boundary. A confirmed beginning has offset zero. Opening or refreshing the tail never starts an earlier-page read.
+
 ## D-317 — Allow an unread batch in a broker watch response (T-406)
 
 A member may request the ordered first inbox batch in its authenticated watch. The server reads without deleting and rechecks membership before responding. The single client network loop ignores sequences already committed while the watch was pending. It applies new messages through the ordinary durable consumer. After applying a batch, the client's waiting goroutine fetches and acknowledges using its durable cursor while the network loop remains available to send outgoing work. Plain watches retain the D-314 response, and a client falls back to the ordinary exchange when an older broker supplies readiness alone.
@@ -1279,3 +1285,41 @@ A member may request the ordered first inbox batch in its authenticated watch. T
 When the oldest queued operation is ready, the sender may include up to seven following operations for that recipient. It sends a lone operation immediately. Each broker insert checks membership and quotas, commits separately, and wakes the recipient. A response acknowledges the exact stored prefix. The sender removes only that prefix from its local queue. On a lost response the sender uses the original operation identities and the recipient applies each effect once. A legacy broker accepts the single-operation protocol. The executor continues to verify the final report through its ordinary run checks.
 
 A compatible broker stamps inbox responses with its current time. A recipient calculates the age of a read request from that stamp and its broker-assigned enqueue time, then tracks elapsed time locally. A legacy response retains the previous wall-clock calculation.
+
+## D-319 — Mark the executor's open owner question (T-411)
+
+Withdrawn from draft PR 309 at the owner’s request. The original proposal was to use the existing waiting color and the caption “Waiting for a reply” on the open owner question. Show a neutral question label in history after the answer. Keep the audience explanation in coordinator-assigned chats.
+
+## D-320 — Keep the microphone icon throughout dictation (T-412)
+
+Use the existing blue accent while the composer microphone is pressed. Restore the ordinary icon styling when the recording stops and show recognition progress in the field. Reserve the microphone slot in visible native composers when dictation is unavailable or the selected chat is loading. Use the disabled button styling in those states.
+
+## D-321 — Load earlier messages after scrolling past the start (T-413)
+
+Show no history loading control on opening a chat. For a chat with earlier pages, start a read after an explicit upward gesture at the top, including when the page fits. Center the muted activity mark within the scrolling thread, with equal gaps above and below that match outgoing-message spacing in the desktop layout. Use the same rotating mark by itself when opening a chat, with an accessible loading label. Keep the explicit retry on an older shared page failure.
+
+## D-322 — Describe why a chat could not continue (T-415)
+
+Withdrawn from draft PR 309 at the owner’s request. The original proposal was to show the active-writer conflict as an occupied session. If identity verification fails without a more specific reason, say that Kotel could not verify the session. Show localized outcome and reason text in the chat and leave the original provider diagnostics in the recorded run.
+
+## D-323 — Use the Statistics tooltip surface throughout the window (T-416)
+
+Route app-authored hover hints through the existing compact Statistics tooltip. Keep its theme tokens, delay, and keyboard behavior. Native operating-system surfaces retain their own tooltip handling.
+
+## D-324 — Keep one visible copy of a confirmed owner question (T-418)
+
+A run can record the same sentence as public worker text and as a question addressed to the owner. The transcript keeps the question when an earlier public text block in the same run has the exact same text. Keep the stored entries and the question's answer path. Require a known run number and a verified owner question before merging.
+
+Show “Waiting for a reply” in the existing waiting color on the open owner question. Keep the audience explanation in coordinator-assigned chats. Answered questions use the neutral history caption.
+
+## D-325 — Set separate agent defaults on first install (T-414)
+
+A new Kotel queue gets a persistent installation default for separate Codex and Claude profiles and Cursor history under the Kotel data root. Cursor keeps shared sign-in. The default is independent of the optional setup wizard. An existing queue keeps its installation defaults. Automatic discovery can update the executable without changing a registered agent’s profile or settings. A task retains the environment and session recorded for its own conversation.
+
+## D-326 — Reveal queued message actions on hover (T-344)
+
+For an owner message eligible for Send now, keep the compact text action visible. Hover or keyboard focus reveals Copy and the existing recall cross on the same row. Devices without hover show all three actions. Right-align every owner note status with its bubble. A visible status offers Copy on hover or keyboard focus without a timestamp. A queued note that can still be recalled keeps its recall cross to the left of the caption. Use a short caption when recall remains unconfirmed. After delivery, use the ordinary timestamp and Copy row. Keep read aloud available wherever the ordinary row already supports it.
+
+## D-327 — Show when a coordinator session is working (T-401)
+
+Place the 12 px role mark at the trailing edge of the sidebar title line. Long titles truncate before the mark. Use the standard green on the mark during a confirmed running turn. Waiting, unconfirmed, disconnected and completed turns keep a gray mark. The title keeps its normal color and remains static in every state.

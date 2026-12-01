@@ -2,9 +2,67 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-372, T-397, T-401, T-412–T-418 — Integrate the next preview
+
+Codex combined the chat and settings changes from PRs 309–315 on top of the Windows caption fix. The candidate also includes equal split caption heights and the live reasoning mark from two local patches. The reasoning presentation uses the same artwork and reduced-motion rule as the chat loading indicator. The split-pane fixture checks that the microphone stays in place while pressed and that sending still submits the transcript once.
+
+## 2026-11-30 — T-372 T-413 T-416 — Integrate window and agent profile follow-ups
+
+Codex combined PRs 308–315, reconciled overlay and pagination changes in the shared chat, and carried forward the local queued-message follow-up and 44 px split pane captions. Combined checks and signed release verification are tracked separately.
+
 ## 2026-11-30 — T-062 — Fix the Windows caption inset
 
 Codex removed the native Windows caption style and corrected both forms of the client rectangle calculation. The maximized top inset now uses the border Windows calculated for the same window. The shared title row measures 44 CSS px in Chromium and WebKit fixtures. The Windows Server 2025 WebView2 preview measured zero native top inset in regular and maximized windows. Native Windows and Ubuntu GTK screenshots show the same 44 px title row. [Capture run](https://github.com/kolotiloff/kotel/actions/runs/46496348896).
+## 2026-11-30 — T-414 / T-418 — Record chat follow-ups
+
+Codex clarified the task and acceptance criteria for separate default profiles and duplicate questions in the backlog. This was a documentation update.
+
+## 2026-11-30 — T-411 / T-415 / T-417 — Restore existing status presentation
+
+Codex restored the question caption, turn progress appearance, and outcome text to main at the owner's request. No composer notification or delivery mockups were applied. Draft PR 309 retains the microphone, conversation loading, earlier history pagination, and unified hover hints.
+
+## 2026-11-30 — T-413 — Use the activity mark when opening chats
+
+Codex replaced the spinner and visible loading caption with the shared muted activity mark when opening conversations. The accessible status label, shared-chat error and retry, and previous conversation during a slow switch remain available. [Draft PR 309](https://github.com/kolotiloff/kotel/pull/309).
+
+## 2026-11-30 — T-412 / T-413 — Stable composer and history retry
+
+Codex kept the disabled microphone visible while the next conversation loads and restored dictation when a writable composer returns. Retrying an older shared page preserves the reading position through the change from the error row to the loader.
+
+## 2026-11-30 — T-413 / T-415 / T-416 — Activity mark, failures, and tooltips
+
+Codex reused the approved muted activity mark from the earlier preview for older history, first-reply wait, and thinking. The chat now explains an occupied provider session and keeps the raw output in the recorded run. The Statistics tooltip also serves app-authored hints on plain text.
+
+## 2026-11-30 — T-412 / T-413 — Dictation and scrolling history
+
+Codex kept the microphone icon during recording and restored its idle styling immediately on stop. Older history loads after an upward gesture with the application icon inside the thread. Chromium and WebKit checked the composer toggle and both older-history paths. The first-run managed profile default is tracked separately.
+
+## 2026-11-30 — T-411 — Mark the executor's open question
+
+Codex updated the waiting caption and verified the transition after an answer in Chromium and WebKit, in both themes. Read-only investigation found an identical public reply and recorded owner question in the same turn, plus a subsequent provider writer conflict during resume.
+## 2026-11-30 — T-413 — Open and page shared archive chats
+
+Codex carried over the activity mark and upward gesture from the chat controls draft. A truncated tail with no preceding key had been mistaken for a suffix of the loaded transcript, leaving its start offset at zero. The window now requires a matching key, and the cache restores a missing cursor from the stored offset and preceding key. Chromium and WebKit covered opening, two anchored prepends, offline and stale retry, and the beginning. Focused Go race tests covered the broker, both SQLite layouts and the HTTP routes. No installed peer or account was used.
+## 2026-11-30 — T-401 — Simplify notification settings
+
+Codex gave questions and completions their own sender choices and mapped the previous coordinator reply switch into the completion setting. Chromium and WebKit checked migration and background delivery. The change is on [the T-401 review branch](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Acodex%2Ft401-notification-scope).
+## 2026-11-30 — T-418 — Match the question caption to the waiting status color
+
+Codex found the earlier color rule in T-411, which was withdrawn from draft PR 309 along with a wording change. The owner chose “Waiting for a reply” in the existing waiting color while the question is open. Chromium and WebKit verified the caption and color against the task row in both themes and checked that the history caption returns after the owner answers. [PR #312](https://github.com/kolotiloff/kotel/pull/312).
+
+## 2026-11-30 — T-418 — Merge an identical owner question in the transcript
+
+Codex reproduced the duplicate with fictional data. The store returned two rows with identical text and the same run number: one from the worker's public output and one from the recorded question after run verification. The chat's feed renderer now keeps the confirmed question. Chromium and WebKit verified the live update, reopening, preservation of a previous run and distinct progress, and submission through the question endpoint. The Go fixture verified the stored rows and accepted an answer. [PR #312](https://github.com/kolotiloff/kotel/pull/312).
+## 2026-11-30 — T-414 — Set separate first-install agent defaults
+
+Codex added a first-install marker and routed registration, discovery, login and task launches to the same managed profile. Upgrade tests preserved default and custom paths. Fixture CLIs discovered and resumed the same session after the computer profile changed. Installed status checks observed fresh Codex and Claude profiles signed out and shared Cursor sign-in. The Cursor empty-chat check timed out. Live sign-in and model-backed resume remain open.
+## 2026-11-30 — T-401 — Use the standard green for the active coordinator mark
+
+Codex removed motion and color changes from the sidebar session title. The 12 px coordinator mark sits at the trailing edge of the title line and uses the standard green during confirmed work. Long titles truncate before it. [PR 315](https://github.com/kolotiloff/kotel/pull/315).
+
+## 2026-11-30 — T-401 — Indicate active coordinator turns
+
+Codex moved the small coordinator mark before the title. The mark and title use a green accent during observed work only. Idle sessions retain their neutral role mark. Chromium and WebKit verified the icon spacing, motion preference, and transitions between active and idle states.
 
 ## 2026-11-30 — T-156 / T-397 / T-401 / T-406 — Combine the release candidate
 
@@ -2274,3 +2332,9 @@ Reports for each step are in [reports/](reports/). The handoff is in [HANDOFF.md
 - T-338: The owner clarified that even existing coordinators must eventually use the Kotel name. D-248 records the rollout and the conditions for retiring the transitional identifiers.
 
 - T-337: Published Kotel 1.0.13, build 116, at 13:58 UTC on November 27 in the original repository. The [resumed workflow](https://github.com/kolotiloff/agent-messenger/actions/runs/46011237589) verified the same signed assets on all five native targets. Both Linux remote updates retained pairing. Older stock Mac clients found the bridge on their original channel. Fleet installation and the repository rename are pending.
+
+## 2026-11-30 · T-344 · Simplify queued owner message controls
+
+Keep Send now visible and reveal Copy and the existing recall icon on hover or keyboard focus. Use the compact text size and center all actions vertically. Hide the timestamp until delivery and keep the existing rules for read aloud. See D-326.
+
+Align all owner note statuses beneath their bubbles. Offer Copy while the status is visible, and keep the timestamp for the ordinary delivered row. Place the recall cross before the queue caption and shorten the unconfirmed-recall caption.
