@@ -1750,7 +1750,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   min-block-size:var(--am-control);
   padding:var(--am-space-1) var(--am-space-3);
   color:var(--am-muted);
-  font-size:var(--am-text-s);
+  font-size:var(--am-text-xs);
   cursor:pointer;
   list-style:none;
 }

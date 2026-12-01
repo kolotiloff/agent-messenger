@@ -170,6 +170,9 @@ async function review(browser, colorScheme, output) {
     for(const values of [headerStyle.colors,headerStyle.sizes,headerStyle.tops]){
       assert.equal(new Set(values).size,1,'the whole header reads as one line');
     }
+    const taskMetaSize = await page.locator('.am-sidebar-task[aria-pressed=true] .am-sidebar-task-meta')
+      .evaluate(meta=>getComputedStyle(meta).fontSize);
+    assert.equal(headerStyle.sizes[0],taskMetaSize,'the queue heading matches the sidebar agent and time');
     assert(headerStyle.backgrounds.every(color=>color==='rgba(0, 0, 0, 0)'), 'the count has no badge');
     assert.deepEqual(await rows.evaluateAll(items=>items.map(row=>getComputedStyle(row).borderTopWidth)),
       ['0px','0px','0px'],'queued messages share an uninterrupted panel');
