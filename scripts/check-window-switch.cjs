@@ -426,19 +426,22 @@ async function assertOpening(loader) {
       const statsTooltip = await tooltipSurface();
       if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-stats-${scheme}.png`)});
       await page.mouse.move(1,1);
-      const taskMeta = page.locator('#machines .am-sidebar-task').filter({hasText:'Текущий чат'}).locator('.am-sidebar-task-meta');
-      const metadataHint = await taskMeta.getAttribute('title');
-      assert(metadataHint);
-      await taskMeta.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true})));
-      await tooltip.getByText(metadataHint,{exact:true}).waitFor();
+      const taskRow = page.locator('#machines .am-sidebar-task').filter({hasText:'Текущий чат'});
+      assert.equal(await taskRow.getAttribute('title'),'Текущий чат');
+      assert.equal(await taskRow.locator('[title]').count(),0);
+      for(const line of ['.am-sidebar-task-title','.am-sidebar-task-meta']){
+        await taskRow.locator(line).evaluate(node=>node.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true})));
+        await tooltip.getByText('Текущий чат',{exact:true}).waitFor();
+        assert.equal(await tooltip.count(),1);
+      }
       assert.deepEqual(await tooltipSurface(),statsTooltip);
       if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-task-${scheme}.png`)});
-      assert.equal(await taskMeta.getAttribute('title'),'');
-      await taskMeta.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerout',{
+      assert.equal(await taskRow.getAttribute('title'),'');
+      await taskRow.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerout',{
         pointerType:'mouse',bubbles:true,relatedTarget:document.body,
       })));
       assert.equal(await tooltip.count(),0);
-      assert.equal(await taskMeta.getAttribute('title'),metadataHint);
+      assert.equal(await taskRow.getAttribute('title'),'Текущий чат');
       const idleWidths = await chatWidths();
       await current.hover();
       assert.equal(await opacity(outgoingActions), '1');
@@ -912,7 +915,10 @@ async function assertOpening(loader) {
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
       const settings = page.locator('#settings-dialog');
-      if(shots&&scheme==='dark')await settings.locator('#settings-page .am-settings').screenshot({path:path.join(shots,'settings-general.png')});
+      if(shots&&scheme==='dark'){
+        await settings.locator('[data-tab=settings]').click();
+        await settings.locator('#settings-page .am-settings').screenshot({path:path.join(shots,'settings-general.png')});
+      }
       await settings.getByRole('button',{name:'Агенты',exact:true}).click();
       const codexRow=settings.locator('article[data-provider=codex]');
       const cliRemove=codexRow.getByRole('button',{name:'Удалить',exact:true});

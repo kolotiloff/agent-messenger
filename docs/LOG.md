@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-387 T-423 — Clarify agent setup and model search
+
+Codex separated terminal installation evidence from background registration. A missing registration reply no longer hides a validated executable and its controls. The agent settings explain how to find a CLI after interruption. Model search offers known IDs and previously enabled selections, with a compact empty state. No live CLI calls were made.
+
+## 2026-12-01 — T-416 T-422 — Simplify task tooltips and open Projects first
+
+Codex moved the task hint to the whole sidebar or archive card and used the saved title as its content. The program settings menu activates Projects each time. Browser fixtures exercise both task lines, local and shared archives, and reopening settings after visiting another section.
+
 ## 2026-12-01 — T-417 — Use the closed folder under the reply field
 
 Codex reused the collapsed sidebar project glyph in the reply footer. The queue fixture checked the same SVG paths, size and stroke across both sidebar states, in light and dark Chromium and WebKit.

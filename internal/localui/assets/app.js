@@ -548,9 +548,9 @@
     const at=ended?t.finished_at:taskStart(t),label=relativeWhen(at,ended,archive);
     if(!label)return;
     const time=el('time',label,'am-task-when');
-    time.dateTime=at;time.title=taskWhenTitle(t);
+    time.dateTime=at;
+    if(!archive)time.title=taskWhenTitle(t);
     agent.append(time);
-    return time;
   }
   function appendEventTime(line,at,remote){
     const label=relativeWhen(at,true);
@@ -2442,6 +2442,7 @@
   function appendSidebarRows(rows,items){
     for(const {t,peer,name} of items){
       const row=el('button',undefined,'am-sidebar-task');row.type='button';
+      row.title=t.title;
       const selection=peer?{peer:peer.peer,id:t.id}:null;
       row.dataset.sidebarFocus=JSON.stringify([name,peer?.peer||'',t.id]);
       row.dataset.motionTask=row.dataset.sidebarFocus;
@@ -2459,15 +2460,11 @@
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const identity=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
       const from=taskStart(t);
-      const [status,color,tip,timer]=peer?sharedStatus(t,peer):taskStatus(t);
+      const [status,color,,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       if(color==='am-status-run'){
         details.append(el('span',identity,color));
         if(timer&&Number.isFinite(Date.parse(from)))details.append(elapsedLabel(from,', '));
-      }else{
-        const detail=el('span',status,color);
-        if(tip)detail.title=tip;
-        details.append(identity+', ',detail);
-      }
+      }else details.append(identity+', ',el('span',status,color));
       meta.append(providerIcon(t.agent),details);
       if(isCoordinatorChat(t)){
         const coordinating=online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
@@ -2476,13 +2473,10 @@
         heading.classList.toggle('am-coordinator-running',coordinating);
         const mark=el('span',undefined,'am-provider-icon am-session-coordinator');
         mark.setAttribute('role','img');mark.setAttribute('aria-label',tr('Координатор'));
-        mark.title=tr('Координатор');
         mark.append(svgIcon(['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3']));
         heading.append(title,mark);
         row.append(heading);
       }else row.append(title);
-      title.title=title.textContent;
-      meta.title=meta.textContent;
       row.append(meta);
       row.addEventListener('click',()=>{
         if(tab!=='tasks')show('tasks');
@@ -3048,36 +3042,27 @@
   }
   function appendArchiveTask(row,t,name,computer,status,peer){
     row.dataset.motionTask=JSON.stringify([name,peer?.peer||'',t.id]);
-    const time=appendTaskWhen(row,t,true);
-    const computerDetail=tr('Компьютер')+': '+computer;
-    row.setAttribute('aria-description',computerDetail);
-    if(time)time.title=[computerDetail,time.title].filter(Boolean).join('\n');
-    else if(!row.title)row.title=computerDetail;
+    row.title=t.title;
+    appendTaskWhen(row,t,true);
+    row.setAttribute('aria-description',tr('Компьютер')+': '+computer);
     const title=el('span',undefined,'am-task-title am-sidebar-task-title');
     if(!sidebarProject)title.append(el('span',projectTitle(name)+', ','am-muted'));
     title.append(t.title);
     const model=peer?(t.model?modelName(t.model):''):taskModelLabel(t);
     const author=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
     const tokens=peer?t.tokens:t.usage&&t.usage.input_tokens+t.usage.output_tokens;
-    const [text,color,tip]=status;
+    const [text,color]=status;
     const meta=el('span',undefined,'am-archive-task-meta am-muted am-task-model-line');
     const details=el('span');
-    const identity=el('span',author);
-    if(!peer)identity.title=taskModelDetail(t);
     const duration=t.state==='done'
       ?el('span',minutes(taskStart(t),t.finished_at||t.updated_at),'am-task-usage')
       :el('span',text,color);
-    if(tip)duration.title=tip;
-    details.append(identity,', ',duration);
+    details.append(el('span',author),', ',duration);
     if(t.archived)details.append(', ',tr('В архиве'));
     if(tokens!=null){
-      const usage=el('span',tokensText(tokens)+tr(' т.'),'am-task-usage');
-      usage.title=peer?tokensFull(tokens):usageLong(t.usage);
-      details.append(', ',usage);
+      details.append(', ',el('span',tokensText(tokens)+tr(' т.'),'am-task-usage'));
     }
     meta.append(providerIcon(t.agent),details);
-    title.title=title.textContent;
-    meta.title=meta.textContent;
     row.classList.add('am-archive-task');
     row.append(title,meta);
   }
@@ -3451,7 +3436,7 @@
         (!Array.isArray(p.ready?.projects)||p.ready.projects.includes(name)))].filter(p=>p.agents?.some(a=>!a.paused));
   }
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
-  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','hydrogen','carbon','neon'];
+  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','carbon','neon'];
   const effortLevels=['','minimal','low','medium','high','xhigh','max','ultra'];
   const modelCollator=new Intl.Collator('en',{numeric:true});
   function orderedModels(ids){
@@ -5041,11 +5026,7 @@
     const now=Date.now();
     for(const label of root.querySelectorAll('[data-elapsed-from]')){
       const text=label.dataset.elapsedPrefix+minutes(label.dataset.elapsedFrom,null,now);
-      if(text!==label.textContent){
-        label.textContent=text;
-        const meta=label.closest('.am-sidebar-task-meta');
-        if(meta)meta.title=meta.textContent;
-      }
+      if(text!==label.textContent)label.textContent=text;
     }
     const thread=$('thread');
     for(const notice of root.querySelectorAll('[data-show-after][hidden]')){
@@ -7145,9 +7126,12 @@
       heading.append(providerIcon(provider),el('span',agentCLIName(provider)));
       const check=agentChecks.get(provider);
       const version=cli&&check?.version?.state==='reported'?check.version.value:'';
-      const programNote=rowNote.get(provider+':find')||rowNote.get(provider+':program');
+      const programNote=rowNote.get(provider+':program')||
+        (!installed&&(setupNotes.get(provider+':find')||setupNotes.get(provider+':program')));
+      const connectionNote=setupPrograms.has(provider)&&!a;
       const caption=programNote||(installed
-        ?(version?tr('Установлена версия {version}').replace('{version}',()=>version):tr('Установлен'))
+        ?((version?tr('Установлена версия {version}').replace('{version}',()=>version):tr('Установлен'))+
+          (connectionNote?' '+tr('Включите агента переключателем, чтобы давать ему задачи.'):''))
         :missing?tr('Не установлен'):tr('Проверяем'));
       const status=el('p',caption,'am-access-note am-agent-version');
       if(programNote)status.setAttribute('role','status');
@@ -8352,29 +8336,58 @@
     try{const state=await postAPI(action==='find'?'/api/agent-find':'/api/agent-install',{provider,action});setupPending=true;setupSeen.delete(state.id);await pollSetup();}
     catch(error){rowNote.delete(key);renderAgents();showError(error);}
   }
-  const setupSeen=new Map(),setupFinishing=new Set();let setupPolling=false,setupPending=false;
+  const setupSeen=new Map(),setupFinishing=new Set(),setupNotes=new Map();
+  let setupPrograms=new Map(),setupPolling=false,setupPending=false;
   async function pollSetup(){
     if(setupPolling)return;setupPolling=true;
     try{
       const states=await api('/api/agent-setup-status');if(!Array.isArray(states))return;
       setupPending=states.some(s=>['running','unknown','found'].includes(s.state));
+      const programs=new Map();
       for(let state of states){
         const {provider,id}=state;if(!id||state.state==='idle')continue;
         const key=provider+(state.action==='find'?':find':':program');
-        if(state.state==='found'&&!setupFinishing.has(id)){
-          setupFinishing.add(id);
-          try{state=await postAPI('/api/agent-setup-finish',{provider,action:state.action,id});}
-          catch(error){showError(error);}
+        if(state.state==='found'){
+          if(!setupFinishing.has(id)){
+            noteRow(key,tr('CLI найден. Подключаем к Kotel…'));
+            setupFinishing.add(id);
+            try{state=await postAPI('/api/agent-setup-finish',{provider,action:state.action,id});}
+            catch(error){if(error.state!=='unconfirmed')showError(error);}
+          }
+          if(state.state==='found')state={...state,state:'unconfirmed'};
         }
+        if(state.state==='unconfirmed'&&state.cli)programs.set(provider,state.cli);
         if(setupSeen.get(id)===state.state)continue;setupSeen.set(id,state.state);
+        rowNote.delete(key);setupNotes.delete(key);
         if(state.state==='running'||state.state==='unknown'){
-          noteRow(key,state.action==='install'?tr('Нет подтверждения из терминала. Если он закрыт, нажмите «Найти».'):tr('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.'));
+          setupNotes.set(key,state.action==='install'
+            ?tr('Дождитесь окончания установки в терминале. Если терминал закрыт, откройте настройки агента и нажмите «Найти».')
+            :tr('Дождитесь результата в терминале или выберите файл CLI вручную.'));
+        }else if(state.state==='interrupted'){
+          setupNotes.set(key,state.action==='install'
+            ?tr('Установка прервана. Чтобы проверить, появился ли CLI, откройте настройки агента и нажмите «Найти».')
+            :tr('Поиск прерван. Выберите файл CLI вручную.'));
+          await loadDiscovery();
         }
         else if(state.state==='connected'){
-          rowNote.delete(provider+':program');rowNote.delete(provider+':find');viewSignature='';await refresh();await loadDiscovery();checkCard(provider,true);
+          setupNotes.delete(provider+':program');setupNotes.delete(provider+':find');
+          viewSignature='';await refresh();await loadDiscovery();checkCard(provider,true);
           if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);
-        }else if(state.state==='failed')noteRow(key,tr('Установка или поиск не завершились. Проверьте терминал; можно выбрать файл CLI в настройках.'),15000);
-        else if(state.state==='unconfirmed')noteRow(key,tr('Подключение не подтверждено. Проверьте настройки агента.'),15000);
+        }else if(state.state==='failed'){
+          noteRow(key,state.action==='install'
+            ?tr('Установка не завершилась. Посмотрите сообщение в терминале.')
+            :tr('CLI не найден. Если он установлен, выберите файл вручную.'),15000);
+          await loadDiscovery();
+        }else if(state.state==='unconfirmed'){
+          viewSignature='';await refresh();await loadDiscovery();
+        }
+      }
+      const previous=setupPrograms;setupPrograms=programs;
+      renderAgents();
+      for(const [provider,cli] of programs){
+        if(previous.get(provider)===cli)continue;
+        checkCard(provider,true);
+        if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);
       }
     }catch(_){}finally{setupPolling=false;}
   }
@@ -8400,7 +8413,8 @@
   }
   window.addEventListener('focus',()=>{
     for(const [provider,at] of authOpened){if(Date.now()-at>=10*60*1000)authOpened.delete(provider);else if(!checking.has(provider))checkCard(provider,true);}
-    if(!paneHost)pollSetup();viewSignature='';refresh();
+    if(!paneHost){pollSetup();loadDiscovery();}
+    viewSignature='';refresh();
   });
 
   let setupProvider='',setupProfileChanged=false;
@@ -8415,7 +8429,7 @@
   function renderAgentSetupDetails(provider){
     const {cli}=agentPaths(provider);
     const agent=view?.agents?.find(a=>a.agent===provider);
-    const status=$('agent-cli-status'),findNote=rowNote.get(provider+':find')||'';
+    const status=$('agent-cli-status'),findNote=rowNote.get(provider+':find')||setupNotes.get(provider+':find')||'';
     if(status.textContent!==findNote)status.textContent=findNote;
     const previous=$('agent-setup-trust');
     if(!cli||!view?.folder||!agent?.trust?.state||agent.trust.state==='trusted'){
@@ -8469,7 +8483,7 @@
   }
   function agentPaths(provider){
     const a=(view?.agents||[]).find(x=>x.agent===provider),found=discovery.find(d=>d.provider===provider);
-    return {provider,cli:a?.cli||found?.cli||'',environment:a?(a.environment||''):(found?.environment||'')};
+    return {provider,cli:a?.cli||setupPrograms.get(provider)||found?.cli||'',environment:a?(a.environment||''):(found?.environment||'')};
   }
   // A card check needs only the program: an empty profile is the agent's
   // standard one (T-056). A quiet check shows no error; the card offers «Войти».
@@ -8497,9 +8511,9 @@
   }
   // «Подключить» on a card: the found program and profile, then a check.
   async function connectAgent(provider){
-    const found=discovery.find(d=>d.provider===provider);if(!found)return;
+    const {cli}=agentPaths(provider);if(!cli)return;
     noteRow(provider+':program',tr('Подключаем…'));
-    try{await postAPI('/api/agent-set',{provider,cli:found.cli});viewSignature='';await refresh();checkCard(provider);}
+    try{await postAPI('/api/agent-set',{provider,cli});viewSignature='';await refresh();checkCard(provider);}
     catch(error){showError(error);}
     finally{rowNote.delete(provider+':program');renderAgents();}
   }
@@ -8529,7 +8543,7 @@
     const list=$('agent-model-options'),query=modelSearch.value.trim().toLowerCase();
     const previouslyFocused=document.activeElement?.dataset.model;
     const options=new Map(modelEdit.options.map(option=>[option.model,option.name]));
-    for(const id of modelEdit.enabled)if(!options.has(id))options.set(id,modelName(id));
+    for(const id of modelEdit.saved)if(!options.has(id))options.set(id,modelName(id));
     const buttons=[];
     list.replaceChildren();
     for(const id of orderedModels(options.keys())){
@@ -8547,9 +8561,8 @@
       });
       row.append(title,toggle);list.append(row);buttons.push(toggle);
     }
-    const add=$('agent-model-add');
-    add.hidden=!query||options.has(modelSearch.value.trim());
-    add.disabled=modelEdit.busy;
+    list.hidden=buttons.length===0;
+    $('agent-model-empty').hidden=!modelEdit.catalogLoaded||!query||buttons.length!==0;
     buttons.find(button=>button.dataset.model===previouslyFocused)?.focus({preventScroll:true});
   }
   function modelStatus(message){
@@ -8565,14 +8578,15 @@
   }
   async function openModelPicker(){
     const provider=setupProvider;
-    const edit={provider,enabled:new Set(configuredModels(provider)),options:[],limit:12,busy:false};
+    const saved=configuredModels(provider);
+    const edit={provider,saved,enabled:new Set(saved),options:[],limit:12,busy:false,catalogLoaded:false};
     modelEdit=edit;modelSearch.value='';
     renderModelOptions();modelStatus();
     modelPicker.showModal();
     try{
       const catalog=await api('/api/model-catalog?provider='+encodeURIComponent(provider));
       if(modelEdit!==edit)return;
-      edit.options=catalog.models||[];edit.limit=catalog.limit;
+      edit.options=catalog.models||[];edit.limit=catalog.limit??edit.limit;edit.catalogLoaded=true;
       renderModelOptions();
       if(!edit.busy)modelStatus();
     }catch(error){if(modelEdit===edit&&!edit.busy)modelStatus(error.message);}
@@ -9326,7 +9340,7 @@
   $('settings-menu-update').addEventListener('click',()=>chooseSettingsAction(()=>void manualUpdateCheck('local')));
   openSettingsAction.addEventListener('click',()=>chooseSettingsAction(()=>{
     $('auto-update-status').textContent='';
-    if(taskSidebarPreview)show('settings');
+    if(taskSidebarPreview)show('project');
     else{$('settings-dialog').showModal();renderNotices();loadServer();}
   }));
   settingsDialog.addEventListener('close',renderNotices);
@@ -9500,11 +9514,6 @@
   $('agent-profile').addEventListener('change',()=>saveAgentPaths(true));
   $('agent-models-open').addEventListener('click',openModelPicker);
   modelSearch.addEventListener('input',()=>{renderModelOptions();$('agent-model-options').scrollTop=0;});
-  $('agent-model-add').addEventListener('click',()=>{
-    const id=modelSearch.value.trim();
-    if(!id||modelEdit.busy||!enableModel(id))return;
-    modelSearch.value='';renderModelOptions();modelSearch.focus();
-  });
   $('agent-model-save').addEventListener('click',saveAgentModels);
   $('agent-model-cancel').addEventListener('click',()=>modelPicker.close());
   modelPicker.addEventListener('cancel',event=>{if(modelEdit?.busy)event.preventDefault();});

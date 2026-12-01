@@ -1310,6 +1310,8 @@ Withdrawn from draft PR 309 at the owner’s request. The original proposal was 
 
 Route app-authored hover hints through the existing compact Statistics tooltip. Keep its theme tokens, delay, and keyboard behavior. Native operating-system surfaces retain their own tooltip handling.
 
+Give each sidebar and archive task card one tooltip on its full surface. Show the full saved task title without the project or computer prefix or the metadata line.
+
 ## D-324 — Keep one visible copy of a confirmed owner question (T-418)
 
 A run can record the same sentence as public worker text and as a question addressed to the owner. The transcript keeps the question when an earlier public text block in the same run has the exact same text. Keep the stored entries and the question's answer path. Require a known run number and a verified owner question before merging.
@@ -1420,6 +1422,8 @@ Group the Settings navigation by purpose. Place Projects, Agents and Network fir
 
 Combine the current project's title and the project picker in the first setting row. Edit the title in the field or use its trailing button to choose a project. Save the display title on Enter or focus loss and keep the project key for network routing. Show the key once in the note below the field.
 
+Open Projects as the first active section whenever the owner opens program settings from the gear menu.
+
 ## D-341 — Antigravity worker model defaults (T-423)
 
 Start with Hydrogen Medium, Carbon Medium, Neon Medium, and Neon High in that order. Prefer Neon Medium when opening a new task for the agent if the model is enabled. An existing selection or a saved default takes precedence. The starter list does not measure model access for a particular account.
@@ -1431,3 +1435,11 @@ Place the queue in a separate panel above the reply composer, with the same spac
 Offer the existing recall action and a separate delete action while the note is eligible. Send-now keeps the capability checks in D-313. Honor D-330 when moving a message back to the input.
 
 Use the collapsed sidebar project glyph for the project label under the reply field in every sidebar state.
+
+## D-343 — Show CLI installation and registration separately (T-387)
+
+Tell the owner to finish in the terminal and give the path to Find in the agent settings. Show a recorded interruption separately. A validated executable from a setup receipt remains visible when background registration is unconfirmed. Show the account, removal and enable controls for that executable. Refresh discovery on window focus. Registration still requires either a single receipt-based attempt or an explicit owner action after an uncertain result.
+
+## D-344 — Search the model catalog without adding search text (T-423)
+
+Show a compact empty search result. Keep existing saved IDs available in settings so the owner can remove them by turning them off and saving. The adapters still accept explicit model selections through their existing interfaces. Order known Antigravity families from lighter to stronger and order effort levels within each family.

@@ -8,6 +8,10 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-387 separates a found CLI from background registration in the Agents roster and refreshes discovery on window focus. T-423 limits model search to catalog entries and existing selections. Turn off a previously saved custom ID and save to remove it. The Antigravity setup follow-up uses fake CLI fixtures. Installed acceptance of the updated sequence is pending.
+
+T-416 gives each sidebar and archive task one tooltip containing its full title. T-422 opens Projects first from the program settings menu. The local review also includes the closed composer folder from PR #327.
+
 T-417 uses the sidebar’s closed-project folder icon below the reply field. Chromium and WebKit verified the glyph with the sidebar project collapsed and expanded in both themes. The change is queued for the next release.
 
 The macOS review candidate for Kotel 1.0.21 (build 250) combines PRs #321, #322, #324 and #325 on top of public 1.0.20. It is for owner acceptance. Publication requires a new owner instruction.

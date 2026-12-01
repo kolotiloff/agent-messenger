@@ -28,6 +28,7 @@ const iconSize = icon => icon.evaluate(node => {
       let cursorServerName = 'kotel', antigravityConnected = false, antigravityRemovalFails = false, screenshotStates = false;
       let machineOrder = null, machinePeers = undefined, peerLasting = true;
       let setupStates = [], installed = false, codexSignedIn = false;
+      let agyModels=['legacy-custom-id','gemini-4-neon-high','gemini-4-hydrogen-medium'];
       let codexProfile = '';
       let updates = [];
       let setupFeature = false, setupPending = false, setupModel = '', setupAgents = false, personalChat = false;
@@ -86,11 +87,19 @@ const iconSize = icon => icon.evaluate(node => {
           }
           if (pathname === '/api/agent-setup-finish') {
             const state=setupStates.find(s=>s.id===route.request().postDataJSON().id);
+            if(state.provider==='antigravity'){
+              state.state='unconfirmed';
+              return route.fulfill({json:state});
+            }
             installed=true;state.state='connected';
             if(state.action==='find')setupStates.filter(s=>s.provider===state.provider&&s.action==='install').forEach(s=>s.state='recovered');
             return route.fulfill({json:state});
           }
           if (pathname === '/api/agent-profile') return route.fulfill({json:{ok:true,environment:'/fictional/data/agent-profiles/codex'}});
+          if (pathname === '/api/agent-models' && route.request().postDataJSON().provider==='antigravity') {
+            agyModels=route.request().postDataJSON().models;
+            return route.fulfill({json:{ok:true}});
+          }
           if (pathname === '/api/agent-set') codexProfile=route.request().postDataJSON().environment;
           if (pathname === '/api/agent-trust') trusted=true;
           if (pathname === '/api/agent-login') {
@@ -119,13 +128,16 @@ const iconSize = icon => icon.evaluate(node => {
               {agent: 'claude', cli: '/fictional/claude', models: ['claude-sonnet-4-6']},
               {agent: 'codex', cli: '/fictional/codex', models: ['gpt-6.2-sol[effort=medium]']},
             ] : []), ...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted',hint:'Fixture project trust'}}] : [])], tasks: [],
+            coordinator_models: {antigravity:agyModels},
             coordinator: {connected, client: 'cursor-vscode', active: coordinatorActive},
             ...(screenshotStates ? {coordinator_link:{state:'connected'}, codex_link:{state:'missing'}} : installed ? {codex_link:{state:'connected'}} : {}),
             antigravity_link: {state: antigravityConnected ? 'connected' : created ? 'missing' : 'no_folder'},
             cursor_link: {state: connected ? 'connected' : created ? 'missing' : 'no_folder', ...(connected ? {server_name: cursorServerName} : {})},
             computer_name: 'Theme test', tasks_enabled: true},
           '/api/agent-setup-status': setupStates,
-          '/api/model-catalog': {models: [{model:'gpt-6.2-sol[effort=medium]',name:'GPT-6.2 Sol Medium'}],limit:12},
+          '/api/model-catalog': {models: new URL(route.request().url()).searchParams.get('provider')==='antigravity'
+            ? ['gemini-4-neon-high','gemini-4-carbon-medium','gemini-4-neon-medium','gemini-4-hydrogen-medium','gemini-4-argon-high','gemini-4-hydrogen-low'].map(model=>({model,name:model}))
+            : [{model:'gpt-6.2-sol[effort=medium]',name:'GPT-6.2 Sol Medium'}],limit:12},
           '/api/discovery': {agents: ['claude','codex','cursor'].map(provider => ({provider, state: 'not_found'}))},
           '/api/client-info': {client: 'running', outdated: false},
           '/api/onboarding': {pending: setupPending, model: setupModel},
@@ -630,23 +642,51 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(await installCLI.locator('svg').count(),1);
       await installCLI.click();
       assert.equal(await agentSetup.isVisible(),false);
-      await codex.getByText('Нет подтверждения из терминала. Если он закрыт, нажмите «Найти».',{exact:true}).waitFor();
+      await codex.getByText('Дождитесь окончания установки в терминале. Если терминал закрыт, откройте настройки агента и нажмите «Найти».',{exact:true}).waitFor();
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-install').map(w=>w.body),[{provider:'codex',action:'install'}]);
       assert.equal(writes.filter(w=>w.path==='/api/agent-page').length,0);
       // Recover a missing install receipt through an explicit search, never reinstall.
       await agentAction(codex,'Настройки').click();
       await agentSetup.locator('#agent-cli-find').click();
-      await agentSetup.getByText('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.',{exact:true}).waitFor();
+      await agentSetup.getByText('Дождитесь результата в терминале или выберите файл CLI вручную.',{exact:true}).waitFor();
       assert.equal(writes.filter(w=>w.path==='/api/agent-install').length,1);
       const foundSetup=setupStates.find(s=>s.action==='find');
       foundSetup.state='found';foundSetup.cli='/fictional/codex';
       await page.locator('article[data-provider=codex]:has([role=switch])').waitFor({state:'attached',timeout:10000});
       assert.equal(writes.filter(w=>w.path==='/api/agent-setup-finish').length,1);
+      // A lost registration reply cannot make an executable with a valid
+      // terminal receipt look missing, even when discovery still omits it.
+      setupStates.push({provider:'antigravity',action:'install',id:'fake-agy',state:'found',cli:'/fictional/agy'});
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      const agy=page.locator('article[data-provider=antigravity]');
+      await agy.getByText('Включите агента переключателем, чтобы давать ему задачи.').waitFor();
+      for(const name of ['Войти','Удалить'])assert(await agentAction(agy,name).isVisible());
+      assert.equal(await agy.getByRole('switch').getAttribute('aria-checked'),'false');
+      assert.equal(await agentAction(agy,'Установить').count(),0);
       await page.reload();
       await page.locator('[data-tab=agents]').click();
       await page.locator('article[data-provider=codex]:has([role=switch])').waitFor({timeout:10000});
       await codex.getByRole('heading',{name:'Codex CLI',exact:true}).waitFor();
       await codex.getByText('Установлена версия 0.155.1',{exact:true}).waitFor();
+      await agy.getByText('Включите агента переключателем, чтобы давать ему задачи.').waitFor();
+      assert.equal(writes.filter(w=>w.path==='/api/agent-setup-finish'&&w.body.provider==='antigravity').length,1);
+      await agentAction(agy,'Настройки').click();
+      await agentSetup.getByRole('button',{name:'Изменить модели'}).click();
+      const agyPicker=page.locator('#agent-model-picker');
+      await agyPicker.locator('[data-model="gemini-4-carbon-medium"]').waitFor();
+      assert.deepEqual(await agyPicker.locator('[data-model]').evaluateAll(nodes=>nodes.map(node=>node.dataset.model)),[
+        'gemini-4-argon-high','gemini-4-hydrogen-low','gemini-4-hydrogen-medium','gemini-4-carbon-medium',
+        'gemini-4-neon-medium','gemini-4-neon-high','legacy-custom-id',
+      ]);
+      await agyPicker.locator('[data-model="legacy-custom-id"]').click();
+      await agyPicker.locator('#agent-model-save').click();
+      await agyPicker.waitFor({state:'hidden'});
+      assert.deepEqual(agyModels,['gemini-4-neon-high','gemini-4-hydrogen-medium']);
+      await agentSetup.getByRole('button',{name:'Изменить модели'}).click();
+      await agyPicker.locator('[data-model="gemini-4-carbon-medium"]').waitFor();
+      assert.equal(await agyPicker.locator('[data-model="legacy-custom-id"]').count(),0);
+      await agyPicker.locator('#agent-model-cancel').click();
+      await page.locator('#agent-setup-close').click();
       assert.deepEqual(await rosterStyle(page.locator('[data-agent-group=local]')),coordinatorStyle);
       assert.equal(await codex.getByText('Требуется вход',{exact:true}).count(),0);
       const inlineLogin=codex.getByRole('button',{name:'Войти',exact:true});
@@ -725,12 +765,12 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(await switchModel.getAttribute('aria-checked'),'true');
       await page.locator('#agent-model-save').click();
       await page.locator('#agent-model-picker').waitFor({state:'hidden'});
-      assert.deepEqual(writes.filter(w=>w.path==='/api/agent-models').map(w=>w.body),
+      assert.deepEqual(writes.filter(w=>w.path==='/api/agent-models'&&w.body.provider==='codex').map(w=>w.body),
         [{provider:'codex',models:['gpt-6.2-sol[effort=medium]']}]);
       if(process.env.SCREENSHOT_DIR&&!native) await page.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,'600-dark-agent-settings.png')});
       assert.equal(await page.locator('#agent-cli-find').evaluate(n=>n.getBoundingClientRect().height),32);
       await page.locator('#agent-cli-find').click();
-      await agentSetup.getByText('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.',{exact:true}).waitFor();
+      await agentSetup.getByText('Дождитесь результата в терминале или выберите файл CLI вручную.',{exact:true}).waitFor();
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-find').map(w=>w.body),[{provider:'codex',action:'find'},{provider:'codex',action:'find'}]);
       const managedProfile = '/fictional/data/agent-profiles/codex';
       const createProfile=agentSetup.getByRole('button',{name:'Создать Отдельный профиль',exact:true});

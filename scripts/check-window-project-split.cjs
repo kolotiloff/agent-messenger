@@ -1335,6 +1335,9 @@ if (require.main === module) (async()=>{
       await settingsNeutral();
       await settingsOpen.click();
       await draftPage.locator('#settings-menu-open').click();
+      assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'project');
+      await settingsDialog.getByRole('heading',{name:'Проекты',exact:true}).waitFor();
+      await settingsNav.locator('[data-tab=settings]').click();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
       assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications']);
@@ -1555,6 +1558,7 @@ if (require.main === module) (async()=>{
       await standaloneStats.locator('#stats-close').click();
       await settingsOpen.click();
       await draftPage.locator('#settings-menu-open').click();
+      assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'project');
       await settingsNav.locator('[data-tab=agents]').click();
       assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
       const roster=settingsDialog.getByRole('region',{name:'Доступные агенты'});
@@ -1599,7 +1603,11 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await modelRows.locator('[role=switch][aria-checked=true]').evaluateAll(nodes=>nodes.map(n=>n.dataset.model)),orderedCodex);
       assert(await modelRows.evaluateAll(rows=>rows.every(row=>getComputedStyle(row).borderBlockStartWidth==='0px')));
       await search.fill('учебная-модель');
-      await modelPicker.getByRole('button',{name:'Добавить свой вариант',exact:true}).waitFor();
+      const noModels=modelPicker.getByText('Модели не найдены',{exact:true});
+      await noModels.waitFor();
+      const searchBottom=await search.evaluate(input=>input.getBoundingClientRect().bottom);
+      assert((await noModels.boundingBox()).y-searchBottom<=12);
+      assert.equal(await modelPicker.getByRole('button',{name:'Добавить свой вариант',exact:true}).count(),0);
       await search.clear();
       await draftPage.mouse.move(0,0);
       await modelPicker.locator('#agent-model-save').evaluate(async button=>{
@@ -2176,13 +2184,18 @@ if (require.main === module) (async()=>{
       assert.match(await time.textContent(),/^(Сегодня|Вчера) в \d{2}:\d{2}$/);
       assert.equal(await time.getAttribute('datetime'),tasks.game.find(t=>t.id==='game-3').finished_at);
       assert.equal(await time.evaluate(node=>node.parentElement.firstElementChild===node),true);
-      assert.match(await time.getAttribute('title'),/^Компьютер: ПК-2\n/);
+      assert.equal(await row.locator('[title]').count(),0);
+      const taskTooltip=draftPage.locator('.am-button-tooltip:popover-open');
+      await time.hover();
+      await taskTooltip.getByText('Звуки меню',{exact:true}).waitFor();
       assert.equal(await row.getAttribute('aria-description'),'Компьютер: ПК-2');
       assert.equal(await row.locator('.am-archive-task-meta').textContent(),'Codex Sol 6.2 Medium, 12 мин, 4,3 млн т.');
-      assert.match(await row.locator('.am-task-usage[title]').getAttribute('title'),/на входе/);
       const shared=archive.locator('.am-task').filter({hasText:'Отчёт другого компьютера'});
       assert.equal(await shared.locator('time').textContent(),'Вчера в 03:00');
-      assert.match(await shared.locator('time').getAttribute('title'),/^Компьютер: ПК-1\n/);
+      assert.equal(await shared.locator('[title]').count(),0);
+      await shared.locator('.am-archive-task-meta').hover();
+      await taskTooltip.getByText('Отчёт другого компьютера',{exact:true}).waitFor();
+      assert.equal(await shared.getAttribute('aria-description'),'Компьютер: ПК-1');
       assert.match(await shared.locator('.am-archive-task-meta').textContent(),/, 342 тыс\. т\.$/);
       for(const task of [row,local.locator('.am-sidebar-task').first()]){
         const icon=task.locator('.am-task-model-line [data-provider=codex] svg');
@@ -2219,7 +2232,7 @@ if (require.main === module) (async()=>{
       }
       for(const meta of [local.locator('.am-sidebar-task-meta').first(),row.locator('.am-archive-task-meta')]){
         assert.deepEqual(await meta.evaluate(node=>[getComputedStyle(node).whiteSpace,getComputedStyle(node).textOverflow]),['nowrap','ellipsis']);
-        assert.equal(await meta.getAttribute('title'),await meta.textContent());
+        assert.equal(await meta.getAttribute('title'),null);
       }
       await draftPage.locator('#task-panel > .am-splitter').press('Shift+ArrowLeft');
       const [, ,wideLeft,wideRight,wideWidth]=await metrics(row);
