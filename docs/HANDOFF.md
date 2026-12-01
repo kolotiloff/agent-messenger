@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-419 delivers the saved Codex report text in the coordinator's delayed-exit notice after a successful turn. The task remains running and retains its locks until run verification. A fake worker and a paired-store test cover local and remote delivery, replay and ordinary completion after exit. Installed Windows acceptance is pending.
+
 T-062 removes the native Windows caption style and applies the same top inset in both forms of the frame calculation. Maximized windows derive the top inset from the native bottom border. The shared caption measures 44 CSS px in Chromium and WebKit fixtures at 640 and 1280 px widths. Windows x64, Windows arm64 and Linux x64 compile. The Windows Server 2025 WebView2 preview measured zero native top inset in both regular and maximized windows. Native Windows and Ubuntu GTK screenshots show the same 44 px title row.
 
 The next signed release candidate combines the latency branch with interface PRs 304, 305 and 306. It needs combined window checks and a signed upgrade before physical PC2/VPS/PC1 acceptance.

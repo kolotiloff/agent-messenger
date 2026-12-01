@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-419 — Deliver saved Codex reports while the worker exits
+
+Codex included the worker's saved report text in the existing delayed-exit event after a successful turn. The event reaches the assigning coordinator while the task still holds its locks. Fake-worker and paired-store checks cover delivery, replay and the later verified outcome. Installed Windows acceptance remains open.
+
 ## 2026-11-30 — T-062 — Fix the Windows caption inset
 
 Codex removed the native Windows caption style and corrected both forms of the client rectangle calculation. The maximized top inset now uses the border Windows calculated for the same window. The shared title row measures 44 CSS px in Chromium and WebKit fixtures. The Windows Server 2025 WebView2 preview measured zero native top inset in regular and maximized windows. Native Windows and Ubuntu GTK screenshots show the same 44 px title row. [Capture run](https://github.com/kolotiloff/kotel/actions/runs/46496348896).

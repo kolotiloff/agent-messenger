@@ -57,6 +57,7 @@ type liveRun struct {
 	lastOutput     atomic.Int64 // unix nanoseconds
 	activeCommands atomic.Int32
 	turnEnded      atomic.Bool
+	turnOK         atomic.Bool
 	steerWake      chan struct{}
 }
 
@@ -391,6 +392,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			}
 			model := result.Model
 			adapters.ParseTaskEvent(task.Provider, line, &result)
+			live.turnOK.Store(result.Completed && !result.Conflicting && result.Failure == "")
 			if result.Completed && !finalNoted {
 				// T-172: the worker's turn ended. If its process does not
 				// end too, say what keeps it; nothing is closed here.
@@ -401,7 +403,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				if usage := result.Usage; usage != nil {
 					_ = s.store.NoteLiveTokens(runID, usage.Input+usage.Output)
 				}
-				go s.watchLinger(runID, task.ID, task.Provider, obs, lingerDone)
+				go s.watchLinger(runID, task.ID, task.Provider, live, obs, lingerDone)
 			}
 			if result.Model != model {
 				_ = s.store.SetTaskRunModel(runID, result.Model)
@@ -876,7 +878,7 @@ func leftoverNames(pid, pgid int) string {
 	return out
 }
 
-func (s *Supervisor) watchLinger(runID, task, provider string, obs platform.Observation, done <-chan struct{}) {
+func (s *Supervisor) watchLinger(runID, task, provider string, live *liveRun, obs platform.Observation, done <-chan struct{}) {
 	logged, notified := false, false
 	for {
 		select {
@@ -912,7 +914,7 @@ func (s *Supervisor) watchLinger(runID, task, provider string, obs platform.Obse
 		if provider == "codex" && !notified && workerPresent {
 			current, err := platform.ReadObservation(obs.PID)
 			if err == nil && current == obs {
-				if err := s.store.NotifyCodexStillRunning(runID); err != nil {
+				if err := s.store.NotifyCodexStillRunning(runID, live.turnOK.Load()); err != nil {
 					journal.Printf("run %s of %s: cannot record worker exit delay: %v", runID, task, err)
 				} else {
 					notified = true

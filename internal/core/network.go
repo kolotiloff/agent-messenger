@@ -1722,7 +1722,11 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		if b.State != "running" || t.State != "running" || t.CancelRequested || t.Provider != "codex" || (b.Audience != AudienceCoordinator && t.SenderAgent != AudienceOwner) {
 			return nil
 		}
-		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, b.Event, clip(b.Text, 2000), "")
+		limit := 2000
+		if b.Event == TaskEventWorkerStillRunning {
+			limit = MaxDispositionText + 1000
+		}
+		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, b.Event, clip(b.Text, limit), "")
 	}
 	// The owner closed it here (T-131): what that computer reports later is
 	// kept in the log and does not reopen the task.

@@ -681,7 +681,7 @@ func TestCoordinatorWaitWakesForCodexExitDelay(t *testing.T) {
 	waitID = c.next
 	c.send(waitID, "tools/call", map[string]any{"name": "wait", "arguments": map[string]any{"after": quiet.Events[0].Seq, "timeout_seconds": 30}})
 	c.none(waitID, 300*time.Millisecond)
-	if err := st.NotifyCodexStillRunning(run); err != nil {
+	if err := st.NotifyCodexStillRunning(run, true); err != nil {
 		t.Fatal(err)
 	}
 	resp, _ = c.expect(waitID, 3*time.Second)

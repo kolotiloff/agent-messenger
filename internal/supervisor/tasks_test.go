@@ -838,7 +838,7 @@ func TestRunAfterFinalMessageIsDescribedNotClosed(t *testing.T) {
 	h.stop()
 }
 
-func TestCodexExitDelayNotifiesOnceThenReports(t *testing.T) {
+func TestCodexExitDelayDeliversSavedReportThenVerifiesExit(t *testing.T) {
 	old := taskLingerAfter.Swap(int64(100 * time.Millisecond))
 	t.Cleanup(func() { taskLingerAfter.Store(old) })
 	h := newTaskHarness(t, "final-then-exit", AdapterLauncher{AllowTasks: true})
@@ -849,6 +849,15 @@ func TestCodexExitDelayNotifiesOnceThenReports(t *testing.T) {
 		for _, e := range coordinatorEvents(t, h.st) {
 			if e.Kind == core.TaskEventWorkerStillRunning && e.TaskID == id {
 				warningSeq = e.Seq
+				if !strings.HasSuffix(e.Text, "\nfinished") {
+					t.Fatalf("saved report missing from exit warning: %+v", e)
+				}
+				if task, err := h.st.TaskByID(id); err != nil || task.State != "running" {
+					t.Fatalf("early report closed the task: %+v %v", task, err)
+				}
+				if r := taskReservations(t); len(r) != 1 {
+					t.Fatalf("early report released the reservation: %+v", r)
+				}
 				idle, err := h.st.IdleComputers("Game", []core.TaskEvent{e})
 				if err != nil || len(idle) != 0 {
 					t.Fatalf("exit warning freed computer: %v %v", idle, err)

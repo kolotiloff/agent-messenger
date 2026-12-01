@@ -1279,3 +1279,9 @@ A member may request the ordered first inbox batch in its authenticated watch. T
 When the oldest queued operation is ready, the sender may include up to seven following operations for that recipient. It sends a lone operation immediately. Each broker insert checks membership and quotas, commits separately, and wakes the recipient. A response acknowledges the exact stored prefix. The sender removes only that prefix from its local queue. On a lost response the sender uses the original operation identities and the recipient applies each effect once. A legacy broker accepts the single-operation protocol. The executor continues to verify the final report through its ordinary run checks.
 
 A compatible broker stamps inbox responses with its current time. A recipient calculates the age of a read request from that stamp and its broker-assigned enqueue time, then tracks elapsed time locally. A legacy response retains the previous wall-clock calculation.
+
+## D-337 — Include the saved Codex report in the delayed-exit notice (T-419)
+
+Extend D-173 after a Windows worker completed its turn and saved an explicit report while its process stayed alive. Include the report text in the single delayed-exit notice when the run has a bound identity, the Codex turn still passes its completion checks, and there is no pending follow-up for the worker. Route the notice through the existing durable event path. Update the receiving coordinator to read the full report length. Older receivers retain their advisory text limit.
+
+The notice leaves the task running and its locks held. Ordinary run verification still produces the final outcome and the durable verified report with its attachments and file changes. The coordinator can inform the owner of the saved text immediately and report the final outcome without repeating it. D-021 and D-147 continue to govern process exit and release.
