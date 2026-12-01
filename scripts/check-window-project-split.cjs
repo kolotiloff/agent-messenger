@@ -2279,7 +2279,8 @@ if (require.main === module) (async()=>{
       await mac.reload();
       await mac.locator('.am-sidebar-task-meta').filter({hasText:'Awaiting acceptance'}).waitFor();
       await mac.locator('.am-sidebar-task').filter({hasText:'Экран настроек'}).click();
-      await mac.locator('#thread').getByText('Accepted on ПК-1 $&',{exact:true}).waitFor();
+      await mac.locator('#thread .am-outgoing').first().waitFor();
+      assert.equal(await mac.locator('#thread').getByText('Accepted on ПК-1 $&',{exact:true}).count(),0);
     }finally{await mac.close();}
 
     let moving=null;
