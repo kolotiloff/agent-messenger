@@ -1513,7 +1513,7 @@ if (require.main === module) (async()=>{
       if(output)await roster.screenshot({path:path.join(output,'settings-agents.png')});
       await roster.locator('.am-agent-card[data-provider=cursor]')
         .getByRole('button',{name:'Установить',exact:true}).waitFor();
-      const agentIcon=settingsDialog.locator('.am-provider-heading .am-provider-icon svg').first();
+      const agentIcon=roster.locator('.am-provider-heading .am-provider-icon svg').first();
       assert.deepEqual(await agentIcon.evaluate(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height];
@@ -1807,7 +1807,7 @@ if (require.main === module) (async()=>{
       const copy=ownerMessage.getByRole('button',{name:'Скопировать сообщение'});
       assert.deepEqual(await copy.locator('svg').evaluate(icon=>{
         const style=getComputedStyle(icon);
-        return [style.fill,style.stroke===style.color];
+        return [style.getPropertyValue('fill'),style.getPropertyValue('stroke')===style.color];
       }),['none',true]);
       await copy.click();
       await ownerMessage.getByRole('status').getByText('Скопировано',{exact:true}).waitFor();
@@ -1908,12 +1908,15 @@ if (require.main === module) (async()=>{
       assert(distanceAfterRollback<=1,distanceAfterRollback+'px from the end after the old scroll limit was delivered');
       await answer.fill(shortAnswer);
       for(const text of [longAnswer,shortAnswer]){
-        await conversation.evaluate(thread=>{thread.scrollTop=100;});
+        const earlierTop=await conversation.evaluate(thread=>{
+          thread.scrollTop=Math.floor((thread.scrollHeight-thread.clientHeight)/2);
+          return thread.scrollTop;
+        });
         await answer.fill(text);
         const offset=await conversation.evaluate(thread=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
           resolve(thread.scrollTop);
         }))));
-        assert.equal(offset,100,'changing the reply height preserves an earlier reading position');
+        assert.equal(offset,earlierTop,'changing the reply height preserves an earlier reading position');
       }
       if(process.env.SCREENSHOT_DIR){
         const field=await draftPage.locator('#compose .am-compose-field').boundingBox();
