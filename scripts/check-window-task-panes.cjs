@@ -33,6 +33,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     let stoppedPrimary=false,resumedPrimary=false,remoteCoordinatorStage="",reportRevision=0,originalSecondDate;
     const reportAt=new Date().toISOString();
     const longMissingPath='D:\\Project\\Diagnostics\\'+'LongFolderName'.repeat(10)+'\\One.cs';
+    const reportedMissingPath='Diagnostics/'+'LongFolderName'.repeat(10)+'/One.cs';
     let startedTask=null;
     let pickedAttachments=[{path:'photo.png',data:png}];
     let updateBlocked=true;
@@ -48,7 +49,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         }};
       }
       const every = window.setInterval;
-      window.setInterval = (callback, delay, ...args) => every(callback, delay===2000 ? 200 : delay, ...args);
+      window.setInterval = (callback, delay, ...args) => delay===2000
+        ? every(() => { if(!window.pauseFixturePolling)callback(...args); },200)
+        : every(callback,delay,...args);
     },macTitlebar);
     await page.route('https://messenger-preview.test/**', async route => {
       const request = route.request();
@@ -68,7 +71,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             return route.fulfill({json:{name:path.basename(file),path:'/fixture/'+file,format:markdown?'markdown':'text',text:markdown?'# Guide\n\n| InterchangeableLookSlot | Variant A coverage and remaining geometry |\n| --- | --- |\n| FaceGear | Detailed coverage across several groups of objects. More details after wrapping. |':'console.log("script");'}});
           }
           if(url.pathname==='/api/task-file-status')
-            return route.fulfill({json:{ok:true,missing:request.postDataJSON().paths.filter(file=>file===longMissingPath)}});
+            return route.fulfill({json:{ok:true,missing:request.postDataJSON().paths.filter(file=>file===longMissingPath||file===reportedMissingPath)}});
           if(url.pathname==='/api/pick')return route.fulfill({json:{ok:true,attachments:pickedAttachments}});
           if(url.pathname==='/api/task-start'){
             const payload=request.postDataJSON();
@@ -101,7 +104,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             json.task.state='interrupted';
             json.task.can_continue=true;
             json.task.remote={id:'pc1',name:'Проверочный компьютер'};
-            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'Готово.\nФайлы: Src/One.cs, Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли. '+reportRevision+'\n[Messenger] Tokens of this task so far: new input 100, output 10.', images:[{id:'fixture-image',name:'check.png'}]});
+            json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'Готово.\nФайлы: '+reportedMissingPath+', Src/Two.cs, Src/Three.cs, Src/Four.cs\nТесты прошли. '+reportRevision+'\n[Messenger] Tokens of this task so far: new input 100, output 10.', images:[{id:'fixture-image',name:'check.png'}]});
           }
           if(json.task.id==='game-4'&&remoteCoordinatorStage){
             const finished=remoteCoordinatorStage==='finished';
@@ -231,8 +234,50 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await content(first).locator('html').getAttribute('data-theme'),await page.locator('html').getAttribute('data-theme'));
     const reportedFiles=content(first).locator('.am-file-changes');
     await reportedFiles.getByText('Файлы из отчёта (4)',{exact:true}).waitFor();
-    assert.equal(await reportedFiles.getByRole('button').count(),3);
+    async function checkMissingFile(card,path,withCounts){
+      const row=card.locator('.am-file-change-row').filter({hasText:path});
+      const note=row.getByText('Файл отсутствует на этом компьютере',{exact:true});
+      await note.waitFor();
+      assert.equal(await row.getByRole('button').count(),0);
+      const missingPath=row.locator('.am-file-path');
+      assert.equal(await missingPath.getAttribute('title'),path);
+      const geometry=await note.evaluate(note=>{
+        const row=note.closest('.am-file-change-row');
+        const path=row.querySelector('.am-file-path');
+        const nameBox=path.getBoundingClientRect(),noteBox=note.getBoundingClientRect();
+        const rowBox=row.getBoundingClientRect(),countBox=row.querySelector('.am-file-counts')?.getBoundingClientRect();
+        const full=path.querySelector('bdi').firstChild;
+        const range=document.createRange();
+        range.setStart(full,full.length-'One.cs'.length);
+        range.setEnd(full,full.length);
+        const tail=range.getBoundingClientRect();
+        range.setStart(full,0);
+        return {
+          aligned:Math.abs(nameBox.y-noteBox.y)<1&&nameBox.right<noteBox.left,
+          fits:note.scrollWidth<=note.clientWidth+1,
+          right:!countBox&&Math.abs(noteBox.right-rowBox.right)<1,
+          counts:!!countBox&&noteBox.right<countBox.left&&Math.abs(countBox.right-rowBox.right)<1,
+          tail:range.getBoundingClientRect().left<nameBox.left&&tail.left>=nameBox.left&&tail.right<=nameBox.right+1,
+        };
+      });
+      assert(geometry.aligned&&geometry.fits&&(withCounts?geometry.counts:geometry.right),JSON.stringify(geometry));
+      assert(geometry.tail,'the file name stays visible when a long path is cut on the left');
+      return missingPath;
+    }
+    const reportedPath=await checkMissingFile(reportedFiles,reportedMissingPath,false);
+    assert.equal(await reportedFiles.getByRole('button').count(),2);
     assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
+    await reportedPath.evaluate(()=>{window.pauseFixturePolling=true;});
+    try {
+      await reportedPath.scrollIntoViewIfNeeded();
+      await reportedFiles.locator('.am-card-head').hover();
+      await reportedPath.hover();
+      const pathTooltip=content(first).locator('.am-button-tooltip:popover-open');
+      await pathTooltip.waitFor();
+      assert.equal(await pathTooltip.textContent(),reportedMissingPath);
+    } finally {
+      await reportedPath.evaluate(()=>{window.pauseFixturePolling=false;});
+    }
     async function checkFileSpacing(card){
       const measure=()=>card.evaluate(card=>{
         if(!card.isConnected)return null;
@@ -594,30 +639,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const changedFiles=content(second).locator('.am-file-changes');
     await changedFiles.getByText('Изменённые файлы (5)',{exact:true}).waitFor();
     await checkFileSpacing(changedFiles);
-    const missingRow=changedFiles.locator('.am-file-change-row').filter({hasText:longMissingPath});
-    const missingNote=missingRow.getByText('(нет на этом компьютере)',{exact:true});
-    const missingPath=missingRow.locator('.am-file-path');
-    await missingNote.waitFor();
-    const geometry=await missingNote.evaluate(note=>{
-      const row=note.closest('.am-file-change-row');
-      const [nameBox,noteBox,countBox,rowBox]=[row.querySelector('.am-file-path'),note,row.querySelector('.am-file-counts'),row]
-        .map(node=>node.getBoundingClientRect());
-      return {aligned:Math.abs(nameBox.x-noteBox.x)<1&&noteBox.y>=nameBox.bottom,
-        inside:nameBox.right<=countBox.left&&countBox.right<=rowBox.right+1};
-    });
-    assert(geometry.aligned&&geometry.inside);
-    assert.equal(await missingRow.getByRole('button').count(),0);
-    assert.equal(await missingPath.getAttribute('title'),longMissingPath);
-    assert(await missingPath.evaluate(node=>{
-      const full=node.querySelector('bdi').firstChild;
-      const range=document.createRange();
-      range.setStart(full,full.length-'One.cs'.length);
-      range.setEnd(full,full.length);
-      const tail=range.getBoundingClientRect(),box=node.getBoundingClientRect();
-      range.setStart(full,0);
-      const original=range.getBoundingClientRect();
-      return original.left<box.left&&tail.left>=box.left&&tail.right<=box.right+1;
-    }),'the file name stays visible when a long path is cut on the left');
+    const missingPath=await checkMissingFile(changedFiles,longMissingPath,true);
     await missingPath.dispatchEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:100});
     const pathMenu=content(second).locator('.am-context-menu:popover-open');
     await pathMenu.waitFor();

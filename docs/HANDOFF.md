@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-398 keeps the missing-file caption on the same line as the path, at the right of the file name column. Long paths are shortened from the left, with the full path available on hover and in the copy menu.
+
 The local integration combines PRs 309–315 on top of PR 308. It also uses the 44 px caption height in the lower split panes (T-372) and restores a muted rotating Kotel mark beside «Размышляю» during live reasoning (T-397). The mark respects reduced motion. Publication and signed update verification are pending.
 
 T-062 removes the native Windows caption style and applies the same top inset in both forms of the frame calculation. Maximized windows derive the top inset from the native bottom border. The shared caption measures 44 CSS px in Chromium and WebKit fixtures at 640 and 1280 px widths. Windows x64, Windows arm64 and Linux x64 compile. The Windows Server 2025 WebView2 preview measured zero native top inset in both regular and maximized windows. Native Windows and Ubuntu GTK screenshots show the same 44 px title row.

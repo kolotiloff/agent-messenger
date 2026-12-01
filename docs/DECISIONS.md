@@ -1126,6 +1126,8 @@ Use the shared chat status style for delivery, wait and outcome messages. Keep t
 
 Check report and change-card paths inside the registered local copy of the task project. Show a muted caption and plain text for confirmed missing files. Leave existing links available when local project state or path availability cannot be established. Use the same path scope as the file viewer.
 
+Keep the missing-file caption on the right of the path on the same row. Clip the start of long paths and show the full path on hover. Keep line counts in their own column when available.
+
 ## D-289 — Separate the history of future tasks by profile
 
 Agent settings can prepare and select a profile under the computer's Kotel data directory. Tasks retain their saved profile for all subsequent runs. The action leaves existing histories and credentials in place. Cursor needs separate overrides for configuration and history, and still uses shared sign-in. A marker limits the extra history override to managed profiles so earlier custom profiles keep their original history location.

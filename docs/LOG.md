@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-398 — Keep file availability on one line
+
+Codex moved the missing-file caption to the right of the path and updated the wording in PR 316. The split-pane fixture checks the caption alignment, visible file name, full path tooltip and line counts.
+
 ## 2026-11-30 — T-412 — Brighten the recording microphone on hover
 
 The enabled recording toggle now uses a slightly stronger blue fill while hovered. Its icon color and dimensions stay stable. The dictation fixture exercises pointer entry and exit in both themes.

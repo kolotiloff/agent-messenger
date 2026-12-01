@@ -166,7 +166,7 @@
   'Ожидает ресурс':'Waiting for resource',
   'Показать ещё':'Show more',
   'Свернуть список':'Collapse list',
-  '(нет на этом компьютере)':'(missing on this computer)',
+  'Файл отсутствует на этом компьютере':'File missing on this computer',
   '{tokens} по задаче':'{tokens} for this task',
   'нет данных':'no data',
   'Достигнут предел. Выключите одну модель.':'Limit reached. Turn off one model to add another.',

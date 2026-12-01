@@ -1742,7 +1742,7 @@ if (require.main === module) (async()=>{
       await conversation.getByText('Проверяю настройки',{exact:true}).waitFor();
       const changed=conversation.locator('.am-file-changes');
       await changed.getByText('+8',{exact:true}).waitFor();
-      await changed.getByText('(нет на этом компьютере)',{exact:true}).first().waitFor();
+      await changed.getByText('Файл отсутствует на этом компьютере',{exact:true}).first().waitFor();
       assert.equal(await changed.getByRole('button',{name:'a.md',exact:true}).count(),1);
       assert.equal(await changed.getByRole('button',{name:'b.md',exact:true}).count(),0);
       assert.equal(await changed.getByText('b.md',{exact:true}).isVisible(),true);

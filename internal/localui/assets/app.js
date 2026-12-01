@@ -5239,13 +5239,15 @@
       }
     }
     for(const link of links){
-      fileAvailability.get(fileKey(link.title))?.missing.then(missing=>{
+      const path=link.title;
+      fileAvailability.get(fileKey(path))?.missing.then(missing=>{
         if(!missing||!link.isConnected)return;
         const text=el('span',undefined,'am-file-path');
-        text.title=link.title;
+        text.title=path;
         text.append(...link.childNodes);
         text.addEventListener('contextmenu',event=>window.taskFiles.pathMenu(event,text));
-        const note=el('span',tr('(нет на этом компьютере)'),'am-muted am-file-unavailable');
+        const note=el('span',tr('Файл отсутствует на этом компьютере'),'am-muted am-file-unavailable');
+        note.title=note.textContent;
         const target=link.closest('.am-html-preview')||link;
         target.replaceWith(text,note);
       });
