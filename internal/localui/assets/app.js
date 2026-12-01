@@ -483,6 +483,9 @@
     let result={};try{result=await response.json()||{};}catch(_){}
     if(response.ok&&result.ok===true)return result;
     if(result.state==='client_outdated'){const error=outdatedMessage();error.state='client_outdated';throw error;}
+    if(result.state==='agent_client_outdated'){
+      throw Error(tr('Фоновый клиент Kotel этой версии не поддерживает Antigravity. Откройте новую сборку Kotel, чтобы обновить фоновый клиент.'));
+    }
     if(path==='/api/task-metadata-submit'&&result.state!=='rejected'&&response.status!==400){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
     if(path==='/api/task-start'&&result.detail?.endsWith('update the selected computer to start a coordinator chat there')){
       throw Error(tr('Обновите Kotel на выбранном компьютере, чтобы запустить там чат координатора.'));
@@ -8403,13 +8406,22 @@
   const authOpened=new Map();
   async function loginFromCard(provider,cli,environment){
     noteRow(provider+':auth',tr('Открываем вход…'));
-    try{await postAPI('/api/agent-login',{provider,cli,environment});authOpened.set(provider,Date.now());noteRow(provider+':auth',tr('Окно входа открыто'),15000);}
+    try{
+      await postAPI('/api/agent-login',{provider,cli,environment});authOpened.set(provider,Date.now());
+      noteRow(provider+':auth',provider==='antigravity'
+        ?tr('Завершите вход в терминале и вернитесь в Kotel')
+        :tr('Окно входа открыто'),15000);
+    }
     catch(error){rowNote.delete(provider+':auth');renderAgents();showError(error);}
   }
   function logoutFromCard(provider,cli,environment){
-    askConfirm(tr('Выйти из ')+names[provider]+'?',tr('Агент на этом компьютере перестанет брать задачи, пока вы снова не войдёте.'),tr('Выйти'),async()=>{
+    const manual=provider==='antigravity';
+    const instructions=manual
+      ?tr('В открывшемся Antigravity CLI введите /logout, нажмите Enter и вернитесь в Kotel.')
+      :tr('Агент на этом компьютере перестанет брать задачи, пока вы снова не войдёте.');
+    askConfirm(tr('Выйти из ')+names[provider]+'?',instructions,manual?tr('Открыть терминал'):tr('Выйти'),async()=>{
       await postAPI('/api/agent-logout',{provider,cli,environment});authOpened.set(provider,Date.now());noteRow(provider+':auth',tr('Окно выхода открыто'),15000);
-    });
+    },manual);
   }
   window.addEventListener('focus',()=>{
     for(const [provider,at] of authOpened){if(Date.now()-at>=10*60*1000)authOpened.delete(provider);else if(!checking.has(provider))checkCard(provider,true);}

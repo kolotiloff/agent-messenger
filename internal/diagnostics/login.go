@@ -18,7 +18,7 @@ var loginArgs = map[string][]string{
 	"claude":      {"auth", "login"},
 	"codex":       {"login"},
 	"cursor":      {"login"},
-	"antigravity": {},
+	"antigravity": {"acp", "--login"},
 }
 
 // DefaultProfile is the agent's standard profile folder (T-056).
@@ -28,9 +28,10 @@ func DefaultProfile(provider string) (string, error) {
 
 // logoutArgs is each agent's own sign-out command (T-056).
 var logoutArgs = map[string][]string{
-	"claude": {"auth", "logout"},
-	"codex":  {"logout"},
-	"cursor": {"logout"},
+	"claude":      {"auth", "logout"},
+	"codex":       {"logout"},
+	"cursor":      {"logout"},
+	"antigravity": {}, // Opens the CLI so the owner can run its /logout command.
 }
 
 // InstallPages are the agents' official installation pages.

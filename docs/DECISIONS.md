@@ -1440,6 +1440,8 @@ Use the collapsed sidebar project glyph for the project label under the reply fi
 
 Tell the owner to finish in the terminal and give the path to Find in the agent settings. Show a recorded interruption separately. A validated executable from a setup receipt remains visible when background registration is unconfirmed. Show the account, removal and enable controls for that executable. Refresh discovery on window focus. Registration still requires either a single receipt-based attempt or an explicit owner action after an uncertain result.
 
+For Antigravity, launch the CLI's dedicated terminal sign-in and recheck the account on return using its model listing. Recognize successful listing or the CLI's explicit sign-in requirement; leave other failures unknown. Never request a model turn or expose the listing or account details in the check result. Sign-out opens the interactive CLI and tells the owner how to run its own logout command. When an older background client refuses to register this provider, direct the owner to open the new build.
+
 ## D-344 — Search the model catalog without adding search text (T-423)
 
 Show a compact empty search result. Keep existing saved IDs available in settings so the owner can remove them by turning them off and saving. The adapters still accept explicit model selections through their existing interfaces. Order known Antigravity families from lighter to stronger and order effort levels within each family.

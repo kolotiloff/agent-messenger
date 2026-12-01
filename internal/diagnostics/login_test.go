@@ -13,11 +13,14 @@ func TestLogoutCommand(t *testing.T) {
 	if err := os.WriteFile(cli, []byte("x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for provider, want := range map[string]string{"claude": "auth logout", "codex": "logout"} {
+	for provider, want := range map[string]string{"claude": "auth logout", "codex": "logout", "antigravity": ""} {
 		argv, _, err := LogoutCommand(provider, cli, "")
 		if err != nil || strings.Join(argv[1:], " ") != want {
 			t.Fatalf("%s: %v %v", provider, argv, err)
 		}
+	}
+	if argv, _, err := LoginCommand("antigravity", cli, ""); err != nil || strings.Join(argv[1:], " ") != "acp --login" {
+		t.Fatalf("Antigravity login: %v %v", argv, err)
 	}
 	if _, _, err := LogoutCommand("gemini", cli, ""); err == nil {
 		t.Fatal("unknown agent accepted")

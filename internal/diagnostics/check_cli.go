@@ -98,9 +98,6 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 	if r.Tested = Tested(provider, version); r.Tested != "" {
 		r.TestedVersion = TestedCLI[provider]
 	}
-	if provider == "antigravity" {
-		return r, nil
-	}
 	// The login request runs for any recognized version (D-051): it only
 	// reads the CLI's own status, and anything but the exact known answer is
 	// reported as unknown.
@@ -117,6 +114,9 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 		args = []string{"login", "status"}
 	case "cursor":
 		args = []string{"status", "--format", "json"}
+	case "antigravity":
+		// Lists models available to the current account without a model turn.
+		args = []string{"models"}
 	}
 	if ctx.Err() != nil {
 		r.Authentication.Reason = "timeout_or_cancelled"
@@ -131,6 +131,24 @@ func parseAuthentication(provider string, out cliprobe.Output) CheckState {
 	unknown := CheckState{State: "unknown", Reason: "unrecognized_auth_output"}
 	if out.Failure != "" {
 		return CheckState{State: "unknown", Reason: out.Failure}
+	}
+	if provider == "antigravity" {
+		if out.Exit == 1 {
+			for _, line := range strings.Split(string(out.Stderr), "\n") {
+				if strings.TrimSpace(line) == "Error: Please sign in to view available models. Launch the CLI without arguments to sign in." {
+					return CheckState{State: "not_authenticated", Reason: "cli_reports_no_login"}
+				}
+			}
+		}
+		if out.Exit == 0 {
+			for _, line := range strings.Split(string(out.Stdout), "\n") {
+				id, name, ok := strings.Cut(line, "\t")
+				if ok && strings.HasPrefix(id, "gemini-") && !strings.ContainsAny(id, " \r") && strings.TrimSpace(name) != "" {
+					return CheckState{State: "authenticated", Reason: "cli_lists_account_models"}
+				}
+			}
+		}
+		return unknown
 	}
 	if provider == "codex" {
 		// Codex writes status to stderr. Never publish the rest of that stream:

@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-01 — T-387 T-423 — Clarify agent setup and model search
 
-Codex separated terminal installation evidence from background registration. A missing registration reply no longer hides a validated executable and its controls. The agent settings explain how to find a CLI after interruption. Model search offers known IDs and previously enabled selections, with a compact empty state. No live CLI calls were made.
+Codex separated terminal installation evidence from background registration. A missing registration reply no longer hides a validated executable and its controls. The agent settings explain how to find a CLI after interruption. Antigravity uses dedicated terminal sign-in and account recognition by listing models without a prompt. The installed CLI returned a model listing with the owner's existing sign-in and an explicit sign-in requirement in an isolated profile. Model search offers known IDs and previously enabled selections, with a compact empty state. The running background process reported version 1.0.20.
 
 ## 2026-12-01 — T-416 T-422 — Simplify task tooltips and open Projects first
 

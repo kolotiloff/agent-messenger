@@ -28,7 +28,7 @@ const iconSize = icon => icon.evaluate(node => {
       let cursorServerName = 'kotel', antigravityConnected = false, antigravityRemovalFails = false, screenshotStates = false;
       let machineOrder = null, machinePeers = undefined, peerLasting = true;
       let setupStates = [], installed = false, codexSignedIn = false;
-      let agyModels=['legacy-custom-id','gemini-4-neon-high','gemini-4-hydrogen-medium'];
+      let agySignedIn=false, agyModels=['legacy-custom-id','gemini-4-neon-high','gemini-4-hydrogen-medium'];
       let codexProfile = '';
       let updates = [];
       let setupFeature = false, setupPending = false, setupModel = '', setupAgents = false, personalChat = false;
@@ -62,6 +62,9 @@ const iconSize = icon => icon.evaluate(node => {
             return route.fulfill({json: {ok: true}});
           }
           if (pathname === '/api/check-cli' && setupAgents) return route.fulfill({json: {ok: true, check: {authentication: {state: 'authenticated'}}}});
+          if (pathname === '/api/check-cli' && route.request().postDataJSON().provider==='antigravity') {
+            return route.fulfill({json:{ok:true,check:{version:{state:'reported',value:'1.5.21'},authentication:{state:agySignedIn?'authenticated':'not_authenticated'}}}});
+          }
           if (pathname === '/api/check-cli' && installed && route.request().postDataJSON().provider === 'codex') {
             return route.fulfill({json: {ok: true, check: {
               version: {state: 'reported', value: '0.155.1'}, authentication: {state: codexSignedIn ? 'authenticated' : 'not_authenticated'},
@@ -100,9 +103,16 @@ const iconSize = icon => icon.evaluate(node => {
             agyModels=route.request().postDataJSON().models;
             return route.fulfill({json:{ok:true}});
           }
-          if (pathname === '/api/agent-set') codexProfile=route.request().postDataJSON().environment;
+          if (pathname === '/api/agent-set') {
+            if(route.request().postDataJSON().provider==='antigravity')return route.fulfill({status:409,json:{ok:false,state:'agent_client_outdated'}});
+            codexProfile=route.request().postDataJSON().environment;
+          }
           if (pathname === '/api/agent-trust') trusted=true;
           if (pathname === '/api/agent-login') {
+            if(route.request().postDataJSON().provider==='antigravity'){
+              agySignedIn=true;
+              return route.fulfill({json:{ok:true}});
+            }
             if(route.request().postDataJSON().provider==='cursor')return route.fulfill({status:400,json:{ok:false,detail:'Каталог профиля агента недоступен: /fictional/missing-profile. Проверьте путь к профилю в настройках агента.'}});
             return route.fulfill({status:501,json:{ok:false,detail:'Fixture terminal failed',command:'fictional-cli login',hint:'fixture launcher error'}});
           }
@@ -670,6 +680,13 @@ const iconSize = icon => icon.evaluate(node => {
       await codex.getByText('Установлена версия 0.155.1',{exact:true}).waitFor();
       await agy.getByText('Включите агента переключателем, чтобы давать ему задачи.').waitFor();
       assert.equal(writes.filter(w=>w.path==='/api/agent-setup-finish'&&w.body.provider==='antigravity').length,1);
+      await agentAction(agy,'Войти').click();
+      await agy.getByText('Завершите вход в терминале и вернитесь в Kotel',{exact:true}).waitFor();
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await agentAction(agy,'Выйти').waitFor();
+      await agy.getByRole('switch').click();
+      await page.getByText('Фоновый клиент Kotel этой версии не поддерживает Antigravity. Откройте новую сборку Kotel, чтобы обновить фоновый клиент.',{exact:true}).waitFor();
+      await page.locator('#toasts .am-toast-close').click();
       await agentAction(agy,'Настройки').click();
       await agentSetup.getByRole('button',{name:'Изменить модели'}).click();
       const agyPicker=page.locator('#agent-model-picker');
