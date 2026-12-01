@@ -69,10 +69,12 @@ const shots = process.env.SCREENSHOT_DIR;
       title.parentElement.classList.contains('am-settings-roster'),getComputedStyle(title).borderBottomWidth,
       Math.round(title.getBoundingClientRect().height),
     ]),[true,'1px',44]);
+    assert.equal(await page.locator('.am-settings > #voice-models-section.am-settings-roster').count(),1);
+    assert.equal(await page.locator('#voice-microphone #voice-language-row').count(),1);
     assert.deepEqual(await settingType('#voice-microphone-title'),voiceRowType);
     assert.deepEqual(await page.locator('#voice-models > .am-setting-row').evaluateAll(
       rows=>rows.map(row=>getComputedStyle(row).borderTopWidth)),['0px','1px']);
-    for (const width of [1200, 800, 600]) {
+    for (const width of [1200, 800, 600, 390]) {
       await page.setViewportSize({width,height:800});
       const rows = await page.locator('#voice-page .am-inline-setting').evaluateAll(rows => rows.map(row => {
         const label = row.querySelector('label').getBoundingClientRect();
@@ -82,16 +84,17 @@ const shots = process.env.SCREENSHOT_DIR;
           contained: trigger.left >= bounds.left - 1 && trigger.right <= bounds.right + 1,
           endsAtRight: Math.abs(trigger.right - bounds.right) < 1,
           stacked: label.bottom <= trigger.top,
+          width: trigger.width,
         };
       }));
       for (const row of rows) {
-        assert.deepEqual(row, {contained:true,endsAtRight:true,stacked:width===600}, `Voice selector at ${width}px`);
+        assert.deepEqual(row, {contained:true,endsAtRight:true,stacked:width===390,width:224}, `Voice selector at ${width}px`);
       }
       const languageText=page.locator('#voice-language-row .am-select-value');
       assert.equal(await languageText.evaluate(text=>text.scrollWidth<=text.clientWidth+1),true);
     }
     await page.setViewportSize({width:1200,height:800});
-    if(shots)await page.locator('#voice-models-section .am-card').screenshot({path:path.join(shots,'settings-recognition.png')});
+    if(shots)await page.locator('#voice-page .am-settings').screenshot({path:path.join(shots,'settings-recognition.png')});
     await page.getByRole('button',{name:'Проверить микрофон'}).click();
     const microphoneCheck=await last();
     assert.equal(microphoneCheck.action,'test-microphone');
@@ -185,39 +188,17 @@ const shots = process.env.SCREENSHOT_DIR;
     const field = page.locator('#compose .am-compose-field');
     const fieldAtRest = await field.boundingBox();
     const micPath = mic.locator('svg');
-    const inkBounds = svg => svg.evaluate(async icon=>{
-      const css=getComputedStyle(icon);
-      const canvas=document.createElement('canvas');
-      canvas.width=parseFloat(css.width)*8;
-      canvas.height=parseFloat(css.height)*8;
-      const drawing=icon.cloneNode(true);
-      for(const [key,value] of Object.entries({
-        width:canvas.width,height:canvas.height,fill:css.fill,stroke:'#000','stroke-width':css.strokeWidth,
-        'stroke-linecap':css.strokeLinecap,'stroke-linejoin':css.strokeLinejoin,
-      }))drawing.setAttribute(key,value);
-      const image=new Image();
-      image.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(drawing));
-      await image.decode();
-      const context=canvas.getContext('2d');
-      context.drawImage(image,0,0);
-      const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
-      const rows=[];
-      for(let y=0;y<canvas.height;y++){
-        for(let x=0;x<canvas.width;x++){
-          if(pixels[(y*canvas.width+x)*4+3]>96){rows.push(y);break;}
-        }
-      }
-      return [css.width,css.height,rows[0],rows.at(-1)];
-    });
-    assert.deepEqual(await inkBounds(micPath),['18px','18px',3,140]);
-    for(const selector of ['#answer-add','#task-draft-add','#answer-send','#task-draft-send',
-      '#shared-note-send','#task-draft .am-dictation-button']){
-      assert.deepEqual(await inkBounds(page.locator(selector+' svg')),['18px','18px',3,140],selector);
+    for (const icon of [micPath, ...['#answer-add','#task-draft-add','#answer-send','#task-draft-send',
+      '#shared-note-send','#task-draft .am-dictation-button'].map(selector=>page.locator(selector+' svg'))]) {
+      assert.deepEqual(await icon.evaluate(svg=>{
+        const {width,height}=getComputedStyle(svg);
+        return [width,height];
+      }),['18px','18px']);
     }
     if(shots){
       const original=await answer.inputValue();
       await answer.fill('Проверяю значки поля ввода');
-      await field.screenshot({path:path.join(shots,'composer-aligned.png')});
+      await field.screenshot({path:path.join(shots,'composer-18px.png')});
       await answer.fill(original);
     }
     const idleIcon = await micPath.innerHTML();

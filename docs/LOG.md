@@ -2,6 +2,16 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-389 — Attachment-only drafts and native picker results
+
+Codex enabled attachment-only submission in the new-task composer and kept the native results tied to the original draft or chat across menu dismissal. The Windows attachment dialog opens with all file types. Review continues in PR 316.
+
+General Settings now has a separate Update card for the local version and network updates.
+
+## 2026-11-30 — T-412 — Uniform Settings selectors and Dictation cards
+
+Codex applied the Notifications selector width across Settings, keeping the content-sized menus. The recognition roster stands on its own, with speech language in the microphone card. Composer icons use the previous contours and stroke in the shared 18 px boxes. Review continues in PR 316.
+
 ## 2026-11-30 — T-412 and T-413 — Composer sizes, Settings layout and short archive pages
 
 The preview 236 follow-up redraws the arrow, microphone and attachment plus to fill the same vertical span, including their stroke. General Settings shows the version and network updates as one group and keeps the divider before Sleep. The speech sample uses the chat speaker beside the selected voice. Notification selectors have a common closed width.

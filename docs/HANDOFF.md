@@ -8,6 +8,10 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+The draft composer can start a task with attachments and an empty text field. File picker results reach the original composer even when the system dialog dismisses the attachment menu. The Windows attachment picker defaults to all files. General Settings has an Update card with a divider between the local version and network update rows.
+
+Settings value selectors share a 224 px resting width, with narrower controls only when available space requires it. Open menus still fit their options. In Dictation, the recognition roster is a standalone card, and the speech language is in the microphone card. Composer icons keep their original artwork and stroke in the shared 18 px SVG boxes.
+
 The follow-up to local preview 236 aligns the painted height of the send arrow, microphone and attachment plus inside their 18 px slots. General Settings groups the installed version and network updates and separates Sleep from the update group. The voice sample speaker sits beside its selector. Notification selectors share the same closed width. Agent and recognition-model rosters use the approved tinted header, and the network copy names the current server explicitly.
 
 Local Mac preview 235 includes the outgoing attachment and archive fixes and uses the installed background client. The follow-up uses 18 px send, microphone and Attach icons, adds the outlined Whisper roster and makes short archived chats recheck their available scroll space after layout. Archived chat opening shows the mark immediately. Value menus make room only for visible scrollbars. The speech sample is aligned below the voice selector, and recognition, agent and project cards use the regular setting-label type for their titles.

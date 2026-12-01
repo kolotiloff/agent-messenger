@@ -3473,7 +3473,7 @@
     const input=$('task-draft-text');
     const dictation=composerDictation?.submissionState(input);
     const send=$('task-draft-send');
-    send.hidden=!dictation&&!composerMessage(input);
+    send.hidden=!dictation&&!taskDraftMessage(input);
     send.disabled=send.hidden||!draftCanSend||!!composerAttachmentProblem(input)||dictation==='queued';
   }
   function renderTaskDraft(preferredProject,preferredComputer){
@@ -3585,7 +3585,8 @@
     const bytes=files.reduce((sum,file)=>sum+(file.data?atob(file.data).length:0),0);
     if(files.length>64||bytes>composerAttachmentBytes)return composerAttachmentLimit;
     if(input.id==='task-draft-text'&&attachments.some(item=>item.computer!==undefined&&item.computer!==$('task-draft-computer').value))return tr('Вложения находятся на другом компьютере');
-    return (input.id==='answer-text'?replyContent(input).text:composerMessage(input)).length>input.maxLength?tr('Сообщение с вложениями слишком длинное'):'';
+    const text=input.id==='answer-text'?replyContent(input).text:taskDraftMessage(input);
+    return text.length>input.maxLength?tr('Сообщение с вложениями слишком длинное'):'';
   }
   function updateComposerAttachments(input,items){
     composerAttachments.set(input,items);
@@ -3677,13 +3678,14 @@
     const isOpen=()=>menu.matches(':popover-open');
     let target,busy=false;
     function valid(current){
-      if(!current||current!==target||!isOpen())return false;
-      return current.isDraft?draftOpen&&!draftSending&&draftComputer.value===current.computer:
-        !draftOpen&&!answering&&!$('compose').hidden&&!current.input.disabled&&selectedTask===current.task;
+      if(!current||current!==target||tab!=='tasks'||paneActive!==current.pane)return false;
+      return current.isDraft?draftOpen&&!draftSending&&draftAttachmentContext===current.draftContext&&
+        draftComputer.value===current.computer&&$('task-draft-project').value===current.project:
+        !draftOpen&&!answering&&!$('compose').hidden&&!current.input.disabled&&selectedTask===current.task&&project===current.project;
     }
     const place=trigger=>positionPopover(menu,trigger,manual.hidden?280:320);
     function insert(path,current){
-      if(!path||!valid(current))return;
+      if(!path||!isOpen()||!valid(current))return;
       const {input,trigger}=current;
       if(/[\r\n\0]/.test(path)){status.textContent=tr('Этот путь нельзя добавить');return;}
       const error=addComposerReferences(input,[pathAttachment(path,current.isDraft?current.computer:undefined)]);
@@ -3694,7 +3696,8 @@
       trigger.addEventListener('click',()=>{
         if(isOpen()){menu.hidePopover();return;}
         if(busy)return;
-        target={trigger,input,isDraft,computer:draftComputer.value,task:selectedTask};
+        target={trigger,input,isDraft,computer:draftComputer.value,task:selectedTask,pane:paneActive,
+          project:isDraft?$('task-draft-project').value:project,draftContext:draftAttachmentContext};
         manual.hidden=true;showPath.setAttribute('aria-expanded','false');
         status.textContent='';pathInput.value='';insertButton.disabled=true;
         menu.showPopover();trigger.setAttribute('aria-expanded','true');place(trigger);
@@ -3720,17 +3723,21 @@
     });
     for(const [kind,button] of pickers)button.addEventListener('click',async()=>{
       const current=target;
-      if(!valid(current))return;
+      if(!isOpen()||!valid(current))return;
       busy=true;for(const [,picker] of pickers)picker.disabled=true;
       status.textContent='';
+      const showPickerError=text=>{
+        if(isOpen()){status.textContent=text;place(current.trigger);}
+        else report(current.input,text);
+      };
       try{
         const {attachments}=await choosePath('attach-'+kind,pathInput.value.trim());
         if(!valid(current)||!attachments?.length)return;
         const error=addComposerReferences(current.input,[{name:attachments[0].path.split('/')[0],files:attachments}]);
-        if(error){status.textContent=error;place(current.trigger);return;}
+        if(error){showPickerError(error);return;}
         menu.hidePopover();
       }
-      catch(error){if(valid(current)){status.textContent=pickerError(error);place(current.trigger);}}
+      catch(error){if(valid(current))showPickerError(pickerError(error));}
       finally{busy=false;for(const [,picker] of pickers)picker.disabled=false;}
     });
     const chat=root.querySelector('.am-chat-body');
@@ -4051,7 +4058,7 @@
     const split=selection.indexOf(':');
     const payload={
       project:$('task-draft-project').value,computer:$('task-draft-computer').value,
-      agent:selection.slice(0,split),model:selection.slice(split+1),text:composerMessage($('task-draft-text'))
+      agent:selection.slice(0,split),model:selection.slice(split+1),text:taskDraftMessage($('task-draft-text'))
     };
     if($('task-draft-access').value)payload.access=$('task-draft-access').value;
     const files=(composerAttachments.get($('task-draft-text'))||[]).flatMap(item=>item.files||[]);
@@ -5261,11 +5268,12 @@
   }
   function sentMessageText(item){
     const text=item.text||'',files=item.attachments;
-    if(item.kind==='task'||!files?.length)return text;
+    if(!files?.length)return text;
     const separator=text.lastIndexOf('\n\n');
     const [heading,...paths]=text.slice(separator<0?0:separator+2).split('\n');
-    if(/^(?:Вложения|Attachments)$/.test(heading)&&paths.length===files.length&&
-        files.every(file=>paths.includes(file.path)))return separator<0?'':text.slice(0,separator);
+    const names=new Set(files.map(file=>file.path.split('/')[0]));
+    if(/^(?:Вложения|Attachments)$/.test(heading)&&paths.length===names.size&&
+        paths.every(path=>names.delete(path)))return separator<0?'':text.slice(0,separator);
     return text;
   }
   // T-172: a run of this computer whose worker went quiet, or wrote its
@@ -6652,6 +6660,9 @@
     const names=groups.length?tr('Вложения')+'\n'+groups.map(item=>item.name).join('\n'):'';
     const text=[composerMessage(input),names].filter(Boolean).join('\n\n');
     return {text,attachments:groups.flatMap(item=>item.files)};
+  }
+  function taskDraftMessage(input){
+    return composerMessage(input)||replyContent(input).text;
   }
   const steeringNotes=new Set();
   const recallStorageKey='messenger-recalling-notes';
@@ -9145,18 +9156,26 @@
   settingsDialog.addEventListener('close',()=>{if(tab==='voice')composerDictation?.cancel();});
   settingsDialog.addEventListener('close',()=>{if(settingsPointerDismissal)settingsTrigger.blur();});
   const microphonePaths=['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z','M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M9 21h6'];
-  const composerMicrophonePaths=['M12 1.5a3.75 3.75 0 0 0-3.75 3.75v6.5a3.75 3.75 0 0 0 7.5 0v-6.5A3.75 3.75 0 0 0 12 1.5Z','M4.5 10.5v1a7.5 7.5 0 0 0 15 0v-1M12 19v3.5'];
+  const composerMicrophonePaths=['M12 3a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0v-5A3.5 3.5 0 0 0 12 3Z','M5 11v1a7 7 0 0 0 14 0v-1M12 19v3'];
   const speechPaths=['M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14'];
   const pauseSpeechPaths=['M9 5H6v14h3zM18 5h-3v14h3z'];
   const resumeSpeechPaths=['M8 5v14l11-7z'];
+  const settingsBody=settingsDialog.querySelector('.am-dialog-body');
+  const updates=el('section',undefined,'am-card');
+  const updatesTitle=el('h3',tr('Обновление'),'am-settings-card-title');
+  updatesTitle.id='settings-updates-title';
+  updates.setAttribute('aria-labelledby',updatesTitle.id);
+  const updateRows=el('div',undefined,'am-prefs');
+  updateRows.append($('settings-program-version').closest('.am-theme-setting'),$('settings-network-update-row'));
+  updates.append(updatesTitle,updateRows);
+  settingsBody.append(updates);
   if(taskSidebarPreview){
-    const dialog=$('settings-dialog');
-    const previousBody=dialog.querySelector('.am-dialog-body');
-    const preferences=previousBody.querySelector('.am-prefs');
+    const dialog=settingsDialog;
+    const preferences=settingsBody.querySelector('.am-prefs');
     const panel=el('div',undefined,'am-settings');
     const card=el('div',undefined,'am-card');
     card.append(preferences);
-    panel.append(el('h2',tr('Общие')),card);
+    panel.append(el('h2',tr('Общие')),card,updates);
     $('settings-page').append(panel);
     const layout=el('div',undefined,'am-settings-layout');
     const sections=el('nav',undefined,'am-settings-nav');
@@ -9199,7 +9218,7 @@
       views.append($(section+'-page'));
     }
     layout.append(sections,views);
-    previousBody.replaceWith(layout);
+    settingsBody.replaceWith(layout);
     dialog.classList.add('am-settings-wide');
     dialog.addEventListener('close',()=>{
       if(dialog.open)return;

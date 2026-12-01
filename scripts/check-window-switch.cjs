@@ -956,6 +956,7 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
       const settings = page.locator('#settings-dialog');
+      if(shots&&scheme==='dark')await settings.locator('#settings-page .am-settings').screenshot({path:path.join(shots,'settings-general.png')});
       const noticeDismissal = settings.locator('[aria-controls="notice-dismissal-menu"]');
       assert.equal(await noticeDismissal.isVisible(), false, 'popup dismissal belongs under Notifications');
       await settings.getByRole('button', {name: 'Озвучка', exact: true}).click();
@@ -1067,10 +1068,13 @@ const shots = process.env.SCREENSHOT_DIR;
       }), {questions: 'all', finished: 'coordinator'});
       for (const width of [390, 600, 1100]) {
         await page.setViewportSize({width, height: 700});
-        const widths=await notifications.locator('.am-inline-setting .am-select-trigger').evaluateAll(
-          controls=>controls.map(node=>node.getBoundingClientRect().width));
-        assert.equal(widths.length,4);
-        assert(widths.every(value=>Math.abs(value-widths[0])<1),'notification selectors have a common width');
+        for (const [tab, section, count] of [['settings','#settings-page',3], ['speech','#speech-page',2], ['notifications','#notifications-page',4]]) {
+          await settings.locator(`.am-settings-nav [data-tab=${tab}]`).click();
+          const widths=await settings.locator(`${section} .am-select-trigger:visible`).evaluateAll(
+            controls=>controls.map(node=>node.getBoundingClientRect().width));
+          assert.equal(widths.length,count);
+          assert(widths.every(value=>value===224),`${tab} selectors share a 224px resting width at ${width}px`);
+        }
         assert(await finishedSelector.locator('.am-select-value').evaluate(node => node.scrollWidth <= node.clientWidth),
           'the coordinator option remains readable');
         if (shots) await notifications.screenshot({path: path.join(shots, `notifications-${scheme}-${width}.png`)});
@@ -1078,7 +1082,13 @@ const shots = process.env.SCREENSHOT_DIR;
       await finishedSelector.click();
       const finishedMenu=settings.locator('#notify-finished-menu');
       assert(await finishedMenu.evaluate(menu=>menu.offsetWidth-menu.clientWidth===2));
+      const whenSelector=notifications.locator('[aria-controls="notify-when-menu"]');
       if(shots&&scheme==='dark')await notifications.screenshot({path:path.join(shots,'settings-dropdown.png')});
+      await page.keyboard.press('Escape');
+      await whenSelector.click();
+      const whenMenu=settings.locator('#notify-when-menu');
+      assert((await whenMenu.boundingBox()).width>(await whenSelector.boundingBox()).width);
+      assert(await whenMenu.locator('.am-select-option-label').evaluateAll(labels=>labels.every(label=>label.scrollWidth<=label.clientWidth)));
       await page.keyboard.press('Escape');
       await settings.locator('#settings-close').click();
       const finished = new Date().toISOString();

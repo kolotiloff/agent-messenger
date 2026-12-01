@@ -1355,3 +1355,9 @@ Archive opening shows the in-chat mark immediately. Recheck short pages after th
 Match the painted top and bottom of the composer glyphs within their 18 px boxes. In General, group the version and network update controls and keep the separator before Sleep. The voice sample uses the existing speaker beside the voice selector. Notification selectors share one resting width and retain content-sized open menus.
 
 Use a tinted caption-height header with one bottom divider inside both the agent and recognition-model rosters.
+
+Use the Notifications resting width of 224 px for Settings value selectors. Open menus retain content sizing. Give the recognition roster its own card and place speech language in the microphone card.
+
+Restore the composer artwork and stroke from before the painted-height adjustment. Keep the shared 18 px SVG box for the microphone, send arrow and Attach.
+
+Give Update its own card in General, with a divider between the local version and network update rows.

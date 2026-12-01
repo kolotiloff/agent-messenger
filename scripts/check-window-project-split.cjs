@@ -1025,9 +1025,9 @@ if (require.main === module) (async()=>{
       await pendingUpdate.locator('#settings-dialog [data-tab=server]').click();
       assert.equal(await pendingUpdate.locator('#network-roster').count(),0);
     }finally{await pendingUpdate.close();}
-    let toolArchiveState='',toolArchiveVersion=0;
+    let toolArchiveState='',toolArchiveVersion=0,pendingPick;
     const archiveChanges=[];
-    const draftPage=await open(projects,{width:1150,height:770},'dark',(url,p)=>{
+    const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
       if(p==='game'&&url.pathname==='/api/window'){
         const window=reply(url,p,projects);
         return {json:{...window,history_paged:true,history_next:!url.searchParams.get('agent')?'game-page':'',tasks:window.tasks.map(t=>({...t,full_access:!t.remote,started_at:t.id==='game-1'?justStarted:t.started_at}))}};
@@ -1054,10 +1054,17 @@ if (require.main === module) (async()=>{
         return {json:result};
       }
       if(url.pathname==='/api/self-update')return {json:{installed_version:'1.0.9',version:'1.0.10',state:'available'}};
-      if(url.pathname==='/api/task-start')return {json:{ok:true,result:directTask.id}};
+      if(url.pathname==='/api/task-start'){
+        const {text}=JSON.parse(seen.at(-1).body);
+        if(text==='Вложения\nbrief.dat')return {status:503,json:{ok:false,detail:'Тест: отправка временно недоступна'}};
+        return {json:{ok:true,result:directTask.id}};
+      }
       if(url.pathname==='/api/task-note')return {json:{ok:true}};
       if(url.pathname==='/api/task-file-status')return {json:{ok:true,missing:['b.md','d.md']}};
-      if(url.pathname==='/api/pick')return {json:{ok:true,path:'/fictional/project/notes.txt',attachments:[{path:'notes.txt',data:'AAH/'}]}};
+      if(url.pathname==='/api/pick'){
+        await pendingPick;
+        return {json:{ok:true,path:'/fictional/project/notes.txt',attachments:[{path:'notes.txt',data:'AAH/'}]}};
+      }
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===directTask.id){
         const at=iso(24*60+5);
         return {json:{task:directTask,items:[{kind:'task',author:'owner',text:directTask.title,at},
@@ -1137,7 +1144,7 @@ if (require.main === module) (async()=>{
         const style=getComputedStyle(button);
         const icon=button.querySelector('svg');
         return [style.borderRadius,style.backgroundColor,getComputedStyle(icon).width,icon.querySelector('path').getAttribute('d')];
-      }),['12px','rgba(0, 0, 0, 0)','18px','M12 22.5v-21M4.5 10L12 1.5l7.5 8.5']);
+      }),['12px','rgba(0, 0, 0, 0)','18px','M12 22V3M5 11l7-8 7 8']);
       await replyInput.fill('');
       assert.equal(await replySend.isVisible(),false);
       assert.deepEqual(await replyStop.boundingBox(),stopBounds);
@@ -1658,11 +1665,18 @@ if (require.main === module) (async()=>{
         await folderGlyph('[aria-controls="task-draft-project-menu"]'),
       );
       const pickRequest=draftPage.waitForRequest(req=>new URL(req.url()).pathname==='/api/pick');
+      let finishPick;
+      pendingPick=new Promise(resolve=>{finishPick=resolve;});
       await pathMenu.getByRole('button',{name:'Добавить файл…',exact:true}).click();
       assert.deepEqual((await pickRequest).postDataJSON(),{kind:'attach-file',current:''});
+      await draftPage.evaluate(()=>window.dispatchEvent(new Event('resize')));
       await pathMenu.waitFor({state:'hidden'});
+      finishPick();
+      pendingPick=undefined;
       await form.getByRole('button',{name:'Убрать вложение notes.txt'}).waitFor();
       assert.equal(await form.locator('textarea').inputValue(),'');
+      assert.equal(await form.locator('#task-draft-send').isEnabled(),true);
+      assert.equal(await form.locator('#task-draft-send').isVisible(),true);
       await select(draftPage,'task-draft-computer','ПК-1');
       await form.getByRole('button',{name:'Убрать вложение notes.txt'}).click();
       assert.equal(await form.locator('#task-draft-access').getAttribute('aria-label'),'Доступ задаётся на ПК-1');
@@ -1739,6 +1753,14 @@ if (require.main === module) (async()=>{
       assert.equal(await astra.evaluate(node=>node===document.activeElement),true);
       await astra.press('Enter');
       await modelMenu.waitFor({state:'hidden'});
+      assert.equal(await form.locator('textarea').inputValue(),'');
+      const fileOnlyStart=draftPage.waitForRequest(req=>new URL(req.url()).pathname==='/api/task-start');
+      await form.locator('#task-draft-send').click();
+      const fileOnlyPayload=(await fileOnlyStart).postDataJSON();
+      assert.equal(fileOnlyPayload.text,'Вложения\nbrief.dat');
+      assert.deepEqual(fileOnlyPayload.attachments,[{path:'brief.dat',data:'AAH/'}]);
+      await form.locator('#task-draft-status').getByText('Тест: отправка временно недоступна').waitFor();
+      assert.equal(await form.getByRole('button',{name:'Убрать вложение brief.dat'}).isVisible(),true);
       await form.locator('textarea').fill(directTask.title);
       const start=draftPage.waitForRequest(req=>new URL(req.url()).pathname==='/api/task-start');
       await form.locator('textarea').press('Enter');

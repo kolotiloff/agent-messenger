@@ -37,7 +37,7 @@ In the limits popover, use the section gap above and below each computer group a
 
 The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The draft and reply footers use equal side insets. The trailing compact icon shares the microphone's horizontal center. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses the same ring geometry in a single neutral color.
 
-Composer microphone, send and Attach icons share an 18 px box with the same top and bottom ink bounds, including the stroke. The shield and context meter use their 16 px box. The task stop uses a filled square around 9 px, centered in the same button slot as send.
+Composer microphone, send and Attach icons share an 18 px box and keep their original artwork insets. The shield and context meter use their 16 px box. The task stop uses a filled square around 9 px, centered in the same button slot as send.
 
 Start the scrolling conversation below its tab. Center the date as the first item in the thread, with one region gap plus one control gap both above the date and before the opening message. If a resize would leave the opening date clipped while the thread follows the end, show the opening in full.
 
@@ -47,7 +47,9 @@ Buttons that belong together go in one container: `.am-actions` (a row) or `.am-
 
 Value dropdowns expand from their minimum width to accommodate the longest option on one line. Make room for a scrollbar only when the list actually needs it. Clamp the expanded menu to the edges of its window and show the full option in a tooltip when it exceeds that width.
 
-Use one prominent heading per Settings screen. A card title uses the regular setting-label type and the card inset. For ordinary cards, keep the title and first content row together. The agent and recognition-model rosters use the same lightly tinted 44 px header with a single bottom rule and borders between entries. Place the voice sample speaker before the voice selector in the same row. Use one resting width for all selector triggers in Notifications.
+General Settings shows the local version and network updates in a dedicated Update card, with a divider between its two rows.
+
+Use one prominent heading per Settings screen. A card title uses the regular setting-label type and the card inset. For ordinary cards, keep the title and first content row together. The agent and recognition-model rosters use the same lightly tinted 44 px header with a single bottom rule and borders between entries. Show the recognition roster as a standalone card and put the speech language in the microphone card. Place the voice sample speaker before the voice selector in the same row. Settings selectors share a resting width of 224 px. When room is limited, wrap the setting row and cap the control at the available width.
 
 In General, group the installed version and updates on other computers without a rule between them. Separate the sleep preference from the settings above it.
 
