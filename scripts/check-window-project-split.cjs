@@ -1907,11 +1907,10 @@ if (require.main === module) (async()=>{
       },longAnswer);
       assert(distanceAfterRollback<=1,distanceAfterRollback+'px from the end after the old scroll limit was delivered');
       await answer.fill(shortAnswer);
+      const earlierTop=await conversation.evaluate(thread=>Math.floor((thread.scrollHeight-thread.clientHeight)/3));
+      assert(earlierTop>0,'the short composer leaves enough history to scroll');
       for(const text of [longAnswer,shortAnswer]){
-        const earlierTop=await conversation.evaluate(thread=>{
-          thread.scrollTop=Math.floor((thread.scrollHeight-thread.clientHeight)/2);
-          return thread.scrollTop;
-        });
+        await conversation.evaluate((thread,top)=>{thread.scrollTop=top;},earlierTop);
         await answer.fill(text);
         const offset=await conversation.evaluate(thread=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
           resolve(thread.scrollTop);
