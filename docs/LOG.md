@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-422 — Group the Settings navigation
+
+Codex grouped Projects, Agents and Network above an inset divider. General, Dictation, Speech and Notifications are below it. The navigation keeps the same groups when the narrow layout wraps.
+
 ## 2026-12-01 — T-422 — Choose a project from its settings page
 
 Codex added a project selector and moved it to the first row in the Projects section after reviewing the preview with the owner. The owner chose Current project as the row label. Chromium and WebKit fixtures cover the initial project, switching its settings, and routing Antigravity install and removal to the selected project while keeping the sidebar filter and open conversation. The change is on `codex/t422-project-settings-picker` for separate review. Installed-window acceptance is pending.

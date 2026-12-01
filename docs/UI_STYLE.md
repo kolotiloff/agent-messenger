@@ -49,6 +49,8 @@ Value dropdowns expand from their minimum width to accommodate the longest optio
 
 General Settings shows the local version and network updates in a dedicated Update card, with a divider between its two rows.
 
+In Settings navigation, show Projects, Agents and Network above a single divider inset 8 px from the tab edges. Show General, Dictation, Speech and Notifications below it, with Dictation and Speech available on supported clients. At narrow widths the divider occupies its own row.
+
 Use one prominent heading per Settings screen. A card title uses the regular setting-label type and the card inset. For ordinary cards, keep the title and first content row together. The agent, MCP, recognition-model, and downloadable-voice rosters use the same lightly tinted 44 px header with a single bottom rule and borders between entries. MCP rows share the agent icon, label, and caption alignment. Center the standard error notice icon on the full project-trust text block. Show the recognition roster as a standalone card and put the speech language in the microphone card. Place the voice sample speaker before the voice selector in the same row. Settings selectors share a resting width of 224 px. When room is limited, wrap the setting row and cap the control at the available width.
 
 Use the same resting width for the inline network and project name fields. Cap either field at half of its row to leave space for its label.

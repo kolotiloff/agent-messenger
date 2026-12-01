@@ -1330,6 +1330,12 @@ if (require.main === module) (async()=>{
       await draftPage.locator('#settings-menu-open').click();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
+      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications']);
+      assert.deepEqual(await settingsNav.locator('hr').evaluate(line=>{
+        const bounds=line.getBoundingClientRect();
+        const button=line.previousElementSibling.getBoundingClientRect();
+        return [bounds.left-button.left,button.right-bounds.right,bounds.height];
+      }),[8,8,1]);
       assert.deepEqual(await general.evaluate(screen=>{
         const card=screen.querySelector('.am-card');
         return [getComputedStyle(screen).paddingTop,getComputedStyle(screen).paddingLeft,
@@ -2641,7 +2647,15 @@ if (require.main === module) (async()=>{
       const modal=compactPreview.locator('#settings-dialog');
       await modal.waitFor();
       assert.equal(await modal.evaluate(node=>node.scrollWidth>node.clientWidth),false);
-      assert.deepEqual(await modal.locator('.am-settings-nav [data-tab]').evaluateAll(tabs=>tabs.map(tab=>tab.dataset.tab)),['settings','project','agents','voice','notifications','server']);
+      const nav=modal.locator('.am-settings-nav');
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','notifications']);
+      assert.deepEqual(await nav.locator('hr').evaluate(line=>{
+        const bounds=line.getBoundingClientRect();
+        const navBounds=line.parentElement.getBoundingClientRect();
+        const before=line.previousElementSibling.getBoundingClientRect();
+        const after=line.nextElementSibling.getBoundingClientRect();
+        return [bounds.left>navBounds.left,bounds.right<navBounds.right,bounds.top>=before.bottom,bounds.bottom<=after.top,bounds.height];
+      }),[true,true,true,true,1]);
       assert.deepEqual(await modal.locator('.am-settings-nav [data-tab] > svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height,icon.getAttribute('aria-hidden')];

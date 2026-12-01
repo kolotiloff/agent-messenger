@@ -9297,10 +9297,10 @@
     sections.setAttribute('aria-label',tr('Разделы'));
     $('settings-general').hidden=false;
     const sectionIcons=[
-      ['settings',$('settings-open').querySelector('svg').cloneNode(true)],
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
       ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
+      ['settings',$('settings-open').querySelector('svg').cloneNode(true)],
     ];
     for(const [section,icon] of sectionIcons){
       const button=root.querySelector(`.am-tabs [data-tab=${section}]`);
@@ -9308,15 +9308,15 @@
       sections.append(button);
       views.append(root.querySelector(`[data-screen=${section}]`));
     }
+    sections.querySelector('[data-tab=settings]').before(el('hr',undefined,'am-settings-nav-divider'));
     if(nativeHandlers?.composerDictation){
       const voiceTab=el('button',tr('Диктовка'),'am-tab');
       voiceTab.type='button';voiceTab.dataset.tab='voice';voiceTab.setAttribute('aria-pressed','false');
       voiceTab.prepend(svgIcon(microphonePaths));
       voiceTab.addEventListener('click',()=>show('voice'));
-      sections.querySelector('[data-tab=agents]').after(voiceTab);
+      sections.append(voiceTab);
       views.append($('voice-page'));
     }
-    let previous=sections.querySelector('[data-tab=voice]')||sections.querySelector('[data-tab=agents]');
     for(const [section,label,paths] of [
       ['speech',tr('Озвучка'),speechPaths],
       ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
@@ -9327,8 +9327,7 @@
       button.setAttribute('aria-pressed','false');
       button.prepend(svgIcon(paths));
       button.addEventListener('click',()=>show(section));
-      previous.after(button);
-      previous=button;
+      sections.append(button);
       views.append($(section+'-page'));
     }
     layout.append(sections,views);
