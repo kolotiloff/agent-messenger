@@ -23,6 +23,7 @@ async function review(browser, colorScheme, output) {
     state:'running', created_at:began, started_at:began, updated_at:began,
     folder:'/fictional/atlas', model:'gpt-6.2-sol[effort=medium]',
   };
+  const siblingTask = {...task,id:'graphics',title:'Настройки графики'};
   const thread = [
     {kind:'task',author:'owner',text:'Собери экран настроек игры с ползунками громкости и переключателем субтитров.',at:began},
     {kind:'text',text:'Собрал основные настройки. Сейчас проверяю, что значения сохраняются после перезапуска игры.',at:time(1000),run:1},
@@ -33,7 +34,7 @@ async function review(browser, colorScheme, output) {
   const fixtures = {
     '/api/window':{
       projects:[{name:task.project,folder:task.folder}], project:task.project, folder:task.folder,
-      computer_name:'Этот Mac', tasks_enabled:true, tasks:[task], shared:[],
+      computer_name:'Этот Mac', tasks_enabled:true, tasks:[task,siblingTask], shared:[],
       agents:[{agent:'codex',cli:'/fictional/codex',models:[task.model]}],
     },
     '/api/server':{host:{running:false,enabled:false,addresses:[]}, member:{connected:false},peers:[],updates:[],accept:true},
@@ -75,6 +76,7 @@ async function review(browser, colorScheme, output) {
     }
   });
   await page.addInitScript(()=>{
+    localStorage.setItem('kotel-sidebar-group','nested');
     window.queueFlights=0;
     new MutationObserver(records=>{
       for(const record of records){
@@ -114,6 +116,25 @@ async function review(browser, colorScheme, output) {
       return [style.borderTopWidth,style.borderRadius,style.backgroundColor,style.boxShadow];
     });
     const emptyFieldStyle = await fieldStyle();
+    const actionRects = async controls => controls.evaluateAll(buttons=>buttons.map(button=>{
+      const {left,right,width}=button.getBoundingClientRect();
+      return {left,right,width};
+    }).sort((first,second)=>first.left-second.left));
+    const actionGaps = rects=>rects.slice(1).map((rect,index)=>rect.left-rects[index].right);
+    const sidebarFooter = await actionRects(page.locator('#settings-open, #limits-open, #stats-open'));
+    assert.deepEqual(sidebarFooter.map(rect=>rect.width),[28,28,28]);
+    assert.deepEqual(actionGaps(sidebarFooter),[4,4]);
+    const sidebarTop = await actionRects(page.locator('#project-select + button, #sidebar-group + button, #project-new'));
+    assert.deepEqual(actionGaps(sidebarTop),actionGaps(sidebarFooter),'the upper sidebar matches its footer');
+    const composerFooter = await actionRects(page.locator('#answer-model + button, #answer-access, #answer-tokens'));
+    assert.deepEqual(actionGaps(composerFooter),actionGaps(sidebarFooter),'model, access and usage match the sidebar footer');
+    const glyph = selector=>page.locator(selector).first().evaluate(svg=>{
+      const {width,height}=svg.getBoundingClientRect();
+      return {width,height,stroke:getComputedStyle(svg).strokeWidth,
+        paths:[...svg.querySelectorAll('path')].map(path=>path.getAttribute('d'))};
+    });
+    assert.deepEqual(await glyph('#answer-project svg'),await glyph('.am-folder-heading[aria-expanded=true] svg'));
+    assert.deepEqual(await glyph('#answer-computer svg'),await glyph('.am-machine-presence.online svg'));
     await input.fill(first);
     await pause(650);
     await send.click();
@@ -159,15 +180,43 @@ async function review(browser, colorScheme, output) {
       const queueBox=panel.getBoundingClientRect(),fieldBox=field.getBoundingClientRect();
       const style=getComputedStyle(panel);
       return {
-        gap:fieldBox.top-queueBox.bottom, margin:parseFloat(style.marginBlockEnd),
+        gap:fieldBox.top-queueBox.bottom,
         border:style.borderBottomWidth, radius:style.borderRadius,
         aligned:queueBox.left===fieldBox.left&&queueBox.right===fieldBox.right,
       };
     });
-    assert(panels.gap>0&&panels.gap===panels.margin,'the queue and input have a visible gap');
+    const sidebarGap = await page.locator('.am-sidebar-folder > .am-sidebar-task-rows').filter({hasText:siblingTask.title}).evaluate(group=>{
+      const [first,second]=group.querySelectorAll(':scope > .am-sidebar-task');
+      return second.getBoundingClientRect().top-first.getBoundingClientRect().bottom;
+    });
+    assert(sidebarGap>0,'the sidebar tasks have a visible gap');
+    assert.equal(panels.gap,sidebarGap,'the queue and input use the same gap as the sidebar tasks');
     assert.equal(panels.border,'1px','the queue has its own bottom edge');
     assert.equal(panels.radius,emptyFieldStyle[1],'both panels use the standard radius');
     assert(panels.aligned,'the two panels align horizontally');
+    const disclosure = summary.locator('.am-answer-queue-disclosure svg');
+    const iconCenter = icon=>icon.evaluate(svg=>{
+      const {left,width}=svg.getBoundingClientRect();
+      return left+width/2;
+    });
+    const disclosureCenter = await iconCenter(disclosure);
+    for(const row of await rows.all()){
+      const deleteIcon = row.getByRole('button',{name:'Удалить',exact:true}).locator('svg');
+      assert.equal(await iconCenter(deleteIcon),disclosureCenter,'the disclosure and delete icons share a center line');
+      const actions = await actionRects(row.getByRole('button'));
+      assert.deepEqual(actions.map(rect=>rect.width),sidebarFooter.map(rect=>rect.width));
+      assert.deepEqual(actionGaps(actions),actionGaps(sidebarFooter),'queue actions match the sidebar footer');
+    }
+    const scrolledDelete = await rows.first().locator('button:last-child > svg').evaluate(icon=>{
+      const list=icon.closest('ol');
+      list.style.maxBlockSize='32px';
+      const {left,width}=icon.getBoundingClientRect();
+      const scrolls=list.scrollHeight>list.clientHeight;
+      list.style.removeProperty('max-block-size');
+      return {center:left+width/2,scrolls};
+    });
+    assert(scrolledDelete.scrolls,'the long queue can scroll');
+    assert.equal(scrolledDelete.center,disclosureCenter,'a scrolling queue keeps the disclosure aligned');
     assert.deepEqual(await fieldStyle(),emptyFieldStyle,'the composer keeps its own surface');
     const draft = 'Добавь подсказку к переключателю субтитров.';
     await input.fill(draft);
@@ -179,6 +228,7 @@ async function review(browser, colorScheme, output) {
     }
     await queue.locator('summary').click();
     assert.equal(await rows.first().isVisible(),false);
+    assert.equal(await iconCenter(disclosure),disclosureCenter,'the disclosure stays aligned when collapsed');
     await pause(400);
     await queue.locator('summary').click();
     await pause(380);

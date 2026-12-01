@@ -2377,6 +2377,9 @@
       appendSidebarRows(rows,items);
     }
   }
+  const projectFolderRear='M2 20V5a2 2 0 0 1 2-2h5l3 3h5';
+  const closedProjectFolder=[projectFolderRear,'M17 6h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2'];
+  const openProjectFolder=[projectFolderRear,'M17 6a2 2 0 0 1 2 2v3M2 20l2.7-7.5Q5.2 11 6.8 11h13.8Q22 11 22 12.3q0 .4-.2.9l-2.7 7.2Q18.6 22 17 22H4a2 2 0 0 1-2-2Z'];
   function appendProjectFolders(container,items,computer,appendRows=appendSidebarRows,projects=[]){
     const folders=new Map(projects.map(name=>[name,[]]));
     for(const item of items){
@@ -2388,16 +2391,14 @@
       const folder=el('div',undefined,'am-sidebar-folder');
       const button=el('button',undefined,'am-folder-heading');button.type='button';
       // Keep the tab in place. The open front extends past the rear wall.
-      const icon=svgIcon(['M2 20V5a2 2 0 0 1 2-2h5l3 3h5','']);
+      const icon=svgIcon(closedProjectFolder);
       const front=icon.lastElementChild;
       button.append(icon,el('span',projectTitle(name)));
       button.dataset.sidebarFocus='folder:'+key;
       const rows=el('div',undefined,'am-sidebar-task-rows');
       const count=sidebarTaskCount(tasks.length);
       function showFolder(expanded){
-        front.setAttribute('d',expanded
-          ? 'M17 6a2 2 0 0 1 2 2v3M2 20l2.7-7.5Q5.2 11 6.8 11h13.8Q22 11 22 12.3q0 .4-.2.9l-2.7 7.2Q18.6 22 17 22H4a2 2 0 0 1-2-2Z'
-          : 'M17 6h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2');
+        front.setAttribute('d',(expanded?openProjectFolder:closedProjectFolder)[1]);
         rows.hidden=!expanded;
         count.hidden=expanded;
         button.setAttribute('aria-expanded',String(expanded));
@@ -3682,7 +3683,7 @@
     const status=$('task-draft-path-status'),insertButton=$('task-draft-insert-path'),showPath=$('task-draft-show-path');
     const draftComputer=$('task-draft-computer');
     const folderPicker=$('task-draft-folder');
-    folderPicker.prepend(svgIcon(folderIconPaths));
+    folderPicker.prepend(svgIcon(closedProjectFolder));
     const pickers=[['file',$('task-draft-file')],['folder',folderPicker]];
     const isOpen=()=>menu.matches(':popover-open');
     let target,busy=false;
@@ -6399,7 +6400,7 @@
     if(taskSidebarPreview){
       const name=t.project||project;
       const computer=taskComputer(t);
-      showComposerRoute($('answer-project'),folderIconPaths,projectTitle(name),t.folder||projectTitle(name));
+      showComposerRoute($('answer-project'),openProjectFolder,projectTitle(name),t.folder||projectTitle(name));
       showComposerRoute($('answer-computer'),serverIconPaths,computerName(computer)||t.remote?.name||computer);
       renderComposerTokens(t,displayModel,!compose.hidden);
       $('answer-context').hidden=false;
@@ -6734,16 +6735,18 @@
       }[note.state];
       if(status)row.append(el('span',status,'am-small am-muted'));
       if(note.deletable_note){
+        const actions=el('div',undefined,'am-answer-queue-actions');
         const action=(label,paths,run)=>{
           const button=iconButton(label,paths,false,run);
           button.classList.add('am-quiet-button');
           button.dataset.queueAction=note.note_id+label;
           button.disabled=!online||hasRecallPreview(task.id)||queueActions.has(note.note_id);
-          row.append(button);
+          actions.append(button);
         };
         if(note.steerable_note)action(tr('Отправить сейчас'),['M4 12h15m-6-6 6 6-6 6'],()=>actOnQueuedNote(task.id,note,true));
         action(tr('Вернуть в поле ввода'),['M5 15v4h4L20 8l-4-4L5 15m8-8 4 4'],()=>recallQueuedNote(task.id,note));
         action(tr('Удалить'),['M4 7h16m-9-3h2m-6 3v13h10V7m-7 3v7m4-7v7'],()=>actOnQueuedNote(task.id,note,false));
+        row.append(actions);
       }
       return row;
     }));
@@ -6938,7 +6941,6 @@
     return icon;
   }
   const closeIconPaths=['M6 6l12 12M18 6L6 18'];
-  const folderIconPaths=['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z'];
   function svgIcon(paths,circle){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
     if(circle){const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx','12');c.setAttribute('cy','12');c.setAttribute('r','3');svg.append(c);}
@@ -9486,7 +9488,7 @@
     enhanceSelect($('stats-computer'));
     enhanceSelect($('answer-model'),true);
     const draftContextIcons={
-      'task-draft-project':folderIconPaths,
+      'task-draft-project':closedProjectFolder,
       'task-draft-computer':serverIconPaths
     };
     for(const id of ['task-draft-project','task-draft-computer','task-draft-model']){
@@ -10191,7 +10193,7 @@
       if(target.style.getPropertyValue('--am-gutter')!==value)target.style.setProperty('--am-gutter',value);
     }
   });});
-  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports').forEach(element=>gutterObserver.observe(element));
+  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
   function saveFeedPosition(){
     const recent=recentTaskFeeds.get(feedShown);
     if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&

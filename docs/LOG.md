@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-01 — T-417 — Give the message queue its own panel
 
-Codex moved the queue into a separate panel above the reply field after owner feedback. The standard reply surface keeps its own border and radius. The queue panel aligns to it and uses one control gap. The header joins the count and timing with a comma and starts the timing phrase in lowercase. Chromium and WebKit verified both themes, the visible gap and the unchanged field geometry.
+Codex moved the queue into a separate panel above the reply field after owner feedback. The standard reply surface keeps its own border and radius. The queue panel aligns to it and uses the same 4 px gap as adjacent sidebar task rows. The header joins the count and timing with a comma and starts the timing phrase in lowercase. Codex matched the toolbar and composer action spacing to the sidebar footer and reused the sidebar route icons in the composer. Chromium and WebKit verified both themes, the task-row gap, disclosure alignment, shared compact icon spacing and the unchanged field geometry.
 
 ## 2026-12-01 — T-417 — Show queued messages above the reply field
 
