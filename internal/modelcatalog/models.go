@@ -36,7 +36,7 @@ func splitModel(value string, suffix *regexp.Regexp) (model, effort string, err 
 
 func Resolve(provider, value string) (model, effort string, err error) {
 	model, effort, err = Split(value)
-	if err == nil && effort != "" && provider != "codex" && provider != "claude" {
+	if err == nil && effort != "" && provider != "codex" && provider != "claude" && provider != "antigravity" {
 		err = fmt.Errorf("%s needs its CLI model ID including the effort level", provider)
 	}
 	return
@@ -51,6 +51,12 @@ type Option struct {
 }
 
 var catalog = map[string][]Option{
+	"antigravity": {
+		{"gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)", "Small, focused edits and routine checks"},
+		{"gemini-4-carbon-medium", "Gemini 4 Carbon (Medium)", "Everyday implementation and tests"},
+		{"gemini-4-neon-medium", "Gemini 4 Neon (Medium)", "Complex implementation and debugging"},
+		{"gemini-4-neon-high", "Gemini 4 Neon (High)", "Complex features, debugging and refactoring"},
+	},
 	"codex": {
 		{"gpt-6-luna[effort=high]", "GPT-6 Luna High", "Small, focused edits and routine checks"},
 		{"gpt-6.2-sol[effort=low]", "GPT-6.2 Sol Low", "Small, well-scoped coding changes"},

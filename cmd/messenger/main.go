@@ -232,7 +232,7 @@ func run(root string, args []string) error {
 		return nil
 	case "check-cli":
 		fs := flag.NewFlagSet("check-cli", flag.ContinueOnError)
-		provider := fs.String("provider", "", "claude|codex|cursor")
+		provider := fs.String("provider", "", "claude|codex|cursor|antigravity")
 		cli := fs.String("cli", "", "explicit absolute executable path")
 		environment := fs.String("environment", "", "explicit existing profile directory")
 		asJSON := fs.Bool("json", false, "machine-readable check report")
@@ -507,7 +507,7 @@ func usage() {
   messenger --root КАТАЛОГ serve [--allow-model-calls] [--claude-stream] [--allow-tasks]
   messenger --root КАТАЛОГ start [--allow-model-calls] [--claude-stream] [--allow-tasks]
   messenger --root КАТАЛОГ doctor [--json]
-  messenger check-cli --provider claude|codex|cursor --cli ФАЙЛ --environment ПРОФИЛЬ [--json]
+  messenger check-cli --provider claude|codex|cursor|antigravity --cli ФАЙЛ --environment ПРОФИЛЬ [--json]
   messenger --root КАТАЛОГ create-claude-session --environment КАТАЛОГ --alias ИМЯ --cli ФАЙЛ --workspace КАТАЛОГ
   messenger --root КАТАЛОГ create-codex-session --environment УПРАВЛЯЕМЫЙ_ПРОФИЛЬ --alias ИМЯ --cli ФАЙЛ
   messenger recover-failed --confirm actions-may-repeat
@@ -515,7 +515,7 @@ func usage() {
   messenger --root КАТАЛОГ project-add --name ИМЯ --folder ПАПКА
   messenger --root КАТАЛОГ project-folder --name ИМЯ --folder ПАПКА
   messenger --root КАТАЛОГ projects
-  messenger --root КАТАЛОГ agent-set --provider claude|codex|cursor --cli ФАЙЛ [--environment ПРОФИЛЬ] [--profile worker|messenger-only]
+  messenger --root КАТАЛОГ agent-set --provider claude|codex|cursor|antigravity --cli ФАЙЛ [--environment ПРОФИЛЬ] [--profile worker|messenger-only]
   messenger --root КАТАЛОГ tasks [--project ИМЯ]
   messenger --root КАТАЛОГ task-answer --task ID --question ID --op ID --text ТЕКСТ
   messenger --root КАТАЛОГ task-cancel --task ID

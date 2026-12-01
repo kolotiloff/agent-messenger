@@ -237,6 +237,8 @@ func defaultProfileDir(provider string) (string, error) {
 		name = ".codex"
 	case "cursor":
 		name = ".cursor"
+	case "antigravity":
+		name = ".gemini"
 	default:
 		return "", nil
 	}

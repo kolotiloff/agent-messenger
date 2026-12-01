@@ -443,9 +443,9 @@ func coordinatorTools() []map[string]any {
 	return []map[string]any{
 		{"name": "list_agents", "description": "List this project's computers (this one and the other computers of its network), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",
 			"inputSchema": obj(map[string]any{})},
-		{"name": "agent_version", "description": "Check the installed CLI version of one registered Claude Code, Codex or Grok Build agent. Defaults to this computer. On another computer, waits up to 20 seconds; if waiting, pass only the returned request_id to read the reply.",
+		{"name": "agent_version", "description": "Check the installed CLI version of one registered Claude Code, Codex, Grok Build or Google Antigravity agent. Defaults to this computer. On another computer, waits up to 20 seconds; if waiting, pass only the returned request_id to read the reply.",
 			"inputSchema": obj(map[string]any{
-				"agent":      map[string]any{"type": "string", "enum": []string{"claude", "codex", "cursor"}},
+				"agent":      map[string]any{"type": "string", "enum": []string{"claude", "codex", "cursor", "antigravity"}},
 				"computer":   str("computer id from list_agents; omit for this computer"),
 				"request_id": str("id of a waiting version request; use without agent or computer"),
 			})},
@@ -453,7 +453,7 @@ func coordinatorTools() []map[string]any {
 			"inputSchema": obj(map[string]any{
 				"access":            map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer."},
 				"op_id":             str("unique id of this operation, for safe retries"),
-				"agent":             map[string]any{"type": "string", "enum": []string{"claude", "codex", "cursor"}},
+				"agent":             map[string]any{"type": "string", "enum": []string{"claude", "codex", "cursor", "antigravity"}},
 				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText, "description": "the task: what to do and what to report"},
 				"title":             map[string]any{"type": "string", "maxLength": core.MaxTaskTitle, "description": "short title shown in the window"},
 				"computer":          str("computer id from list_agents: this computer (the default) or another computer of the network"),
@@ -542,8 +542,8 @@ func (c *coordinator) messageSender(model string) core.MessageSender {
 	if client == "agy" || strings.Contains(client, "antigravity") {
 		return core.MessageSender{Agent: "antigravity", Model: model}
 	}
-	for _, agent := range []string{"claude", "codex", "cursor"} {
-		if strings.Contains(client, agent) {
+	for _, agent := range []string{"claude", "codex", "cursor", "antigravity"} {
+		if strings.Contains(client, agent) || (agent == "antigravity" && client == "agy") {
 			return core.MessageSender{Agent: agent, Model: model}
 		}
 	}

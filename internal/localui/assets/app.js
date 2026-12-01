@@ -149,7 +149,7 @@
     }
   }
   window.messengerPositionPopover=positionPopover;
-  function enhanceSelect(select, searchable=false, iconPaths=null) {
+  function enhanceSelect(select, searchable=false, iconPaths=null, anchor=null) {
     const trigger=document.createElement('button');trigger.type='button';trigger.className='am-select-trigger';
     const label=select.labels[0]?.textContent||tr(select.getAttribute('aria-label')||'')||tr('Выбор');
     trigger.setAttribute('aria-label',label);trigger.setAttribute('aria-haspopup',searchable?'dialog':'listbox');trigger.setAttribute('aria-expanded','false');
@@ -260,7 +260,7 @@
       });
       if(search){search.value='';empty.hidden=options.length>0;}
       menu.showPopover();trigger.setAttribute('aria-expanded','true');
-      positionPopover(menu,trigger,searchable?276:220,searchable||!!iconPaths);
+      positionPopover(menu,anchor||trigger,searchable?276:220,searchable||!!iconPaths);
       if(search){list.scrollTop=0;search.focus({preventScroll:true});}
       else{
         const row=options[select.selectedIndex]||options[0];row?.scrollIntoView({block:'nearest'});
@@ -361,9 +361,9 @@
   // talks to the coordinator in the Claude app. Its only actions are creating
   // a project, changing the project folder, connecting an agent program and
   // answering a worker's question to the owner.
-  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build'};
+  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity'};
   const antigravityName='Google Antigravity';
-  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:antigravityName};
+  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity'};
   function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
   function providerIcon(provider){
     const wrap=el('span',undefined,'am-provider-icon');wrap.setAttribute('aria-hidden','true');
@@ -2377,6 +2377,9 @@
       appendSidebarRows(rows,items);
     }
   }
+  const projectFolderRear='M2 20V5a2 2 0 0 1 2-2h5l3 3h5';
+  const closedProjectFolder=[projectFolderRear,'M17 6h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2'];
+  const openProjectFolder=[projectFolderRear,'M17 6a2 2 0 0 1 2 2v3M2 20l2.7-7.5Q5.2 11 6.8 11h13.8Q22 11 22 12.3q0 .4-.2.9l-2.7 7.2Q18.6 22 17 22H4a2 2 0 0 1-2-2Z'];
   function appendProjectFolders(container,items,computer,appendRows=appendSidebarRows,projects=[]){
     const folders=new Map(projects.map(name=>[name,[]]));
     for(const item of items){
@@ -2388,16 +2391,14 @@
       const folder=el('div',undefined,'am-sidebar-folder');
       const button=el('button',undefined,'am-folder-heading');button.type='button';
       // Keep the tab in place. The open front extends past the rear wall.
-      const icon=svgIcon(['M2 20V5a2 2 0 0 1 2-2h5l3 3h5','']);
+      const icon=svgIcon(closedProjectFolder);
       const front=icon.lastElementChild;
       button.append(icon,el('span',projectTitle(name)));
       button.dataset.sidebarFocus='folder:'+key;
       const rows=el('div',undefined,'am-sidebar-task-rows');
       const count=sidebarTaskCount(tasks.length);
       function showFolder(expanded){
-        front.setAttribute('d',expanded
-          ? 'M17 6a2 2 0 0 1 2 2v3M2 20l2.7-7.5Q5.2 11 6.8 11h13.8Q22 11 22 12.3q0 .4-.2.9l-2.7 7.2Q18.6 22 17 22H4a2 2 0 0 1-2-2Z'
-          : 'M17 6h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2');
+        front.setAttribute('d',(expanded?openProjectFolder:closedProjectFolder)[1]);
         rows.hidden=!expanded;
         count.hidden=expanded;
         button.setAttribute('aria-expanded',String(expanded));
@@ -3254,25 +3255,24 @@
   }
   // Coordinator connection (T-039): the client runs Claude's own
   // `claude mcp add` in the project folder; the owner never opens a terminal.
-  let linkBusy='',linkRemoving=false,linkFailure=null;
-  async function connectCoordinator(agent){
-    const name=view?.project;if(!name||linkBusy)return;
-    linkBusy=agent;
+  let linkBusy='',linkBusyProject='',linkRemoving=false,linkFailure=null;
+  async function connectCoordinator(agent,name=view?.project){
+    if(!name||linkBusy)return;
+    linkBusy=agent;linkBusyProject=name;
     if(linkFailure?.project===name&&linkFailure?.agent===agent)linkFailure=null;
     renderThread();renderCoordinatorRow();
     try{
       const r=await postAPI('/api/coordinator-connect',{project:name,agent},40000);
       if(r.result?.state==='failed')linkFailure={project:name,agent,detail:r.result.detail||''};
     }catch(error){linkFailure={project:name,agent,detail:error.message};}
-    finally{linkBusy='';viewSignature='';await refresh();}
+    finally{linkBusy='';linkBusyProject='';await refreshProjectSettings(name);}
   }
-  function askRemoveCoordinator(agent){
-    const name=view?.project;
+  function askRemoveCoordinator(agent,name){
     if(!name||linkBusy)return;
     const title=agent==='antigravity'?antigravityName:names[agent];
-    askConfirm(tr('Удалить MCP-плагин?'),title+' · '+(view.project_title||projectTitle(name))+'\n'+tr('Kotel удалит свою запись MCP для этого проекта.'),tr('Удалить'),async()=>{
-      if(linkBusy||view?.project!==name)throw new Error(tr('Откройте настройки нужного проекта.'));
-      linkBusy=agent;linkRemoving=true;
+    askConfirm(tr('Удалить MCP-плагин?'),title+' · '+projectTitle(name)+'\n'+tr('Kotel удалит свою запись MCP для этого проекта.'),tr('Удалить'),async()=>{
+      if(linkBusy||projectSettingsView()?.project!==name)throw new Error(tr('Откройте настройки нужного проекта.'));
+      linkBusy=agent;linkBusyProject=name;linkRemoving=true;
       if(linkFailure?.project===name&&linkFailure?.agent===agent)linkFailure=null;
       renderCoordinatorRow();
       try{
@@ -3280,7 +3280,7 @@
         if(!['missing','no_claude','no_codex','no_cursor'].includes(r.result?.state)){
           throw new Error(r.result?.detail||tr('Не удалось подтвердить удаление записи MCP.'));
         }
-      }finally{linkBusy='';linkRemoving=false;viewSignature='';await refresh();}
+      }finally{linkBusy='';linkBusyProject='';linkRemoving=false;await refreshProjectSettings(name);}
     });
   }
   async function connectReadyCoordinators(){
@@ -3295,25 +3295,26 @@
   }
   // The coordinator registrations on the Project page are scoped to its folder.
   function renderCoordinatorRow(){
-    const box=$('coord-box');if(!box||!view?.project)return;
+    const box=$('coord-box'),settings=projectSettingsView();if(!box||!settings)return;
     const heading=el('h3',tr('MCP-плагины'),'am-settings-card-title');
     heading.id='coord-title';
     const roster=el('div',undefined,'am-agent-roster am-settings-roster');
     roster.append(heading);
     for(const agent of ['claude','codex','cursor','antigravity']){
-      const link=coordinatorLink(agent);
-      if(agent!=='antigravity'||link)roster.append(coordinatorAgentRow(agent,link||{state:'unknown'}));
+      const link=coordinatorLink(agent,settings);
+      if(agent!=='antigravity'||link)roster.append(coordinatorAgentRow(agent,link||{state:'unknown'},settings.project));
     }
-    const body=el('section');body.id='coord-box';body.setAttribute('aria-labelledby',heading.id);body.append(roster);
-    if(box.innerHTML!==body.innerHTML)box.replaceWith(body);
+    const body=el('section');body.id='coord-box';body.dataset.project=settings.project;
+    body.setAttribute('aria-labelledby',heading.id);body.append(roster);
+    if(box.dataset.project!==settings.project||box.innerHTML!==body.innerHTML)box.replaceWith(body);
   }
   const coordinatorLinkKeys={claude:'coordinator_link',codex:'codex_link',cursor:'cursor_link',antigravity:'antigravity_link'};
-  function coordinatorLink(agent){return view?.[coordinatorLinkKeys[agent]];}
+  function coordinatorLink(agent,snapshot=view){return snapshot?.[coordinatorLinkKeys[agent]];}
   function coordinatorAgentOn(agent){
     const link=coordinatorLink(agent);
     return link?.state==='connected';
   }
-  function coordinatorAgentRow(agent,link){
+  function coordinatorAgentRow(agent,link,projectName){
     const title=agent==='antigravity'?antigravityName:names[agent];
     const row=el('div',undefined,'am-card am-agent-card am-coord-row');
     row.dataset.provider=agent;
@@ -3325,11 +3326,11 @@
     text.append(name,status);
     head.append(text);
     row.append(head);
-    const connect=[tr('Установить'),()=>connectCoordinator(agent)];
-    const remove=[tr('Удалить'),()=>askRemoveCoordinator(agent)];
+    const connect=[tr('Установить'),()=>connectCoordinator(agent,projectName)];
+    const remove=[tr('Удалить'),()=>askRemoveCoordinator(agent,projectName)];
     let action=connect,extraAction=null;
-    const failure=linkFailure?.project===view.project&&linkFailure?.agent===agent?linkFailure:null;
-    if(linkBusy===agent){
+    const failure=linkFailure?.project===projectName&&linkFailure?.agent===agent?linkFailure:null;
+    if(linkBusy===agent&&linkBusyProject===projectName){
       row.setAttribute('aria-busy','true');
       status.textContent=linkRemoving?tr('Удаляем…'):tr('Устанавливаем…');
       action=null;
@@ -3363,6 +3364,7 @@
       for(const [label,run] of [extraAction,action].filter(Boolean)){
         const button=el('button',label);
         button.type='button';
+        button.disabled=!!linkBusy;
         button.addEventListener('click',run);
         controls.append(button);
       }
@@ -3449,7 +3451,7 @@
         (!Array.isArray(p.ready?.projects)||p.ready.projects.includes(name)))].filter(p=>p.agents?.some(a=>!a.paused));
   }
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
-  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable'];
+  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','hydrogen','carbon','neon'];
   const effortLevels=['','minimal','low','medium','high','xhigh','max','ultra'];
   const modelCollator=new Intl.Collator('en',{numeric:true});
   function orderedModels(ids){
@@ -3682,7 +3684,7 @@
     const status=$('task-draft-path-status'),insertButton=$('task-draft-insert-path'),showPath=$('task-draft-show-path');
     const draftComputer=$('task-draft-computer');
     const folderPicker=$('task-draft-folder');
-    folderPicker.prepend(svgIcon(folderIconPaths));
+    folderPicker.prepend(svgIcon(closedProjectFolder));
     const pickers=[['file',$('task-draft-file')],['folder',folderPicker]];
     const isOpen=()=>menu.matches(':popover-open');
     let target,busy=false;
@@ -5887,7 +5889,9 @@
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
     const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer]);if(signature===feedSignature)return;
-    const raw=feed.items||[],items=visibleFeedItems(raw).filter(item=>!recallInProgress(item));
+    const raw=feed.items||[];
+    const queuedNotes=raw.filter(item=>inAnswerQueue(item)&&!recallInProgress(item));
+    const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item));
     const openOwnerQuestion=t.state==='waiting_owner'
       ?items.findLast(it=>it.kind==='question'&&it.verified&&it.audience==='owner'):null;
     const workHistory=completedChatWork(items,t);
@@ -6032,63 +6036,21 @@
       avatar.append(providerIcon(provider));
       return avatar;
     };
-    const appendDelivery=(group,delivery,actions,note,showSendNow)=>{
-      const [caption,style,alignEnd]=delivery||['',''];
+    const appendDelivery=(group,delivery,actions)=>{
+      const [caption,style,alignEnd]=delivery;
       const footer=el('div',undefined,'am-message-delivery-footer');
-      let remove;
-      if(note&&online){
-        remove=el('button',undefined,'am-icon-btn am-close-x');remove.type='button';
-        const title=tr('Вернуть в поле ввода');
-        remove.title=title;remove.setAttribute('aria-label',title);
-        remove.dataset.recallNote=note.note_id;
-        remove.disabled=hasRecallPreview(t.id);
-        if(recallingNotes.get(note.note_id)?.waiting)remove.style.visibility='hidden';
-        remove.append(svgIcon(closeIconPaths));
-        remove.addEventListener('click',()=>{
-          remove.style.visibility='hidden';
-          recallQueuedNote(t.id,note);
-        });
-      }
-      if(showSendNow||alignEnd)footer.classList.add('am-message-queue-actions');
-      if(showSendNow){
-        const send=el('button',tr('Отправить сейчас'),'am-message-steer');
-        send.type='button';
-        send.disabled=remove.disabled=hasRecallPreview(t.id)||steeringNotes.has(note.note_id);
-        send.addEventListener('click',async()=>{
-          if(steeringNotes.has(note.note_id))return;
-          steeringNotes.add(note.note_id);
-          send.disabled=remove.disabled=true;
-          try{await postAPI('/api/task-note-steer',{task:t.id,note:note.note_id});}
-          catch(error){
-            if(error.state!=='unconfirmed')steeringNotes.delete(note.note_id);
-            if(selectedTask===t.id)$('answer-status').textContent=statusCaption(error.message);
-          }
-          if(selectedTask===t.id){
-            await loadFeed(true);
-            if(!steeringNotes.has(note.note_id)&&send.isConnected)send.disabled=remove.disabled=false;
-          }
-        });
-        actions.append(remove);
-        footer.append(actions,send);
-      }else{
-        const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
-        if(caption)label.title=caption;
-        if(remove){
-          label.append(remove);
-          if(caption)label.append(el('span',caption));
-        }else label.textContent=caption;
-        if(actions&&alignEnd)footer.append(actions);
-        footer.append(label);
-        if(actions&&!alignEnd)footer.append(actions);
-      }
+      if(alignEnd)footer.classList.add('am-message-queue-actions');
+      const label=el('span',caption,'am-chat-status am-message-delivery '+style);
+      if(caption)label.title=caption;
+      if(actions&&alignEnd)footer.append(actions);
+      footer.append(label);
+      if(actions&&!alignEnd)footer.append(actions);
       group.classList.add('am-message-with-delivery');
       group.append(footer);
     };
-    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note,awaitingDelivery=false)=>{
-      const showSendNow=Boolean(online&&note?.steerable_note);
-      const hasFooter=showSendNow||delivery||note&&online;
-      if(awaitingDelivery&&!hasFooter)return;
-      const showTime=!awaitingDelivery&&!showSendNow;
+    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,awaitingDelivery=false)=>{
+      if(awaitingDelivery&&!delivery)return;
+      const showTime=!awaitingDelivery;
       let time;
       if(showTime){
         time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
@@ -6127,11 +6089,11 @@
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(hasFooter)appendDelivery(group,delivery,actions,note,showSendNow);
+        if(delivery)appendDelivery(group,delivery,actions);
         else group.append(actions);
       }else{
         (meta||group).append(time);
-        if(hasFooter)appendDelivery(group,delivery,null,note,false);
+        if(delivery)appendDelivery(group,delivery,null);
       }
     };
     const reportFiles=taskFileSource(t);
@@ -6170,8 +6132,7 @@
       const ownerNote=it.kind==='note'&&it.author==='owner';
       const awaitingDelivery=ownerNote&&['pending','queued_remote','steer_requested','steer_inflight',
         'steer_deferred','steer_unknown','deleting','delete_refused','delete_unknown','undelivered'].includes(it.state);
-      const recallable=ownerNote&&it.deletable_note&&it.note_id?it:undefined;
-      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,recallable,awaitingDelivery);
+      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,awaitingDelivery);
       out.push(g);
     };
     const workerGroup=at=>{
@@ -6265,11 +6226,9 @@
         outgoingMessage(it);continue;
       }
       if(it.kind==='note'){
-        if(it.note_id&&!['pending','queued_remote'].includes(it.state))steeringNotes.delete(it.note_id);
-        const queued=it.deletable_note&&it.note_id&&online?[tr('В очереди'),'am-status-wait']:null;
         const delivery={
-          pending:queued,
-          queued_remote:queued,
+          pending:null,
+          queued_remote:null,
           steer_requested:[tr('Отправляем…'),'am-status-wait',true],
           steer_inflight:[tr('Отправляем…'),'am-status-wait',true],
           steer_deferred:[tr('В очереди'),'am-status-wait'],
@@ -6442,7 +6401,7 @@
     if(taskSidebarPreview){
       const name=t.project||project;
       const computer=taskComputer(t);
-      showComposerRoute($('answer-project'),folderIconPaths,projectTitle(name),t.folder||projectTitle(name));
+      showComposerRoute($('answer-project'),openProjectFolder,projectTitle(name),t.folder||projectTitle(name));
       showComposerRoute($('answer-computer'),serverIconPaths,computerName(computer)||t.remote?.name||computer);
       renderComposerTokens(t,displayModel,!compose.hidden);
       $('answer-context').hidden=false;
@@ -6455,6 +6414,7 @@
       compose.dataset.task=t.id;box.value='';updateComposerAttachments(box,[]);$('answer-status').textContent='';
     }
     renderStopControls(t);
+    renderAnswerQueue(t,queuedNotes);
     sizeAnswer();
     const cachedTop=recentTaskFeeds.get(t.id)?.top??null;
     recentTaskFeeds.delete(t.id);
@@ -6704,7 +6664,9 @@
       (!taskSidebarPreview||settingsNeedStop(task)||!hasText&&!dictation&&!answering);
     stop.hidden=!showStop;
     send.hidden=!canDraftTaskMessage(task)||(taskSidebarPreview&&!hasText&&!dictation&&!answering);
-    send.title=box.title||tr('Отправить сообщение');
+    const label=task?.state==='running'&&!task.owner_question?tr('В очередь'):tr('Отправить сообщение');
+    send.title=box.title||label;
+    send.setAttribute('aria-label',label);
     send.disabled=answering||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
       (dictation?dictation==='queued':!hasText);
   }
@@ -6717,7 +6679,102 @@
   function taskDraftMessage(input){
     return composerMessage(input)||replyContent(input).text;
   }
-  const steeringNotes=new Set();
+  const queueActions=new Map();
+  let queueFlight,queueRenderSignature='';
+  function inAnswerQueue(note){
+    return note.kind==='note'&&note.author==='owner'&&note.note_id&&
+      ['pending','queued_remote','steer_requested','steer_inflight',
+       'steer_deferred','deleting'].includes(note.state);
+  }
+  async function actOnQueuedNote(task,note,steer){
+    const id=note.note_id;
+    if(queueActions.has(id))return;
+    queueActions.set(id,task);
+    feedSignature='';renderThread();
+    try{
+      await postAPI(steer?'/api/task-note-steer':'/api/task-note-delete',{task,note:steer?id:note.deletable_note});
+    }catch(error){
+      if(error.state!=='unconfirmed')queueActions.delete(id);
+      if(selectedTask===task)$('answer-status').textContent=statusCaption(error.message);
+    }
+    if(selectedTask===task){
+      await loadFeed(true);
+      feedSignature='';renderThread();
+    }
+  }
+  function renderAnswerQueue(task,notes){
+    const panel=$('answer-queue'),list=panel.querySelector('ol');
+    for(const [id,owner] of queueActions){
+      if(owner===task.id&&!notes.some(note=>note.note_id===id&&note.deletable_note))queueActions.delete(id);
+    }
+    const signature=JSON.stringify([task.id,notes,online,document.documentElement.lang,hasRecallPreview(task.id),[...queueActions.keys()]]);
+    if(signature===queueRenderSignature)return;
+    queueRenderSignature=signature;
+    if(panel.dataset.task!==task.id){
+      panel.dataset.task=task.id;
+      panel.open=true;
+      queueFlight=queueFlight?.task===task.id?queueFlight:null;
+    }
+    panel.querySelector('[data-queue-label]').textContent=tr('В очереди');
+    panel.querySelector('[data-queue-count]').textContent=notes.length;
+    panel.querySelector('[data-queue-caption]').textContent=tr('уйдут после текущего хода');
+    list.setAttribute('aria-label',tr('В очереди'));
+    const active=document.activeElement?.dataset.queueAction;
+    const old=new Set([...list.children].map(row=>row.dataset.note));
+    panel.hidden=!notes.length;
+    list.replaceChildren(...notes.map(note=>{
+      const row=el('li',undefined,'am-answer-queue-row');
+      row.dataset.note=note.note_id;
+      const files=note.attachments?.length?note.attachments:note.note_files||[];
+      const summary=sentMessageText({...note,attachments:files})||files.map(file=>file.path).join(', ');
+      const text=el('span',summary,'am-answer-queue-text');
+      text.title=summary;
+      row.append(text);
+      const status={
+        steer_requested:tr('Отправляем…'),steer_inflight:tr('Отправляем…'),
+        deleting:tr('Отзываем…'),
+      }[note.state];
+      if(status)row.append(el('span',status,'am-small am-muted'));
+      if(note.deletable_note){
+        const actions=el('div',undefined,'am-answer-queue-actions');
+        const action=(label,paths,run)=>{
+          const button=iconButton(label,paths,false,run);
+          button.classList.add('am-quiet-button');
+          button.dataset.queueAction=note.note_id+label;
+          button.disabled=!online||hasRecallPreview(task.id)||queueActions.has(note.note_id);
+          actions.append(button);
+        };
+        if(note.steerable_note)action(tr('Отправить сейчас'),['M4 12h15m-6-6 6 6-6 6'],()=>actOnQueuedNote(task.id,note,true));
+        action(tr('Вернуть в поле ввода'),['M5 15v4h4L20 8l-4-4L5 15m8-8 4 4'],()=>recallQueuedNote(task.id,note));
+        action(tr('Удалить'),['M4 7h16m-9-3h2m-6 3v13h10V7m-7 3v7m4-7v7'],()=>actOnQueuedNote(task.id,note,false));
+        row.append(actions);
+      }
+      return row;
+    }));
+    if(active)[...list.querySelectorAll('[data-queue-action]')].find(button=>button.dataset.queueAction===active)?.focus({preventScroll:true});
+    if(!queueFlight||!streamMotion())return;
+    const row=notes.find(note=>!old.has(note.note_id)&&note.text===queueFlight.text);
+    if(!row)return;
+    const {from}=queueFlight;
+    queueFlight=null;
+    const target=[...list.children].find(item=>item.dataset.note===row.note_id);
+    if(!panel.open){
+      panel.querySelector('summary').animate([{opacity:.55},{opacity:1}],{duration:240});
+      return;
+    }
+    list.scrollTop=list.scrollHeight;
+    const text=target.firstElementChild,to=text.getBoundingClientRect();
+    const flight=el('span',text.textContent,'am-answer-queue-flight');
+    flight.setAttribute('aria-hidden','true');
+    Object.assign(flight.style,{left:to.x+'px',top:to.y+'px',width:to.width+'px'});
+    root.append(flight);
+    const motion={duration:360,easing:'cubic-bezier(.25,.65,.2,1)'};
+    text.animate([{opacity:0},{opacity:0,offset:.85},{opacity:1}],motion);
+    flight.animate([
+      {transform:'translate('+(from.x-to.x+8)+'px,'+(from.y-to.y+6)+'px)',opacity:.8},
+      {transform:'none',opacity:1},
+    ],motion).finished.then(()=>flight.remove(),()=>flight.remove());
+  }
   const recallStorageKey='messenger-recalling-notes';
   function readRecallingNotes(){
     try{
@@ -6823,12 +6880,7 @@
     }
     if(changed){
       saveRecallingNotes();renderAnswerAction();
-      for(const control of $('thread').querySelectorAll('[data-recall-note]')){
-        const disabled=hasRecallPreview(task)||steeringNotes.has(control.dataset.recallNote);
-        control.disabled=disabled;
-        const send=control.closest('.am-message-delivery-footer')?.querySelector('.am-message-steer');
-        if(send)send.disabled=disabled;
-      }
+      renderAnswerQueue(feed.task,notes.filter(item=>inAnswerQueue(item)&&!recallInProgress(item)));
     }
   }
   let attachedReplyAttempt;
@@ -6856,6 +6908,9 @@
     answering=task.id;
     renderAnswerAction();
     composerDictation?.sync();
+    const flight=task.state==='running'&&!question&&streamMotion()
+      ?{task:task.id,text,from:box.getBoundingClientRect()}:null;
+    if(flight)queueFlight=flight;
     try{
       await postAPI(question?'/api/task-answer':'/api/task-note',payload);
       if(settings)continuationSettings.delete(task.id);
@@ -6865,6 +6920,7 @@
       await refresh();
     }
     catch(error){
+      if(flight===queueFlight)queueFlight=null;
       if(selectedTask===task.id)$('answer-status').textContent='';
       const message=attachments.length?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');
       showError({message,command:error.command,hint:error.hint});
@@ -6886,7 +6942,6 @@
     return icon;
   }
   const closeIconPaths=['M6 6l12 12M18 6L6 18'];
-  const folderIconPaths=['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z'];
   function svgIcon(paths,circle){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
     if(circle){const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx','12');c.setAttribute('cy','12');c.setAttribute('r','3');svg.append(c);}
@@ -7071,7 +7126,7 @@
       live.dataset.localGroups='';
     }
     roster.firstElementChild.textContent=tr('Доступные агенты');
-    for(const provider of ['claude','codex','cursor']){
+    for(const provider of Object.keys(names)){
       const a=(view?.agents||[]).find(x=>x.agent===provider);
       const found=discovery.find(d=>d.provider===provider);
       const {cli,environment}=agentPaths(provider);
@@ -7541,10 +7596,10 @@
   let discovering=false;
   async function loadDiscovery(){
     if(discovering)return;discovering=true;
-    const previous=new Map(['claude','codex','cursor'].map(provider=>[provider,JSON.stringify(agentPaths(provider))]));
+    const previous=new Map(Object.keys(names).map(provider=>[provider,JSON.stringify(agentPaths(provider))]));
     try{
       const d=await api('/api/discovery',8000);discovery=d.agents||[];discoveryLoaded=true;
-      for(const provider of ['claude','codex','cursor']){
+      for(const provider of Object.keys(names)){
         const selection=agentPaths(provider);
         if(autoChecked&&selection.cli&&previous.get(provider)!==JSON.stringify(selection)){
           agentChecks.delete(provider);checkCard(provider,true);
@@ -7556,6 +7611,11 @@
   function show(next){
     if(next!=='tasks')sharedChat?.pending?.abort();
     if(next!=='tasks'||tab==='voice')composerDictation?.cancel();
+    if(tab==='project'&&next!==tab){
+      $('project-page-name').blur();
+      flushProjectRules();
+    }
+    if(next==='tasks'&&tab!=='tasks')resetProjectSettings();
     tab=next;root.querySelectorAll('[data-screen]').forEach(n=>n.hidden=n.dataset.screen!==tab&&!(taskSidebarPreview&&n.dataset.screen==='tasks'));renderToasts();
     composerDictation?.sync();
     syncTaskPanes();
@@ -7570,7 +7630,7 @@
       }else if(!dialog.open)dialog.showModal();
     }
     renderNotices();
-    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проект'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
     if(tab==='tasks'&&combinedTasks()){renderTaskList();loadProjectActivity();}
@@ -7586,7 +7646,7 @@
   let statsSort=recall('messenger-stats-sort');
   if(!statsOrders.includes(statsSort))statsSort='recent';
   // T-201: one agent and one of its models; the model is not remembered.
-  let statsAgent=['claude','codex','cursor'].includes(recall('messenger-stats-agent'))?recall('messenger-stats-agent'):'',statsModel='';
+  let statsAgent=Object.hasOwn(names,recall('messenger-stats-agent'))?recall('messenger-stats-agent'):'',statsModel='';
   const periodWords={day:tr('сегодня'),week:tr('за 7 дней'),month:tr('за 30 дней')};
   function tasksWord(n){const a=n%10,b=n%100;if(amLang==='en')return n+(n===1?' task':' tasks');return n+' '+(a===1&&b!==11?'задача':a>=2&&a<=4&&(b<12||b>14)?'задачи':'задач');}
   function tokensWord(n){const a=n%10,b=n%100;if(amLang==='en')return n===1?'token':'tokens';return a===1&&b!==11?'токен':a>=2&&a<=4&&(b<12||b>14)?'токена':'токенов';}
@@ -8157,6 +8217,43 @@
   // failed or unanswered save is shown and not repeated; a good one shows
   // nothing (T-064).
   let projectPageFor='',projectSaving=Promise.resolve(),rulesTimer=0;
+  let settingsProject='',settingsSnapshot=null,settingsProjectError='',settingsProjectRead=0;
+  function resetProjectSettings(){
+    settingsProject='';settingsSnapshot=null;settingsProjectError='';settingsProjectRead++;
+  }
+  function projectSettingsView(){
+    const name=settingsProject||project;
+    if(!name)return null;
+    return view?.project===name?view:settingsSnapshot?.project===name?settingsSnapshot:null;
+  }
+  async function readProjectSettings(name){
+    const request=++settingsProjectRead;
+    settingsProjectError='';
+    renderProjectPage();
+    try{
+      const snapshot=await api('/api/window?'+new URLSearchParams({project:name}));
+      if(request!==settingsProjectRead)return;
+      if(snapshot.project!==name)throw Error(tr('Не удалось открыть настройки проекта.'));
+      settingsSnapshot=snapshot;
+    }catch(error){
+      if(request!==settingsProjectRead)return;
+      settingsProjectError=error.message||tr('Не удалось открыть настройки проекта.');
+    }
+    renderProjectPage();
+  }
+  async function refreshProjectSettings(name){
+    if(settingsProject===name&&view?.project!==name)await readProjectSettings(name);
+    viewSignature='';await refresh();renderProjectPage();
+  }
+  function selectSettingsProject(name){
+    if(!view?.projects.some(project=>project.name===name))return;
+    $('project-page-name').blur();
+    flushProjectRules();
+    resetProjectSettings();
+    settingsProject=name;
+    renderProjectPage();
+    if(!projectSettingsView())readProjectSettings(name);
+  }
   // One row of a step list: a mark (✓, ✕, a number or a ring), a title with
   // an optional «?» tip, a subtitle and an optional button.
   function stepRow(mark,title,sub,action,tip){
@@ -8176,45 +8273,61 @@
     return row;
   }
   function renderProjectPage(){
-    const name=view?.project===project?project:'';
-    $('project-none').hidden=!!name;$('project-page').hidden=!name;
+    const projects=view?.projects||[];
+    if(settingsProject&&view&&!projects.some(p=>p.name===settingsProject))resetProjectSettings();
+    const settings=projectSettingsView(),name=settings?.project||'';
+    const selection=settingsProject||project;
+    const options=projects.map(p=>[p.name,p.title||p.name]);
+    projectOptions($('project-settings-select'),options,selection,options.length===0);
+    syncSelects();
+    const status=$('project-settings-load');
+    status.hidden=!selection||!!name&&!settingsProjectError;
+    status.textContent=settingsProjectError||(name?'':tr('Загружаем настройки проекта…'));
+    $('project-settings-retry').hidden=!settingsProjectError;
+    $('project-none').hidden=!!selection;
+    $('project-page-fields').hidden=!name;
+    $('project-page').hidden=!name;
+    const title=$('project-page-name');
+    if(!name||projectPageFor!==name||document.activeElement!==title){
+      title.value=settings?.project_title||projects.find(p=>p.name===selection)?.title||selection||'';
+    }
+    title.disabled=!name;
     if(!name){projectPageFor='';return;}
-    if(projectPageFor!==name){$('project-page-status').textContent='';$('project-rules-status').textContent='';clearTimeout(rulesTimer);}
-    const fresh=projectPageFor!==name;projectPageFor=name;
-    if(fresh||document.activeElement!==$('project-page-name'))$('project-page-name').value=view.project_title||name;
-    // Other computers and the coordinator chat know the project by the name it
-    // was created with; a rename shows it so the owner can match them (T-065).
-    // Tasks reach another computer's project only by this exact name.
-    const renamed=!!view.project_title&&view.project_title!==name;$('project-page-key').hidden=false;
-    $('project-page-key').textContent=(renamed?tr('Для других компьютеров и координатора проект по-прежнему называется «')+name+'». ':'')+tr('На других компьютерах сети у проекта должно быть точно такое же название «')+name+tr('»: задачу принимает проект с тем же названием.');
-    if(fresh||document.activeElement!==$('project-page-folder'))$('project-page-folder').value=view.folder||'';
-    if(fresh||(document.activeElement!==$('project-page-rules')&&!rulesTimer))$('project-page-rules').value=view.worker_rules||'';
+    const fresh=projectPageFor!==name;
+    if(fresh){$('project-page-status').textContent='';$('project-rules-status').textContent='';clearTimeout(rulesTimer);rulesTimer=0;}
+    projectPageFor=name;
+    $('project-page-key').hidden=false;
+    $('project-page-key').textContent=tr('На всех компьютерах используйте имя проекта «{project}», чтобы передавать задачи по сети.').replace('{project}',()=>name);
+    if(fresh||document.activeElement!==$('project-page-folder'))$('project-page-folder').value=settings.folder||'';
+    if(fresh||(document.activeElement!==$('project-page-rules')&&!rulesTimer))$('project-page-rules').value=settings.worker_rules||'';
     renderCoordinatorRow();
   }
   function saveProjectField(field){
-    const name=view?.project;if(!name||name!==project)return;
+    const settings=projectSettingsView();if(!settings)return;
+    const name=settings.project;
+    const inputId={title:'project-page-name',folder:'project-page-folder',rules:'project-page-rules'}[field];
+    const input=$(inputId).value.trim();
     const status=$(field==='rules'?'project-rules-status':'project-page-status');
     projectSaving=projectSaving.then(async()=>{
-      if(view?.project!==name||project!==name)return;
+      const shown=()=>projectSettingsView()?.project===name;
+      const current=shown()?projectSettingsView():settings;
+      const previous={title:current.project_title||name,folder:current.folder||'',rules:current.worker_rules||''}[field];
+      if(!input&&field!=='rules'){
+        if(shown())status.textContent=field==='title'?tr('Укажите название.'):tr('Укажите папку.');
+        return;
+      }
+      if(input===previous)return;
       try{
-        if(field==='title'){
-          const title=$('project-page-name').value.trim();
-          if(!title){status.textContent=tr('Укажите название.');return;}
-          if(title===(view.project_title||name))return;
-          status.textContent='';await postAPI('/api/project-title',{name,title});
-        }else if(field==='folder'){
-          const folder=$('project-page-folder').value.trim();
-          if(!folder){status.textContent=tr('Укажите папку.');return;}
-          if(folder===(view.folder||''))return;
-          status.textContent='';await postAPI('/api/project-folder',{name,folder});
-        }else{
-          const rules=$('project-page-rules').value.trim();
-          if(rules===(view.worker_rules||''))return;
-          status.textContent='';await postAPI('/api/project-rules',{name,rules});
-        }
-        viewSignature='';await refresh();
-      }catch(error){status.textContent=error.message;}
+        if(shown())status.textContent='';
+        await postAPI('/api/project-'+field,{name,[field]:input});
+        await refreshProjectSettings(name);
+      }catch(error){if(shown())status.textContent=error.message;}
     });
+  }
+  function flushProjectRules(){
+    if(!rulesTimer)return;
+    clearTimeout(rulesTimer);rulesTimer=0;
+    saveProjectField('rules');
   }
   // Removing a project asks in a popup first. Its tasks stay in the database;
   // creating the project again brings them back.
@@ -8226,6 +8339,7 @@
         setProject('');remember('messenger-project','');selectedTask='';selectedShared=null;feed=null;feedSignature='';projectPageFor='';
       }
       if(sidebarProject===name)sidebarProject='';
+      if(settingsProject===name)resetProjectSettings();
       viewSignature='';await refresh();
     });
   }
@@ -8290,10 +8404,10 @@
   });
 
   let setupProvider='',setupProfileChanged=false;
-  const preferredTaskModels={codex:'gpt-6.2-sol[effort=medium]',claude:'claude-sonnet-5-5[effort=medium]',cursor:'cursor-grok-4.6-medium'};
+  const preferredTaskModels={codex:'gpt-6.2-sol[effort=medium]',claude:'claude-sonnet-5-5[effort=medium]',cursor:'cursor-grok-4.6-medium',antigravity:'gemini-4-neon-medium'};
   // Starting lists, the same as the store's (T-061, T-098); shown for an
   // agent whose list is still empty and saved with the dialog.
-  const defaultModels={claude:['claude-haiku-5-5[effort=low]','claude-sonnet-5-5[effort=medium]','claude-opus-5-5[effort=medium]','claude-fable-5-2[effort=high]'],codex:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=low]','gpt-6.2-sol[effort=medium]','gpt-6.2-sol[effort=high]','gpt-6.2-astra[effort=medium]','gpt-6.2-astra[effort=high]'],cursor:['composer-2.5','cursor-grok-4.6-medium','grok-4.7-medium','grok-4.7-high']};
+  const defaultModels={claude:['claude-haiku-5-5[effort=low]','claude-sonnet-5-5[effort=medium]','claude-opus-5-5[effort=medium]','claude-fable-5-2[effort=high]'],codex:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=low]','gpt-6.2-sol[effort=medium]','gpt-6.2-sol[effort=high]','gpt-6.2-astra[effort=medium]','gpt-6.2-astra[effort=high]'],cursor:['composer-2.5','cursor-grok-4.6-medium','grok-4.7-medium','grok-4.7-high'],antigravity:['gemini-4-hydrogen-medium','gemini-4-carbon-medium','gemini-4-neon-medium','gemini-4-neon-high']};
   function configuredModels(provider){
     const agent=(view?.agents||[]).find(a=>a.agent===provider);
     return view?.coordinator_models?.[provider]??(agent?agent.models||[]:defaultModels[provider]||[]);
@@ -8331,6 +8445,7 @@
     const {cli,environment}=agentPaths(provider);
     $('agent-setup-title').textContent=tr('Настройки: ')+agentCLIName(provider);
     $('agent-setup-note').hidden=provider!=='cursor';
+    for(const id of ['agent-profile','agent-profile-managed'])$(id).closest('.am-setting-row').hidden=provider==='antigravity';
     $('agent-profile-description').textContent=provider==='cursor'
       ?tr('Новые задачи Kotel получат отдельную историю. Вход в Grok Build остаётся общим.')
       :tr('Для новых задач Kotel будет использоваться отдельная история. После создания войдите в аккаунт в новом профиле.');
@@ -8378,7 +8493,7 @@
   // show the version and login without a click.
   function autoCheck(){
     if(autoChecked||!view||!discoveryLoaded)return;autoChecked=true;
-    for(const provider of ['claude','codex','cursor']){const s=agentPaths(provider);if(s.cli&&!agentChecks.has(provider))checkCard(provider,true);}
+    for(const provider of Object.keys(names)){const s=agentPaths(provider);if(s.cli&&!agentChecks.has(provider))checkCard(provider,true);}
   }
   // «Подключить» on a card: the found program and profile, then a check.
   async function connectAgent(provider){
@@ -8593,17 +8708,23 @@
   }
   async function requestPath(kind,current){return (await choosePath(kind,current)).path;}
   function pickerError(error){return error.name==='TimeoutError'?tr('Окно выбора не ответило. Вставьте путь вручную.'):error.message;}
-  async function pick(field,kind,status){
+  async function pick(field,kind,status,stillCurrent=()=>true){
     const input=$(field);$(status).textContent='';
     try{
       const path=await requestPath(kind,input.value.trim());
+      if(!stillCurrent())return;
       if(path&&path!==input.value){input.value=path;input.dispatchEvent(new Event('change'));}
       $(status).textContent='';
-    }catch(error){$(status).textContent=pickerError(error);}
+    }catch(error){if(stillCurrent())$(status).textContent=pickerError(error);}
   }
   // The Mac shell's folder picker answers here, into the field that asked.
-  let folderTarget='project-folder';
-  window.messengerFolderPicked=path=>{if(typeof path==='string'&&path){$(folderTarget).value=path;$(folderTarget).dispatchEvent(new Event('input'));}};
+  let folderTarget='project-folder',folderTargetProject='';
+  window.messengerFolderPicked=path=>{
+    if(typeof path!=='string'||!path)return;
+    if(folderTarget==='project-page-folder'&&projectSettingsView()?.project!==folderTargetProject)return;
+    $(folderTarget).value=path;
+    $(folderTarget).dispatchEvent(new Event(folderTarget==='project-page-folder'?'change':'input'));
+  };
   // The window names a build the short way, «v0.41» for 0.0.0-preview.41
   // (owner); the release tag stays as it is because updates compare it. The
   // Mac app already reports the short form (0.58).
@@ -9237,10 +9358,10 @@
     sections.setAttribute('aria-label',tr('Разделы'));
     $('settings-general').hidden=false;
     const sectionIcons=[
-      ['settings',$('settings-open').querySelector('svg').cloneNode(true)],
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
       ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
+      ['settings',$('settings-open').querySelector('svg').cloneNode(true)],
     ];
     for(const [section,icon] of sectionIcons){
       const button=root.querySelector(`.am-tabs [data-tab=${section}]`);
@@ -9248,15 +9369,15 @@
       sections.append(button);
       views.append(root.querySelector(`[data-screen=${section}]`));
     }
+    sections.querySelector('[data-tab=settings]').before(el('hr',undefined,'am-settings-nav-divider'));
     if(nativeHandlers?.composerDictation){
       const voiceTab=el('button',tr('Диктовка'),'am-tab');
       voiceTab.type='button';voiceTab.dataset.tab='voice';voiceTab.setAttribute('aria-pressed','false');
       voiceTab.prepend(svgIcon(microphonePaths));
       voiceTab.addEventListener('click',()=>show('voice'));
-      sections.querySelector('[data-tab=agents]').after(voiceTab);
+      sections.append(voiceTab);
       views.append($('voice-page'));
     }
-    let previous=sections.querySelector('[data-tab=voice]')||sections.querySelector('[data-tab=agents]');
     for(const [section,label,paths] of [
       ['speech',tr('Озвучка'),speechPaths],
       ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
@@ -9267,8 +9388,7 @@
       button.setAttribute('aria-pressed','false');
       button.prepend(svgIcon(paths));
       button.addEventListener('click',()=>show(section));
-      previous.after(button);
-      previous=button;
+      sections.append(button);
       views.append($(section+'-page'));
     }
     layout.append(sections,views);
@@ -9336,18 +9456,27 @@
   }
   $('invite-dialog').addEventListener('close',()=>{invitation=null;clearInterval(inviteTimer);});
   $('project-save').addEventListener('click',createProject);
-  $('project-page-rules').addEventListener('input',()=>{clearTimeout(rulesTimer);rulesTimer=setTimeout(()=>{rulesTimer=0;saveProjectField('rules');},800);});
-  $('project-page-rules').addEventListener('blur',()=>{if(rulesTimer){clearTimeout(rulesTimer);rulesTimer=0;saveProjectField('rules');}});
+  $('project-page-rules').addEventListener('input',()=>{clearTimeout(rulesTimer);rulesTimer=setTimeout(flushProjectRules,800);});
+  $('project-page-rules').addEventListener('blur',flushProjectRules);
   $('project-page-name').addEventListener('change',()=>saveProjectField('title'));
-  $('project-page-name').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();saveProjectField('title');}});
+  $('project-page-name').addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&!event.isComposing){event.preventDefault();event.currentTarget.blur();}
+  });
   $('project-page-folder').addEventListener('change',()=>saveProjectField('folder'));
   $('project-page-folder').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();saveProjectField('folder');}});
-  $('project-page-remove').addEventListener('click',()=>askRemoveProject());
+  $('project-settings-select').addEventListener('change',event=>selectSettingsProject(event.target.value));
+  $('project-settings-retry').addEventListener('click',()=>{if(settingsProject)readProjectSettings(settingsProject);});
+  $('project-page-remove').addEventListener('click',()=>{const name=projectSettingsView()?.project;if(name)askRemoveProject(name);});
   $('confirm-go').addEventListener('click',runConfirm);
   $('confirm-cancel').addEventListener('click',()=>$('confirm-dialog').close());
   $('access-toggle').addEventListener('click',toggleAllAccess);
   $('project-pick').addEventListener('click',()=>{folderTarget='project-folder';if(window.webkit?.messageHandlers?.folder)window.webkit.messageHandlers.folder.postMessage('pick');else pick('project-folder','folder','project-status');});
-  $('project-page-pick').addEventListener('click',()=>{folderTarget='project-page-folder';if(window.webkit?.messageHandlers?.folder)window.webkit.messageHandlers.folder.postMessage('pick');else pick('project-page-folder','folder','project-page-status');});
+  $('project-page-pick').addEventListener('click',()=>{
+    const name=projectSettingsView()?.project;if(!name)return;
+    folderTarget='project-page-folder';folderTargetProject=name;
+    if(window.webkit?.messageHandlers?.folder)window.webkit.messageHandlers.folder.postMessage('pick');
+    else pick('project-page-folder','folder','project-page-status',()=>projectSettingsView()?.project===name);
+  });
   framelessWindow();
   macTitlebar();
   $('agent-cli-find').addEventListener('click',()=>installAgent(setupProvider,'find'));
@@ -9430,11 +9559,12 @@
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
+  enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){
     enhanceSelect($('stats-computer'));
     enhanceSelect($('answer-model'),true);
     const draftContextIcons={
-      'task-draft-project':folderIconPaths,
+      'task-draft-project':closedProjectFolder,
       'task-draft-computer':serverIconPaths
     };
     for(const id of ['task-draft-project','task-draft-computer','task-draft-model']){
@@ -10139,7 +10269,7 @@
       if(target.style.getPropertyValue('--am-gutter')!==value)target.style.setProperty('--am-gutter',value);
     }
   });});
-  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports').forEach(element=>gutterObserver.observe(element));
+  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
   function saveFeedPosition(){
     const recent=recentTaskFeeds.get(feedShown);
     if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&

@@ -192,7 +192,7 @@ const (
 )
 
 // TaskProviders are the agents a task can run.
-var TaskProviders = map[string]bool{"claude": true, "codex": true, "cursor": true}
+var TaskProviders = map[string]bool{"claude": true, "codex": true, "cursor": true, "antigravity": true}
 
 var projectNamePattern = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} ._-]*$`)
 
@@ -608,6 +608,11 @@ func (s *Store) setComputerAgent(provider, cli, environment, profile string, def
 	if !TaskProviders[provider] {
 		return fmt.Errorf("%w: unsupported agent", ErrRejected)
 	}
+	if provider == "antigravity" {
+		if environment != "" || profile != "worker" {
+			return fmt.Errorf("%w: Antigravity requires its standard CLI profile", ErrRejected)
+		}
+	}
 	if profile != "worker" && profile != "messenger-only" {
 		return fmt.Errorf("%w: unknown profile", ErrRejected)
 	}
@@ -646,7 +651,7 @@ func (s *Store) setComputerAgent(provider, cli, environment, profile string, def
 		// A newly connected worker agent may run any command (owner, D-067);
 		// saving it again keeps the owner's later choice.
 		full := 0
-		if profile == "worker" {
+		if profile == "worker" && provider != "antigravity" {
 			full = 1
 		}
 		// Starting model lists, so the coordinator sees them from the start
@@ -858,7 +863,7 @@ func coordinatorSender(by string, senders []MessageSender) MessageSender {
 }
 
 func taskSender(agent, model string) (string, string) {
-	if agent != "antigravity" && !TaskProviders[agent] {
+	if !TaskProviders[agent] {
 		return "", ""
 	}
 	return agent, clip(strings.Join(strings.Fields(model), " "), 80)
@@ -1687,7 +1692,7 @@ func (s *Store) BindTaskSession(run, session string) error {
 			return fmt.Errorf("%w: a second conversation id was reported", ErrIdentity)
 		}
 		if t.SessionID == "" {
-			if (t.Provider != "codex" && t.Provider != "cursor") || r.Ordinal != 1 {
+			if (t.Provider != "codex" && t.Provider != "cursor" && t.Provider != "antigravity") || r.Ordinal != 1 {
 				return fmt.Errorf("%w: no recorded conversation to resume", ErrIdentity)
 			}
 			var other int
