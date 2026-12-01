@@ -34,6 +34,7 @@ const shots = process.env.SCREENSHOT_DIR;
       let draftStart, draftPosts = 0;
       let draftMessage = 'Первая задача';
       let archivedFeed, archivedReply, releaseOlder;
+      let archiveReads = 0;
       let archivePosts = 0;
       let deletePosts = 0, steerPosts = 0;
       let liveChunks = [], newTask, newTaskItems = [], newTaskArchiveRequests = 0, draftProjectReady = false;
@@ -122,7 +123,7 @@ const shots = process.env.SCREENSHOT_DIR;
             if(url.searchParams.has('before')){
               await new Promise(resolve=>{releaseOlder=resolve;});
               return route.fulfill({json:{task:row,history_version:'short-v1',items:[
-                {kind:'text',text:'Начало короткого архива.',at:began},
+                {kind:'text',text:'Начало короткого архива. '.repeat(240),at:began},
               ]}});
             }
             return route.fulfill({json:{task:row,history_version:'short-v1',history_before:'short-older',items:[
@@ -131,10 +132,14 @@ const shots = process.env.SCREENSHOT_DIR;
           }
           const paged = id === 'archive-1' && url.searchParams.has('history');
           if (paged && url.searchParams.has('before')) {
+            archiveReads++;
             await new Promise(resolve => { releaseOlder = resolve; });
             return route.fulfill({json:{task:row, history_version:'v1', items:[
               {kind:'task', author:'owner', text:'Начало архивной переписки.', at:began},
             ]}});
+          }
+          if (paged && url.searchParams.get('version') === 'v1') {
+            return route.fulfill({json:{task:row, history_state:'unchanged', history_version:'v1', owner_thread:true}});
           }
           return route.fulfill({json: {task: row, ...(paged ? {history_version:'v1', history_before:'older', owner_thread:true} : {}), items: [
             {kind: 'task', author: id === 'live' ? 'owner' : 'coordinator', text: id === 'live' ? 'Ты координатор проекта. Задача: ' + row.title : 'Задача: ' + row.title, at: began, sender_agent: 'codex'},
@@ -914,6 +919,15 @@ const shots = process.env.SCREENSHOT_DIR;
       const inPane=own.locator('.am-message-group').filter({hasText:'Уточнение владельца.'});
       await inPane.getByText('Уточнение владельца.').hover();
       assert.equal(await opacity(inPane.locator('.am-message-actions')),'1','hover also works in a separate chat pane');
+      await archiveThread.evaluate(node => { node.scrollTop = 0; });
+      await archive.getByRole('button', {name: /Архивный чат с другого компьютера/}).click();
+      await page.locator('[data-task-pane="archive-2"]').frameLocator('iframe')
+        .getByText('Задача: Архивный чат с другого компьютера', {exact:true}).waitFor();
+      await archive.getByRole('button', {name: /Мой архивный чат/}).click();
+      await own.getByText('Задача: Мой архивный чат', {exact:true}).waitFor();
+      await assertAtEnd(archiveThread, 'returning to an archive starts at the latest message');
+      assert.equal(await archiveThread.getByText('Начало архивной переписки.', {exact:true}).count(), 1);
+      assert.equal(archiveReads, 1, 'reopening keeps the page already read');
       const restore = own.getByRole('button', {name: 'Восстановить из архива', exact: true});
       assert.equal(await restore.count(), 0);
       assert.equal(await own.locator('#answer-text').isEnabled(), true);
@@ -947,8 +961,9 @@ const shots = process.env.SCREENSHOT_DIR;
       assert(await shortLoader.evaluate(node=>node.getBoundingClientRect().top>=node.parentElement.getBoundingClientRect().top));
       if(shots&&scheme==='dark')await short.locator('#thread').screenshot({path:path.join(shots,'archive-short-loading.png')});
       releaseOlder();
-      await short.getByText('Начало короткого архива.').waitFor();
+      await short.getByText(/^Начало короткого архива\./).waitFor();
       await shortLoader.waitFor({state:'detached'});
+      await assertAtEnd(short.locator('#thread'), 'short archive autofill leaves the latest message in view');
 
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();

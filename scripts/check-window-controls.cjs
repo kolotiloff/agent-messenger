@@ -638,7 +638,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await agentSetup.getByText('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.',{exact:true}).waitFor();
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-find').map(w=>w.body),[{provider:'codex',action:'find'},{provider:'codex',action:'find'}]);
       const managedProfile = '/fictional/data/agent-profiles/codex';
-      await agentSetup.getByRole('button',{name:'Отдельный профиль Kotel'}).click();
+      const createProfile=agentSetup.getByRole('button',{name:'Создать Отдельный профиль',exact:true});
+      const [profileTitle,profileHint,profileButton]=await Promise.all(
+        [agentSetup.locator('#agent-profile-title'),agentSetup.locator('#agent-profile-description'),createProfile]
+          .map(element=>element.boundingBox()));
+      assert(profileTitle.x<profileButton.x&&profileHint.y>=profileTitle.y+profileTitle.height);
+      assert.match(await agentSetup.locator('#agent-profile-description').textContent(),/После создания войдите в аккаунт/);
+      await createProfile.click();
       await page.waitForFunction(value=>document.querySelector('#agent-profile').value===value,managedProfile);
       await agentSetup.getByRole('button',{name:'Войти',exact:true}).click();
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-set').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});

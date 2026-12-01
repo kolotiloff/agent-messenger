@@ -1371,3 +1371,9 @@ Use the same roster header for downloadable voices. The local agent roster inclu
 Keep acceptance events in the feed data for task timing and synchronization. The transcript omits routine acknowledgments, remote acceptance waits and positive delivery receipts. Keep the queue actions, failed or unknown delivery when it requires attention, worker questions and live reasoning.
 
 An already loaded live transcript stays complete across the transition to a finished run. Reuse recently loaded local pages and their last reading position while refreshing the transcript. On wheel input at the top, start loading older pages as soon as a known boundary can be requested.
+
+## D-334 — Open local archives at the latest message (T-413, T-414)
+
+Reuse already loaded pages when reopening a local archive. Position the transcript at the latest message once the pane is visible. Automatic loading to fill a short viewport stays at the end, while manual loads preserve the reading location. This refines D-333 for archived pages.
+
+Label the managed agent profile row Separate profile and give it a Create action. Explain its effect on future tasks and the sign-in requirement under the title.

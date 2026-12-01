@@ -643,6 +643,7 @@
   // one is stopped first. Another computer's task can also go when that
   // computer is out of contact, since its last state is stale.
   const finishedStates=['done','failed','cancelled'];
+  const isArchiveTask=task=>!!task&&(task.archived||finishedStates.includes(task.state)&&!task.keep_open);
   function sharedLost(t,p){return activeStates.includes(t.state)&&!peerFresh(p)&&!sharedWorkerRunning(t);}
   function sharedWorkerRunning(t){
     if(t.state!=='running'||!t.runs_on_peer)return false;
@@ -937,7 +938,7 @@
     const created=!pane;
     if(created)pane=openTaskPane(task,name,'parked',true);
     pendingPaneSwitch={previous,pane,created};
-    if(task.archived||finishedStates.includes(task.state)&&!task.keep_open)setArchiveLoader(paneThread(previous),true);
+    if(isArchiveTask(task))setArchiveLoader(paneThread(previous),true);
     paneVisibility(pane,false);
   }
   function paneThread(pane){
@@ -4123,7 +4124,7 @@
     const task=feed?.task.id===selectedTask?selected:null;
     const shared=sameProject?sharedSelection():null;
     const pending=!sameProject||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
-    const openingArchive=pending&&(selected?.archived||finishedStates.includes(selected?.state)&&!selected?.keep_open);
+    const openingArchive=pending&&isArchiveTask(selected);
     if(!pendingPaneSwitch&&(!paneHost||openingArchive))setArchiveLoader(thread,openingArchive&&!!feedShown);
     thread.setAttribute('aria-busy',String(pending));
     $('compose').inert=pending;$('lost-bar').inert=pending;
@@ -6400,11 +6401,12 @@
     sizeAnswer();
     const cachedTop=recentTaskFeeds.get(t.id)?.top??null;
     recentTaskFeeds.delete(t.id);
-    recentTaskFeeds.set(t.id,{snapshot:feed,top:fresh?cachedTop:atBottom?null:scrollTop});
+    const initialTop=feed.history_version||isArchiveTask(t)?null:cachedTop;
+    recentTaskFeeds.set(t.id,{snapshot:feed,top:fresh?initialTop:atBottom?null:scrollTop});
     if(recentTaskFeeds.size>6)recentTaskFeeds.delete(recentTaskFeeds.keys().next().value);
     if(fresh){
       feedNeedsPosition=true;
-      feedInitialTop=cachedTop;
+      feedInitialTop=initialTop;
       layoutChatFooter(false);
       return;
     }
@@ -7262,7 +7264,7 @@
   let feedRequest=0,feedInFlight=0,localHistory=null,failedLocalHistory=null;
   function checkShortArchive(){
     const thread=$('thread');
-    if(tab!=='tasks'||draftOpen||document.hidden||!thread.clientHeight||thread.scrollHeight-thread.clientHeight>1)return;
+    if(tab!=='tasks'||draftOpen||document.hidden||!chatHasLayout()||thread.scrollHeight-thread.clientHeight>1)return;
     const chat=sharedChat;
     if(chat&&sharedChatCurrent(chat)){
       if(chat.loaded&&!chat.pending&&!chat.olderFailed&&chat.before&&finishedStates.includes(chat.task.state)){
@@ -7271,10 +7273,10 @@
       return;
     }
     if(feed?.history_before&&feed.task.id===selectedTask&&feedShown===selectedTask&&!failedLocalHistory?.(feed)){
-      void loadOlderLocalFeed();
+      void loadOlderLocalFeed(true);
     }
   }
-  async function loadOlderLocalFeed(){
+  async function loadOlderLocalFeed(fillViewport=false){
     const previous=feed;
     if(!previous?.history_before||localHistory?.matches(previous))return;
     const matches=current=>current?.task.id===previous.task.id&&
@@ -7291,9 +7293,11 @@
       if(page.history_state==='changed'||page.history_version!==previous.history_version){await loadFeed(true);return;}
       if(page.history_before===previous.history_before){failedLocalHistory=matches;return;}
       const top=thread.scrollTop,height=thread.scrollHeight;
+      const follow=fillViewport&&nearBottom(thread);
       feed={...page,items:[...page.items,...feed.items]};
       renderThread();
-      thread.scrollTop=top+thread.scrollHeight-height;
+      if(follow)followFeedEnd(thread);
+      else thread.scrollTop=top+thread.scrollHeight-height;
       advanced=true;
     }catch(error){if(matches(feed)){failedLocalHistory=matches;showError(error);}}
     finally{
@@ -8286,7 +8290,7 @@
     $('agent-setup-note').hidden=provider!=='cursor';
     $('agent-profile-description').textContent=provider==='cursor'
       ?tr('Новые задачи Kotel получат отдельную историю. Вход в Cursor остаётся общим.')
-      :tr('Новые задачи Kotel получат отдельную историю. Войдите в аккаунт в новом профиле.');
+      :tr('Для новых задач Kotel будет использоваться отдельная история. После создания войдите в аккаунт в новом профиле.');
     $('agent-cli').value=cli;$('agent-profile').value=environment;
     $('agent-models-open').disabled=!view;
     setStatus('agent-save-status','');
@@ -10102,7 +10106,7 @@
       }
     }
     const recent=recentTaskFeeds.get(feedShown);
-    if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&taskThread.clientHeight&&
+    if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&
        !localHistory&&!taskThread.querySelector(':scope > .am-archive-switch-loading')){
       recent.top=nearBottom(taskThread)?null:taskThread.scrollTop;
     }
@@ -10158,14 +10162,17 @@
   setInterval(pollSharedChat,1000);
   $('to-bottom').addEventListener('click',()=>{const t=$('thread');t.scrollTo({top:t.scrollHeight,behavior:'smooth'});});
   // A prefetched transcript may first render in a hidden pane with no layout.
+  function chatHasLayout(){
+    return taskThread.clientHeight>0&&(!paneHost||window.frameElement?.getClientRects().length>0);
+  }
   function layoutChatFooter(follow){
     const height=chatFooter.getBoundingClientRect().height+'px';
     if(chatBody.style.getPropertyValue('--am-footer-height')!==height)chatBody.style.setProperty('--am-footer-height',height);
-    if(taskThread.clientHeight&&feedNeedsPosition){
+    if(chatHasLayout()&&feedNeedsPosition){
       feedNeedsPosition=false;
       if(feedInitialTop==null)followFeedEnd(taskThread);
       else taskThread.scrollTop=feedInitialTop;
-    }else if(taskThread.clientHeight&&follow)followFeedEnd(taskThread);
+    }else if(chatHasLayout()&&follow)followFeedEnd(taskThread);
     toBottomState();
   }
   function positionSharedEnd(chat){
@@ -10508,7 +10515,16 @@
   if(paneHost){
     window.messengerPositionNewFeed=()=>{
       if(sharedChat?.followEnd&&sharedChatCurrent(sharedChat))positionSharedEnd(sharedChat);
-      else if(feedNeedsPosition)layoutChatFooter(false);
+      else{
+        if(!feedNeedsPosition&&feedShown&&feedShown===selectedTask&&!draftOpen){
+          // A hidden iframe can lose its scroll offset. Reapply the position
+          // from the conversation, rather than measuring the hidden frame.
+          feedNeedsPosition=true;
+          const archive=feed?.history_version||isArchiveTask(selectedTaskRow());
+          feedInitialTop=archive?null:recentTaskFeeds.get(feedShown)?.top??null;
+        }
+        if(feedNeedsPosition)layoutChatFooter(false);
+      }
       requestAnimationFrame(checkShortArchive);
     };
     window.messengerPaneServerChanged=()=>{if(embeddedChatVisible&&selectedTaskRow())answerControls();};
