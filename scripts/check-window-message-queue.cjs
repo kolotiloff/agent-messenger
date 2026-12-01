@@ -109,6 +109,11 @@ async function review(browser, colorScheme, output) {
     const third = 'Сохрани короткое видео для команды.';
     await history.getByText('Собрал основные настройки.',{exact:false}).waitFor();
     assert.equal(await queue.isVisible(),false);
+    const fieldStyle = () => page.locator('#compose .am-compose-field').evaluate(field=>{
+      const style=getComputedStyle(field);
+      return [style.borderTopWidth,style.borderRadius,style.backgroundColor,style.boxShadow];
+    });
+    const emptyFieldStyle = await fieldStyle();
     await input.fill(first);
     await pause(650);
     await send.click();
@@ -131,10 +136,21 @@ async function review(browser, colorScheme, output) {
       ['0px','0px','0px'],'queued messages share an uninterrupted panel');
     const heights=await rows.locator('.am-answer-queue-text').evaluateAll(items=>items.map(item=>item.getBoundingClientRect().height));
     assert.equal(heights[1],2*heights[0],'a long message wraps to two visible lines');
-    assert.deepEqual(await queue.evaluate(panel=>[
-      getComputedStyle(panel).borderBottomWidth,
-      panel.nextElementSibling.getBoundingClientRect().top-panel.getBoundingClientRect().bottom,
-    ]),['1px',0],'a single divider joins the queue and input');
+    const panels = await queue.evaluate(panel=>{
+      const field=panel.nextElementSibling;
+      const queueBox=panel.getBoundingClientRect(),fieldBox=field.getBoundingClientRect();
+      const style=getComputedStyle(panel);
+      return {
+        gap:fieldBox.top-queueBox.bottom, margin:parseFloat(style.marginBlockEnd),
+        border:style.borderBottomWidth, radius:style.borderRadius,
+        aligned:queueBox.left===fieldBox.left&&queueBox.right===fieldBox.right,
+      };
+    });
+    assert(panels.gap>0&&panels.gap===panels.margin,'the queue and input have a visible gap');
+    assert.equal(panels.border,'1px','the queue has its own bottom edge');
+    assert.equal(panels.radius,emptyFieldStyle[1],'both panels use the standard radius');
+    assert(panels.aligned,'the two panels align horizontally');
+    assert.deepEqual(await fieldStyle(),emptyFieldStyle,'the composer keeps its own surface');
     const draft = 'Добавь подсказку к переключателю субтитров.';
     await input.fill(draft);
     await pause(750);

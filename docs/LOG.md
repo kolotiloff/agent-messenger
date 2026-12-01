@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-417 — Give the message queue its own panel
+
+Codex moved the queue into a separate panel above the reply field after owner feedback. The standard reply surface keeps its own border and radius. The queue panel aligns to it and uses one control gap. Chromium and WebKit verified both themes, the visible gap and the unchanged field geometry.
+
 ## 2026-12-01 — T-417 — Show queued messages above the reply field
 
 Codex moved queued owner notes into a collapsible section of the reply composer. There are no separators between messages. A single rule separates the list from the existing arrow and input. The window reuses recall, deletion and eligible send-now operations. Chromium and WebKit fixtures verified the queue in both themes. A fictional conversation was recorded for review. Installed-client acceptance remains open.

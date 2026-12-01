@@ -1414,6 +1414,6 @@ The MCP roster offers Remove for the current project’s installed or outdated r
 
 ## D-340 — Show queued owner messages in the reply composer
 
-The owner approved an inline queue with no rules between the message rows. Place it above the reply field, with a thin rule at the field edge and the existing send arrow. During the wait, show the owner's own queued notes in the composer. On handoff to the worker, display the note in the existing transcript order. Preserve explicit outcomes when send-now or recall is unconfirmed. Keep the existing executor and peer delivery protocol. A paired note may be shown in the transcript until the executor confirms that it is queued. Legacy peers may supply no such confirmation.
+Place the queue in a separate panel above the reply composer, with one control gap between the surfaces. The message rows have no separators. Keep the existing send arrow. During the wait, show the owner's own queued notes in the panel. On handoff to the worker, display the note in the existing transcript order. Preserve explicit outcomes when send-now or recall is unconfirmed. Keep the existing executor and peer delivery protocol. A paired note may be shown in the transcript until the executor confirms that it is queued. Legacy peers may supply no such confirmation.
 
 Offer the existing recall action and a separate delete action while the note is eligible. Send-now keeps the capability checks in D-313. Honor D-330 when moving a message back to the input.
