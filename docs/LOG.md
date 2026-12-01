@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-01 — T-387, T-397, T-412 and T-413 — Agent and chat preview
 
-Codex added the CLI version and sign-in action to the local agent roster and applied the same header to downloadable voices. Routine delivery receipts are hidden in chat. Complete live transcripts stay intact on completion, recent local chats retain their position, and an upward wheel input at the archive boundary starts loading immediately. Review continues in PR 316.
+Codex added the CLI version and sign-in action to the local agent roster and applied the same header to downloadable voices. Routine delivery receipts are hidden in chat. Complete live transcripts stay intact on completion, recent local chats retain their position, and an upward wheel input at the archive boundary starts loading immediately. Preview 244 shortens the send stem while keeping the microphone artwork. Review continues in PR 316.
 
 ## 2026-11-30 — T-389 — Attachment-only drafts and native picker results
 

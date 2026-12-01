@@ -1360,6 +1360,8 @@ Use the Notifications resting width of 224 px for Settings value selectors. Open
 
 Restore the composer artwork and stroke from before the painted-height adjustment. Keep the shared 18 px SVG box for the microphone, send arrow and Attach.
 
+Shorten the send glyph at its lower endpoint in all three composers for optical balance with the microphone.
+
 Give Update its own card in General, with a divider between the local version and network update rows.
 
 Use the same roster header for downloadable voices. The local agent roster includes all supported CLIs and shows the reported installed version. Installation starts in the terminal. Keep the login requirement beside its action, with account and removal actions also available in agent settings.

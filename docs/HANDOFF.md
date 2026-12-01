@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-The local Agents roster shows the actual CLI name and the version reported by its executable. Installation uses the terminal, and a confirmed missing login gives the row a sign-in button beside its switch and settings. The settings dialog retains sign-in and removal. Downloadable voices use the same roster header.
+The local Agents roster shows the actual CLI name and the version reported by its executable. Installation uses the terminal, and a confirmed missing login gives the row a sign-in button beside its switch and settings. The settings dialog retains sign-in and removal. Downloadable voices use the same roster header. Each send glyph has a slightly shorter stem within its 18 px box.
 
 The chat omits routine remote acceptance and delivery receipts. The message queue actions, actionable failures, and live reasoning indication remain available. Complete live transcripts stay loaded when the turn ends. Returning to a recent local transcript reuses its pages and reading position. At the top of a partial transcript, the first upward wheel input shows loading and starts pagination.
 
