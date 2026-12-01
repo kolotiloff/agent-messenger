@@ -1292,7 +1292,7 @@ Withdrawn from draft PR 309 at the owner’s request. The original proposal was 
 
 ## D-320 — Keep the microphone icon throughout dictation (T-412)
 
-Use the existing blue accent while the composer microphone is pressed. Restore the ordinary icon styling when the recording stops and show recognition progress in the field. Reserve the microphone slot in visible native composers when dictation is unavailable or the selected chat is loading. Use the disabled button styling in those states.
+Use the existing blue accent while the composer microphone is pressed. Increase the blue fill slightly on pointer hover and restore it on pointer exit. Restore the ordinary icon styling when the recording stops and show recognition progress in the field. Reserve the microphone slot in visible native composers when dictation is unavailable or the selected chat is loading. Use the disabled button styling in those states.
 
 ## D-321 — Load earlier messages after scrolling past the start (T-413)
 

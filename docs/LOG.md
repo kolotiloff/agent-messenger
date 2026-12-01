@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-412 — Brighten the recording microphone on hover
+
+The enabled recording toggle now uses a slightly stronger blue fill while hovered. Its icon color and dimensions stay stable. The dictation fixture exercises pointer entry and exit in both themes.
+
 ## 2026-11-30 — T-372, T-397, T-401, T-412–T-418 — Integrate the next preview
 
 Codex combined the chat and settings changes from PRs 309–315 on top of the Windows caption fix. The candidate also includes equal split caption heights and the live reasoning mark from two local patches. The reasoning presentation uses the same artwork and reduced-motion rule as the chat loading indicator. The split-pane fixture checks that the microphone stays in place while pressed and that sending still submits the transcript once.

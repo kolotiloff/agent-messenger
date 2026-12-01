@@ -191,6 +191,25 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await micPath.innerHTML(),idleIcon);
     assert.equal(await mic.getAttribute('aria-pressed'),'true');
     assert.notEqual(await mic.evaluate(node=>getComputedStyle(node).color),idleColor);
+    const recordingStyle = () => mic.evaluate(async node => {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      await Promise.all(node.getAnimations().map(animation => animation.finished));
+      const style = getComputedStyle(node);
+      return {background:style.backgroundColor,color:style.color};
+    });
+    const originalScheme = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    for (const colorScheme of ['light','dark']) {
+      await page.emulateMedia({colorScheme});
+      await page.mouse.move(1,1);
+      const resting = await recordingStyle();
+      await mic.hover();
+      const hovered = await recordingStyle();
+      assert.notEqual(hovered.background,resting.background);
+      assert.equal(hovered.color,resting.color);
+      await page.mouse.move(1,1);
+      assert.deepEqual(await recordingStyle(),resting);
+    }
+    await page.emulateMedia({colorScheme:originalScheme});
     assert.deepEqual(await field.boundingBox(),fieldAtRest);
     const meter = field.locator('.am-dictation-meter');
     const latestLevel = () => meter.locator('span').last().evaluate(bar=>bar.style.getPropertyValue('--am-dictation-level'));
