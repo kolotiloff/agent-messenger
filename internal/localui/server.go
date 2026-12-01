@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/diagnostics"
@@ -695,6 +696,15 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			http.NotFound(w, r)
 			return
 		}
+		preview := buildinfo.LocalDesktopPreview == "1" && desktop.setupRoot != ""
+		if preview && req.Cmd == "task-image" && strings.HasPrefix(req.MessageID, core.WindowAttachmentImagePrefix) {
+			kind, data, err := core.PreviewWindowAttachmentImage(ctx, desktop.setupRoot, req.MessageID)
+			if err == nil {
+				w.Header().Set("Content-Type", kind)
+				_, _ = w.Write(data)
+				return
+			}
+		}
 		response, err := call(ctx, req)
 		if err != nil {
 			http.Error(w, "client_unavailable: local client unavailable or request rejected", http.StatusServiceUnavailable)
@@ -721,7 +731,13 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			status := *response.Status
 			status.Detail = ""
 			writeJSON(w, status)
-		case "overview", "window-view", "project-activity", "task-feed", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
+		case "task-feed":
+			raw := response.Overview
+			if preview {
+				raw = previewAttachmentFeed(ctx, desktop.setupRoot, req.MessageID, raw)
+			}
+			writeRaw(w, raw)
+		case "overview", "window-view", "project-activity", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)
@@ -729,6 +745,43 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			writeImage(w, response.Overview)
 		}
 	})
+}
+
+func previewAttachmentFeed(ctx context.Context, root, task string, raw json.RawMessage) json.RawMessage {
+	var feed core.TaskFeed
+	if json.Unmarshal(raw, &feed) != nil || feed.Task.ID != task || len(feed.Items) == 0 {
+		return raw
+	}
+	if err := core.PreviewWindowAttachments(ctx, root, &feed); err != nil {
+		return raw
+	}
+	var items []json.RawMessage
+	var envelope map[string]json.RawMessage
+	if json.Unmarshal(raw, &envelope) != nil || json.Unmarshal(envelope["items"], &items) != nil {
+		return raw
+	}
+	changed := false
+	for i, item := range feed.Items {
+		if len(item.Attachments) == 0 {
+			continue
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(items[i], &fields) != nil || fields == nil || fields["attachments"] != nil {
+			continue
+		}
+		fields["attachments"], _ = json.Marshal(item.Attachments)
+		items[i], _ = json.Marshal(fields)
+		changed = true
+	}
+	if !changed {
+		return raw
+	}
+	envelope["items"], _ = json.Marshal(items)
+	result, err := json.Marshal(envelope)
+	if err != nil {
+		return raw
+	}
+	return result
 }
 
 // writeImage serves a worker's picture (T-175) as itself, only when it is

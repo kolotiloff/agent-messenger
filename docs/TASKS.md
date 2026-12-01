@@ -54,7 +54,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 | T-416 | Use one tooltip surface throughout the app window. | window | D-323. Shared tooltip for buttons, task metadata, text, and paths. |
 | T-415 | Explain occupied and unverified agent sessions in the chat without raw provider output. | window | Withdrawn from draft PR 309 by owner. The failure diagnosis remains recorded. |
 | T-413 | Show the muted activity mark while opening a chat and when loading earlier messages on upward scroll. | window | D-321. Chromium and WebKit verified own and shared pagination. See the archive pagination follow-up below. Installed verification is pending. |
-| T-412 | Keep the microphone slot stable and use the blue icon as the composer recording toggle. | window | D-320. The composer uses 20 px microphone and send artwork and a 9 px filled stop square. Browser fixtures cover control geometry, dictation, the pressed hover treatment and the disabled slot while a chat loads. |
+| T-412 | Keep the microphone slot stable and use the blue icon as the composer recording toggle. | window | D-320, D-332. The composer uses 18 px for send, microphone and Attach and a 9 px filled stop square. Browser fixtures cover control geometry, dictation, the pressed hover treatment and the disabled slot while a chat loads. |
 | T-411 | Show that the executor is waiting for an answer to its open question. | window | Withdrawn from draft PR 309 by owner. Existing question and turn-progress presentation restored. |
 | T-413 | Open shared archive chats at the latest message and load earlier pages on request. | window / shared transcript | `codex/t413-archive-history`. D-316 follow-up. Chromium and WebKit verified the short tail, later refresh, two anchored prepends, offline retry, missing and stale boundaries, and confirmed beginning. Loopback clients verified two previous-page cursors and the cached beginning. Installed two-device acceptance is pending. |
 | T-414 | Default new Kotel installations to managed profiles for Codex and Claude and managed history for Cursor. | window / worker | Implemented. Existing installations retain their defaults and saved environment choices. CLI discovery preserves saved settings and tasks keep their recorded session and environment. Fixture authorization, discovery and resume passed for all providers. Installed CLI status checks passed. Live sign-in and model-backed resume acceptance are pending. |
@@ -224,6 +224,8 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 
 ## Next
+
+- Preview follow-up in PR 316. T-344 provisionally recalls queued notes into the composer. T-413 puts the activity mark inside the transcript and fills short archive pages. T-389 covers a preview attached to an older installed client. T-412 matches the send glyph to the existing microphone and clears transient recognition errors. T-397 recognizes streamed reasoning activity. Browser and focused Go fixtures passed. Live provider verification remains pending.
 
 - Combined preview follow-ups on `codex/t389-sent-attachment-previews`. T-389 shows sent image tiles and file previews in the ordinary task window. T-413 keeps the loading mark visible when opening an archive with an existing chat on screen. T-418 keeps an unverified question neutral while its run is active. D-328 applies a shared width rule to value dropdowns.
 

@@ -110,6 +110,17 @@ const shots = process.env.SCREENSHOT_DIR;
           ]}});
           if (id === 'archive-1' && archivedFeed) await archivedFeed;
           const row = Object.values(tasks).flat().find(t => t.id === id);
+          if(id==='archive-short'&&url.searchParams.has('history')){
+            if(url.searchParams.has('before')){
+              await new Promise(resolve=>{releaseOlder=resolve;});
+              return route.fulfill({json:{task:row,history_version:'short-v1',items:[
+                {kind:'text',text:'Начало короткого архива.',at:began},
+              ]}});
+            }
+            return route.fulfill({json:{task:row,history_version:'short-v1',history_before:'short-older',items:[
+              {kind:'text',text:'Последнее сообщение короткого архива.',at:chunkAt},
+            ]}});
+          }
           const paged = id === 'archive-1' && url.searchParams.has('history');
           if (paged && url.searchParams.has('before')) {
             await new Promise(resolve => { releaseOlder = resolve; });
@@ -305,6 +316,7 @@ const shots = process.env.SCREENSHOT_DIR;
       tasks.Frame = [
         {...task('live', 'Frame', 'Текущий чат', 'running'), chat_coordinator: true, keep_open: true},
         {...task('archive-1', 'Frame', 'Мой архивный чат', 'done'), archived: true, archive_version: 1, can_continue: true},
+        {...task('archive-short', 'Frame', 'Короткий архивный чат', 'done'), archived:true},
         {...task('archive-2', 'Frame', 'Архивный чат с другого компьютера', 'done'), remote: {from: true, id: 'pc1', name: 'ПК-1'}},
       ];
       await page.setViewportSize({width: 1100, height: 410});
@@ -424,6 +436,13 @@ const shots = process.env.SCREENSHOT_DIR;
       liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
       const thinking = thread.getByRole('status').filter({hasText: 'Размышляю'});
       await thinking.locator('.am-activity-sweep').waitFor();
+      const thinkingMark=thinking.locator('.am-activity-mark');
+      await thinkingMark.waitFor();
+      assert.equal(await thinkingMark.evaluate(mark=>getComputedStyle(mark).animationName),'am-spin');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await thinkingMark.isVisible(),true);
+      assert.equal(await thinkingMark.evaluate(mark=>getComputedStyle(mark).animationName),'none');
+      await page.emulateMedia({reducedMotion:'no-preference'});
       const coordinatorRow = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'});
       const coordinatorMark = coordinatorRow.getByRole('img', {name: 'Координатор'});
       const runningCoordinator = coordinatorRow.locator('.am-coordinator-running');
@@ -822,16 +841,13 @@ const shots = process.env.SCREENSHOT_DIR;
       const composer = page.locator('#answer-text');
       await composer.fill('Текущий черновик');
       await deleteButton.click();
-      await deleteButton.waitFor({state: 'hidden'});
-      await queuedMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
-      assert.equal(await page.getByRole('alertdialog').count(), 0, 'recall does not ask for confirmation');
-      assert.equal(await queuedMessage.isVisible(), true, 'the note remains in the chat until the remote acknowledgement');
-      assert.equal(await composer.inputValue(), 'Текущий черновик', 'a queued remote request cannot yet restore the note');
-      const copy = queuedMessage.getByRole('button', {name: 'Скопировать сообщение', exact: true});
-      assert.equal(await copy.count(), 0, 'a queued note being recalled has no copy action');
-      liveChunks = liveChunks.filter(item => item !== queued);
       await queuedMessage.waitFor({state: 'detached'});
-      await page.waitForFunction(() => document.querySelector('#answer-text').value === 'Текущий черновик\n\nСообщение для возврата');
+      assert.equal(await page.getByRole('alertdialog').count(), 0, 'recall does not ask for confirmation');
+      assert.equal(await composer.inputValue(), 'Текущий черновик\n\nСообщение для возврата');
+      assert.equal(await page.locator('#answer-send').isDisabled(),true,'confirmation prevents a duplicate send');
+      liveChunks = liveChunks.filter(item => item !== queued);
+      await page.waitForFunction(() => !document.querySelector('#answer-send').disabled);
+      assert.equal(await composer.inputValue(), 'Текущий черновик\n\nСообщение для возврата');
       assert.equal(deletePosts, 1);
       await composer.fill('');
       const local = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
@@ -851,9 +867,10 @@ const shots = process.env.SCREENSHOT_DIR;
       const takenButton = takenMessage.getByRole('button', {name: recallLabel, exact: true});
       await takenButton.click();
       await takenButton.waitFor({state: 'hidden'});
+      assert.equal(await composer.inputValue(),taken.text);
       taken.state = 'delete_refused';
       await takenMessage.getByText('Сообщение уже нельзя вернуть').waitFor();
-      assert.equal(await composer.inputValue(), '', 'an unconfirmed recall never becomes an editable copy');
+      await page.waitForFunction(() => document.querySelector('#answer-text').value === '');
       assert.equal(await thread.getByRole('button', {name: recallLabel, exact: true}).count(), 0);
       await page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).click({button: 'right'});
       await page.getByRole('menuitem', {name: 'Открыть во вкладке', exact: true}).click();
@@ -864,10 +881,10 @@ const shots = process.env.SCREENSHOT_DIR;
       const requested = page.waitForRequest(request => /\/api\/task\?id=archive-1(?:&|$)/.test(request.url()));
       await archive.getByRole('button', {name: /Мой архивный чат/}).click();
       await requested;
-      const archiveOpening = page.locator('.am-archive-switch-loading');
+      const archiveOpening = page.locator('[data-task-pane="live"] #thread > .am-archive-switch-loading');
       await archiveOpening.waitFor();
-      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.am-archive-switch-loading')).opacity==='1');
-      assert.equal(await current.isVisible(), true, 'old transcript remains visible while the next pane loads');
+      await archiveOpening.evaluate(async node=>{ await Promise.all(node.getAnimations().map(animation=>animation.finished)); });
+      assert.equal(await archiveOpening.evaluate(node=>getComputedStyle(node).position),'static');
       assert.equal(await page.locator('[data-task-pane="archive-1"]').isVisible(), false);
       if (shots) await page.screenshot({path: path.join(shots, `archive-pending-${scheme}.png`)});
       releaseArchive();
@@ -892,7 +909,7 @@ const shots = process.env.SCREENSHOT_DIR;
         return [loader.getBoundingClientRect().top - thread.getBoundingClientRect().top,
           loader.nextElementSibling.getBoundingClientRect().top - loader.getBoundingClientRect().bottom];
       });
-      assert.deepEqual(gaps,[48,48]);
+      assert.deepEqual(gaps,[32,48]);
       if (shots) await archiveThread.screenshot({path:path.join(shots,`chat-history-loading-${scheme}.png`)});
       releaseOlder();
       await archiveThread.getByText('Начало архивной переписки.', {exact:true}).waitFor();
@@ -924,6 +941,17 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await reply.isVisible(), true);
       assert.equal(await reply.isDisabled(), true);
       assert.match(await reply.getAttribute('placeholder'), /ПК-1/);
+      await page.setViewportSize({width:1100,height:760});
+      await archive.getByRole('button',{name:/Короткий архивный чат/}).click();
+      const short=page.locator('[data-task-pane="archive-short"]').frameLocator('iframe');
+      await short.getByText('Последнее сообщение короткого архива.').waitFor();
+      const shortLoader=short.locator('#thread > .am-history-loader-top');
+      await shortLoader.waitFor();
+      assert(await shortLoader.evaluate(node=>node.getBoundingClientRect().top>=node.parentElement.getBoundingClientRect().top));
+      if(shots&&scheme==='dark')await short.locator('#thread').screenshot({path:path.join(shots,'archive-short-loading.png')});
+      releaseOlder();
+      await short.getByText('Начало короткого архива.').waitFor();
+      await shortLoader.waitFor({state:'detached'});
 
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
@@ -936,6 +964,13 @@ const shots = process.env.SCREENSHOT_DIR;
         {id: 'downloadable', name: 'Dmitri', language: 'ru', size: 21129441},
       ]}));
       const speech = settings.locator('#speech-page');
+      const voiceRow=speech.locator('.am-speech-voice-row');
+      const voiceSelect=voiceRow.locator('.am-select-trigger');
+      const sample=voiceRow.locator('#speech-sample');
+      const [voiceBounds,sampleBounds]=await Promise.all([voiceSelect.boundingBox(),sample.boundingBox()]);
+      assert(Math.abs(voiceBounds.x+voiceBounds.width-sampleBounds.x-sampleBounds.width)<1);
+      assert.equal(sampleBounds.y-voiceBounds.y-voiceBounds.height,8);
+      if(shots&&scheme==='dark')await speech.locator('.am-card').first().screenshot({path:path.join(shots,'settings-voice.png')});
       const buttons = speech.locator('#speech-models button');
       assert.deepEqual(await buttons.allTextContents(), ['Удалить', 'Скачать']);
       const layout = button => button.evaluate(node => {
@@ -1021,6 +1056,11 @@ const shots = process.env.SCREENSHOT_DIR;
           'the coordinator option remains readable');
         if (shots) await notifications.screenshot({path: path.join(shots, `notifications-${scheme}-${width}.png`)});
       }
+      await finishedSelector.click();
+      const finishedMenu=settings.locator('#notify-finished-menu');
+      assert(await finishedMenu.evaluate(menu=>menu.offsetWidth-menu.clientWidth===2));
+      if(shots&&scheme==='dark')await notifications.screenshot({path:path.join(shots,'settings-dropdown.png')});
+      await page.keyboard.press('Escape');
       await settings.locator('#settings-close').click();
       const finished = new Date().toISOString();
       liveChunks.push({kind: 'report', text: 'Координатор закончил проверку.', verified: true, at: finished, run: 1});

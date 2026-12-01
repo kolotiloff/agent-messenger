@@ -4,12 +4,82 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
+	"github.com/kolotiloff/agent-messenger/internal/core"
 )
+
+func TestPreviewWindowAttachmentsWithOlderClient(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses POSIX folder and program paths")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := core.Open(filepath.Join(root, "queue.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	preview, temporary := buildinfo.LocalDesktopPreview, core.TemporaryFolder
+	buildinfo.LocalDesktopPreview, core.TemporaryFolder = "1", func(string) bool { return false }
+	t.Cleanup(func() { buildinfo.LocalDesktopPreview, core.TemporaryFolder = preview, temporary })
+	if err := store.CreateProject("Fixture", root); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(root, "claude")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetComputerAgent("claude", program, "", "messenger-only"); err != nil {
+		t.Fatal(err)
+	}
+	png := []byte("\x89PNG\r\n\x1a\n")
+	id, _, err := store.StartTask(core.StartTaskRequest{
+		Project: "Fixture", OpID: "fixture", Text: "Image message", Provider: "claude", ByOwner: true,
+		Attachments: []core.TaskAttachment{{Path: "picture.png", Data: png}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := json.Marshal(map[string]any{"task": map[string]string{"id": id}, "cursor": "existing",
+		"items": []map[string]string{{"kind": "task", "text": "Image message"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const host = "127.0.0.1:1234"
+	handler := newDesktopHandler(host, "secret", func(_ context.Context, req control.Request) (control.Response, error) {
+		if req.Cmd != "task-feed" || req.MessageID != id {
+			t.Errorf("unexpected request to older client: %+v", req)
+		}
+		return control.Response{OK: true, Overview: old}, nil
+	}, nil, nil, Desktop{setupRoot: root})
+	get := func(path string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest("GET", "http://"+host+path, nil)
+		request.Header.Set("Authorization", "Bearer secret")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	response := get("/api/task?id=" + url.QueryEscape(id))
+	var feed core.TaskFeed
+	if err := json.Unmarshal(response.Body.Bytes(), &feed); err != nil || len(feed.Items) != 1 || feed.Cursor != "existing" ||
+		len(feed.Items[0].Attachments) != 1 || feed.Items[0].Attachments[0].Path != "picture.png" {
+		t.Fatalf("preview feed %d: %s (%v)", response.Code, response.Body, err)
+	}
+	image := get("/api/task-image?id=" + url.QueryEscape(feed.Items[0].Attachments[0].ImageID))
+	if image.Code != 200 || image.Header().Get("Content-Type") != "image/png" || image.Body.String() != string(png) {
+		t.Fatalf("preview image %d %s: %q", image.Code, image.Header().Get("Content-Type"), image.Body)
+	}
+}
 
 func TestTaskWindowRoutes(t *testing.T) {
 	if runtime.GOOS == "windows" {

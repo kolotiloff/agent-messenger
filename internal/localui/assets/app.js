@@ -119,17 +119,24 @@
   // visible list is a top-layer popover, so neither pane clips it or grows.
   function positionPopover(menu,trigger,minWidth,alignEnd=false,preferAbove=false){
     const rect=trigger.getBoundingClientRect(),gap=6,margin=8;
+    const availableWidth=innerWidth-2*margin;
     menu.style.maxHeight='none';
     let contentWidth=0;
     if(menu.classList.contains('am-value-menu')){
       menu.style.width='max-content';
       contentWidth=Math.ceil(menu.getBoundingClientRect().width);
     }
-    menu.style.width=minWidth==null?'':Math.min(innerWidth-2*margin,Math.max(rect.width,minWidth,contentWidth))+'px';
+    menu.style.width=minWidth==null?'':Math.min(availableWidth,Math.max(rect.width,minWidth,contentWidth))+'px';
     const below=innerHeight-rect.bottom-gap-margin,above=rect.top-gap-margin;
     const upwards=(preferAbove||below<Math.min(300,menu.scrollHeight))&&above>below;
     const maxHeight=menu.classList.contains('am-searchable-select')?460:360;
     menu.style.maxHeight=Math.max(0,Math.min(maxHeight,upwards?above:below))+'px';
+    if(contentWidth){
+      const scrollBox=menu.querySelector('.am-draft-model-options')||menu;
+      const style=getComputedStyle(scrollBox);
+      const scrollbar=scrollBox.offsetWidth-scrollBox.clientWidth-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
+      if(scrollbar>0)menu.style.width=Math.min(availableWidth,Math.max(rect.width,minWidth,contentWidth+scrollbar))+'px';
+    }
     const width=menu.getBoundingClientRect().width,left=alignEnd?rect.right-width:rect.left;
     menu.style.left=Math.max(margin,Math.min(left,innerWidth-width-margin))+'px';
     menu.style.top=upwards?'auto':rect.bottom+gap+'px';
@@ -929,14 +936,17 @@
     const created=!pane;
     if(created)pane=openTaskPane(task,name,'parked',true);
     pendingPaneSwitch={previous,pane,created};
-    if(finishedStates.includes(task.state)&&!task.keep_open)setArchiveLoader(previous.cell,true);
+    if(task.archived||finishedStates.includes(task.state)&&!task.keep_open)setArchiveLoader(paneThread(previous),true);
     paneVisibility(pane,false);
+  }
+  function paneThread(pane){
+    return pane.cell.querySelector('#thread')||pane.chat.contentDocument?.getElementById('thread');
   }
   function cancelPaneSwitch(){
     if(!pendingPaneSwitch)return;
     const {pane,previous,created}=pendingPaneSwitch;
     pendingPaneSwitch=null;
-    setArchiveLoader(previous.cell,false);
+    setArchiveLoader(paneThread(previous),false);
     paneVisibility(pane,!pane.node.hidden&&!pane.cell.hidden);
     if(created){
       taskPanes.delete(pane.id);
@@ -954,7 +964,7 @@
       return;
     }
     pendingPaneSwitch=null;
-    setArchiveLoader(pending.previous.cell,false);
+    setArchiveLoader(paneThread(pending.previous),false);
     replacePaneTask(pending.previous,pending.pane,pending.pane.project);
   };
   function replacePaneTask(previous,task,name){
@@ -4085,9 +4095,8 @@
     $('task-panel').hidden=!panelOpen;$('task-layout').classList.toggle('am-queue-collapsed',!panelOpen);
     syncPaneExpansion();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');
-    const chat=thread.closest('.am-chat-body');
     if(draftOpen){
-      setArchiveLoader(chat,false);
+      setArchiveLoader(thread,false);
       closeSharedChat();
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
       $('answer-token-menu').hidePopover();
@@ -4106,13 +4115,14 @@
     const task=feed?.task.id===selectedTask?selected:null;
     const shared=sameProject?sharedSelection():null;
     const pending=!sameProject||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
-    setArchiveLoader(chat,pending&&!!feedShown&&finishedStates.includes(selected?.state)&&!selected?.keep_open);
+    const openingArchive=pending&&(selected?.archived||finishedStates.includes(selected?.state)&&!selected?.keep_open);
+    if(!pendingPaneSwitch&&(!paneHost||openingArchive))setArchiveLoader(thread,openingArchive&&!!feedShown);
     thread.setAttribute('aria-busy',String(pending));
     $('compose').inert=pending;$('lost-bar').inert=pending;
     composerDictation?.sync();
     // Keep the last complete conversation and its layout until this one is ready.
     if(!shared?.t.chat)closeSharedChat();
-    if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!feedShown&&!head.firstElementChild)showPane(thread,'loading');return;}
+    if(pending){if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();$('answer-token-menu').hidePopover();if(!feedShown&&!head.firstElementChild)showPane(thread,openingArchive?'archive-loading':'loading');return;}
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window});restoreRecalledNotes();return;}
     $('answer-token-menu').hidePopover();
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
@@ -4143,8 +4153,8 @@
     if(kind!=='welcome'&&thread.firstElementChild?.dataset.pane===kind&&thread.childElementCount===1)return;
     let pane;
     if(kind==='welcome')pane=welcome();
-    else if(kind==='loading'){
-      pane=activityLoader('am-pane-loading',tr('Загрузка…'));
+    else if(kind==='loading'||kind==='archive-loading'){
+      pane=activityLoader(kind==='archive-loading'?'am-history-loader am-history-loader-top':'am-pane-loading',tr('Загрузка…'));
     }else{
       pane=el('div',undefined,'am-pane-empty');
       pane.append(el('p',tr('Задач пока нет'),'am-pane-empty-title am-muted'));
@@ -4325,16 +4335,24 @@
     return loader;
   }
   function historyLoader(){
-    return activityLoader('am-history-loader',tr('Загружаем предыдущие сообщения…'));
+    return activityLoader('am-history-loader am-history-loader-top',tr('Загружаем предыдущие сообщения…'));
   }
-  function setArchiveLoader(host,show){
-    const loader=host.querySelector(':scope > .am-archive-switch-loading');
-    if(show&&!loader)host.append(activityLoader('am-archive-switch-loading',tr('Загрузка…')));
-    else if(!show)loader?.remove();
+  function setArchiveLoader(thread,show){
+    if(!thread)return;
+    const loader=thread.querySelector(':scope > .am-archive-switch-loading');
+    if(show&&!loader){
+      const indicator=activityLoader('am-history-loader am-history-loader-top am-archive-switch-loading',tr('Загрузка…'));
+      indicator.dataset.previousScroll=thread.scrollTop;
+      thread.prepend(indicator);
+      thread.scrollTop=0;
+    }else if(!show&&loader){
+      loader.remove();
+      thread.scrollTop=Number(loader.dataset.previousScroll);
+    }
   }
   function sharedChatLoading(target,computer,older){
     const label=older?tr('Загружаем предыдущие сообщения…'):tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer);
-    const status=chatStatus(undefined,older?'am-history-loader':'am-shared-chat-loading');
+    const status=chatStatus(undefined,older?'am-history-loader am-history-loader-top':'am-shared-chat-loading');
     status.setAttribute('role','status');
     status.setAttribute('aria-label',label);
     status.append(activityMark());target.replaceChildren(status);
@@ -4514,14 +4532,14 @@
     chat.pending=controller;
     const target=older||refresh?chat.status:chat.notice;
     const computer=sharedSelection().p.name;
-    const previousTop=(older||refresh)&&chat.olderFailed?chat.list.getBoundingClientRect().top:null;
+    const previousTop=older||refresh?chat.list.getBoundingClientRect().top:null;
     if(older||refresh||!chat.known)sharedChatLoading(target,computer,older||refresh);
     const loadingScroll=chat.thread.scrollTop;
     const offset=previousTop===null?0:previousTop-chat.list.getBoundingClientRect().top;
     const anchorOffset=()=>chat.thread.scrollTop===loadingScroll?offset:0;
     const params=new URLSearchParams({peer:chat.peer,task:chat.task.id});
     if(older)params.set('before',chat.before);
-    else if(!refresh){
+    else if(!refresh&&(!chat.start||chat.before)){
       if(chat.known){params.set('known',chat.known);params.set('watch','1');}
       if(chat.after)params.set('after',chat.after);
     }
@@ -4536,15 +4554,19 @@
           if(!sharedChatCurrent(chat)||controller.signal.aborted)return;
           if(cached.state==='ready'){
             applySharedChatPage(chat,cached,older,anchorOffset());
-            sharedChatStatus(chat.notice,tr('Сохранённая копия'));
             if(chat.followEnd)positionSharedEnd(chat);
             // A cached page is addressed by the exact boundary of the loaded
             // transcript. The tail refresh checks the source separately.
             if(older)return;
+            if(chat.start&&!chat.before)chat.status.replaceChildren();
             sharedChatLoading(target,computer,false);
-            target.prepend(chatStatus(tr('Сохранённая копия')));
-            if(chat.known)params.set('known',chat.known);
-            if(chat.after)params.set('after',chat.after);
+            if(chat.followEnd)positionSharedEnd(chat);
+            // An incomplete saved tail must ask for a fresh boundary. A
+            // conditional read could return unchanged and leave no way up.
+            if(!chat.start||chat.before){
+              if(chat.known)params.set('known',chat.known);
+              if(chat.after)params.set('after',chat.after);
+            }
           }
         }catch(_){}
         if(!sharedChatCurrent(chat)||controller.signal.aborted)return;
@@ -4561,6 +4583,10 @@
       if(page.state==='ready'){
         if(!older)chat.loaded=true;
         applySharedChatPage(chat,page,older,anchorOffset(),refresh);
+        if(older&&chat.before===params.get('before')){
+          sharedHistoryUnavailable(chat,true);
+          return;
+        }
       }else if(page.state==='unchanged'&&!older&&!refresh){
         chat.loaded=true;
         showSharedChatEmpty(chat);
@@ -4602,6 +4628,7 @@
       const next=chat.queuedHistory;
       chat.queuedHistory=null;
       if(next)loadSharedChat(chat,next.older,next.refresh);
+      else if(chat.before!==params.get('before'))requestAnimationFrame(checkShortArchive);
     }
   }
   function pollSharedChat(){
@@ -5237,7 +5264,7 @@
     if(item.kind==='task'||!files?.length)return text;
     const separator=text.lastIndexOf('\n\n');
     const [heading,...paths]=text.slice(separator<0?0:separator+2).split('\n');
-    if((heading==='Вложения'||heading==='Attachments')&&paths.length===files.length&&
+    if(/^(?:Вложения|Attachments)$/.test(heading)&&paths.length===files.length&&
         files.every(file=>paths.includes(file.path)))return separator<0?'':text.slice(0,separator);
     return text;
   }
@@ -5791,7 +5818,7 @@
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
     const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer]);if(signature===feedSignature)return;
-    const raw=feed.items||[],items=visibleFeedItems(raw);
+    const raw=feed.items||[],items=visibleFeedItems(raw).filter(item=>!recallInProgress(item));
     const openOwnerQuestion=t.state==='waiting_owner'
       ?items.findLast(it=>it.kind==='question'&&it.verified&&it.audience==='owner'):null;
     const workHistory=completedChatWork(items,t);
@@ -5944,6 +5971,7 @@
         const title=tr('Вернуть в поле ввода');
         remove.title=title;remove.setAttribute('aria-label',title);
         remove.dataset.recallNote=note.note_id;
+        remove.disabled=hasRecallPreview(t.id);
         if(recallingNotes.get(note.note_id)?.waiting)remove.style.visibility='hidden';
         remove.append(svgIcon(closeIconPaths));
         remove.addEventListener('click',()=>{
@@ -5955,7 +5983,7 @@
       if(showSendNow){
         const send=el('button',tr('Отправить сейчас'),'am-message-steer');
         send.type='button';
-        send.disabled=remove.disabled=steeringNotes.has(note.note_id);
+        send.disabled=remove.disabled=hasRecallPreview(t.id)||steeringNotes.has(note.note_id);
         send.addEventListener('click',async()=>{
           if(steeringNotes.has(note.note_id))return;
           steeringNotes.add(note.note_id);
@@ -6317,6 +6345,8 @@
     const date=feed.history_before?null:conversationDate(t,feed);
     if(date)out.unshift(date);
     if(localHistory?.matches(feed))out.unshift(localHistory.loader);
+    const opening=thread.querySelector(':scope > .am-archive-switch-loading');
+    if(!fresh&&opening)out.unshift(opening);
     if(fresh)thread.replaceChildren(...out);
     else updateFeedChildren(thread,out,(previous,next)=>{
       if(next.dataset.feedKey?.startsWith('worker-'))return keepWorkerArticle(previous,next);
@@ -6371,7 +6401,10 @@
     box.disabled=!canDraft;
     box.placeholder=taskMessagePlaceholder(t);
     $('answer-add').hidden=!taskSidebarPreview||!canDraft;
-    if(compose.dataset.task!==t.id){compose.dataset.task=t.id;box.value='';updateComposerAttachments(box,[]);$('answer-status').textContent='';}
+    if(compose.dataset.task!==t.id){
+      discardRecallPreviews(box);
+      compose.dataset.task=t.id;box.value='';updateComposerAttachments(box,[]);$('answer-status').textContent='';
+    }
     renderStopControls(t);
     sizeAnswer();
     if(fresh){
@@ -6611,7 +6644,7 @@
     stop.hidden=!showStop;
     send.hidden=!canDraftTaskMessage(task)||(taskSidebarPreview&&!hasText&&!dictation&&!answering);
     send.title=box.title||tr('Отправить сообщение');
-    send.disabled=answering||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
+    send.disabled=answering||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
       (dictation?dictation==='queued':!hasText);
   }
   function replyContent(input){
@@ -6632,22 +6665,67 @@
   if(!paneHost)window.messengerRecallingNotes=recallingNotes;
   function saveRecallingNotes(){
     try{
-      if(recallingNotes.size)sessionStorage.setItem(recallStorageKey,JSON.stringify([...recallingNotes]));
+      if(recallingNotes.size)sessionStorage.setItem(recallStorageKey,JSON.stringify(
+        [...recallingNotes].map(([id,{task,note}])=>[id,{task,note}])
+      ));
       else sessionStorage.removeItem(recallStorageKey);
     }catch(_){}
   }
+  function hasRecallPreview(task){
+    return [...recallingNotes.values()].some(recall=>recall.task===task&&recall.preview);
+  }
+  function discardRecallPreviews(input){
+    for(const recall of recallingNotes.values())if(recall.preview?.input===input)delete recall.preview;
+  }
+  window.addEventListener('pagehide',()=>discardRecallPreviews($('answer-text')));
+  function recallInProgress(item){
+    return recallingNotes.get(item.note_id)?.preview&&['pending','queued_remote','deleting'].includes(item.state);
+  }
+  function insertRecalledNote(note,box){
+    const groups=new Map();
+    for(const file of note.note_files||[]){
+      const name=file.path.split('/')[0];
+      if(!groups.has(name))groups.set(name,{name,files:[]});
+      groups.get(name).files.push(file);
+    }
+    const files=[...groups.values()];
+    const before=box.value;
+    box.value=[before,sentMessageText({...note,attachments:files.map(file=>({path:file.name}))})].filter(Boolean).join('\n\n');
+    updateComposerAttachments(box,[...(composerAttachments.get(box)||[]),...files]);
+    box.dispatchEvent(new Event('input',{bubbles:true}));
+    box.focus({preventScroll:true});
+    return {input:box,before,after:box.value,files};
+  }
+  function rollbackRecall(recall){
+    const box=$('answer-text'),preview=recall.preview;
+    delete recall.preview;
+    if(preview?.input!==box||$('compose').dataset.task!==recall.task)return;
+    if(box.value.startsWith(preview.after))box.value=preview.before+box.value.slice(preview.after.length);
+    updateComposerAttachments(box,(composerAttachments.get(box)||[]).filter(item=>!preview.files.includes(item)));
+    box.dispatchEvent(new Event('input',{bubbles:true}));
+  }
   async function recallQueuedNote(task,note){
     const id=note.note_id;
-    if(recallingNotes.get(id)?.waiting)return;
+    if(recallingNotes.get(id)?.waiting||hasRecallPreview(task))return;
     const recall={task,note,waiting:true};
     recallingNotes.set(id,recall);
     saveRecallingNotes();
+    const compose=$('compose'),box=$('answer-text');
+    if(compose.dataset.task===task&&!compose.hidden&&!compose.inert&&!box.disabled&&!box.readOnly){
+      recall.preview=insertRecalledNote(note,box);
+      renderAnswerAction();
+      feedSignature='';renderThread();
+    }
     try{
       await postAPI('/api/task-note-delete',{task,note:note.deletable_note});
     }catch(error){
-      if(error.state==='unconfirmed')recall.waiting=false;
+      if(error.state==='unconfirmed'){
+        rollbackRecall(recall);
+        if($('compose').dataset.task===task)$('answer-status').textContent=statusCaption(error.message);
+      }
       else{
         recallingNotes.delete(id);
+        rollbackRecall(recall);
         saveRecallingNotes();
         if($('compose').dataset.task===task&&error.message!==tr('Сообщение уже нельзя вернуть'))$('answer-status').textContent=statusCaption(error.message);
       }
@@ -6659,48 +6737,41 @@
     const task=selectedTask,compose=$('compose'),box=$('answer-text');
     if(!recallingNotes.size||!task||feed?.task.id!==task||answering===task||compose.hidden||compose.inert||compose.dataset.task!==task||box.disabled)return;
     const notes=feed.items||[];
-    const text=[box.value],attachments=[...(composerAttachments.get(box)||[])];
-    let restored=false,changed=false;
+    let changed=false;
     for(const [id,recall] of recallingNotes){
       if(recall.task!==task)continue;
       // The complete feed keeps every owner note with its ID until recall commits.
       const current=notes.find(item=>item.note_id===id);
       if(current){
-        if(!['pending','queued_remote','deleting','delete_unknown'].includes(current.state)){
+        if(current.state==='delete_unknown'&&recall.preview){
+          rollbackRecall(recall);
+          changed=true;
+        }else if(!['pending','queued_remote','deleting','delete_unknown'].includes(current.state)){
           recallingNotes.delete(id);
+          rollbackRecall(recall);
           changed=true;
         }
         continue;
       }
-      const groups=new Map();
-      for(const file of recall.note.note_files||[]){
-        const name=file.path.split('/')[0];
-        if(!groups.has(name))groups.set(name,{name,files:[]});
-        groups.get(name).files.push(file);
-      }
-      let message=recall.note.text;
-      const trailer=groups.size&&message.match(/(?:^|\n\n)(?:Вложения|Attachments)\n([^\n]+(?:\n[^\n]+)*)$/);
-      const names=trailer?trailer[1].split('\n'):[];
-      if(trailer&&names.length===groups.size&&new Set(names).size===groups.size&&names.every(name=>groups.has(name))){
-        message=message.slice(0,trailer.index);
-        attachments.push(...names.map(name=>groups.get(name)));
-      }else attachments.push(...groups.values());
-      text.push(message);
       recallingNotes.delete(id);
-      restored=changed=true;
+      if(!recall.preview)insertRecalledNote(recall.note,box);
+      changed=true;
     }
-    if(changed)saveRecallingNotes();
-    if(!restored)return;
-    box.value=text.filter(Boolean).join('\n\n');
-    updateComposerAttachments(box,attachments);
-    box.dispatchEvent(new Event('input',{bubbles:true}));
-    box.focus({preventScroll:true});
+    if(changed){
+      saveRecallingNotes();renderAnswerAction();
+      for(const control of $('thread').querySelectorAll('[data-recall-note]')){
+        const disabled=hasRecallPreview(task)||steeringNotes.has(control.dataset.recallNote);
+        control.disabled=disabled;
+        const send=control.closest('.am-message-delivery-footer')?.querySelector('.am-message-steer');
+        if(send)send.disabled=disabled;
+      }
+    }
   }
   let attachedReplyAttempt;
   async function sendAnswer(){
     const box=$('answer-text');
     const task=selectedTaskRow(),question=task?.owner_question?.id;
-    if($('compose').inert||answering||!canSendTaskMessage(task))return;
+    if($('compose').inert||answering||hasRecallPreview(task?.id)||!canSendTaskMessage(task))return;
     if(composerAttachmentProblem(box))return;
     if(composerDictation?.finishFor(box,sendAnswer))return;
     const {text,attachments}=replyContent(box);
@@ -6937,7 +7008,7 @@
       const busy=checking.has(provider);
       card.setAttribute('aria-busy',String(busy));
       const head=el('div',undefined,'am-agent-head');
-      const heading=el('h3',undefined,'am-provider-heading');heading.append(providerIcon(provider),el('span',names[provider]));
+      const heading=el('h4',undefined,'am-provider-heading');heading.append(providerIcon(provider),el('span',names[provider]));
       const sw=el('button',undefined,'am-switch');sw.type='button';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',String(on));
       sw.setAttribute('aria-label',names[provider]+tr(': Kotel даёт задачи'));
       sw.title=on?tr('Kotel даёт задачи ')+names[provider]+tr(' на этом компьютере'):cli?tr('Включить: Kotel будет давать задачи ')+names[provider]:tr('Сначала установите ')+names[provider]+' CLI';
@@ -6964,18 +7035,21 @@
     for(const [key,[title,providers]] of groups){
       let section=live.querySelector('[data-agent-group="'+key+'"]');
       if(!section){
-        section=el('section',undefined,'am-settings-group am-agent-section');
+        section=el('section',undefined,'am-agent-roster');
         section.dataset.agentGroup=key;
-        section.append(el('h3',title),el('div',undefined,'am-agent-roster'));
+        const heading=el('h3',title,'am-settings-card-title');
+        heading.id='agents-'+key+'-title';
+        section.setAttribute('aria-labelledby',heading.id);
+        section.append(heading);
         live.append(section);
       }
       section.hidden=!providers.length;
-      const roster=section.lastElementChild;
       providers.forEach((card,index)=>{
         const old=existing.get(card.dataset.provider);
         const node=old?.outerHTML===card.outerHTML?old:card;
         if(old&&node!==old)old.remove();
-        if(roster.children[index]!==node)roster.insertBefore(node,roster.children[index]||null);
+        const slot=section.children[index+1];
+        if(slot!==node)section.insertBefore(node,slot||null);
       });
     }
     renderAccessBar();
@@ -7175,7 +7249,21 @@
     renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();autoCheck();updateSetupWorkspace();
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
-  let feedRequest=0,feedInFlight=0,localHistory=null;
+  let feedRequest=0,feedInFlight=0,localHistory=null,failedLocalHistory=null;
+  function checkShortArchive(){
+    const thread=$('thread');
+    if(tab!=='tasks'||draftOpen||document.hidden||!thread.clientHeight||thread.scrollHeight-thread.clientHeight>1)return;
+    const chat=sharedChat;
+    if(chat&&sharedChatCurrent(chat)){
+      if(chat.loaded&&!chat.pending&&!chat.olderFailed&&chat.before&&finishedStates.includes(chat.task.state)){
+        void loadSharedChat(chat,true);
+      }
+      return;
+    }
+    if(feed?.history_before&&feed.task.id===selectedTask&&feedShown===selectedTask&&!failedLocalHistory?.(feed)){
+      void loadOlderLocalFeed();
+    }
+  }
   async function loadOlderLocalFeed(){
     const previous=feed;
     if(!previous?.history_before||localHistory?.matches(previous))return;
@@ -7183,6 +7271,7 @@
       current.history_before===previous.history_before&&current.history_version===previous.history_version;
     const thread=$('thread');
     const loader=historyLoader(),request={matches,loader};
+    let advanced=false;
     localHistory=request;
     thread.prepend(loader);
     const q=new URLSearchParams({id:previous.task.id,history:'1',version:previous.history_version,before:previous.history_before});
@@ -7190,14 +7279,17 @@
       const page=await api('/api/task?'+q);
       if(selectedTask!==previous.task.id||!matches(feed))return;
       if(page.history_state==='changed'||page.history_version!==previous.history_version){await loadFeed(true);return;}
+      if(page.history_before===previous.history_before){failedLocalHistory=matches;return;}
       const top=thread.scrollTop,height=thread.scrollHeight;
       feed={...page,items:[...page.items,...feed.items]};
       renderThread();
       thread.scrollTop=top+thread.scrollHeight-height;
-    }catch(error){if(matches(feed))showError(error);}
+      advanced=true;
+    }catch(error){if(matches(feed)){failedLocalHistory=matches;showError(error);}}
     finally{
       if(localHistory===request)localHistory=null;
       loader.remove();
+      if(advanced)requestAnimationFrame(checkShortArchive);
     }
   }
   async function loadFeed(full=false){
@@ -7225,6 +7317,7 @@
       }
       feed=f;renderThread();
       if(paneHost&&feedShown===id)paneHost.messengerPaneTranscript?.(window.frameElement,true);
+      if(!previous||previous.history_version!==f.history_version)requestAnimationFrame(checkShortArchive);
       return true;
     }
     catch(_){
@@ -9407,8 +9500,8 @@
       'microphone-denied':tr('Разрешите Kotel доступ к микрофону в настройках macOS.'),
       'microphone-unavailable':tr('Микрофон недоступен.'),
       'model-not-ready':tr('Выберите загруженную модель в разделе «Диктовка»'),
-      empty:tr('Не удалось расслышать речь.'),
-      failed:tr('Не удалось распознать речь. Попробуйте снова.')
+      empty:tr('Не удалось расслышать речь'),
+      failed:tr('Не удалось распознать речь')
     };
     const targets=[];
     let ready=false;
@@ -9436,6 +9529,7 @@
         JSON.stringify(['answer',project,selectedTask]):'';
     }
     function paint(target,event=''){
+      clearTimeout(target.statusTimer);
       const pressed=active?.target===target;
       const recording=pressed&&event==='recording';
       const processing=pressed&&event==='processing';
@@ -9452,6 +9546,12 @@
       target.caption.textContent=recording||processing?messages[event]:'';
       target.status.textContent=recording||processing?'':messages[event]||'';
       target.status.hidden=!target.status.textContent;
+      if(event==='failed'||event==='empty'){
+        target.statusTimer=setTimeout(()=>{
+          target.status.textContent='';
+          target.status.hidden=true;
+        },noticeDuration);
+      }
       if(target.input.id==='task-draft-text')renderDraftAction();
       else renderAnswerAction();
     }
@@ -10040,6 +10140,7 @@
       if(sharedChat.followEnd)positionSharedEnd(sharedChat);
       else layoutChatFooter(false);
     }else layoutChatFooter(feedPinned&&taskThread.scrollTop>0);
+    checkShortArchive();
   }));
   chatSizeObserver.observe(chatFooter);
   chatSizeObserver.observe($('thread'));
@@ -10370,6 +10471,7 @@
     window.messengerPositionNewFeed=()=>{
       if(sharedChat?.followEnd&&sharedChatCurrent(sharedChat))positionSharedEnd(sharedChat);
       else if(feedNeedsEnd)layoutChatFooter(false);
+      requestAnimationFrame(checkShortArchive);
     };
     window.messengerPaneServerChanged=()=>{if(embeddedChatVisible&&selectedTaskRow())answerControls();};
     window.messengerPaneAppearance=(theme,font)=>{

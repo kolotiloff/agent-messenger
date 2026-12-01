@@ -8,6 +8,10 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+Local Mac preview 235 includes the outgoing attachment and archive fixes and uses the installed background client. The follow-up uses 18 px send, microphone and Attach icons, adds the outlined Whisper roster and makes short archived chats recheck their available scroll space after layout. Archived chat opening shows the mark immediately. Value menus make room only for visible scrollbars. The speech sample is aligned below the voice selector, and recognition, agent and project cards use the regular setting-label type for their titles.
+
+The next preview keeps the microphone artwork and matches the send arrow to its visible height. Transient transcription errors clear automatically. Queued notes return to the composer immediately, with confirmation still required before resending. Archive activity belongs to the transcript and a short page automatically loads earlier history. Preview windows can render attachments saved by an older background client from the active read-only database. The reasoning caption can begin from streamed reasoning activity as well as its item start.
+
 T-389 shows saved outgoing attachments above their message using the composer tiles and existing image viewer. Value dropdowns use their standard minimum width and expand to fit single-line options. T-413 shows the activity mark while an archive transcript is opening, including when the prior pane stays visible. T-418 suppresses the unpublished warning while a recorded question's run is still in progress.
 
 T-412 uses the owner's chosen composer icon set. The microphone and send arrow have 20 px artwork, and the filled task stop square is about 9 px. The existing controls retain their dimensions and the recording microphone retains its blue hover treatment.

@@ -36,7 +36,7 @@ func (s *Store) feedPosition(id string) (feedPosition, error) {
 
 func (p feedPosition) version() string {
 	raw, _ := json.Marshal(p)
-	return sharedChatKey(raw)
+	return sharedChatKey(append([]byte("window-attachments\n"), raw...))
 }
 
 func readFeedPosition(q interface{ QueryRow(string, ...any) *sql.Row }, id string) (feedPosition, error) {

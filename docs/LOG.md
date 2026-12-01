@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-11-30 — T-412 and T-413 — Composer sizes, Settings layout and short archive pages
+
+Use 18 px for send, microphone and Attach, and retain the established control sizes. Put the Whisper rows in an outlined roster. Keep dropdowns compact without a visible scrollbar, align the sample below the voice selector and use normal-size card titles. Show the archive spinner immediately, recheck short pages after layout and request a fresh shared boundary when a saved tail is incomplete. The preceding local build 235 opened on macOS.
+
+## 2026-11-30 — T-344, T-389, T-397, T-412 and T-413 — Preview acceptance follow-ups
+
+Codex added immediate recall, attachment reads for older installed clients, inline archive loading, an equal-height send glyph, automatic transcription-error dismissal, and reasoning lifecycle detection on streamed activity. Chromium and WebKit fixtures and the focused Go checks passed. Review continues in PR 316.
+
 ## 2026-11-30 — T-389, T-413 and T-418 — Sent attachments and chat feedback
 
 Codex displayed outgoing attachment tiles, fitted value dropdowns to their options, surfaced archive loading above the retained pane, and deferred the unpublished warning until verification fails. Chromium and WebKit fixtures passed. Store tests covered attachments on local and remote outgoing messages, including older remote history. The combined preview uses PR 316.

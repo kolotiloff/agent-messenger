@@ -1137,7 +1137,7 @@ if (require.main === module) (async()=>{
         const style=getComputedStyle(button);
         const icon=button.querySelector('svg');
         return [style.borderRadius,style.backgroundColor,getComputedStyle(icon).width,icon.querySelector('path').getAttribute('d')];
-      }),['12px','rgba(0, 0, 0, 0)','20px','M12 21V3M5 10l7-7 7 7']);
+      }),['12px','rgba(0, 0, 0, 0)','18px','M12 22V3M5 11l7-8 7 8']);
       await replyInput.fill('');
       assert.equal(await replySend.isVisible(),false);
       assert.deepEqual(await replyStop.boundingBox(),stopBounds);
@@ -1493,8 +1493,12 @@ if (require.main === module) (async()=>{
       await draftPage.locator('#settings-menu-open').click();
       await settingsNav.locator('[data-tab=agents]').click();
       assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
-      assert.deepEqual(await settingsDialog.locator('[data-agent-group=installed] .am-agent-card').evaluateAll(cards=>
+      const installed=settingsDialog.locator('[data-agent-group=installed]');
+      assert.deepEqual(await installed.locator('.am-agent-card').evaluateAll(cards=>
         cards.map(card=>card.dataset.provider)),['claude','codex']);
+      assert.deepEqual(await installed.locator(':scope > *').evaluateAll(nodes=>
+        nodes.map(node=>getComputedStyle(node).borderTopWidth)),['0px','0px','1px']);
+      if(output)await installed.screenshot({path:path.join(output,'settings-agents.png')});
       await settingsDialog.locator('[data-agent-group=available] .am-agent-card[data-provider=cursor]')
         .getByRole('button',{name:'Установить',exact:true}).waitFor();
       const agentIcon=settingsDialog.locator('.am-provider-heading .am-provider-icon svg').first();
@@ -1603,7 +1607,7 @@ if (require.main === module) (async()=>{
         await Promise.all(button.getAnimations().map(animation=>animation.finished));
         const style=getComputedStyle(button),icon=getComputedStyle(button.querySelector('svg'));
         return style.borderRadius==='12px'&&style.width==='32px'&&style.height==='32px'&&
-          icon.width==='16px'&&icon.height==='16px'&&style.backgroundColor!=='rgba(0, 0, 0, 0)';
+          icon.width==='18px'&&icon.height==='18px'&&style.backgroundColor!=='rgba(0, 0, 0, 0)';
       }));
       await select(draftPage,'task-draft-computer','Мак');
       assert.equal(await form.locator('#task-draft-access').getAttribute('aria-label'),'С ограничениями');
@@ -2378,6 +2382,8 @@ if (require.main === module) (async()=>{
       assert.equal(await projectMenu.getByRole('menuitem').count(),2);
       await projectSettings.click();
       await browserPreview.locator('#settings-dialog #project-page-title').waitFor();
+      const rulesCard=browserPreview.locator('.am-card[aria-labelledby=project-rules-title]');
+      if(output)await rulesCard.screenshot({path:path.join(output,'settings-project-rules.png')});
       await browserPreview.locator('#settings-close').click();
       await gameButton.click({button:'right'});
       await projectMenu.getByRole('menuitem',{name:'Удалить локальный проект'}).click();

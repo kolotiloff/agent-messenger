@@ -37,7 +37,7 @@ In the limits popover, use the section gap above and below each computer group a
 
 The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The draft and reply footers use equal side insets. The trailing compact icon shares the microphone's horizontal center. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses the same ring geometry in a single neutral color.
 
-Composer microphone and send icons use the 20 px primary icon size. The task stop uses a filled square around 9 px, centered in the same button slot as send.
+Composer microphone, send and Attach icons share an 18 px box. The shield and context meter use their 16 px box. The task stop uses a filled square around 9 px, centered in the same button slot as send.
 
 Start the scrolling conversation below its tab. Center the date as the first item in the thread, with one region gap plus one control gap both above the date and before the opening message. If a resize would leave the opening date clipped while the thread follows the end, show the opening in full.
 
@@ -45,7 +45,9 @@ Older history uses the muted 16 px activity mark inside the scrolling thread. Ce
 
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 
-Value dropdowns expand from their minimum width to accommodate the longest option on one line. Clamp the expanded menu to the edges of its window and show the full option in a tooltip when it exceeds that width.
+Value dropdowns expand from their minimum width to accommodate the longest option on one line. Make room for a scrollbar only when the list actually needs it. Clamp the expanded menu to the edges of its window and show the full option in a tooltip when it exceeds that width.
+
+Use one prominent heading per Settings screen. A card title uses the regular setting-label type and the card inset. Separate rows with rules and start the first row below its title without a rule. The recognition-model list uses an outlined roster with the standard content gap below its label. Stack an action that belongs to a selector below it in the same row and align their trailing edges.
 
 Sent attachments keep the composer's tile geometry. Place them above the outgoing text. Images open the conversation picture viewer.
 

@@ -83,7 +83,11 @@ const shots = process.env.SCREENSHOT_DIR;
             if (staleBoundary) return route.fulfill({json: {state: 'changed'}});
             return route.fulfill({json: {state: 'ready', start: 0, parts: parts(0, 12)}});
           }
-          if (missingBoundary) return route.fulfill({json: {state: 'unchanged'}});
+          if (missingBoundary) {
+            assert.equal(q.known,undefined,'an incomplete cached tail requires a fresh boundary');
+            return route.fulfill({json: {state: 'ready', start:12, known:'short-fresh',
+              parts:[part(12,'Короткий последний ответ')]}});
+          }
           return route.fulfill({json: {state: 'ready', start: 12, previous: staleBoundary ? '11' : 'revised-11', known: 'short-fresh',
             parts: [part(12, 'Короткий последний ответ')]}});
         }
@@ -297,28 +301,26 @@ const shots = process.env.SCREENSHOT_DIR;
     await unavailable.waitFor();
     assert.equal(await thread.locator('.am-chat-date').count(), 0, 'an incomplete saved page is not the beginning');
     assert.equal(await thread.evaluate(n => n.scrollHeight - n.clientHeight), 0);
-    assert.equal(olderRequests(shortArchive.id).length, 0, 'opening never loads earlier messages');
+    assert.equal(olderRequests(shortArchive.id).length, 0, 'a missing boundary cannot be requested');
     missingBoundary = false;
+    const shortRequest = page.waitForRequest(request => new URL(request.url()).searchParams.get('before')==='12.11');
     await retry.click();
-    await olderLoading.waitFor({state: 'hidden'});
-    assert.equal(await unavailable.count(), 0, 'a fresh tail can restore a missing boundary');
-    await pull();
-    await olderLoading.waitFor();
+    await shortRequest;
     await unavailable.waitFor();
+    assert.equal(olderRequests(shortArchive.id).length,1,'a short page automatically asks for earlier messages');
     assert.equal(await message('Короткий последний ответ').count(), 1, 'a stale boundary preserves the saved reply');
     staleBoundary = false;
     await retry.click();
-    await olderLoading.waitFor({state: 'hidden'});
-    assert.equal(await unavailable.count(), 0);
-    assert.deepEqual(olderRequests(shortArchive.id).map(q => q.before), ['12.11'], 'refresh only obtains the new boundary');
-    await pull();
-    await olderLoading.waitFor();
     await message('Сообщение 0').waitFor();
     assert.deepEqual(olderRequests(shortArchive.id).map(q => q.before), ['12.11', '12.revised-11']);
     assert.equal(await unavailable.count(), 0);
 
     await row(longArchive.title).click();
     await message('Последний ответ из копии').waitFor();
+    await loading.waitFor();
+    assert.equal(await loading.textContent(),'');
+    assert.equal(await message('Сохранённая копия').count(),0);
+    assert.ok(await loading.evaluate(node=>node.parentElement.previousElementSibling.matches('.am-shared-chat-messages')));
     assert.equal(await thread.evaluate(n => n.scrollHeight - n.clientHeight), 0);
     releaseFresh();
     await message('Самое последнее сообщение').waitFor();

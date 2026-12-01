@@ -1335,3 +1335,19 @@ Use each value menu's existing minimum width and expand to fit its longest optio
 ## D-329 — Show sent attachments in the task window (T-389)
 
 Show saved attachments above their outgoing text with the same tile geometry as the composer. Image tiles open the existing image viewer. Files show their name, type and bounded text preview when available. Keep image bytes behind the authenticated picture route and attachment metadata in the task's own window transcript.
+
+The local desktop preview can read attachment metadata and pictures from the active, read-only project route while an older installed client is still running.
+
+## D-330 — Restore queued notes immediately (T-344)
+
+Move a recalled note to the open composer provisionally. Preserve the owner's draft and allow editing. Sending becomes available after the cancellation is confirmed. On a refusal or an unknown result, show the original note and roll back the provisional copy without overwriting draft edits.
+
+## D-331 — Keep archive loading in the transcript (T-413)
+
+Use the conversation date inset above the earlier-page loading mark and outgoing spacing below it. Place tail loading after the last message and keep ordinary cache refreshes free of a saved-copy caption. When the newest page does not fill the visible chat and an earlier boundary is known, request earlier pages until the chat can scroll or history is complete.
+
+## D-332 — Use shared control sizes and Settings card labels (T-412)
+
+Use the existing send and microphone shapes in an 18 px box shared with Attach. Keep their buttons and the stop square at their established sizes. Value dropdowns account for visible scrollbars in the open menu. Settings screens have one prominent title. Use standard setting type for card labels, keep the recognition model rows inside an outlined roster, and place any secondary action for a selector in the same row under the selector.
+
+Archive opening shows the in-chat mark immediately. Recheck short pages after the chat lays out or becomes visible, and request a fresh shared boundary when a saved tail lacks one.

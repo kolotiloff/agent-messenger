@@ -1,10 +1,12 @@
 package core
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -105,7 +107,7 @@ func windowAttachmentText(data []byte) string {
 func addWindowAttachments(tx *sql.Tx, feed *TaskFeed) error {
 	for i := range feed.Items {
 		item := &feed.Items[i]
-		if item.Kind != "task" && item.Kind != "note" && item.Kind != "answer" {
+		if item.sourceID == "" || len(item.Attachments) != 0 || item.Kind != "task" && item.Kind != "note" && item.Kind != "answer" {
 			continue
 		}
 		files, err := windowAttachmentFiles(tx, feed.Task.ID, item.sourceID)
@@ -133,8 +135,100 @@ func addWindowAttachments(tx *sql.Tx, feed *TaskFeed) error {
 	return nil
 }
 
+// withPreviewAttachmentStore follows the active project's read-only route.
+// A local preview can render attachments saved by an older running client.
+func withPreviewAttachmentStore(ctx context.Context, root, task string, read func(*sql.Tx) error) error {
+	reader, err := OpenTaskEventReader(filepath.Join(root, "queue.sqlite"))
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	if err := reader.selectGeneration(); err != nil {
+		return err
+	}
+	db := reader.db
+	if reader.computer != nil {
+		_, file, err := taskProjectFile(ctx, reader.computer, task)
+		if err != nil {
+			return err
+		}
+		db, err = openReadOnlyDatabase(filepath.Join(root, reader.generation, file))
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	return read(tx)
+}
+
+// PreviewWindowAttachments augments only items already returned by the local
+// client. The older response does not serialize its database source keys.
+func PreviewWindowAttachments(ctx context.Context, root string, feed *TaskFeed) error {
+	for _, item := range feed.Items {
+		if len(item.Attachments) == 0 && (item.Kind == "task" || item.NoteID != "" || item.Kind == "answer") {
+			return withPreviewAttachmentStore(ctx, root, feed.Task.ID, func(tx *sql.Tx) error {
+				return addPreviewAttachments(tx, feed)
+			})
+		}
+	}
+	return nil
+}
+
+func addPreviewAttachments(tx *sql.Tx, feed *TaskFeed) error {
+	for i := range feed.Items {
+		item := &feed.Items[i]
+		if len(item.Attachments) != 0 {
+			continue
+		}
+		var key string
+		var err error
+		switch {
+		case item.Kind == "task":
+			item.sourceID = "task"
+		case item.Kind == "note" && item.NoteID != "":
+			item.sourceID = "note." + item.NoteID
+		case item.Kind == "answer" && item.Run > 0:
+			err = tx.QueryRow(`SELECT id FROM task_runs WHERE task_id=? AND ordinal=? AND kind IN ('answer','continue')`, feed.Task.ID, item.Run).Scan(&key)
+			if key != "" {
+				item.sourceID = "input." + key
+			}
+		case item.Kind == "answer":
+			err = tx.QueryRow(`SELECT COALESCE(CASE WHEN COUNT(*)=1 THEN CAST(MAX(seq) AS TEXT) END,'')
+ FROM task_events WHERE task_id=? AND kind IN ('answered','continued') AND text=? AND created_at=?`, feed.Task.ID, item.Text, item.At).Scan(&key)
+			if key != "" {
+				item.sourceID = "event." + key
+			}
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	return addWindowAttachments(tx, feed)
+}
+
 // WindowAttachmentImage opens an image from a specific message in a local task.
 func (s *Store) WindowAttachmentImage(id string) (string, []byte, error) {
+	return windowAttachmentImage(id, func(task string, read func(*sql.Tx) error) error {
+		scoped, err := s.storeForTask(task)
+		if err != nil {
+			return err
+		}
+		return scoped.tx(read)
+	})
+}
+
+func PreviewWindowAttachmentImage(ctx context.Context, root, id string) (string, []byte, error) {
+	return windowAttachmentImage(id, func(task string, read func(*sql.Tx) error) error {
+		return withPreviewAttachmentStore(ctx, root, task, read)
+	})
+}
+
+func windowAttachmentImage(id string, read func(string, func(*sql.Tx) error) error) (string, []byte, error) {
 	ref, ok := strings.CutPrefix(id, WindowAttachmentImagePrefix)
 	parts := strings.Split(ref, "|")
 	if !ok || len(parts) != 3 || parts[0] == "" || parts[1] == "" {
@@ -144,13 +238,9 @@ func (s *Store) WindowAttachmentImage(id string) (string, []byte, error) {
 	if err != nil || index < 0 || index >= MaxTaskAttachmentItems {
 		return "", nil, ErrRejected
 	}
-	scoped, err := s.storeForTask(parts[0])
-	if err != nil {
-		return "", nil, err
-	}
 	var kind string
 	var data []byte
-	err = scoped.tx(func(tx *sql.Tx) error {
+	err = read(parts[0], func(tx *sql.Tx) error {
 		files, err := windowAttachmentFiles(tx, parts[0], parts[1])
 		if err != nil {
 			return err

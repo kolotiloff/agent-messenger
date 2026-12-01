@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"testing"
 )
 
@@ -26,6 +27,17 @@ func TestTaskAttachmentRetryAndValidation(t *testing.T) {
 	}
 	if a := feed.Items[0].Attachments; len(a) != 2 || a[0].Path != "assets" || !a[0].Dir || a[1].Path != "initial.png" || a[1].ImageID == "" {
 		t.Fatalf("opening attachments: %+v", a)
+	}
+	legacy := TaskFeed{Task: feed.Task, Items: []FeedItem{{Kind: "task"}}}
+	if err := PreviewWindowAttachments(context.Background(), filepath.Dir(f.path), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.Items[0].Attachments; len(got) != 2 || got[1].ImageID != feed.Items[0].Attachments[1].ImageID {
+		t.Fatalf("preview attachments from an older client: %+v", got)
+	}
+	kind, data, err := PreviewWindowAttachmentImage(context.Background(), filepath.Dir(f.path), legacy.Items[0].Attachments[1].ImageID)
+	if err != nil || kind != "image/png" || string(data) != string(req.Attachments[2].Data) {
+		t.Fatalf("preview image: %s, %v, %v", kind, data, err)
 	}
 	req.Attachments[0], req.Attachments[1] = req.Attachments[1], req.Attachments[0]
 	repeated, created, err := f.st.StartTask(req)

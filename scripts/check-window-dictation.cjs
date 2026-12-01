@@ -4,13 +4,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {projects, reply} = require('./check-window-project-split.cjs');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
+const shots = process.env.SCREENSHOT_DIR;
 
 (async () => {
   const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
   const engine = process.env.BROWSER_ENGINE || 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    const page = await browser.newPage({viewport:{width:1200,height:800}});
+    const page = await browser.newPage({viewport:{width:1200,height:800},colorScheme:'dark'});
     const writes = [];
     await page.addInitScript(() => {
       window.amDesktop = 'mac';
@@ -57,16 +58,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await voiceSwitch.isDisabled(),true);
     await models(state);
     assert.equal(await mic.getAttribute('title'),'Включите диктовку в разделе «Диктовка»');
-    assert.deepEqual(await page.locator('#voice-page :is(h2,h3)').allTextContents(),['Диктовка']);
+    assert.deepEqual(await page.locator('#voice-page h2').allTextContents(),['Диктовка']);
     const settingType = selector => page.locator(selector).evaluate(node => {
       const style=getComputedStyle(node);
       return [style.fontSize,style.fontWeight];
     });
     const voiceRowType=await settingType('#voice-enabled-label');
-    for (const id of ['voice-models-title','voice-microphone-title']) {
-      assert(await page.locator('#'+id).evaluate(label=>label.parentElement.matches('.am-card > .am-setting-row:first-child')));
-      assert.deepEqual(await settingType('#'+id),voiceRowType);
-    }
+    assert.deepEqual(await settingType('#voice-models-title'),voiceRowType);
+    assert.deepEqual(await settingType('#voice-microphone-title'),voiceRowType);
+    assert.deepEqual(await page.locator('#voice-models > .am-setting-row').evaluateAll(
+      rows=>rows.map(row=>getComputedStyle(row).borderTopWidth)),['0px','1px']);
     for (const width of [1200, 800, 600]) {
       await page.setViewportSize({width,height:800});
       const rows = await page.locator('#voice-page .am-inline-setting').evaluateAll(rows => rows.map(row => {
@@ -86,6 +87,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await languageText.evaluate(text=>text.scrollWidth<=text.clientWidth+1),true);
     }
     await page.setViewportSize({width:1200,height:800});
+    if(shots)await page.locator('#voice-models-section .am-card').screenshot({path:path.join(shots,'settings-recognition.png')});
     await page.getByRole('button',{name:'Проверить микрофон'}).click();
     const microphoneCheck=await last();
     assert.equal(microphoneCheck.action,'test-microphone');
@@ -183,8 +185,28 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const css=getComputedStyle(icon);
       return [css.width,css.height,css.strokeWidth];
     });
-    assert.deepEqual(await iconStyle(micPath),['20px','20px','1.8px']);
+    assert.deepEqual(await iconStyle(micPath),['18px','18px','1.8px']);
+    assert.deepEqual((await iconStyle(page.locator('#answer-add svg'))).slice(0,2),['18px','18px']);
     assert.deepEqual(await iconStyle(page.locator('#task-draft .am-dictation-button svg')),await iconStyle(micPath));
+    const drawnHeight=svg=>svg.evaluate(icon=>{
+      const box=icon.getBBox();
+      return [box.y,box.height];
+    });
+    for(const id of ['#answer-send','#task-draft-send','#shared-note-send']){
+      const arrow=page.locator(id+' svg');
+      assert.deepEqual(await iconStyle(arrow),await iconStyle(micPath));
+      assert.deepEqual(await arrow.evaluate(icon=>icon.querySelector('path').getAttribute('d').match(/^M12 (\d+)V(\d+)/).slice(1).map(Number).reverse()),[3,22]);
+    }
+    assert.deepEqual(await drawnHeight(micPath),[3,19]);
+    if(shots){
+      const original=await answer.inputValue();
+      await answer.fill('Проверяю значки поля ввода');
+      await field.screenshot({path:path.join(shots,'composer-18.png')});
+      const oldSize=await page.addStyleTag({content:'#am-concept { --am-composer-icon-size:20px; } #am-concept :is(#answer-add,#task-draft-add) > svg { width:16px; height:16px; }'});
+      await field.screenshot({path:path.join(shots,'composer-20.png')});
+      await oldSize.evaluate(node=>node.remove());
+      await answer.fill(original);
+    }
     const idleIcon = await micPath.innerHTML();
     const idleColor = await mic.evaluate(node=>getComputedStyle(node).color);
     await answer.evaluate(input => input.setSelectionRange(3,3));
@@ -251,6 +273,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.deepEqual(await field.boundingBox(),fieldAtRest);
       assert.equal(await answer.inputValue(),'До середина после!');
     }
+
+    await mic.click();
+    await emit((await last()).id,'failed');
+    const transcriptionFailure=page.locator('#compose .am-dictation-status');
+    await transcriptionFailure.getByText('Не удалось распознать речь',{exact:true}).waitFor();
+    await transcriptionFailure.waitFor({state:'hidden',timeout:10000});
+    assert.equal(await answer.inputValue(),'До середина после!');
 
     await mic.click();
     const cancelled = await last();
