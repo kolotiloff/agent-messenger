@@ -1377,3 +1377,7 @@ An already loaded live transcript stays complete across the transition to a fini
 Reuse already loaded pages when reopening a local archive. Position the transcript at the latest message once the pane is visible. Automatic loading to fill a short viewport stays at the end, while manual loads preserve the reading location. This refines D-333 for archived pages.
 
 Label the managed agent profile row Separate profile and give it a Create action. Explain its effect on future tasks and the sign-in requirement under the title.
+
+## D-335 — Put CLI installation and removal on the roster (T-387)
+
+Show compact install and remove icon buttons with accessible labels and existing terminal confirmations. Keep sign-in beside the roster status when required. The gear menu offers Settings and the applicable account action. The agent dialog keeps executable and profile controls, model selection and project trust. This refines D-332 for the agent roster.

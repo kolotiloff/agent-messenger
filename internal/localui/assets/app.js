@@ -1604,9 +1604,15 @@
         options[(index<0?(direction>0?0:options.length-1):(index+direction+options.length)%options.length)].focus();
       });
       menu.addEventListener('focusout',e=>{if(!menu.contains(e.relatedTarget))close();});
+      menu.addEventListener('toggle',()=>{
+        if(menu.matches(':popover-open'))return;
+        if(menu.returnFocus?.getAttribute('aria-controls')===menu.id)menu.returnFocus.setAttribute('aria-expanded','false');
+      });
       window.addEventListener('blur',close);
       window.addEventListener('resize',close);
     }
+    const layer=trigger?.closest('dialog[open]')||root;
+    if(menu.parentElement!==layer)layer.append(menu);
     const items=[];
     for(const it of entries){
       const item=contextMenuItem(menu,it.text,it.pick);
@@ -1639,6 +1645,7 @@
     }
     menu.returnFocus=trigger;
     menu.showPopover();
+    if(trigger?.getAttribute('aria-controls')===menu.id)trigger.setAttribute('aria-expanded','true');
     menu.style.left=Math.max(0,Math.min(x,window.innerWidth-menu.offsetWidth))+'px';
     menu.style.top=Math.max(0,Math.min(y,window.innerHeight-menu.offsetHeight))+'px';
     const initialItem=device?null:(menu.querySelector('[aria-checked=true]')||menu.querySelector('button[role^=menuitem]:not(:disabled)'));
@@ -6817,7 +6824,8 @@
   // right; one «Задачи» button under them. Steps that cannot be checked yet
   // are grey and numbered.
   // The update mark: a down arrow.
-  function appendUpdateGlyphs(node){node.append(svgIcon(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));}
+  const downloadIconPaths=['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4'];
+  function appendUpdateGlyphs(node){node.append(svgIcon(downloadIconPaths));}
   function updateSpinner(){
     // Keep the rotation axis at the center of the 24-unit viewBox.
     const icon=svgIcon(['M12 4A8 8 0 0 0 4 12M12 20a8 8 0 0 0 8-8','M1 9l3 3 3-3M17 15l3-3 3 3']);
@@ -6989,9 +6997,23 @@
       catch(error){showError(error);}
     });
   }
+  function openAgentMenu(provider,trigger){
+    const {cli,environment}=agentPaths(provider);
+    const auth=agentChecks.get(provider)?.authentication?.state;
+    const entries=[];
+    const add=(text,action)=>entries.push({text,pick:()=>{trigger.focus({preventScroll:true});action();}});
+    add(tr('Настройки'),()=>openAgentSetup(provider));
+    if(cli&&!rowNote.has(provider+':auth')&&!checking.has(provider)){
+      if(auth==='authenticated')add(tr('Выйти'),()=>logoutFromCard(provider,cli,environment));
+      else add(tr('Войти'),()=>loginFromCard(provider,cli,environment));
+    }
+    if(!cli&&!rowNote.has(provider+':program')&&!rowNote.has(provider+':find'))add(tr('Установить'),()=>installAgent(provider));
+    const {left,bottom}=trigger.getBoundingClientRect();
+    popMenu(left,bottom,entries,null,'',trigger);
+  }
   function renderAgents(){
     if($('window-setup-dialog')?.open)renderSetupAgent();
-    if($('agent-setup').open)renderAgentSetupActions(setupProvider);
+    if($('agent-setup').open)renderAgentSetupDetails(setupProvider);
     const live=$('agents'),cards=live.cloneNode(false);
     const computer=taskSidebarPreview?'':computerFilter;
     if(computer&&computer!=='local'){delete live.dataset.localGroups;renderPeerAgents(cards,computer);swapChildren(live,cards);return;}
@@ -7026,12 +7048,13 @@
       heading.append(providerIcon(provider),el('span',agentCLIName(provider)));
       const check=agentChecks.get(provider);
       const version=cli&&check?.version?.state==='reported'?check.version.value:'';
-      const programNote=rowNote.get(provider+':program');
+      const programNote=rowNote.get(provider+':find')||rowNote.get(provider+':program');
       const caption=programNote||(installed
         ?(version?tr('Установлена версия {version}').replace('{version}',()=>version):tr('Установлен'))
         :missing?tr('Не установлен'):tr('Проверяем'));
       const status=el('p',caption,'am-access-note am-agent-version');
       if(programNote)status.setAttribute('role','status');
+      else if(version&&check.tested==='newer')status.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
       details.append(heading,status);
       head.append(details);
       const controls=el('div',undefined,'am-agent-roster-actions');
@@ -7047,24 +7070,37 @@
           login.addEventListener('click',()=>loginFromCard(provider,cli,environment));
           controls.append(el('span',tr('Требуется вход'),'am-access-note'),login);
         }
+        if(cli&&!programNote){
+          const remove=iconButton(tr('Удалить'),[],false,()=>uninstallAgent(provider));
+          remove.replaceChildren($('archive-clear').querySelector('svg').cloneNode(true));
+          controls.append(remove);
+        }
         const sw=el('button',undefined,'am-switch');sw.type='button';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',String(on));
         sw.setAttribute('aria-label',names[provider]+tr(': Kotel даёт задачи'));
         sw.title=on?tr('Kotel даёт задачи ')+names[provider]+tr(' на этом компьютере'):tr('Включить: Kotel будет давать задачи ')+names[provider];
         sw.addEventListener('click',async()=>{sw.disabled=true;try{await setAgentOn(provider,!on);}finally{sw.disabled=false;}});
         controls.append(sw);
       }else if(missing&&!programNote){
-        const install=el('button',tr('Установить'));
-        install.type='button';install.addEventListener('click',()=>{openAgentSetup(provider);installAgent(provider);});
-        controls.append(install);
+        controls.append(iconButton(tr('Установить'),downloadIconPaths,false,()=>installAgent(provider)));
       }
-      const settings=iconButton(tr('Настройки'),[],false,()=>openAgentSetup(provider));
+      const settings=iconButton(tr('Настройки'),[],false,event=>openAgentMenu(provider,event.currentTarget));
+      const menu=$('device-menu');
+      settings.setAttribute('aria-haspopup','menu');
+      settings.setAttribute('aria-controls','device-menu');
+      settings.setAttribute('aria-expanded',String(!!menu?.matches(':popover-open')&&menu.returnFocus?.closest('article')?.dataset.provider===provider));
       settings.replaceChildren($('settings-open').querySelector('svg').cloneNode(true));
       controls.append(settings);
       head.append(controls);
       card.append(head);
       const old=roster.querySelector('.am-agent-card[data-provider="'+provider+'"]');
       if(!old)roster.append(card);
-      else if(old.outerHTML!==card.outerHTML)old.replaceWith(card);
+      else if(old.outerHTML!==card.outerHTML){
+        if(menu?.matches(':popover-open')&&old.contains(menu.returnFocus)){
+          menu.hidePopover();
+          settings.setAttribute('aria-expanded','false');
+        }
+        old.replaceWith(card);
+      }
     }
     renderAccessBar();
   }
@@ -8173,9 +8209,10 @@
   // A row note shows for a while, then the row offers its action again.
   function noteRow(key,text,ms){rowNote.set(key,text);renderAgents();if(ms)setTimeout(()=>{if(rowNote.get(key)===text){rowNote.delete(key);renderAgents();}},ms);}
   async function installAgent(provider,action='install'){
-    noteRow(provider+':program',tr('Открываем терминал…'));
+    const key=provider+(action==='find'?':find':':program');
+    noteRow(key,tr('Открываем терминал…'));
     try{const state=await postAPI(action==='find'?'/api/agent-find':'/api/agent-install',{provider,action});setupPending=true;setupSeen.delete(state.id);await pollSetup();}
-    catch(error){rowNote.delete(provider+':program');renderAgents();showError(error);}
+    catch(error){rowNote.delete(key);renderAgents();showError(error);}
   }
   const setupSeen=new Map(),setupFinishing=new Set();let setupPolling=false,setupPending=false;
   async function pollSetup(){
@@ -8185,6 +8222,7 @@
       setupPending=states.some(s=>['running','unknown','found'].includes(s.state));
       for(let state of states){
         const {provider,id}=state;if(!id||state.state==='idle')continue;
+        const key=provider+(state.action==='find'?':find':':program');
         if(state.state==='found'&&!setupFinishing.has(id)){
           setupFinishing.add(id);
           try{state=await postAPI('/api/agent-setup-finish',{provider,action:state.action,id});}
@@ -8192,13 +8230,13 @@
         }
         if(setupSeen.get(id)===state.state)continue;setupSeen.set(id,state.state);
         if(state.state==='running'||state.state==='unknown'){
-          noteRow(provider+':program',state.action==='install'?tr('Нет подтверждения из терминала. Если он закрыт, нажмите «Найти».'):tr('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.'));
+          noteRow(key,state.action==='install'?tr('Нет подтверждения из терминала. Если он закрыт, нажмите «Найти».'):tr('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.'));
         }
         else if(state.state==='connected'){
-          rowNote.delete(provider+':program');viewSignature='';await refresh();await loadDiscovery();checkCard(provider,true);
+          rowNote.delete(provider+':program');rowNote.delete(provider+':find');viewSignature='';await refresh();await loadDiscovery();checkCard(provider,true);
           if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);
-        }else if(state.state==='failed')noteRow(provider+':program',tr('Установка или поиск не завершились. Проверьте терминал; можно выбрать файл CLI в настройках.'),15000);
-        else if(state.state==='unconfirmed')noteRow(provider+':program',tr('Подключение не подтверждено. Проверьте настройки агента.'),15000);
+        }else if(state.state==='failed')noteRow(key,tr('Установка или поиск не завершились. Проверьте терминал; можно выбрать файл CLI в настройках.'),15000);
+        else if(state.state==='unconfirmed')noteRow(key,tr('Подключение не подтверждено. Проверьте настройки агента.'),15000);
       }
     }catch(_){}finally{setupPolling=false;}
   }
@@ -8236,41 +8274,20 @@
     const agent=(view?.agents||[]).find(a=>a.agent===provider);
     return view?.coordinator_models?.[provider]??(agent?agent.models||[]:defaultModels[provider]||[]);
   }
-  function renderAgentSetupActions(provider){
-    const {cli,environment}=agentPaths(provider);
+  function renderAgentSetupDetails(provider){
+    const {cli}=agentPaths(provider);
     const agent=view?.agents?.find(a=>a.agent===provider);
-    const check=agentChecks.get(provider),auth=check?.authentication?.state;
-    const steps=el('div',undefined,'am-steps am-agent-setup-actions');
-    steps.id='agent-setup-actions';steps.dataset.selection=JSON.stringify([provider,cli,environment]);
-    const programNote=rowNote.get(provider+':program');
-    let program=programNote||check?.version?.value||'';
-    if(!programNote&&check?.tested==='newer'){
-      const version=el('span',program);
-      const newer=el('span',', '+tr('не проверена'),'am-status-wait');
-      newer.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
-      version.append(newer);program=version;
+    const status=$('agent-cli-status'),findNote=rowNote.get(provider+':find')||'';
+    if(status.textContent!==findNote)status.textContent=findNote;
+    const previous=$('agent-setup-trust');
+    if(!cli||!view?.folder||!agent?.trust?.state||agent.trust.state==='trusted'){
+      previous?.remove();return;
     }
-    const programRow=stepRow(cli?'ok':'–',agentCLIName(provider),program,programNote?null:
-      cli?[tr('Удалить'),()=>uninstallAgent(provider)]:[tr('Установить'),()=>installAgent(provider)]);
-    programRow.firstElementChild.setAttribute('aria-hidden','true');
-    programRow.querySelector('.am-step-sub')?.setAttribute('role','status');
-    steps.append(programRow);
-    if(cli){
-      const authNote=rowNote.get(provider+':auth');
-      const authRow=stepRow(auth==='authenticated'?'ok':auth==='not_authenticated'?'–':'?',tr('Вход в аккаунт'),
-        authNote||(auth==='authenticated'?tr('Вход выполнен'):auth==='not_authenticated'?tr('Вход не выполнен'):tr('Ещё не проверен')),
-        authNote||checking.has(provider)?null:auth==='authenticated'?[tr('Выйти'),()=>logoutFromCard(provider,cli,environment)]:[tr('Войти'),()=>loginFromCard(provider,cli,environment)]);
-      authRow.firstElementChild.setAttribute('aria-hidden','true');
-      authRow.querySelector('.am-step-sub')?.setAttribute('role','status');
-      steps.append(authRow);
-      if(view?.folder&&agent?.trust?.state&&agent.trust.state!=='trusted'){
-        steps.append(stepRow('no',tr('Не доверяет папке проекта'),tr('Подтвердите доверие в терминале'),[tr('Доверять'),()=>trustFolder(provider)],agent.trust?.hint));
-      }
-    }
-    const previous=$('agent-setup-actions');
-    if(previous?.outerHTML===steps.outerHTML)return;
-    if(previous)previous.replaceWith(steps);
-    else $('agent-models-open').closest('.am-agent-settings-rows').append(steps);
+    const trust=stepRow('no',tr('Не доверяет папке проекта'),tr('Подтвердите доверие в терминале'),[tr('Доверять'),()=>trustFolder(provider)],agent.trust.hint);
+    trust.id='agent-setup-trust';trust.dataset.provider=provider;
+    if(previous?.outerHTML===trust.outerHTML)return;
+    if(previous)previous.replaceWith(trust);
+    else $('agent-models-open').closest('.am-agent-settings-rows').append(trust);
   }
   async function selectManagedAgentProfile(){
     const provider=setupProvider, button=$('agent-profile-managed');
@@ -8296,8 +8313,7 @@
     $('agent-cli').value=cli;$('agent-profile').value=environment;
     $('agent-models-open').disabled=!view;
     setStatus('agent-save-status','');
-    $('agent-setup-actions')?.remove();
-    renderAgentSetupActions(provider);
+    renderAgentSetupDetails(provider);
     if(!$('agent-setup').open)$('agent-setup').showModal();
     renderToasts();
   }

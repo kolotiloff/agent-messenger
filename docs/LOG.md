@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-387 — CLI icons and project trust
+
+Codex moved install and removal to icon buttons on the agent roster. The gear menu gives access to Settings and account actions. The per-agent dialog keeps its configuration controls and the project trust action with a round help mark. Review continues in PR 316.
+
 ## 2026-12-01 — T-413 and T-414 — Archive opening and profile action
 
 Codex restored the latest-message position when a local archive pane reopens and when short history fills in the background. Agent settings shows a Separate profile row with a Create button and an explanation. Review continues in PR 316.

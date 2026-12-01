@@ -104,7 +104,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             agents: [...(setupAgents ? [
               {agent: 'claude', cli: '/fictional/claude', models: ['claude-sonnet-4-6']},
               {agent: 'codex', cli: '/fictional/codex', models: ['gpt-6.2-sol[effort=medium]']},
-            ] : []), ...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted'}}] : [])], tasks: [],
+            ] : []), ...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted',hint:'Fixture project trust'}}] : [])], tasks: [],
             coordinator: {connected, client: 'cursor-vscode', active: coordinatorActive},
             cursor_link: {state: connected ? 'connected' : created ? 'missing' : 'no_folder', ...(connected ? {server_name: cursorServerName} : {})},
             computer_name: 'Theme test', tasks_enabled: true},
@@ -537,33 +537,36 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('[data-tab=agents]').click();
       const codex=page.locator('article[data-provider=codex]');
       const agentSetup=page.locator('#agent-setup');
-      const cliRow=agentSetup.locator('.am-step').filter({hasText:'Codex CLI'});
+      const chooseAgentAction=async (card,name)=>{
+        await card.getByRole('button',{name:'Настройки',exact:true}).click();
+        await page.getByRole('menuitem',{name,exact:true}).click();
+      };
       await agentSetup.evaluate(dialog=>{
         const showModal=dialog.showModal;
         dialog.showModal=function(){
           showModal.call(this);
           this.dataset.firstCliWidth=this.querySelector('#agent-cli').getBoundingClientRect().width;
-          this.dataset.firstActionRows=this.querySelectorAll('#agent-setup-actions .am-step').length;
           delete this.showModal;
         };
       });
-      await codex.getByRole('button',{name:'Настройки',exact:true}).click();
-      assert.equal(await cliRow.locator('.am-mark').textContent(),'–');
-      assert(await cliRow.getByRole('button',{name:'Установить',exact:true}).isVisible());
-      assert.equal(await agentSetup.getAttribute('data-first-action-rows'),'1');
+      await chooseAgentAction(codex,'Настройки');
+      assert.equal(await agentSetup.getByRole('button',{name:'Установить',exact:true}).count(),0);
       const executablePicker=agentSetup.getByRole('button',{name:'Выбрать программу CLI',exact:true});
       assert.equal(await executablePicker.textContent(),'Выбрать');
       const pickRequest=page.waitForRequest(request=>request.url().endsWith('/api/pick'));
       await executablePicker.click();
       assert.deepEqual((await pickRequest).postDataJSON(),{kind:'file',current:''});
       assert.equal(await agentSetup.locator('#agent-cli').evaluate(input=>input.getBoundingClientRect().width),Number(await agentSetup.getAttribute('data-first-cli-width')));
-      assert.equal(await cliRow.evaluate(row=>getComputedStyle(row).paddingBlockEnd),'0px');
       await page.locator('#agent-setup-close').click();
-      await codex.getByRole('button',{name:'Установить',exact:true}).click();
-      await agentSetup.getByText('Нет подтверждения из терминала. Если он закрыт, нажмите «Найти».',{exact:true}).waitFor();
+      const installCLI=codex.getByRole('button',{name:'Установить',exact:true});
+      assert.equal(await installCLI.locator('svg').count(),1);
+      await installCLI.click();
+      assert.equal(await agentSetup.isVisible(),false);
+      await codex.getByText('Нет подтверждения из терминала. Если он закрыт, нажмите «Найти».',{exact:true}).waitFor();
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-install').map(w=>w.body),[{provider:'codex',action:'install'}]);
       assert.equal(writes.filter(w=>w.path==='/api/agent-page').length,0);
       // Recover a missing install receipt through an explicit search, never reinstall.
+      await chooseAgentAction(codex,'Настройки');
       await agentSetup.locator('#agent-cli-find').click();
       await agentSetup.getByText('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.',{exact:true}).waitFor();
       assert.equal(writes.filter(w=>w.path==='/api/agent-install').length,1);
@@ -581,28 +584,29 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert(await inlineLogin.isVisible());
       if(process.env.SCREENSHOT_DIR&&!native) await page.locator('[data-agent-group=local]').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'settings-agents-roster.png')});
       assert(await codex.getByRole('switch').isVisible());
-      await codex.getByRole('button',{name:'Настройки',exact:true}).click();
-      const setupRows=agentSetup.locator('.am-agent-settings-rows');
-      const setupActions=setupRows.locator('#agent-setup-actions');
-      assert.equal(await cliRow.locator('.am-mark').textContent(),'✓');
-      assert(await cliRow.getByRole('button',{name:'Удалить',exact:true}).isVisible());
-      assert.equal(await setupActions.evaluate(node=>getComputedStyle(node).borderBlockStart),await setupRows.locator('.am-setting-row').last().evaluate(node=>getComputedStyle(node).borderBlockStart));
-      const account=setupActions.locator('.am-step').filter({hasText:'Вход в аккаунт'});
-      assert.equal(await account.locator('.am-mark').textContent(),'–');
-      await account.getByRole('button',{name:'Войти',exact:true}).waitFor();
+      await codex.getByRole('button',{name:'Удалить',exact:true}).click();
+      assert.equal(await page.locator('#confirm-title').textContent(),'Удалить Codex CLI?');
+      await page.locator('#confirm-cancel').click();
+      await chooseAgentAction(codex,'Настройки');
+      assert.equal(await agentSetup.getByText('Вход в аккаунт',{exact:true}).count(),0);
+      assert.equal(await agentSetup.getByRole('button',{name:/^(Войти|Выйти|Установить|Удалить)$/}).count(),0);
       await page.locator('#agent-setup-close').click();
       await inlineLogin.click();
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-login').map(w=>w.body),[{provider:'codex',cli:'/fictional/codex',environment:''}]);
       await page.locator('#toasts').getByText('Fixture terminal failed',{exact:true}).waitFor();
       assert(await page.locator('#toasts button').first().isVisible());
       await page.locator('#toasts .am-toast-close').click();
-      await page.locator('article[data-provider=cursor]').getByRole('button',{name:'Настройки',exact:true}).click();
-      await agentSetup.getByRole('button',{name:'Войти',exact:true}).click();
+      await chooseAgentAction(page.locator('article[data-provider=cursor]'),'Войти');
       await page.locator('#toasts').getByText('Каталог профиля агента недоступен: /fictional/missing-profile. Проверьте путь к профилю в настройках агента',{exact:true}).waitFor();
       assert.equal(await page.locator('#toasts').getByText('Проверьте введённые данные.',{exact:true}).count(),0);
       await page.locator('#toasts .am-toast-close').click();
-      await page.locator('#agent-setup-close').click();
-      await codex.getByRole('button',{name:'Настройки',exact:true}).click();
+      await chooseAgentAction(codex,'Настройки');
+      const trustHelp=agentSetup.locator('#agent-setup-trust .am-q');
+      assert.deepEqual(await trustHelp.evaluate(node=>{
+        const {width,height}=node.getBoundingClientRect();
+        return [width,height];
+      }),[15,15]);
+      assert.equal(await trustHelp.getAttribute('title'),'Fixture project trust');
       assert.equal(await agentSetup.getByRole('button',{name:'Доверять',exact:true}).evaluate(n=>n.getBoundingClientRect().height),28);
       await agentSetup.getByRole('button',{name:'Доверять',exact:true}).click();
       assert((await page.locator('#confirm-text').textContent()).includes('/fictional/project'));
@@ -646,12 +650,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.match(await agentSetup.locator('#agent-profile-description').textContent(),/После создания войдите в аккаунт/);
       await createProfile.click();
       await page.waitForFunction(value=>document.querySelector('#agent-profile').value===value,managedProfile);
-      await agentSetup.getByRole('button',{name:'Войти',exact:true}).click();
+      await page.locator('#agent-setup-close').click();
+      await chooseAgentAction(codex,'Войти');
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-set').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
       await page.locator('#toasts .am-toast-close').click();
       // T-182: the internet scope asks for the external address and sends it.
-      await page.locator('#agent-setup-close').click();
       await page.locator('[data-tab=server]').click();
       await page.locator('#host-tab').click();
       assert.equal(await page.locator('#host-public-box').isHidden(), true);
