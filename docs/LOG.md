@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-417 — Show queued messages above the reply field
+
+Codex moved queued owner notes into a collapsible section of the reply composer. There are no separators between messages. A single rule separates the list from the existing arrow and input. The window reuses recall, deletion and eligible send-now operations. Chromium and WebKit fixtures verified the queue in both themes. A fictional conversation was recorded for review. Installed-client acceptance remains open.
+
 ## 2026-12-01 — T-336 T-420 T-421 — Prepare the approved release
 
 Codex matched the inline network and project name fields to the shared settings control width and updated the Project fixture for the MCP roster without manual setup. The owner reviewed the resulting screenshots and approved publication. Integration PR #320 combines #316–319. The window fixture scopes the agent icon to its visible roster, reads the computed SVG fill through CSSOM, and checks reply resize at an earlier reading position outside the end-following threshold in both composer heights. The complete Go race checks passed on the integrated source. The installed build 227 window opened after closing the local build 249, which shares its desktop lock. Ten older local review outputs were moved to Trash and the newest review archive was kept.

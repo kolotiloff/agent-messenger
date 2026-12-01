@@ -1411,3 +1411,9 @@ The Project page uses the agent roster styling for MCP and keeps manual instruct
 The MCP section uses the same bordered roster, caption and row layout as Available agents. Installed and uninstalled entries use the shared muted caption color. The Install action adds the MCP entry to the project configuration. Use the Antigravity provider mark in the roster and in task messages from its coordinator. The agent setup project-trust warning uses the standard error notice icon centered beside both lines of text.
 
 The MCP roster offers Remove for the current project’s installed or outdated registration. Confirm the agent and project before removal, verify the entry is gone, and preserve unrelated settings and ambiguous or foreign entries. On macOS, when a separate copy recorded its executable for the standard data directory, use the regular Applications bundle for the MCP executable when available. This keeps the installed and legacy alias paths recognized without rewriting provider settings.
+
+## D-340 — Show queued owner messages in the reply composer
+
+The owner approved an inline queue with no rules between the message rows. Place it above the reply field, with a thin rule at the field edge and the existing send arrow. During the wait, show the owner's own queued notes in the composer. On handoff to the worker, display the note in the existing transcript order. Preserve explicit outcomes when send-now or recall is unconfirmed. Keep the existing executor and peer delivery protocol. A paired note may be shown in the transcript until the executor confirms that it is queued. Legacy peers may supply no such confirmation.
+
+Offer the existing recall action and a separate delete action while the note is eligible. Send-now keeps the capability checks in D-313. Honor D-330 when moving a message back to the input.

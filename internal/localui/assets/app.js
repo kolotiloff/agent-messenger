@@ -5887,7 +5887,9 @@
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
     const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer]);if(signature===feedSignature)return;
-    const raw=feed.items||[],items=visibleFeedItems(raw).filter(item=>!recallInProgress(item));
+    const raw=feed.items||[];
+    const queuedNotes=raw.filter(item=>inAnswerQueue(item)&&!recallInProgress(item));
+    const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item));
     const openOwnerQuestion=t.state==='waiting_owner'
       ?items.findLast(it=>it.kind==='question'&&it.verified&&it.audience==='owner'):null;
     const workHistory=completedChatWork(items,t);
@@ -6032,63 +6034,21 @@
       avatar.append(providerIcon(provider));
       return avatar;
     };
-    const appendDelivery=(group,delivery,actions,note,showSendNow)=>{
-      const [caption,style,alignEnd]=delivery||['',''];
+    const appendDelivery=(group,delivery,actions)=>{
+      const [caption,style,alignEnd]=delivery;
       const footer=el('div',undefined,'am-message-delivery-footer');
-      let remove;
-      if(note&&online){
-        remove=el('button',undefined,'am-icon-btn am-close-x');remove.type='button';
-        const title=tr('Вернуть в поле ввода');
-        remove.title=title;remove.setAttribute('aria-label',title);
-        remove.dataset.recallNote=note.note_id;
-        remove.disabled=hasRecallPreview(t.id);
-        if(recallingNotes.get(note.note_id)?.waiting)remove.style.visibility='hidden';
-        remove.append(svgIcon(closeIconPaths));
-        remove.addEventListener('click',()=>{
-          remove.style.visibility='hidden';
-          recallQueuedNote(t.id,note);
-        });
-      }
-      if(showSendNow||alignEnd)footer.classList.add('am-message-queue-actions');
-      if(showSendNow){
-        const send=el('button',tr('Отправить сейчас'),'am-message-steer');
-        send.type='button';
-        send.disabled=remove.disabled=hasRecallPreview(t.id)||steeringNotes.has(note.note_id);
-        send.addEventListener('click',async()=>{
-          if(steeringNotes.has(note.note_id))return;
-          steeringNotes.add(note.note_id);
-          send.disabled=remove.disabled=true;
-          try{await postAPI('/api/task-note-steer',{task:t.id,note:note.note_id});}
-          catch(error){
-            if(error.state!=='unconfirmed')steeringNotes.delete(note.note_id);
-            if(selectedTask===t.id)$('answer-status').textContent=statusCaption(error.message);
-          }
-          if(selectedTask===t.id){
-            await loadFeed(true);
-            if(!steeringNotes.has(note.note_id)&&send.isConnected)send.disabled=remove.disabled=false;
-          }
-        });
-        actions.append(remove);
-        footer.append(actions,send);
-      }else{
-        const label=el('span',undefined,'am-chat-status am-message-delivery '+style);
-        if(caption)label.title=caption;
-        if(remove){
-          label.append(remove);
-          if(caption)label.append(el('span',caption));
-        }else label.textContent=caption;
-        if(actions&&alignEnd)footer.append(actions);
-        footer.append(label);
-        if(actions&&!alignEnd)footer.append(actions);
-      }
+      if(alignEnd)footer.classList.add('am-message-queue-actions');
+      const label=el('span',caption,'am-chat-status am-message-delivery '+style);
+      if(caption)label.title=caption;
+      if(actions&&alignEnd)footer.append(actions);
+      footer.append(label);
+      if(actions&&!alignEnd)footer.append(actions);
       group.classList.add('am-message-with-delivery');
       group.append(footer);
     };
-    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,note,awaitingDelivery=false)=>{
-      const showSendNow=Boolean(online&&note?.steerable_note);
-      const hasFooter=showSendNow||delivery||note&&online;
-      if(awaitingDelivery&&!hasFooter)return;
-      const showTime=!awaitingDelivery&&!showSendNow;
+    const appendMessageTime=(group,meta,at,text,readable=false,delivery=null,awaitingDelivery=false)=>{
+      if(awaitingDelivery&&!delivery)return;
+      const showTime=!awaitingDelivery;
       let time;
       if(showTime){
         time=el('time',taskSidebarPreview?messageAge(Date.parse(at),Date.now()):clock(at),'am-message-time');
@@ -6127,11 +6087,11 @@
           actions.append(conversationAudio.readButton(JSON.stringify([t.id,at]),text));
         }
         actions.append(status);
-        if(hasFooter)appendDelivery(group,delivery,actions,note,showSendNow);
+        if(delivery)appendDelivery(group,delivery,actions);
         else group.append(actions);
       }else{
         (meta||group).append(time);
-        if(hasFooter)appendDelivery(group,delivery,null,note,false);
+        if(delivery)appendDelivery(group,delivery,null);
       }
     };
     const reportFiles=taskFileSource(t);
@@ -6170,8 +6130,7 @@
       const ownerNote=it.kind==='note'&&it.author==='owner';
       const awaitingDelivery=ownerNote&&['pending','queued_remote','steer_requested','steer_inflight',
         'steer_deferred','steer_unknown','deleting','delete_refused','delete_unknown','undelivered'].includes(it.state);
-      const recallable=ownerNote&&it.deletable_note&&it.note_id?it:undefined;
-      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,recallable,awaitingDelivery);
+      appendMessageTime(g,meta,it.at,it.text,!!sender,delivery,awaitingDelivery);
       out.push(g);
     };
     const workerGroup=at=>{
@@ -6265,11 +6224,9 @@
         outgoingMessage(it);continue;
       }
       if(it.kind==='note'){
-        if(it.note_id&&!['pending','queued_remote'].includes(it.state))steeringNotes.delete(it.note_id);
-        const queued=it.deletable_note&&it.note_id&&online?[tr('В очереди'),'am-status-wait']:null;
         const delivery={
-          pending:queued,
-          queued_remote:queued,
+          pending:null,
+          queued_remote:null,
           steer_requested:[tr('Отправляем…'),'am-status-wait',true],
           steer_inflight:[tr('Отправляем…'),'am-status-wait',true],
           steer_deferred:[tr('В очереди'),'am-status-wait'],
@@ -6455,6 +6412,7 @@
       compose.dataset.task=t.id;box.value='';updateComposerAttachments(box,[]);$('answer-status').textContent='';
     }
     renderStopControls(t);
+    renderAnswerQueue(t,queuedNotes);
     sizeAnswer();
     const cachedTop=recentTaskFeeds.get(t.id)?.top??null;
     recentTaskFeeds.delete(t.id);
@@ -6704,7 +6662,9 @@
       (!taskSidebarPreview||settingsNeedStop(task)||!hasText&&!dictation&&!answering);
     stop.hidden=!showStop;
     send.hidden=!canDraftTaskMessage(task)||(taskSidebarPreview&&!hasText&&!dictation&&!answering);
-    send.title=box.title||tr('Отправить сообщение');
+    const label=task?.state==='running'&&!task.owner_question?tr('В очередь'):tr('Отправить сообщение');
+    send.title=box.title||label;
+    send.setAttribute('aria-label',label);
     send.disabled=answering||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
       (dictation?dictation==='queued':!hasText);
   }
@@ -6717,7 +6677,100 @@
   function taskDraftMessage(input){
     return composerMessage(input)||replyContent(input).text;
   }
-  const steeringNotes=new Set();
+  const queueActions=new Map();
+  let queueFlight,queueRenderSignature='';
+  function inAnswerQueue(note){
+    return note.kind==='note'&&note.author==='owner'&&note.note_id&&
+      ['pending','queued_remote','steer_requested','steer_inflight',
+       'steer_deferred','deleting'].includes(note.state);
+  }
+  async function actOnQueuedNote(task,note,steer){
+    const id=note.note_id;
+    if(queueActions.has(id))return;
+    queueActions.set(id,task);
+    feedSignature='';renderThread();
+    try{
+      await postAPI(steer?'/api/task-note-steer':'/api/task-note-delete',{task,note:steer?id:note.deletable_note});
+    }catch(error){
+      if(error.state!=='unconfirmed')queueActions.delete(id);
+      if(selectedTask===task)$('answer-status').textContent=statusCaption(error.message);
+    }
+    if(selectedTask===task){
+      await loadFeed(true);
+      feedSignature='';renderThread();
+    }
+  }
+  function renderAnswerQueue(task,notes){
+    const panel=$('answer-queue'),list=panel.querySelector('ol');
+    for(const [id,owner] of queueActions){
+      if(owner===task.id&&!notes.some(note=>note.note_id===id&&note.deletable_note))queueActions.delete(id);
+    }
+    const signature=JSON.stringify([task.id,notes,online,document.documentElement.lang,hasRecallPreview(task.id),[...queueActions.keys()]]);
+    if(signature===queueRenderSignature)return;
+    queueRenderSignature=signature;
+    if(panel.dataset.task!==task.id){
+      panel.dataset.task=task.id;
+      panel.open=true;
+      queueFlight=queueFlight?.task===task.id?queueFlight:null;
+    }
+    panel.querySelector('[data-queue-label]').textContent=tr('В очереди');
+    panel.querySelector('[data-queue-count]').textContent=notes.length;
+    panel.querySelector('[data-queue-caption]').textContent=tr('Уйдут после текущего хода');
+    list.setAttribute('aria-label',tr('В очереди'));
+    const active=document.activeElement?.dataset.queueAction;
+    const old=new Set([...list.children].map(row=>row.dataset.note));
+    panel.hidden=!notes.length;
+    list.replaceChildren(...notes.map(note=>{
+      const row=el('li',undefined,'am-answer-queue-row');
+      row.dataset.note=note.note_id;
+      const files=note.attachments?.length?note.attachments:note.note_files||[];
+      const summary=sentMessageText({...note,attachments:files})||files.map(file=>file.path).join(', ');
+      const text=el('span',summary,'am-answer-queue-text');
+      text.title=summary;
+      row.append(text);
+      const status={
+        steer_requested:tr('Отправляем…'),steer_inflight:tr('Отправляем…'),
+        deleting:tr('Отзываем…'),
+      }[note.state];
+      if(status)row.append(el('span',status,'am-small am-muted'));
+      if(note.deletable_note){
+        const action=(label,paths,run)=>{
+          const button=iconButton(label,paths,false,run);
+          button.classList.add('am-quiet-button');
+          button.dataset.queueAction=note.note_id+label;
+          button.disabled=!online||hasRecallPreview(task.id)||queueActions.has(note.note_id);
+          row.append(button);
+        };
+        if(note.steerable_note)action(tr('Отправить сейчас'),['M4 12h15m-6-6 6 6-6 6'],()=>actOnQueuedNote(task.id,note,true));
+        action(tr('Вернуть в поле ввода'),['M5 15v4h4L20 8l-4-4L5 15m8-8 4 4'],()=>recallQueuedNote(task.id,note));
+        action(tr('Удалить'),['M4 7h16m-9-3h2m-6 3v13h10V7m-7 3v7m4-7v7'],()=>actOnQueuedNote(task.id,note,false));
+      }
+      return row;
+    }));
+    if(active)[...list.querySelectorAll('[data-queue-action]')].find(button=>button.dataset.queueAction===active)?.focus({preventScroll:true});
+    if(!queueFlight||!streamMotion())return;
+    const row=notes.find(note=>!old.has(note.note_id)&&note.text===queueFlight.text);
+    if(!row)return;
+    const {from}=queueFlight;
+    queueFlight=null;
+    const target=[...list.children].find(item=>item.dataset.note===row.note_id);
+    if(!panel.open){
+      panel.querySelector('summary').animate([{opacity:.55},{opacity:1}],{duration:240});
+      return;
+    }
+    list.scrollTop=list.scrollHeight;
+    const text=target.firstElementChild,to=text.getBoundingClientRect();
+    const flight=el('span',text.textContent,'am-answer-queue-flight');
+    flight.setAttribute('aria-hidden','true');
+    Object.assign(flight.style,{left:to.x+'px',top:to.y+'px',width:to.width+'px'});
+    root.append(flight);
+    const motion={duration:360,easing:'cubic-bezier(.25,.65,.2,1)'};
+    text.animate([{opacity:0},{opacity:0,offset:.85},{opacity:1}],motion);
+    flight.animate([
+      {transform:'translate('+(from.x-to.x+8)+'px,'+(from.y-to.y+6)+'px)',opacity:.8},
+      {transform:'none',opacity:1},
+    ],motion).finished.then(()=>flight.remove(),()=>flight.remove());
+  }
   const recallStorageKey='messenger-recalling-notes';
   function readRecallingNotes(){
     try{
@@ -6823,12 +6876,7 @@
     }
     if(changed){
       saveRecallingNotes();renderAnswerAction();
-      for(const control of $('thread').querySelectorAll('[data-recall-note]')){
-        const disabled=hasRecallPreview(task)||steeringNotes.has(control.dataset.recallNote);
-        control.disabled=disabled;
-        const send=control.closest('.am-message-delivery-footer')?.querySelector('.am-message-steer');
-        if(send)send.disabled=disabled;
-      }
+      renderAnswerQueue(feed.task,notes.filter(item=>inAnswerQueue(item)&&!recallInProgress(item)));
     }
   }
   let attachedReplyAttempt;
@@ -6856,6 +6904,9 @@
     answering=task.id;
     renderAnswerAction();
     composerDictation?.sync();
+    const flight=task.state==='running'&&!question&&streamMotion()
+      ?{task:task.id,text,from:box.getBoundingClientRect()}:null;
+    if(flight)queueFlight=flight;
     try{
       await postAPI(question?'/api/task-answer':'/api/task-note',payload);
       if(settings)continuationSettings.delete(task.id);
@@ -6865,6 +6916,7 @@
       await refresh();
     }
     catch(error){
+      if(flight===queueFlight)queueFlight=null;
       if(selectedTask===task.id)$('answer-status').textContent='';
       const message=attachments.length?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');
       showError({message,command:error.command,hint:error.hint});
