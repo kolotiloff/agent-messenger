@@ -22,7 +22,7 @@ func TestDoctorDiscoversCandidatesWithoutExecutingOrCreatingData(t *testing.T) {
 	canary := filepath.Join(dir, "cli-was-started")
 	t.Setenv("MESSENGER_DOCTOR_CANARY", canary)
 	t.Setenv("PATH", dir)
-	for _, name := range []string{"claude", "codex", "agent"} {
+	for _, name := range []string{"claude", "codex", "agent", "agy"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\necho called >> \"$MESSENGER_DOCTOR_CANARY\"\nexit 99\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -32,7 +32,7 @@ func TestDoctorDiscoversCandidatesWithoutExecutingOrCreatingData(t *testing.T) {
 	if r.SchemaVersion != 1 || r.Data.State != "missing" || r.Controller.State != "unreachable" || r.ProbeCLIStarts != 0 {
 		t.Fatal(r)
 	}
-	if len(r.Agents) != 3 {
+	if len(r.Agents) != 4 {
 		t.Fatal(r.Agents)
 	}
 	for _, a := range r.Agents {
@@ -42,6 +42,9 @@ func TestDoctorDiscoversCandidatesWithoutExecutingOrCreatingData(t *testing.T) {
 	}
 	if r.Agents[2].CLI.Command != "agent" {
 		t.Fatal("Cursor fallback not identified as a candidate")
+	}
+	if r.Agents[3].Provider != "antigravity" || r.Agents[3].CLI.Command != "agy" {
+		t.Fatal("Antigravity CLI was not identified")
 	}
 	if _, err := os.Stat(canary); !os.IsNotExist(err) {
 		t.Fatal("doctor executed a candidate", err)

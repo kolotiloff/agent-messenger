@@ -1,6 +1,9 @@
 package adapters
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -57,5 +60,40 @@ func TestAntigravityTaskStream(t *testing.T) {
 	ParseTaskEvent("antigravity", []byte(`{"event":"result","result":{"conversation_id":"10000000-0000-4000-8000-000000000002","status":"SUCCESS"}}`), &wrongID)
 	if wrongID.Completed || !wrongID.Conflicting {
 		t.Fatalf("mismatched result = %+v", wrongID)
+	}
+}
+
+func TestAntigravityTaskServerPreservesMCPConfig(t *testing.T) {
+	profile := t.TempDir()
+	dir := filepath.Join(profile, "config")
+	path := filepath.Join(dir, "mcp_config.json")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const before = `{"mcpServers":{"other":{"command":"example"}}}`
+	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+		t.Fatal(err)
+	}
+	worker := filepath.Join(profile, "messenger")
+	if err := EnsureAntigravityTaskServer(profile, worker); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Servers map[string]struct {
+			Command string
+			Args    []string
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	entry := config.Servers[TaskServerName]
+	if config.Servers["other"].Command != "example" || entry.Command != worker ||
+		!slices.Equal(entry.Args, []string{"task-mcp", "--from-env"}) {
+		t.Fatalf("unexpected MCP config: %s", data)
 	}
 }

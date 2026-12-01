@@ -612,7 +612,6 @@ func (s *Store) setComputerAgent(provider, cli, environment, profile string, def
 		if environment != "" || profile != "worker" {
 			return fmt.Errorf("%w: Antigravity requires its standard CLI profile", ErrRejected)
 		}
-		defaultEnvironment = nil
 	}
 	if profile != "worker" && profile != "messenger-only" {
 		return fmt.Errorf("%w: unknown profile", ErrRejected)
