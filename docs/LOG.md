@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-01 — T-420 — Compact MCP settings and CLI maintenance
 
-Codex reused the agent roster styling for project MCP settings, and aligned native removal with the Grok Build companion commands and Codex standalone layouts. The POSIX fixture tests cover all three CLI removals, cancellation and retained settings. Windows native fixtures are included in the required Windows job. Live provider acceptance remains open. [PR 319](https://github.com/kolotiloff/kotel/pull/319).
+Codex reused the agent roster styling for project MCP settings, and aligned native removal with the Grok Build companion commands and Codex standalone layouts. The POSIX fixture tests cover all three CLI removals, cancellation and retained settings. The required Windows job includes native install and uninstall fixtures, with the older Grok Build wrapper covered too. Live provider acceptance remains open. [PR 319](https://github.com/kolotiloff/kotel/pull/319).
 
 ## 2026-12-01 — T-420 — Align names and connect Antigravity
 

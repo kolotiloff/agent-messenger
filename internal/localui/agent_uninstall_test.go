@@ -117,8 +117,11 @@ func TestWindowsUninstallNative(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("requires Windows PowerShell and directory junctions")
 	}
-	for _, provider := range []string{"claude", "codex", "cursor"} {
-		t.Run(provider, func(t *testing.T) {
+	for _, fixture := range []struct{ label, provider string }{
+		{"claude", "claude"}, {"codex", "codex"}, {"cursor", "cursor"}, {"legacy-cursor", "cursor"},
+	} {
+		t.Run(fixture.label, func(t *testing.T) {
+			provider := fixture.provider
 			home := t.TempDir()
 			local := filepath.Join(home, "AppData", "Local")
 			t.Setenv("USERPROFILE", home)
@@ -138,6 +141,12 @@ func TestWindowsUninstallNative(t *testing.T) {
 				name = "cursor-agent"
 			}
 			fileDir := bin
+			extension := ".exe"
+			names := append([]string{name}, map[string][]string{"codex": {"codex-code-mode-host"}, "cursor": {"agent"}}[provider]...)
+			if fixture.label == "legacy-cursor" {
+				name, extension = "agent", ".cmd"
+				names = []string{name}
+			}
 			if provider == "codex" {
 				fileDir = filepath.Join(folder, "current", "bin")
 				if err := os.MkdirAll(filepath.Dir(bin), 0o700); err != nil {
@@ -149,8 +158,8 @@ func TestWindowsUninstallNative(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for _, cli := range append([]string{name}, map[string][]string{"codex": {"codex-code-mode-host"}, "cursor": {"agent"}}[provider]...) {
-				if err := os.WriteFile(filepath.Join(fileDir, cli+".exe"), []byte("fixture"), 0o600); err != nil {
+			for _, cli := range names {
+				if err := os.WriteFile(filepath.Join(fileDir, cli+extension), []byte("fixture"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -168,9 +177,7 @@ func TestWindowsUninstallNative(t *testing.T) {
 			}
 			// Make the test use the installer locations even when the host
 			// also has an agent on its actual user or machine PATH.
-			start := strings.Index(script, " $env:PATH=")
-			end := strings.Index(script[start:], "\n")
-			script = script[:start] + script[start+end:]
+			script = windowsFixturePATH(script)
 			path := filepath.Join(home, "uninstall.ps1")
 			if err := os.WriteFile(path, []byte("\ufeff"+script), 0o600); err != nil {
 				t.Fatal(err)
@@ -182,7 +189,7 @@ func TestWindowsUninstallNative(t *testing.T) {
 				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("%v: %s", err, out)
 				}
-				_, err := os.Lstat(filepath.Join(bin, name+".exe"))
+				_, err := os.Lstat(filepath.Join(bin, name+extension))
 				if answer == "n" && err != nil || answer == "y" && !os.IsNotExist(err) {
 					t.Fatalf("after %s: %v", answer, err)
 				}

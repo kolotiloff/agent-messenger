@@ -85,22 +85,11 @@ func uninstallScript(goos, provider, dir string) (string, []string) {
 	if goos == "windows" {
 		q := func(v string) string { return "'" + strings.ReplaceAll(v, "'", "''") + "'" }
 		script := `$ErrorActionPreference='Stop'
+` + windowsFindAgent + `
 try {
  $env:PATH=$env:PATH+';'+[Environment]::GetEnvironmentVariable('PATH','User')+';'+[Environment]::GetEnvironmentVariable('PATH','Machine')
  $name=` + q(name) + `
- $amCLI=''
- $c=Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
- if ($c -and [IO.Path]::IsPathRooted($c.Source)) {$amCLI=$c.Source}
- if (!$amCLI) {
-  $bases=@((Join-Path $env:USERPROFILE '.local\bin'))
-  if ($name -eq 'cursor-agent') {$bases+=(Join-Path $env:LOCALAPPDATA 'cursor-agent')}
-  if ($name -eq 'codex') {$bases+=@($env:CODEX_INSTALL_DIR,(Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'))}
-  foreach ($base in $bases) {
-   if (!$base) {continue}
-   $candidate=Join-Path $base ($name+'.exe')
-   if (Test-Path -LiteralPath $candidate -PathType Leaf) {$amCLI=$candidate; break}
-  }
- }
+ $amCLI=Find-Agent $name
  if (!$amCLI) {Write-Host 'CLI не найден: удалять нечего.'; return}
  Write-Host ('Найден: '+$amCLI)
  $npm=` + q(pkg.npm) + `

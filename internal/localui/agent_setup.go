@@ -214,6 +214,26 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 	writeJSON(w, s.status(in.Provider, in.Action))
 }
 
+// Both operations must find the same native launcher even before PATH is refreshed.
+const windowsFindAgent = `function Find-Agent($name) {
+  $c=Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($c -and [IO.Path]::IsPathRooted($c.Source)) {return $c.Source}
+  $bases=@((Join-Path $env:USERPROFILE '.local\bin'))
+  if ($name -eq 'cursor-agent') {$bases+=(Join-Path $env:LOCALAPPDATA 'cursor-agent')}
+  if ($name -eq 'codex') {$bases+=@($env:CODEX_INSTALL_DIR,(Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'))}
+  foreach ($base in $bases) {
+   if (!$base) {continue}
+   foreach ($ext in @('.exe','.cmd','.ps1')) { $p=Join-Path $base ($name+$ext); if (Test-Path -LiteralPath $p -PathType Leaf) {return $p} }
+  }
+  if ($name -eq 'cursor-agent') {
+   foreach ($ext in @('.exe','.cmd','.ps1')) {
+    $p=Join-Path $env:LOCALAPPDATA ('cursor-agent\agent'+$ext)
+    if (Test-Path -LiteralPath $p -PathType Leaf) {return $p}
+   }
+  }
+ return ''
+}`
+
 // The URLs and shell code are fixed here, never accepted from HTTP requests.
 // Download first: a failed curl must not look like a successful empty script.
 func setupScript(goos, provider, action, dir string) (string, []string) {
@@ -229,23 +249,10 @@ function Complete-Setup($state,$path) {
  [IO.File]::WriteAllText((Join-Path $amDir 'result.tmp'), "$state` + "`n" + `$path` + "`n" + `", (New-Object Text.UTF8Encoding($false)))
  Move-Item -LiteralPath (Join-Path $amDir 'result.tmp') -Destination (Join-Path $amDir 'result') -Force
 }
-function Find-Agent {
- foreach ($name in ` + q(strings.ReplaceAll(names, " ", ",")) + `.Split(',')) {
-  $c=Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($c -and [IO.Path]::IsPathRooted($c.Source)) {return $c.Source}
-  $bases=@((Join-Path $env:USERPROFILE '.local\bin'))
-  if ($name -eq 'cursor-agent') {$bases+=(Join-Path $env:LOCALAPPDATA 'cursor-agent')}
-  if ($name -eq 'codex') {$bases+=@($env:CODEX_INSTALL_DIR,(Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'))}
-  foreach ($base in $bases) {
-   if (!$base) {continue}
-   foreach ($ext in @('.exe','.cmd','.ps1')) { $p=Join-Path $base ($name+$ext); if (Test-Path -LiteralPath $p -PathType Leaf) {return $p} }
-  }
- }
- return ''
-}
+` + windowsFindAgent + `
 try {
  $env:PATH=$env:PATH+';'+[Environment]::GetEnvironmentVariable('PATH','User')+';'+[Environment]::GetEnvironmentVariable('PATH','Machine')
- $amCLI=Find-Agent
+ $amCLI=Find-Agent ` + q(names) + `
 `
 		if action == "install" {
 			script += ` if (!$amCLI) {
@@ -253,7 +260,7 @@ try {
   & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $amDir 'installer.ps1')
   if ($LASTEXITCODE -ne 0) {throw 'Installer failed'}
   $env:PATH=[Environment]::GetEnvironmentVariable('PATH','User')+';'+[Environment]::GetEnvironmentVariable('PATH','Machine')+';'+$env:PATH
-  $amCLI=Find-Agent
+  $amCLI=Find-Agent ` + q(names) + `
  }
 `
 		}

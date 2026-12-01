@@ -170,7 +170,7 @@ jobs:
         run: go test -count=1 -timeout=3m ./internal/core -run "^TestActiveProjectMigratesRemoteLiveUsage$"
       - name: Windows setup and LAN discovery regressions (no real agents)
         run: |
-          go test -count=1 -timeout=3m ./internal/localui -run '^(TestWindowsSetupFind|TestWindowsUninstallNative|TestWindowsTerminalCreatesInteractiveChild|TestAgentSetupReceiptAndRegistration|TestAgentSetupUnknownIsNotRetried|TestSetupFindRecoversMissingInstallReceipt|TestTrustUsesRegisteredCLIAndExactFolder|TestAgentLoginAndInstallRoutes)$'
+          go test -count=1 -timeout=3m ./internal/localui -run '^(TestWindowsSetupFind|TestWindowsSetupInstall|TestWindowsUninstallNative|TestWindowsTerminalCreatesInteractiveChild|TestAgentSetupReceiptAndRegistration|TestAgentSetupUnknownIsNotRetried|TestSetupFindRecoversMissingInstallReceipt|TestTrustUsesRegisteredCLIAndExactFolder|TestAgentLoginAndInstallRoutes)$'
           go test -count=1 -timeout=3m ./internal/broker -run '^(TestDiscoverySurvivesLostFirstDatagram|TestDiscoveryCancellation|TestUnavailableDiscoveryDoesNotOfferShortCode)$'
       - name: First login with a missing default profile (no real agents)
         run: go test -count=1 ./internal/diagnostics -run '^TestLoginAllowsMissingDefaultProfile$'
