@@ -225,6 +225,8 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 ## Next
 
+- Agents and speech in PR 316 (T-387, T-412). The local roster labels CLI executables, shows their reported versions, and exposes sign-in when required. Downloadable voices use the shared roster. T-397 removes routine acceptance and delivery receipts from the transcript while preserving live reasoning and actionable failures. T-413 keeps complete live chats when a run finishes, restores recently read local pages and their scroll position, and starts history loading on the first upward wheel input at the top.
+
 - Preview follow-up in PR 316. T-344 provisionally recalls queued notes into the composer. T-413 puts the activity mark inside the transcript and fills short archive pages. T-389 covers older clients, attachment-only drafts and native picker results after menu dismissal. T-412 keeps the original composer glyphs in 18 px boxes, clears transient recognition errors, unifies Settings selector widths, and gives the Dictation roster its own card. T-397 recognizes streamed reasoning activity. Live provider verification remains pending.
 
 - Combined preview follow-ups on `codex/t389-sent-attachment-previews`. T-389 shows sent image tiles and file previews in the ordinary task window. T-413 keeps the loading mark visible when opening an archive with an existing chat on screen. T-418 keeps an unverified question neutral while its run is active. D-328 applies a shared width rule to value dropdowns.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-387, T-397, T-412 and T-413 — Agent and chat preview
+
+Codex added the CLI version and sign-in action to the local agent roster and applied the same header to downloadable voices. Routine delivery receipts are hidden in chat. Complete live transcripts stay intact on completion, recent local chats retain their position, and an upward wheel input at the archive boundary starts loading immediately. Review continues in PR 316.
+
 ## 2026-11-30 — T-389 — Attachment-only drafts and native picker results
 
 Codex enabled attachment-only submission in the new-task composer and kept the native results tied to the original draft or chat across menu dismissal. The Windows attachment dialog opens with all file types. Review continues in PR 316.

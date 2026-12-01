@@ -36,7 +36,8 @@ const shots = process.env.SCREENSHOT_DIR;
       let archivedFeed, archivedReply, releaseOlder;
       let archivePosts = 0;
       let deletePosts = 0, steerPosts = 0;
-      let liveChunks = [], newTask, newTaskItems = [], draftProjectReady = false;
+      let liveChunks = [], newTask, newTaskItems = [], newTaskArchiveRequests = 0, draftProjectReady = false;
+      let readingText = '';
       const followupAt = new Date(Date.parse(began) + 1000).toISOString();
       const chunkAt = new Date(Date.parse(began) + 2000).toISOString();
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -105,9 +106,16 @@ const shots = process.env.SCREENSHOT_DIR;
         if (url.pathname === '/api/task') {
           if (feedDelay) await wait(feedDelay);
           const id = url.searchParams.get('id');
-          if (id === newTask?.id) return route.fulfill({json: {task: newTask, items: [
-            {kind: 'task', author: 'owner', text: newTask.title, at: began}, ...newTaskItems,
-          ]}});
+          if (id === newTask?.id) {
+            if(url.searchParams.has('history')){
+              newTaskArchiveRequests++;
+              return route.fulfill({json:{task:newTask,history_version:'new-v1',
+                history_before:url.searchParams.has('before')?'':'new-older',items:newTaskItems.slice(-2)}});
+            }
+            return route.fulfill({json:{task:newTask,items:[
+              {kind:'task',author:'owner',text:newTask.title,at:began},...newTaskItems,
+            ]}});
+          }
           if (id === 'archive-1' && archivedFeed) await archivedFeed;
           const row = Object.values(tasks).flat().find(t => t.id === id);
           if(id==='archive-short'&&url.searchParams.has('history')){
@@ -132,6 +140,7 @@ const shots = process.env.SCREENSHOT_DIR;
             {kind: 'task', author: id === 'live' ? 'owner' : 'coordinator', text: id === 'live' ? 'Ты координатор проекта. Задача: ' + row.title : 'Задача: ' + row.title, at: began, sender_agent: 'codex'},
             ...(id === 'live' ? [{kind: 'accepted', text: 'ПК-1', at: began}] : []),
             {kind: 'text', text: 'Работаю над задачей.', at: began, run: 1},
+            ...(id==='frame-1'&&readingText?[{kind:'text',text:readingText,at:chunkAt,run:1}]:[]),
             ...(id === 'live' || id === 'archive-1' ? [{kind: 'answer', author: 'owner', text: 'Уточнение владельца.', at: followupAt}] : []),
             ...(id === 'archive-1' ? [{kind: 'text', text: 'Длинная история. '.repeat(400), at: chunkAt, run: 2}] : []),
             ...(id === 'archive-1' && archivedReply ? [{kind: 'answer', author: 'owner', text: archivedReply, at: chunkAt}] : []),
@@ -199,6 +208,15 @@ const shots = process.env.SCREENSHOT_DIR;
       const mic = page.locator('#compose .am-dictation-button');
       await page.evaluate(() => window.messengerDictationModels({supported:true, enabled:true, ready:true, models:[]}));
       assert.equal(await mic.isEnabled(), true);
+      readingText='Развёрнутый ответ для проверки позиции. '.repeat(160);
+      const firstThread=page.locator('#thread');
+      await firstThread.getByText(readingText.trim(),{exact:true}).waitFor();
+      const readingPosition=await firstThread.evaluate(async node=>{
+        node.scrollTop=120;
+        await new Promise(requestAnimationFrame);
+        return node.scrollTop;
+      });
+      assert.equal(readingPosition,120);
       windowDelay = 700; feedDelay = 700;
       await page.evaluate(() => { window.welcomeSeen = 0; });
       await select('Site');
@@ -211,11 +229,15 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.locator('#thread').getByText('Задача: Собрать страницу загрузки').waitFor();
       assert.equal(await page.evaluate(() => window.welcomeSeen), 0, 'welcome flashed during a slow switch');
 
-      // A fast switch goes straight to the conversation.
-      windowDelay = 0; feedDelay = 0;
+      // The previously visited chat restores the reading position before its refresh arrives.
+      windowDelay = 0;
       await select('Frame');
-      await page.locator('#thread').getByText('Задача: Проверить сборку сцены').waitFor();
+      await firstThread.getByText(readingText.trim(),{exact:true}).waitFor();
+      assert.equal(await firstThread.evaluate(node=>node.scrollTop),readingPosition);
       assert.equal(await mic.isEnabled(), true, 'the microphone is enabled again in a writable chat');
+      await page.waitForResponse(response=>new URL(response.url()).searchParams.get('id')==='frame-1');
+      assert.equal(await firstThread.evaluate(node=>node.scrollTop),readingPosition);
+      feedDelay = 0;
       assert.equal(await page.evaluate(() => window.welcomeSeen), 0, 'welcome flashed during a fast switch');
       if (shots) await page.screenshot({path: path.join(shots, `switch-task-${scheme}.png`)});
 
@@ -342,20 +364,12 @@ const shots = process.env.SCREENSHOT_DIR;
       const assertAtEnd = async (conversation, message) => assert(await conversation.evaluate(node =>
         node.scrollHeight > node.clientHeight && Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop) <= 1), message);
       await assertAtEnd(thread, 'an active chat opens at the end on its first render');
-      const delivery = thread.locator('.am-message-delivery-footer');
-      const outgoingActions = delivery.locator('.am-message-actions');
-      const deliveryCaption = delivery.getByText('Принято на компьютере ПК-1');
+      const outgoing = current.locator('xpath=ancestor::article').first();
+      const outgoingActions = outgoing.locator('.am-message-actions');
       const waiting = thread.locator('.am-turn-progress').getByText('Ожидаем ответ', {exact: true});
       const opacity = element => element.evaluate(node => getComputedStyle(node).opacity);
-      const typography = element => element.evaluate(node => {
-        const {fontSize, color, lineHeight} = getComputedStyle(node);
-        return {fontSize, color, lineHeight};
-      });
-      await page.emulateMedia({reducedMotion: 'reduce'});
-      assert.deepEqual(await typography(deliveryCaption), await typography(waiting));
-      await page.emulateMedia({reducedMotion: 'no-preference'});
-      assert(parseFloat((await typography(outgoingActions.locator('time'))).fontSize) <
-        parseFloat((await typography(deliveryCaption)).fontSize));
+      assert.equal(await outgoing.locator('.am-message-delivery-footer').count(), 0);
+      assert.equal(await outgoing.getByText('Принято на компьютере ПК-1').count(), 0);
       const chatWidths = () => thread.evaluate(node => {
         return [node, node.querySelector('.am-outgoing .am-message-content'),
           node.querySelector('.am-message:not(.am-outgoing) .am-message-content'),
@@ -366,7 +380,6 @@ const shots = process.env.SCREENSHOT_DIR;
       });
       await page.mouse.move(1, 1);
       assert.equal(await opacity(outgoingActions), '0');
-      assert.equal(await deliveryCaption.isVisible(), true);
       assert.equal(await thread.locator('.am-outgoing .am-chat-status').count(), 0);
       assert.equal(await thread.getByText('Ответ записан. Исполнитель продолжит в той же сессии.', {exact: true}).count(), 0);
       const tooltip = page.locator('.am-button-tooltip:popover-open');
@@ -410,29 +423,11 @@ const shots = process.env.SCREENSHOT_DIR;
           above >= 32 && Math.abs(dateBox.top - tabBottom - below) < 1;
       });
       await page.setViewportSize({width: 330, height: 700});
-      const footerLayout = () => delivery.evaluate(footer => {
-        const [label, actions] = footer.children;
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        return {
-          lines: range.getClientRects().length,
-          labelRight: label.getBoundingClientRect().right,
-          actionsLeft: actions.getBoundingClientRect().left,
-          actionsRight: actions.getBoundingClientRect().right,
-          footerRight: footer.getBoundingClientRect().right,
-          height: footer.offsetHeight,
-        };
-      });
-      const narrowLayout = await footerLayout();
       const narrowWidths = await chatWidths();
-      assert(narrowLayout.lines > 1 && narrowLayout.labelRight < narrowLayout.actionsLeft &&
-        Math.abs(narrowLayout.actionsRight - narrowLayout.footerRight) < 1);
       await current.hover();
       assert.equal(await opacity(outgoingActions), '1');
-      assert.deepEqual(await footerLayout(), narrowLayout);
       assert.deepEqual(await chatWidths(), narrowWidths);
       await page.setViewportSize({width: 1100, height: 700});
-      assert.equal((await footerLayout()).lines, 1);
       liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
       const thinking = thread.getByRole('status').filter({hasText: 'Размышляю'});
       await thinking.locator('.am-activity-sweep').waitFor();
@@ -526,6 +521,7 @@ const shots = process.env.SCREENSHOT_DIR;
       const liveParagraph = thread.locator('.am-rich[data-streaming] p');
       const liveTail = liveParagraph.locator('.am-live-text-pending');
       liveChunks.push(chunk(firstChunk));
+      await thinking.waitFor({state: 'detached'});
       await thread.getByText(firstChunk, {exact: true}).waitFor();
       await thinking.waitFor({state: 'hidden'});
       assert.equal(await opacity(replyActions),'1','a refresh keeps the owner reply actions under a stationary pointer');
@@ -897,9 +893,10 @@ const shots = process.env.SCREENSHOT_DIR;
       assert.equal(await archiveThread.getByRole('button', {name:'Загрузить предыдущие сообщения'}).count(), 0);
       await archiveThread.evaluate(node => { node.scrollTop = 0; });
       assert.equal(await historyLoader.count(), 0);
-      await archiveThread.evaluate(node => node.dispatchEvent(new WheelEvent('wheel', {deltaY:-12})));
-      assert.equal(await historyLoader.count(), 0);
-      await archiveThread.evaluate(node => node.dispatchEvent(new WheelEvent('wheel', {deltaY:-48})));
+      assert.equal(await archiveThread.evaluate(node => {
+        node.dispatchEvent(new WheelEvent('wheel',{deltaY:-1}));
+        return node.firstElementChild.matches('.am-history-loader');
+      }),true,'show history activity on the first upward wheel input at the top');
       await historyLoader.waitFor();
       const historyMark = historyLoader.locator('.am-activity-mark');
       assert.match(await historyMark.evaluate(node=>getComputedStyle(node).maskImage),/activity-mark\.png/);
@@ -984,16 +981,22 @@ const shots = process.env.SCREENSHOT_DIR;
         {id:'installed',name:'Denis',language:'ru',installed:true},
         {id:'downloadable',name:'Dmitri',language:'ru',size:21129441},
       ]}));
-      const buttons = speech.locator('#speech-models button');
+      const voices = speech.getByRole('region', {name: 'Голоса для скачивания'});
+      assert.equal(await voices.locator('.am-settings-card-title').evaluate(node => getComputedStyle(node).borderBottomWidth), '1px');
+      assert.deepEqual(await voices.locator('#speech-models > .am-setting-row').evaluateAll(nodes =>
+        nodes.map(node => getComputedStyle(node).borderTopWidth)), ['0px', '1px']);
+      if(shots&&scheme==='dark')await voices.screenshot({path:path.join(shots,'settings-voice-roster.png')});
+      const buttons = voices.locator('#speech-models button');
       assert.deepEqual(await buttons.allTextContents(), ['Удалить', 'Скачать']);
       const layout = button => button.evaluate(node => {
         const bounds = node.getBoundingClientRect(), row = node.parentElement.getBoundingClientRect();
         const css = getComputedStyle(node);
+        const rowRight = row.right - parseFloat(getComputedStyle(node.parentElement).paddingRight);
         const text = document.createRange();
         text.selectNodeContents(node);
         const padded = text.getBoundingClientRect().width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)
           + parseFloat(css.borderLeftWidth) + parseFloat(css.borderRightWidth);
-        return {right: bounds.right, rowRight: row.right, width: bounds.width, padded};
+        return {right: bounds.right, rowRight, width: bounds.width, padded};
       });
       for (const width of [1100, 600]) {
         await page.setViewportSize({width, height: 700});
@@ -1144,8 +1147,18 @@ const shots = process.env.SCREENSHOT_DIR;
       await thread.locator('.am-disposition').waitFor();
       assert.equal(await thread.locator('.am-turn-progress').count(), 0);
       assert.equal(await thread.getByText('Первая часть ответа.', {exact: true}).count(), 1);
-      Object.assign(newTask, {state: 'done', finished_at: finished});
-      await thread.locator('.am-turn-progress').waitFor({state: 'hidden'});
+      Object.assign(newTask, {state: 'done', finished_at: finished, updated_at: finished});
+      newTaskItems.push({kind:'text',text:'Итог короткого чата.',at:finished,run:1});
+      await page.evaluate(() => window.messengerRefresh());
+      await thread.getByText('Итог короткого чата.',{exact:true}).waitFor();
+      await thread.evaluate(node => {
+        node.scrollTop=0;
+        node.dispatchEvent(new WheelEvent('wheel',{deltaY:-100}));
+      });
+      assert.equal(newTaskArchiveRequests,0,'a complete live chat must not be replaced by archive pages');
+      assert(await thread.locator('.am-chat-date').isVisible());
+      assert(await thread.getByText(newTask.title,{exact:true}).isVisible());
+      assert.equal(await thread.getByRole('status',{name:'Загружаем предыдущие сообщения…'}).count(),0);
       assert((await earlierChats.jsonValue()).every(text => text === newTask.title), 'the main transcript never shows another chat after submission');
       newTask.state = 'running';
       const html = '<!doctype html><title>Кнопка &amp; счётчик</title><button onclick="this.textContent=\'Нажали\'">Проверить HTML</button>';

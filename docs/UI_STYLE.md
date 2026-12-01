@@ -49,7 +49,7 @@ Value dropdowns expand from their minimum width to accommodate the longest optio
 
 General Settings shows the local version and network updates in a dedicated Update card, with a divider between its two rows.
 
-Use one prominent heading per Settings screen. A card title uses the regular setting-label type and the card inset. For ordinary cards, keep the title and first content row together. The agent and recognition-model rosters use the same lightly tinted 44 px header with a single bottom rule and borders between entries. Show the recognition roster as a standalone card and put the speech language in the microphone card. Place the voice sample speaker before the voice selector in the same row. Settings selectors share a resting width of 224 px. When room is limited, wrap the setting row and cap the control at the available width.
+Use one prominent heading per Settings screen. A card title uses the regular setting-label type and the card inset. For ordinary cards, keep the title and first content row together. The agent, recognition-model, and downloadable-voice rosters use the same lightly tinted 44 px header with a single bottom rule and borders between entries. Show the recognition roster as a standalone card and put the speech language in the microphone card. Place the voice sample speaker before the voice selector in the same row. Settings selectors share a resting width of 224 px. When room is limited, wrap the setting row and cap the control at the available width.
 
 In General, group the installed version and updates on other computers without a rule between them. Separate the sleep preference from the settings above it.
 

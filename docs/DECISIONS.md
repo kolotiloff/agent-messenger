@@ -1361,3 +1361,11 @@ Use the Notifications resting width of 224 px for Settings value selectors. Open
 Restore the composer artwork and stroke from before the painted-height adjustment. Keep the shared 18 px SVG box for the microphone, send arrow and Attach.
 
 Give Update its own card in General, with a divider between the local version and network update rows.
+
+Use the same roster header for downloadable voices. The local agent roster includes all supported CLIs and shows the reported installed version. Installation starts in the terminal. Keep the login requirement beside its action, with account and removal actions also available in agent settings.
+
+## D-333 — Keep ordinary transport receipts out of the chat (T-397)
+
+Keep acceptance events in the feed data for task timing and synchronization. The transcript omits routine acknowledgments, remote acceptance waits and positive delivery receipts. Keep the queue actions, failed or unknown delivery when it requires attention, worker questions and live reasoning.
+
+An already loaded live transcript stays complete across the transition to a finished run. Reuse recently loaded local pages and their last reading position while refreshing the transcript. On wheel input at the top, start loading older pages as soon as a known boundary can be requested.

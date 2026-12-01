@@ -1216,20 +1216,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     resumedPrimary=true;
     const thinking=page.locator('#thread .am-message-content > .am-turn-progress').getByText('Размышляю',{exact:true});
     await thinking.waitFor();
-    const statusFontSize=await thinking.evaluate(note=>getComputedStyle(note.closest('.am-chat-status')).fontSize);
     assert(await stopped.evaluate(note=>note.closest('article').nextElementSibling.querySelector('.am-outgoing').textContent.includes('Продолжи проверку')));
     assert.equal(await thinking.evaluate(note=>note.closest('article').querySelectorAll('.am-meta').length),0);
     remoteCoordinatorStage='pending';
-    const delivery=page.locator('#thread .am-message-delivery-footer').first();
-    await delivery.getByText('Ждём подтверждения от ПК-1',{exact:true}).waitFor();
-    const deliveryMetrics=()=>delivery.evaluate(footer=>{
-      const label=footer.querySelector('.am-message-delivery'),time=footer.querySelector('time');
-      return [footer.getBoundingClientRect().height,
-        footer.previousElementSibling.getBoundingClientRect().height,
-        getComputedStyle(label).fontSize,getComputedStyle(time).fontSize];
-    });
-    const pendingMetrics=await deliveryMetrics();
-    assert.equal(pendingMetrics[2],statusFontSize,'delivery captions use the same type as worker statuses');
+    await thinking.waitFor({state:'detached'});
+    const transportReceipts=page.locator('#thread').getByText(/Ждём подтверждения от|Принято на компьютере/);
+    assert.equal(await transportReceipts.count(),0);
     const coordinatorMark=page.locator('#machines .am-sidebar-task').filter({hasText:third}).locator('[title="Координатор"]');
     assert.equal(await coordinatorMark.count(),0,'the opening directive alone must not add the mark');
     const streamingReply=page.locator('#thread .am-message-content');
@@ -1242,8 +1234,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await streamingReply.getByText('Проверяю результат',{exact:true}).waitFor();
     remoteCoordinatorStage='finished';
     await page.getByText('Задача отправлена на Мак.',{exact:true}).waitFor();
-    await delivery.getByText('Принято на компьютере ПК-1',{exact:true}).waitFor();
-    assert.deepEqual(await deliveryMetrics(),pendingMetrics);
+    assert.equal(await transportReceipts.count(),0);
     if(output)await page.locator('.am-chat-body').screenshot({path:path.join(output,'remote-delivery.png')});
     await primary.fill('Как ты отправил задачу?');
     assert(await page.locator('#answer-send').isEnabled(),'the completed conversation feed must unblock a follow-up ahead of the sidebar');

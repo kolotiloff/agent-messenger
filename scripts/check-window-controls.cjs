@@ -57,6 +57,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             return route.fulfill({json: {ok: true}});
           }
           if (pathname === '/api/check-cli' && setupAgents) return route.fulfill({json: {ok: true, check: {authentication: {state: 'authenticated'}}}});
+          if (pathname === '/api/check-cli' && installed && route.request().postDataJSON().provider === 'codex') {
+            return route.fulfill({json: {ok: true, check: {
+              version: {state: 'reported', value: '0.155.1'}, authentication: {state: 'not_authenticated'},
+            }}});
+          }
           if (pathname === '/api/machine-order') {
             ({order: machineOrder, peers: machinePeers} = route.request().postDataJSON());
             return route.fulfill({json: {ok: true}});
@@ -564,12 +569,17 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(writes.filter(w=>w.path==='/api/agent-install').length,1);
       const foundSetup=setupStates.find(s=>s.action==='find');
       foundSetup.state='found';foundSetup.cli='/fictional/codex';
-      await page.locator('[data-agent-group=installed] article[data-provider=codex]').waitFor({state:'attached',timeout:10000});
+      await page.locator('article[data-provider=codex]:has([role=switch])').waitFor({state:'attached',timeout:10000});
       assert.equal(writes.filter(w=>w.path==='/api/agent-setup-finish').length,1);
       await page.reload();
       await page.locator('[data-tab=agents]').click();
-      await page.locator('[data-agent-group=installed] article[data-provider=codex]').waitFor({timeout:10000});
-      assert.equal((await codex.innerText()).trim(),'Codex');
+      await page.locator('article[data-provider=codex]:has([role=switch])').waitFor({timeout:10000});
+      await codex.getByRole('heading',{name:'Codex CLI',exact:true}).waitFor();
+      await codex.getByText('Установлена версия 0.155.1',{exact:true}).waitFor();
+      await codex.getByText('Требуется вход',{exact:true}).waitFor();
+      const inlineLogin=codex.getByRole('button',{name:'Войти',exact:true});
+      assert(await inlineLogin.isVisible());
+      if(process.env.SCREENSHOT_DIR&&!native) await page.locator('[data-agent-group=local]').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'settings-agents-roster.png')});
       assert(await codex.getByRole('switch').isVisible());
       await codex.getByRole('button',{name:'Настройки',exact:true}).click();
       const setupRows=agentSetup.locator('.am-agent-settings-rows');
@@ -578,14 +588,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert(await cliRow.getByRole('button',{name:'Удалить',exact:true}).isVisible());
       assert.equal(await setupActions.evaluate(node=>getComputedStyle(node).borderBlockStart),await setupRows.locator('.am-setting-row').last().evaluate(node=>getComputedStyle(node).borderBlockStart));
       const account=setupActions.locator('.am-step').filter({hasText:'Вход в аккаунт'});
-      assert.equal(await account.locator('.am-mark').textContent(),'?');
-      await account.getByText('Ещё не проверен',{exact:true}).waitFor();
-      await agentSetup.getByRole('button',{name:'Войти',exact:true}).click();
+      assert.equal(await account.locator('.am-mark').textContent(),'–');
+      await account.getByRole('button',{name:'Войти',exact:true}).waitFor();
+      await page.locator('#agent-setup-close').click();
+      await inlineLogin.click();
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-login').map(w=>w.body),[{provider:'codex',cli:'/fictional/codex',environment:''}]);
       await page.locator('#toasts').getByText('Fixture terminal failed',{exact:true}).waitFor();
       assert(await page.locator('#toasts button').first().isVisible());
       await page.locator('#toasts .am-toast-close').click();
-      await page.locator('#agent-setup-close').click();
       await page.locator('article[data-provider=cursor]').getByRole('button',{name:'Настройки',exact:true}).click();
       await agentSetup.getByRole('button',{name:'Войти',exact:true}).click();
       await page.locator('#toasts').getByText('Каталог профиля агента недоступен: /fictional/missing-profile. Проверьте путь к профилю в настройках агента',{exact:true}).waitFor();

@@ -8,6 +8,10 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+The local Agents roster shows the actual CLI name and the version reported by its executable. Installation uses the terminal, and a confirmed missing login gives the row a sign-in button beside its switch and settings. The settings dialog retains sign-in and removal. Downloadable voices use the same roster header.
+
+The chat omits routine remote acceptance and delivery receipts. The message queue actions, actionable failures, and live reasoning indication remain available. Complete live transcripts stay loaded when the turn ends. Returning to a recent local transcript reuses its pages and reading position. At the top of a partial transcript, the first upward wheel input shows loading and starts pagination.
+
 The draft composer can start a task with attachments and an empty text field. File picker results reach the original composer even when the system dialog dismisses the attachment menu. The Windows attachment picker defaults to all files. General Settings has an Update card with a divider between the local version and network update rows.
 
 Settings value selectors share a 224 px resting width, with narrower controls only when available space requires it. Open menus still fit their options. In Dictation, the recognition roster is a standalone card, and the speech language is in the microphone card. Composer icons keep their original artwork and stroke in the shared 18 px SVG boxes.

@@ -1390,7 +1390,7 @@ if (require.main === module) (async()=>{
       await select(draftPage,'chat-font-select','Inter');
       assert.equal(await settingsNav.evaluate(node=>node.getBoundingClientRect().width/parseFloat(getComputedStyle(node).fontSize)),15);
       if(process.env.SCREENSHOT_DIR)await settingsDialog.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'settings-inter.png')});
-      assert.equal(await general.locator('.am-card h3').count(),0);
+      assert.deepEqual(await general.locator('.am-card h3').allTextContents(),['Обновление']);
       const headerHeight=selector=>draftPage.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
       const dialogHeaderHeight=await headerHeight('#settings-dialog .am-dialog-header');
       assert.equal(dialogHeaderHeight,44);
@@ -1500,17 +1500,17 @@ if (require.main === module) (async()=>{
       await draftPage.locator('#settings-menu-open').click();
       await settingsNav.locator('[data-tab=agents]').click();
       assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
-      const installed=settingsDialog.locator('[data-agent-group=installed]');
-      assert.deepEqual(await installed.locator('.am-agent-card').evaluateAll(cards=>
-        cards.map(card=>card.dataset.provider)),['claude','codex']);
-      assert.deepEqual(await installed.locator(':scope > *').evaluateAll(nodes=>
-        nodes.map(node=>getComputedStyle(node).borderTopWidth)),['0px','0px','1px']);
-      assert.deepEqual(await installed.locator('.am-settings-card-title').evaluate(title=>[
+      const roster=settingsDialog.getByRole('region',{name:'Доступные агенты'});
+      assert.deepEqual(await roster.locator('.am-agent-card').evaluateAll(cards=>
+        cards.map(card=>card.dataset.provider)),['claude','codex','cursor']);
+      assert.deepEqual(await roster.locator(':scope > *').evaluateAll(nodes=>
+        nodes.map(node=>getComputedStyle(node).borderTopWidth)),['0px','0px','1px','1px']);
+      assert.deepEqual(await roster.locator('.am-settings-card-title').evaluate(title=>[
         title.parentElement.classList.contains('am-settings-roster'),getComputedStyle(title).borderBottomWidth,
         Math.round(title.getBoundingClientRect().height),
       ]),[true,'1px',44]);
-      if(output)await installed.screenshot({path:path.join(output,'settings-agents.png')});
-      await settingsDialog.locator('[data-agent-group=available] .am-agent-card[data-provider=cursor]')
+      if(output)await roster.screenshot({path:path.join(output,'settings-agents.png')});
+      await roster.locator('.am-agent-card[data-provider=cursor]')
         .getByRole('button',{name:'Установить',exact:true}).waitFor();
       const agentIcon=settingsDialog.locator('.am-provider-heading .am-provider-icon svg').first();
       assert.deepEqual(await agentIcon.evaluate(icon=>{
@@ -2245,7 +2245,8 @@ if (require.main === module) (async()=>{
       const start=await date.boundingBox();
       await mac.locator('.am-sidebar-task').filter({hasText:'Экран настроек'}).click();
       await mac.locator('#task-head').getByRole('tab',{name:'Экран настроек',exact:true}).waitFor();
-      await mac.locator('#thread').getByText('Принято на компьютере ПК-1 $&',{exact:true}).waitFor();
+      await mac.locator('#thread .am-outgoing').first().waitFor();
+      assert.equal(await mac.locator('#thread').getByText('Принято на компьютере ПК-1 $&',{exact:true}).count(),0);
       assert.equal(await date.getAttribute('datetime'),tasks.game[0].created_at);
       assert(await date.evaluate(n=>n.parentElement.id==='thread'&&n===n.parentElement.firstElementChild));
       await mac.locator('#thread').evaluate(n=>n.scrollTop=0);
