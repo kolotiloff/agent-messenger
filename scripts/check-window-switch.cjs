@@ -682,198 +682,58 @@ async function assertOpening(loader) {
       const steered = {kind:'note', state:'pending', author:'owner', text:'Тест.',
         at:chunkAt, note_id:'steered-note', deletable_note:'steered-note', steerable_note:true};
       liveChunks.push(steered);
-      const steerMessage = thread.locator('.am-message-group').filter({hasText:steered.text});
-      const sendNow = steerMessage.getByRole('button', {name:'Отправить сейчас', exact:true});
+      const queue = page.locator('#answer-queue');
+      const queuedRow = id => queue.locator('[data-note="'+id+'"]');
+      const historyNote = text => thread.locator('.am-message-group').filter({hasText:text});
+      const steerRow = queuedRow(steered.note_id);
+      const steerMessage = historyNote(steered.text);
+      const sendNow = steerRow.getByRole('button', {name:'Отправить сейчас', exact:true});
+      const recallLabel = 'Вернуть в поле ввода';
       await sendNow.waitFor();
-      await page.mouse.move(0, 0);
-      const queuedActions = steerMessage.locator('.am-message-delivery-footer');
-      const hoverActions = queuedActions.locator('.am-message-actions');
-      const copyQueued = queuedActions.getByRole('button', {name:'Скопировать сообщение', exact:true});
-      const recallQueued = steerMessage.getByRole('button', {name:'Вернуть в поле ввода', exact:true});
-      assert.equal(await opacity(sendNow), '1', 'Send now stays visible');
-      assert.equal(await opacity(hoverActions), '0', 'queued copy and recall start hidden');
-      assert.equal(await hoverActions.evaluate(node => getComputedStyle(node).pointerEvents), 'none');
-      assert.equal(await steerMessage.locator('.am-message-delivery').count(), 0, 'the send action replaces the queue caption');
-      assert.equal(await queuedActions.locator('time').count(), 0);
-      assert.equal(await queuedActions.getByRole('button', {name:'Озвучить', exact:true}).count(), 0);
-      await steerMessage.evaluate(message => {
-        const bubble = message.querySelector('.am-outgoing').getBoundingClientRect();
-        const footer = message.querySelector('.am-message-queue-actions').getBoundingClientRect();
-        if (!(bubble.width < footer.width && Math.abs(bubble.right - footer.right) < 1)) {
-          throw new Error('The short bubble keeps its own width and shares the footer’s right edge.');
-        }
-      });
-      await sendNow.evaluate(async button => {
-        getComputedStyle(button).paddingTop;
-        await Promise.allSettled(button.getAnimations().map(animation => animation.finished));
-      });
-      const controlCenters = await queuedActions.locator('button').evaluateAll(buttons =>
-        buttons.map(button => {
-          const {top, height} = button.getBoundingClientRect();
-          return top + height / 2;
-        }));
-      assert.equal(controlCenters.length, 3);
-      assert(Math.max(...controlCenters) - Math.min(...controlCenters) < 1, 'the queue controls share a center line');
-      const spacing = await queuedActions.evaluate(row => {
-        const icon = row.querySelector('.am-close-x svg');
-        const {x, width} = icon.querySelector('path').getBBox();
-        const iconBox = icon.getBoundingClientRect();
-        const label = row.querySelector('.am-message-steer');
-        const text = document.createRange();
-        text.selectNodeContents(label);
-        const {left, right} = text.getBoundingClientRect();
-        return {
-          gap: left - (iconBox.left + (x + width) * iconBox.width / 24),
-          inset: label.getBoundingClientRect().right - right,
-          paddingTop: getComputedStyle(label).paddingTop,
-          paddingBottom: getComputedStyle(label).paddingBottom,
-          iconCenter: iconBox.top + iconBox.height / 2,
-          rowCenter: row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2,
-        };
-      });
-      assert(spacing.gap >= 10 && spacing.gap <= 15, JSON.stringify(spacing));
-      assert(Math.abs(spacing.inset) < 1, JSON.stringify(spacing));
-      assert.equal(spacing.paddingTop, spacing.paddingBottom);
-      assert(Math.abs(spacing.iconCenter - spacing.rowCenter) < 1, JSON.stringify(spacing));
-      const sendStyle = () => sendNow.evaluate(button => {
-        const {backgroundColor, color} = getComputedStyle(button);
-        return {backgroundColor, color};
-      });
-      const idle = await sendStyle();
-      assert.equal(idle.backgroundColor, 'rgba(0, 0, 0, 0)');
-      const idlePosition = await sendNow.boundingBox();
-      if (shots) await steerMessage.screenshot({path:path.join(shots, `queue-idle-${engine}-${scheme}.png`)});
-      await steerMessage.locator('.am-outgoing').hover();
-      assert.equal(await opacity(hoverActions), '1', 'hovering the message reveals copy and recall');
-      assert.equal(await recallQueued.isVisible(), true);
-      assert.deepEqual(await sendNow.boundingBox(), idlePosition, 'revealing the other actions leaves Send now in place');
-      assert.deepEqual(await sendStyle(), idle);
-      await sendNow.hover();
-      await sendNow.evaluate(async button => {
-        await Promise.allSettled(button.getAnimations().map(animation => animation.finished));
-      });
-      const hover = await sendStyle();
-      assert.equal(hover.backgroundColor, idle.backgroundColor);
-      assert.notEqual(hover.color, idle.color);
-      if (scheme === 'dark') assert.equal(hover.color, 'rgb(255, 255, 255)');
-      if (shots) {
-        await steerMessage.screenshot({path:path.join(shots, `queue-hover-${engine}-${scheme}.png`)});
-        await page.screenshot({path:path.join(shots, `queue-window-${engine}-${scheme}.png`)});
-      }
-      await copyQueued.click();
-      assert.equal(await page.evaluate(() => window.copiedText), steered.text);
-      await page.mouse.move(0, 0);
-      await page.keyboard.press('Tab');
-      await sendNow.focus();
-      assert.equal(await sendNow.evaluate(button => button.matches(':focus-visible')), true);
-      assert.equal(await opacity(hoverActions), '1', 'keyboard focus reveals queued copy and recall');
-      const bubbleWidth = (await steerMessage.locator('.am-outgoing').boundingBox()).width;
-      const checkCaption = async text => {
-        const caption = steerMessage.getByText(text, {exact:true});
-        await caption.waitFor();
-        const edges = await caption.evaluate(label => {
-          const bubble = label.closest('.am-message-group').querySelector('.am-outgoing').getBoundingClientRect();
-          return {width:bubble.width, offset:bubble.right-label.getBoundingClientRect().right};
-        });
-        assert.equal(edges.width, bubbleWidth, 'the status leaves the short bubble at its content width');
-        assert(Math.abs(edges.offset) < 1, 'the status ends at the right edge of the outgoing bubble');
-      };
+      assert.equal(await steerMessage.count(), 0);
+      assert.deepEqual(await steerRow.locator('button').evaluateAll(buttons =>
+        buttons.map(button => button.getAttribute('aria-label'))), ['Отправить сейчас', recallLabel, 'Удалить']);
       await sendNow.click();
-      await checkCaption('Отправляем…');
-      assert.equal(await copyQueued.count(), 1);
-      assert.equal(await steerMessage.locator('time').count(), 0);
+      await steerRow.getByText('Отправляем…', {exact:true}).waitFor();
       assert.equal(await sendNow.count(), 0, 'a sending note cannot be sent again');
       steered.state = 'steer_inflight';
-      await page.setViewportSize({width: 330, height: 700});
-      await checkCaption('Отправляем…');
+      await page.setViewportSize({width:330,height:700});
+      await steerRow.getByText('Отправляем…', {exact:true}).waitFor();
       steered.state = 'steer_unknown';
-      await checkCaption('Доставка не подтверждена');
-      assert.equal(await sendNow.count(), 0, 'an uncertain note cannot be sent again');
-      await page.setViewportSize({width: 1100, height: 700});
+      await steerRow.waitFor({state:'detached'});
+      const uncertain = steerMessage.getByText('Доставка не подтверждена', {exact:true});
+      await uncertain.waitFor();
+      await assertCaptionAtBubbleEdge(uncertain);
+      assert.equal(await steerMessage.locator('time').count(), 0);
+      await page.setViewportSize({width:1100,height:700});
       assert.equal(steerPosts, 1);
       steered.state = 'steered';
-      await steerMessage.locator('.am-message-delivery-footer').waitFor({state:'detached'});
-      assert.equal(await steerMessage.locator('time').count(), 1);
+      await steerMessage.locator('time').waitFor();
       assert.equal(await steerMessage.getByRole('button', {name:'Скопировать сообщение'}).count(), 1);
-      assert.equal(await sendNow.count(), 0);
-      assert.equal(await recallQueued.count(), 0);
-      tasks.Frame[0].remote = {id:'legacy-peer', name:'ПК-2', worker:'running'};
-      const unconfirmed = {kind:'note', state:'sent', author:'owner', text:'Вопрос на старую сборку', at:chunkAt};
-      liveChunks.push(unconfirmed);
-      const waitingMessage = thread.locator('.am-message-group').filter({hasText:unconfirmed.text});
-      await waitingMessage.waitFor();
-      assert.equal(await waitingMessage.locator('.am-message-delivery-footer').count(), 0, 'an old remote note has no unconfirmed action');
-      liveChunks.pop();
-      delete tasks.Frame[0].remote;
-      const queuedText = 'Сообщение для возврата';
-      const queued = {kind: 'note', state: 'sent', author: 'owner', text: queuedText, at: chunkAt, note_id: 'queued-note'};
+
+      const queued = {kind:'note',state:'sent',author:'owner',text:'Сообщение для возврата',at:chunkAt,note_id:'queued-note'};
       liveChunks.push(queued);
-      const queuedMessage = thread.locator('.am-message-group').filter({hasText: queuedText});
-      const recallLabel = 'Вернуть в поле ввода';
-      const deleteButton = queuedMessage.getByRole('button', {name: recallLabel, exact: true});
-      await queuedMessage.waitFor();
-      assert.equal(await deleteButton.count(), 0, 'no delete action before the remote queue acknowledges a note');
-      assert.equal(await queuedMessage.getByRole('button', {name:'Отправить сейчас', exact:true}).filter({visible:true}).and(queuedMessage.locator('button:enabled')).count(), 0);
+      await historyNote(queued.text).waitFor();
+      assert.equal(await queuedRow(queued.note_id).count(), 0, 'no queue action before the remote acknowledgement');
       queued.state = 'queued_remote';
-      queued.deletable_note = 'queued-note';
-      await deleteButton.waitFor();
-      await queuedMessage.getByText('В очереди', {exact: true}).waitFor();
-      await assertCaptionAtBubbleEdge(queuedMessage.locator('.am-message-delivery'));
-      assert.equal(await queuedMessage.getByRole('button', {name:'Скопировать сообщение', exact:true}).count(), 1);
-      assert.equal(await queuedMessage.locator('time').count(), 0);
-      const taking = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
-        text: 'Локальное сообщение в очереди', note_id: 'taking-note', deletable_note: 'taking-note'};
-      liveChunks.push(taking);
-      const takingMessage = thread.locator('.am-message-group').filter({hasText: taking.text});
-      const takingButton = takingMessage.getByRole('button', {name: recallLabel, exact: true});
-      await takingMessage.getByText('В очереди', {exact: true}).waitFor();
-      await assertCaptionAtBubbleEdge(takingMessage.locator('.am-message-delivery'));
-      const placement = await takingButton.evaluate(button => {
-        const caption = button.nextElementSibling.getBoundingClientRect();
-        const icon = button.querySelector('svg').getBoundingClientRect();
-        const footer = button.closest('.am-message-delivery-footer');
-        const bubble = footer.previousElementSibling.getBoundingClientRect();
-        return {
-          gap: caption.left - button.getBoundingClientRect().right,
-          footerGap: footer.getBoundingClientRect().top - bubble.bottom,
-          buttonGap: button.getBoundingClientRect().top - bubble.bottom,
-          centerOffset: (icon.top + icon.bottom - caption.top - caption.bottom) / 2,
-          glyph: button.querySelector('path').getAttribute('d'),
-          outsideHoverActions: !button.closest('.am-message-actions'),
-        };
-      });
-      assert(placement.outsideHoverActions, 'the close button is part of the status');
-      assert(Math.abs(placement.centerOffset) <= 1.5 && placement.gap >= 0 && placement.gap <= 8, 'the close icon sits to the left and is centered vertically: '+JSON.stringify(placement));
-      assert(placement.footerGap === 4 && placement.buttonGap >= 0, 'the queued footer stays close to the bubble without overlapping it: '+JSON.stringify(placement));
-      assert.equal(placement.glyph, 'M6 6l12 12M18 6L6 18', 'recall uses the close icon');
-      taking.state = 'delivered';
-      delete taking.deletable_note;
-      await takingMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
-      assert.equal(await takingMessage.getByRole('button', {name: 'Скопировать сообщение', exact: true}).count(), 1);
-      const buttonBackground = () => deleteButton.evaluate(button => getComputedStyle(button).backgroundColor);
-      const clearBackground = await buttonBackground();
-      assert.equal(clearBackground, 'rgba(0, 0, 0, 0)', 'the close button starts without a fill');
-      const checkBackground = (hovered) => page.waitForFunction(({clearBackground, hovered}) => {
-        const button = document.querySelector('[data-recall-note="queued-note"]');
-        return button && (getComputedStyle(button).backgroundColor !== clearBackground) === hovered;
-      }, {clearBackground, hovered});
-      await deleteButton.hover();
-      await checkBackground(true);
-      await page.mouse.move(0, 0);
-      await checkBackground(false);
-      const accepted = {kind: 'note', state: 'queued_remote', author: 'owner', at: chunkAt,
-        text: 'Сообщение передано после ожидания', note_id: 'accepted-note', deletable_note: 'accepted-note'};
+      queued.deletable_note = queued.note_id;
+      const recall = queuedRow(queued.note_id).getByRole('button', {name:recallLabel,exact:true});
+      await recall.waitFor();
+      assert.equal(await historyNote(queued.text).count(), 0);
+
+      const accepted = {kind:'note',state:'queued_remote',author:'owner',at:chunkAt,
+        text:'Сообщение передано после ожидания',note_id:'accepted-note',deletable_note:'accepted-note'};
       liveChunks.push(accepted);
-      const acceptedMessage = thread.locator('.am-message-group').filter({hasText: accepted.text});
-      await acceptedMessage.getByRole('button', {name: recallLabel, exact: true}).waitFor();
-      await acceptedMessage.getByText('В очереди', {exact: true}).waitFor();
+      const acceptedRow = queuedRow(accepted.note_id);
+      await acceptedRow.waitFor();
       accepted.state = 'delivered';
       delete accepted.deletable_note;
-      await acceptedMessage.locator('.am-message-delivery-footer').waitFor({state: 'detached'});
+      await acceptedRow.waitFor({state:'detached'});
+      await historyNote(accepted.text).locator('time').waitFor();
       const composer = page.locator('#answer-text');
       await composer.fill('Текущий черновик');
-      await deleteButton.click();
-      await queuedMessage.waitFor({state: 'detached'});
+      await recall.click();
+      await queuedRow(queued.note_id).waitFor({state:'detached'});
       assert.equal(await page.getByRole('alertdialog').count(), 0, 'recall does not ask for confirmation');
       assert.equal(await composer.inputValue(), 'Текущий черновик\n\nСообщение для возврата');
       assert.equal(await page.locator('#answer-send').isDisabled(),true,'confirmation prevents a duplicate send');
@@ -882,28 +742,27 @@ async function assertOpening(loader) {
       assert.equal(await composer.inputValue(), 'Текущий черновик\n\nСообщение для возврата');
       assert.equal(deletePosts, 1);
       await composer.fill('');
-      const local = {kind: 'note', state: 'pending', author: 'owner', at: chunkAt,
-        text: 'Вернуть файл\n\nВложения\nnotes.txt', note_id: 'local-note', deletable_note: 'local-note',
-        note_files: [{path: 'notes.txt', data: 'aGk='}]};
+      const local = {kind:'note',state:'pending',author:'owner',at:chunkAt,
+        text:'Вернуть файл\n\nВложения\nnotes.txt',note_id:'local-note',deletable_note:'local-note',
+        note_files:[{path:'notes.txt',data:'aGk='}]};
       liveChunks.push(local);
-      const localMessage = thread.locator('.am-message-group').filter({hasText: 'Вернуть файл'});
-      await localMessage.getByRole('button', {name: recallLabel, exact: true}).click();
-      await localMessage.waitFor({state: 'detached'});
+      const localRow = queuedRow(local.note_id);
+      await localRow.getByRole('button', {name:recallLabel,exact:true}).click();
+      await localRow.waitFor({state:'detached'});
       assert.equal(await composer.inputValue(), 'Вернуть файл');
-      await page.getByRole('button', {name: 'Убрать вложение notes.txt'}).click();
+      await page.getByRole('button', {name:'Убрать вложение notes.txt'}).click();
       await composer.fill('');
-      const taken = {kind: 'note', state: 'queued_remote', author: 'owner', at: chunkAt,
-        text: 'Уже забрано исполнителем', note_id: 'taken-note', deletable_note: 'taken-note'};
+      const taken = {kind:'note',state:'queued_remote',author:'owner',at:chunkAt,
+        text:'Уже забрано исполнителем',note_id:'taken-note',deletable_note:'taken-note'};
       liveChunks.push(taken);
-      const takenMessage = thread.locator('.am-message-group').filter({hasText: taken.text});
-      const takenButton = takenMessage.getByRole('button', {name: recallLabel, exact: true});
-      await takenButton.click();
-      await takenButton.waitFor({state: 'hidden'});
+      const takenRow = queuedRow(taken.note_id);
+      await takenRow.getByRole('button', {name:recallLabel,exact:true}).click();
+      await takenRow.waitFor({state:'detached'});
       assert.equal(await composer.inputValue(),taken.text);
       taken.state = 'delete_refused';
-      await takenMessage.getByText('Сообщение уже нельзя вернуть').waitFor();
+      await historyNote(taken.text).getByText('Сообщение уже нельзя вернуть').waitFor();
       await page.waitForFunction(() => document.querySelector('#answer-text').value === '');
-      assert.equal(await thread.getByRole('button', {name: recallLabel, exact: true}).count(), 0);
+      await queue.waitFor({state:'hidden'});
       await page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'}).click({button: 'right'});
       await page.getByRole('menuitem', {name: 'Открыть во вкладке', exact: true}).click();
       await page.locator('#list-toggle').click();

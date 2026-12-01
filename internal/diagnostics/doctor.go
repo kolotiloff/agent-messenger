@@ -63,6 +63,7 @@ var providers = []struct {
 	{"claude", "Claude Code", []string{"claude"}},
 	{"codex", "Codex CLI", []string{"codex"}},
 	{"cursor", "Grok Build", []string{"cursor-agent", "agent"}},
+	{"antigravity", "Google Antigravity", []string{"agy"}},
 }
 
 // Collect only consults PATH, file metadata and the existing local status API.

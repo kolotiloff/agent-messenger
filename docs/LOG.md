@@ -2,6 +2,36 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-417 T-421 T-422 T-423 — Integrate the next local Mac review
+
+Codex combined the four PRs opened after 1.0.20 and reconciled the Projects page and Antigravity filters in the same window. The combined project fixture expects Antigravity in the agent roster. Owner acceptance precedes publication.
+
+## 2026-12-01 — T-417 — Give the message queue its own panel
+
+Codex moved the queue into a separate panel above the reply field after owner feedback. The standard reply surface keeps its own border and radius. The queue panel aligns to it and uses the same 4 px gap as adjacent sidebar task rows. The header joins the count and timing with a comma and starts the timing phrase in lowercase. The header matches the sidebar agent and time at 12 px. The header, message previews and the bottom edge use matching vertical spacing. Codex matched the toolbar and composer action spacing to the sidebar footer and reused the sidebar route icons in the composer. Chromium and WebKit verified both themes, the task-row gap, disclosure alignment, shared compact icon spacing and the unchanged field geometry.
+
+## 2026-12-01 — T-417 — Show queued messages above the reply field
+
+Codex moved queued owner notes into a collapsible section of the reply composer. There are no separators between messages. A single rule separates the list from the existing arrow and input. The window reuses recall, deletion and eligible send-now operations. Chromium and WebKit fixtures verified the queue in both themes. A fictional conversation was recorded for review. Installed-client acceptance remains open.
+
+## 2026-12-01 — T-423 — Set the Antigravity worker model defaults
+
+Codex added Neon Medium to the four-model starter list and made it the suggested new-task selection for the agent. Chromium checked the model order and the selected value through the new-task form using fictional discovery data. Focused Go race tests passed. The local environment refused socket binds during the full suite. The owner approved the agent roster preview. [Draft PR #324](https://github.com/kolotiloff/kotel/pull/324) carries the worker integration. Live CLI acceptance is pending.
+
+## 2026-12-01 — T-421 — Publish Kotel 1.0.20
+
+Codex merged PR #320 and used the in-app browser to start the two release workflows on the same source commit. Both signed transitions and their public feeds passed on five targets. The first stable attempt hit a macOS test fixture startup timeout. Re-running the failed jobs on the same commit passed. The separate Ubuntu browser workflow reported timing failures across two runs, while the focused local browser suite passed in Chromium and WebKit. GitHub lists 1.0.20 as latest with all five installers and five update manifests.
+
+## 2026-12-01 — T-422 — Group the Settings navigation
+
+Codex grouped Projects, Agents and Network above an inset divider. General, Dictation, Speech and Notifications are below it. The navigation keeps the same groups when the narrow layout wraps.
+
+The Current project row now has one editable title field with a trailing dropdown button. The field saves on Enter or focus loss, and the dropdown shows the saved title without changing the project key. A short note shows the network project key once.
+
+## 2026-12-01 — T-422 — Choose a project from its settings page
+
+Codex added a project selector and moved it to the first row in the Projects section after reviewing the preview with the owner. The owner chose Current project as the row label. Chromium and WebKit fixtures cover the initial project, switching its settings, and routing Antigravity install and removal to the selected project while keeping the sidebar filter and open conversation. The change is on `codex/t422-project-settings-picker` for separate review. Installed-window acceptance is pending.
+
 ## 2026-12-01 — T-336 T-420 T-421 — Prepare the approved release
 
 Codex matched the inline network and project name fields to the shared settings control width and updated the Project fixture for the MCP roster without manual setup. The owner reviewed the resulting screenshots and approved publication. Integration PR #320 combines #316–319. The window fixture scopes the agent icon to its visible roster, reads the computed SVG fill through CSSOM, and checks reply resize at an earlier reading position outside the end-following threshold in both composer heights. The complete Go race checks passed on the integrated source. The installed build 227 window opened after closing the local build 249, which shares its desktop lock. Ten older local review outputs were moved to Trash and the newest review archive was kept.

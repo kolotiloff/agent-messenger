@@ -34,6 +34,9 @@ func initializeAgentProfiles(root, queue string) error {
 // DefaultAgentEnvironment returns the managed default on a new installation.
 // An empty value means the provider's own standard profile.
 func DefaultAgentEnvironment(root, provider string) (string, error) {
+	if provider == "antigravity" {
+		return "", nil
+	}
 	if !core.TaskProviders[provider] {
 		return "", core.ErrRejected
 	}
@@ -64,7 +67,7 @@ func DefaultAgentEnvironment(root, provider string) (string, error) {
 
 // PrepareAgentProfile creates a stable, private directory for future tasks.
 func PrepareAgentProfile(root, provider string) (string, error) {
-	if !filepath.IsAbs(root) || !core.TaskProviders[provider] {
+	if !filepath.IsAbs(root) || !core.TaskProviders[provider] || provider == "antigravity" {
 		return "", core.ErrRejected
 	}
 	dir, err := core.CanonicalEnvironment(root)

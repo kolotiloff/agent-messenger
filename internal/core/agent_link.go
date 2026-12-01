@@ -8,9 +8,10 @@ import (
 
 // agentLinkNames are the names an agent's installer gives its command.
 var agentLinkNames = map[string][]string{
-	"claude": {"claude"},
-	"codex":  {"codex"},
-	"cursor": {"cursor-agent", "agent"},
+	"claude":      {"claude"},
+	"codex":       {"codex"},
+	"cursor":      {"cursor-agent", "agent"},
+	"antigravity": {"agy"},
 }
 
 // agentLinkDirs are the folders where installers put those commands.

@@ -52,10 +52,16 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 		Version: CheckState{State: "unknown"}, Authentication: CheckState{State: "not_checked"},
 		Session: "not_checked", Compatibility: "not_checked", AuthScope: "selected_profile_and_inherited_environment"}
 	if !core.TaskProviders[provider] || !filepath.IsAbs(cli) || !filepath.IsAbs(environment) {
-		return r, fmt.Errorf("нужны provider claude|codex|cursor и явные абсолютные пути --cli и --environment")
+		return r, fmt.Errorf("нужны provider claude|codex|cursor|antigravity и явные абсолютные пути --cli и --environment")
 	}
 	canonical, err := core.CanonicalEnvironment(environment)
-	if err != nil {
+	if provider == "antigravity" {
+		standard, profileErr := DefaultProfile(provider)
+		if profileErr != nil || (filepath.Clean(environment) != standard && canonical != standard) {
+			return r, fmt.Errorf("Antigravity использует стандартный профиль CLI")
+		}
+		canonical = standard
+	} else if err != nil {
 		return r, fmt.Errorf("каталог профиля должен существовать")
 	}
 	resolved, err := filepath.EvalSymlinks(cli)
@@ -91,6 +97,9 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 	r.Version = CheckState{State: "reported", Value: version}
 	if r.Tested = Tested(provider, version); r.Tested != "" {
 		r.TestedVersion = TestedCLI[provider]
+	}
+	if provider == "antigravity" {
+		return r, nil
 	}
 	// The login request runs for any recognized version (D-051): it only
 	// reads the CLI's own status, and anything but the exact known answer is

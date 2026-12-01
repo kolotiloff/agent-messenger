@@ -8,6 +8,8 @@ func ProviderTitle(provider string) string {
 		return "Claude Code"
 	case "codex":
 		return "Codex"
+	case "antigravity":
+		return "Google Antigravity"
 	case "cursor":
 		return "Grok Build"
 	}

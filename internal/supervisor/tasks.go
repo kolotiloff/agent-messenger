@@ -234,6 +234,16 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			return
 		}
 	}
+	if task.Provider == "antigravity" {
+		profile, err := defaultProfileDir(task.Provider)
+		if err == nil {
+			err = adapters.EnsureAntigravityTaskServer(profile, exe)
+		}
+		if err != nil {
+			s.runNotStarted(runID, task.ID, "Antigravity MCP settings: "+err.Error())
+			return
+		}
+	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = append(ProfileEnvironment(os.Environ(), task.Provider, task.Environment), adapters.TaskEnv(spec)...)
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"="+spec.RunID)

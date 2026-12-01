@@ -1024,17 +1024,30 @@ if (require.main === module) (async()=>{
       await pendingUpdate.locator('#settings-dialog [data-tab=server]').click();
       assert.equal(await pendingUpdate.locator('#network-roster').count(),0);
     }finally{await pendingUpdate.close();}
-    let toolArchiveState='',toolArchiveVersion=0,pendingPick;
+    let toolArchiveState='',toolArchiveVersion=0,pendingPick,toolsAntigravity=false;
     const archiveChanges=[];
+    const editableProjects=projects.map(project=>({...project}));
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
       if(p==='game'&&url.pathname==='/api/window'){
-        const window=reply(url,p,projects);
-        return {json:{...window,history_paged:true,history_next:!url.searchParams.get('agent')?'game-page':'',tasks:window.tasks.map(t=>({...t,full_access:!t.remote,started_at:t.id==='game-1'?justStarted:t.started_at}))}};
+        const window=reply(url,p,editableProjects);
+        return {json:{...window,folder:projects[0].folder,history_paged:true,history_next:!url.searchParams.get('agent')?'game-page':'',tasks:window.tasks.map(t=>({...t,full_access:!t.remote,started_at:t.id==='game-1'?justStarted:t.started_at}))}};
       }
       if(p==='tools'&&['/api/window','/api/project-activity'].includes(url.pathname)){
         const showCodex=!url.searchParams.get('agent')||url.searchParams.get('agent')==='codex';
         const report={...toolDone,archived:toolArchiveState==='archived',archive_version:toolArchiveVersion};
-        return {json:{...reply(url,p,projects),tasks:[...tasks.tools,queued,...(showCodex&&toolArchiveState!=='removed'?[report]:[])],shared:[toolShared],history_paged:true,history_next:showCodex?toolDone.id:''}};
+        return {json:{...reply(url,p,editableProjects),project_title:editableProjects[1].title,folder:projects[1].folder,worker_rules:'Указания для Инструментов',antigravity_link:{state:toolsAntigravity?'connected':'missing'},tasks:[...tasks.tools,queued,...(showCodex&&toolArchiveState!=='removed'?[report]:[])],shared:[toolShared],history_paged:true,history_next:showCodex?toolDone.id:''}};
+      }
+      if(url.pathname==='/api/project-title'){
+        const input=JSON.parse(seen.at(-1).body);
+        assert.equal(input.name,'tools');
+        editableProjects[1].title=input.title;
+        return {json:{ok:true}};
+      }
+      if(url.pathname==='/api/coordinator-connect'||url.pathname==='/api/coordinator-remove'){
+        const input=JSON.parse(seen.at(-1).body);
+        assert.deepEqual(input,{project:'tools',agent:'antigravity'});
+        toolsAntigravity=url.pathname==='/api/coordinator-connect';
+        return {json:{ok:true,result:{state:toolsAntigravity?'connected':'missing'}}};
       }
       if(url.pathname==='/api/task-archive'){
         const change=JSON.parse(seen.at(-1).body);
@@ -1324,6 +1337,12 @@ if (require.main === module) (async()=>{
       await draftPage.locator('#settings-menu-open').click();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
+      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications']);
+      assert.deepEqual(await settingsNav.locator('hr').evaluate(line=>{
+        const bounds=line.getBoundingClientRect();
+        const button=line.previousElementSibling.getBoundingClientRect();
+        return [bounds.left-button.left,button.right-bounds.right,bounds.height];
+      }),[8,8,1]);
       assert.deepEqual(await general.evaluate(screen=>{
         const card=screen.querySelector('.am-card');
         return [getComputedStyle(screen).paddingTop,getComputedStyle(screen).paddingLeft,
@@ -1407,7 +1426,7 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',agents:'#agents-settings-title'}[section];
-        const firstControl={server:'#computer-name',project:'#project-page-name'}[section];
+        const firstControl={server:'#computer-name'}[section];
         assert.deepEqual(await topLeft(screen.locator(firstHeading)),generalTitle,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
         if(firstControl)assert.deepEqual(await topLeft(screen.locator(firstControl)),generalField,section);
@@ -1427,7 +1446,17 @@ if (require.main === module) (async()=>{
           await expectCentered(row.locator('span'),name);
         }
         if(section==='project'){
-          for(const selector of ['#project-page-name','#project-page-folder','#project-page-pick']){
+          assert.equal(await settingsNav.locator('[data-tab=project]').textContent(),'Проекты');
+          const selector=screen.getByRole('button',{name:'Выбрать проект',exact:true});
+          const name=screen.getByRole('textbox',{name:'Текущий проект',exact:true});
+          const heading=screen.getByRole('heading',{name:'Проекты',exact:true});
+          const [pickerBox,headingBox,nameBox]=await Promise.all([selector.boundingBox(),heading.boundingBox(),name.boundingBox()]);
+          assert(nameBox.y>=headingBox.y+headingBox.height);
+          assert.equal(nameBox.y,pickerBox.y);
+          assert.equal(nameBox.x+nameBox.width,pickerBox.x);
+          assert.equal(nameBox.width+pickerBox.width,settingsControlWidth);
+          assert.equal(await name.inputValue(),'Игра');
+          for(const selector of ['#project-settings-select + button','#project-page-name','#project-page-folder','#project-page-pick']){
             assert.equal(await height(selector),28,selector);
           }
           await expectCentered(screen.locator('[for=project-page-name]'),screen.locator('#project-page-name'));
@@ -1439,6 +1468,33 @@ if (require.main === module) (async()=>{
           const plugins=screen.getByRole('region',{name:'MCP-плагины',exact:true});
           assert.equal(await plugins.getByRole('heading',{name:'MCP-плагины',exact:true}).count(),1);
           assert.equal(await plugins.locator('summary').count(),0);
+          const sidebarFilter=await draftPage.locator('#project-select').inputValue();
+          await select(draftPage,'project-settings-select','Инструменты');
+          await draftPage.waitForFunction(folder=>document.getElementById('project-page-folder').value===folder,projects[1].folder);
+          assert.equal(await screen.locator('#project-page-rules').inputValue(),'Указания для Инструментов');
+          const antigravity=plugins.locator('[data-provider=antigravity]');
+          await antigravity.getByRole('button',{name:'Установить',exact:true}).click();
+          await antigravity.getByRole('button',{name:'Удалить',exact:true}).click();
+          const confirm=draftPage.locator('#confirm-dialog');
+          assert.match(await confirm.textContent(),/Google Antigravity · Инструменты/);
+          await confirm.locator('#confirm-go').click();
+          await antigravity.getByRole('button',{name:'Установить',exact:true}).waitFor();
+          assert(await settingsDialog.isVisible());
+          assert.equal(await draftPage.locator('#project-select').inputValue(),sidebarFilter);
+          assert.equal(await draftPage.locator('#answer-project').textContent(),'Игра');
+          const projectMenu=draftPage.locator('#project-settings-select-menu');
+          await name.fill('Редактор');
+          await name.press('Enter');
+          await draftPage.waitForFunction(()=>document.querySelector('#project-settings-select').selectedOptions[0]?.textContent==='Редактор');
+          assert.equal(await screen.locator('#project-page-key').textContent(),'На всех компьютерах используйте имя проекта «tools», чтобы передавать задачи по сети.');
+          await selector.click();
+          await projectMenu.getByRole('option',{name:'Редактор',exact:true,selected:true}).waitFor();
+          await draftPage.keyboard.press('Escape');
+          await name.fill('Инструменты');
+          await name.press('Tab');
+          await draftPage.waitForFunction(()=>document.querySelector('#project-settings-select').selectedOptions[0]?.textContent==='Инструменты');
+          await select(draftPage,'project-settings-select','Игра');
+          assert.equal(await screen.locator('#project-page-folder').inputValue(),projects[0].folder);
         }
       }
       await draftPage.keyboard.press('Escape');
@@ -1503,9 +1559,9 @@ if (require.main === module) (async()=>{
       assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
       const roster=settingsDialog.getByRole('region',{name:'Доступные агенты'});
       assert.deepEqual(await roster.locator('.am-agent-card').evaluateAll(cards=>
-        cards.map(card=>card.dataset.provider)),['claude','codex','cursor']);
+        cards.map(card=>card.dataset.provider)),['claude','codex','cursor','antigravity']);
       assert.deepEqual(await roster.locator(':scope > *').evaluateAll(nodes=>
-        nodes.map(node=>getComputedStyle(node).borderTopWidth)),['0px','0px','1px','1px']);
+        nodes.map(node=>getComputedStyle(node).borderTopWidth)),['0px','0px','1px','1px','1px']);
       assert.deepEqual(await roster.locator('.am-settings-card-title').evaluate(title=>[
         title.parentElement.classList.contains('am-settings-roster'),getComputedStyle(title).borderBottomWidth,
         Math.round(title.getBoundingClientRect().height),
@@ -2608,7 +2664,15 @@ if (require.main === module) (async()=>{
       const modal=compactPreview.locator('#settings-dialog');
       await modal.waitFor();
       assert.equal(await modal.evaluate(node=>node.scrollWidth>node.clientWidth),false);
-      assert.deepEqual(await modal.locator('.am-settings-nav [data-tab]').evaluateAll(tabs=>tabs.map(tab=>tab.dataset.tab)),['settings','project','agents','voice','notifications','server']);
+      const nav=modal.locator('.am-settings-nav');
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','notifications']);
+      assert.deepEqual(await nav.locator('hr').evaluate(line=>{
+        const bounds=line.getBoundingClientRect();
+        const navBounds=line.parentElement.getBoundingClientRect();
+        const before=line.previousElementSibling.getBoundingClientRect();
+        const after=line.nextElementSibling.getBoundingClientRect();
+        return [bounds.left>navBounds.left,bounds.right<navBounds.right,bounds.top>=before.bottom,bounds.bottom<=after.top,bounds.height];
+      }),[true,true,true,true,1]);
       assert.deepEqual(await modal.locator('.am-settings-nav [data-tab] > svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height,icon.getAttribute('aria-hidden')];

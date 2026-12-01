@@ -68,6 +68,7 @@ func CollectDesktop(ctx context.Context, root string) Report {
 		}
 		if local := os.Getenv("LocalAppData"); filepath.IsAbs(local) {
 			r = cursorNodeCandidate(r, filepath.Join(local, "cursor-agent", "versions"))
+			r = desktopCandidates(r, []string{filepath.Join(local, "agy", "bin")})
 		}
 	}
 	return r

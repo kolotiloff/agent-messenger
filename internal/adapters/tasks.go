@@ -155,6 +155,8 @@ func TaskArgs(s TaskRunSpec) ([]string, error) {
 		return codexTaskArgs(s)
 	case "cursor":
 		return cursorTaskArgs(s)
+	case "antigravity":
+		return antigravityTaskArgs(s)
 	}
 	return nil, fmt.Errorf("unsupported task agent %q", s.Provider)
 }
@@ -369,6 +371,8 @@ func ParseTaskEvent(provider string, line []byte, r *TaskEventResult) {
 	}
 	kind, _ := e["type"].(string)
 	switch provider {
+	case "antigravity":
+		parseAntigravityEvent(e, r, note)
 	case "claude":
 		id, _ := e["session_id"].(string)
 		note(id)
@@ -590,6 +594,8 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 	switch provider {
 	case "cursor":
 		return cursorFeedEntries(e)
+	case "antigravity":
+		return antigravityFeedEntries(e)
 	case "claude":
 		if e["type"] == "stream_event" {
 			event, _ := e["event"].(map[string]any)

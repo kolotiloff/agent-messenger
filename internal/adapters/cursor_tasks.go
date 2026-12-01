@@ -37,7 +37,7 @@ func TaskEnv(s TaskRunSpec) []string {
 			return []string{"CLAUDE_CODE_EFFORT_LEVEL=" + effort}
 		}
 	}
-	if s.Provider != "cursor" {
+	if s.Provider != "cursor" && s.Provider != "antigravity" {
 		return nil
 	}
 	values := map[string]string{"db": s.DB, "run": s.RunID, "receipt": s.Receipt}
@@ -45,7 +45,10 @@ func TaskEnv(s TaskRunSpec) []string {
 		values["coordinator_db"] = s.CoordinatorDB
 	}
 	raw, _ := json.Marshal(values)
-	return append(CursorProgramEnv(s.CLI), TaskEnvVariable+"="+string(raw))
+	if s.Provider == "cursor" {
+		return append(CursorProgramEnv(s.CLI), TaskEnvVariable+"="+string(raw))
+	}
+	return []string{TaskEnvVariable + "=" + string(raw)}
 }
 
 func cursorTaskEntry(messenger string) map[string]any {
@@ -62,6 +65,10 @@ func EnsureCursorTaskServer(path, messenger string) error {
 	if !filepath.IsAbs(path) || !filepath.IsAbs(messenger) {
 		return errors.New("cursor mcp.json and messenger need absolute paths")
 	}
+	return ensureWorkerMCPConfig(path, messenger, cursorTaskEntry, true)
+}
+
+func ensureWorkerMCPConfig(path, messenger string, entry func(string) map[string]any, migrateLegacy bool) error {
 	top := map[string]json.RawMessage{}
 	raw, err := os.ReadFile(path)
 	switch {
@@ -75,18 +82,21 @@ func EnsureCursorTaskServer(path, messenger string) error {
 	default:
 		return err
 	}
+	if top == nil {
+		return fmt.Errorf("%s: MCP configuration is not an object", path)
+	}
 	servers := map[string]json.RawMessage{}
 	if existing, ok := top["mcpServers"]; ok && string(existing) != "null" {
 		if err := json.Unmarshal(existing, &servers); err != nil {
 			return fmt.Errorf("%s: mcpServers is not an object; Messenger does not change it", path)
 		}
 	}
-	want, _ := json.Marshal(cursorTaskEntry(messenger))
+	want, _ := json.Marshal(entry(messenger))
 	current, exists := servers[TaskServerName]
-	if exists && !managedCursorTaskEntry(current) {
+	if exists && !managedTaskEntry(current, entry) {
 		return fmt.Errorf("%s: MCP server %s is already configured", path, TaskServerName)
 	}
-	migrate := managedCursorTaskEntry(servers[legacyTaskServerName])
+	migrate := migrateLegacy && managedTaskEntry(servers[legacyTaskServerName], entry)
 	if exists && !migrate && sameJSON(current, want) {
 		return nil
 	}
@@ -129,14 +139,14 @@ func EnsureCursorTaskServer(path, messenger string) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-func managedCursorTaskEntry(raw json.RawMessage) bool {
+func managedTaskEntry(raw json.RawMessage, build func(string) map[string]any) bool {
 	var entry struct {
 		Command string `json:"command"`
 	}
 	if json.Unmarshal(raw, &entry) != nil || !filepath.IsAbs(entry.Command) {
 		return false
 	}
-	want, _ := json.Marshal(cursorTaskEntry(entry.Command))
+	want, _ := json.Marshal(build(entry.Command))
 	return sameJSON(raw, want)
 }
 
