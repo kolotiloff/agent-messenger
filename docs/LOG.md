@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-423 — Set the Antigravity worker model defaults
+
+Codex added Neon Medium to the four-model starter list and made it the suggested new-task selection for the agent. Chromium checked the model order and the selected value through the new-task form using fictional discovery data. Focused Go race tests passed. The local environment refused socket binds during the full suite. The owner approved the agent roster preview. [Draft PR #324](https://github.com/kolotiloff/kotel/pull/324) carries the worker integration. Live CLI acceptance is pending.
+
 ## 2026-12-01 — T-336 T-420 T-421 — Prepare the approved release
 
 Codex matched the inline network and project name fields to the shared settings control width and updated the Project fixture for the MCP roster without manual setup. The owner reviewed the resulting screenshots and approved publication. Integration PR #320 combines #316–319. The window fixture scopes the agent icon to its visible roster, reads the computed SVG fill through CSSOM, and checks reply resize at an earlier reading position outside the end-following threshold in both composer heights. The complete Go race checks passed on the integrated source. The installed build 227 window opened after closing the local build 249, which shares its desktop lock. Ten older local review outputs were moved to Trash and the newest review archive was kept.

@@ -1411,3 +1411,7 @@ The Project page uses the agent roster styling for MCP and keeps manual instruct
 The MCP section uses the same bordered roster, caption and row layout as Available agents. Installed and uninstalled entries use the shared muted caption color. The Install action adds the MCP entry to the project configuration. Use the Antigravity provider mark in the roster and in task messages from its coordinator. The agent setup project-trust warning uses the standard error notice icon centered beside both lines of text.
 
 The MCP roster offers Remove for the current project’s installed or outdated registration. Confirm the agent and project before removal, verify the entry is gone, and preserve unrelated settings and ambiguous or foreign entries. On macOS, when a separate copy recorded its executable for the standard data directory, use the regular Applications bundle for the MCP executable when available. This keeps the installed and legacy alias paths recognized without rewriting provider settings.
+
+## D-340 — Antigravity worker model defaults (T-423)
+
+Start with Hydrogen Medium, Carbon Medium, Neon Medium, and Neon High in that order. Prefer Neon Medium when opening a new task for the agent if the model is enabled. An existing selection or a saved default takes precedence. The starter list does not measure model access for a particular account.

@@ -54,6 +54,7 @@ var catalog = map[string][]Option{
 	"antigravity": {
 		{"gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)", "Small, focused edits and routine checks"},
 		{"gemini-4-carbon-medium", "Gemini 4 Carbon (Medium)", "Everyday implementation and tests"},
+		{"gemini-4-neon-medium", "Gemini 4 Neon (Medium)", "Complex implementation and debugging"},
 		{"gemini-4-neon-high", "Gemini 4 Neon (High)", "Complex features, debugging and refactoring"},
 	},
 	"codex": {
