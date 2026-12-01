@@ -10,7 +10,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 T-412 uses the owner's chosen composer icon set. The microphone and send arrow have 20 px artwork, and the filled task stop square is about 9 px. The existing controls retain their dimensions and the recording microphone retains its blue hover treatment.
 
-T-398 keeps the missing-file caption on the same line as the path, at the right of the file name column. Long paths are shortened from the left, with the full path available on hover and in the copy menu.
+T-398 keeps the missing-file caption on the same line as the path, at the right of the file name column. Long paths are shortened from the left, with the full path available on hover and in the copy menu. Both file list disclosure labels have the same visible gap to the chevron.
 
 The local integration combines PRs 309–315 on top of PR 308. It also uses the 44 px caption height in the lower split panes (T-372) and restores a muted rotating Kotel mark beside «Размышляю» during live reasoning (T-397). The mark respects reduced motion. Publication and signed update verification are pending.
 

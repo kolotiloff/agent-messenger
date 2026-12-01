@@ -321,6 +321,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     }
     await checkFileSpacing(reportedFiles);
     const moreFiles=reportedFiles.getByText('Показать ещё (1)',{exact:true});
+    const disclosureSpacing=label=>label.evaluate(node=>{
+      const icon=node.parentNode.querySelector('svg');
+      const path=[...icon.querySelectorAll('path')].find(path=>getComputedStyle(path).display!=='none');
+      const labelRect=node.getBoundingClientRect(),iconRect=icon.getBoundingClientRect(),mark=path.getBoundingClientRect();
+      return [iconRect.left-labelRect.right,mark.left-labelRect.right,(mark.top+mark.bottom-labelRect.top-labelRect.bottom)/2];
+    });
+    const collapsedSpacing=await disclosureSpacing(moreFiles);
+    assert.deepEqual(collapsedSpacing,[8,10,0]);
     await moreFiles.hover();
     await page.mouse.down();
     reportRevision=1;
@@ -330,6 +338,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await finalFile.waitFor();
     const collapseFiles=reportedFiles.getByText('Свернуть список',{exact:true});
     await collapseFiles.waitFor();
+    assert.deepEqual(await disclosureSpacing(collapseFiles),collapsedSpacing);
     assert.equal(await moreFiles.isVisible(),false);
     assert((await collapseFiles.boundingBox()).y>(await finalFile.boundingBox()).y);
     await checkFileSpacing(reportedFiles);

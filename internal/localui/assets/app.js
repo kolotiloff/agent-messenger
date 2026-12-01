@@ -5273,7 +5273,7 @@
     more.dataset.key='changes-'+key;
     const disclosure=el('summary');
     disclosure.append(el('span',tr('Показать ещё')+' ('+(files.size-3)+')','am-file-more-label'),
-      el('span',tr('Свернуть список'),'am-file-less-label'));
+      el('span',tr('Свернуть список'),'am-file-less-label'),svgIcon(['M3 6l6 6-6 6','M3 15l6-6 6 6']));
     more.append(disclosure);
     let index=0;
     const links=[];
