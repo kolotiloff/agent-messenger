@@ -6401,7 +6401,7 @@
     if(taskSidebarPreview){
       const name=t.project||project;
       const computer=taskComputer(t);
-      showComposerRoute($('answer-project'),openProjectFolder,projectTitle(name),t.folder||projectTitle(name));
+      showComposerRoute($('answer-project'),closedProjectFolder,projectTitle(name),t.folder||projectTitle(name));
       showComposerRoute($('answer-computer'),serverIconPaths,computerName(computer)||t.remote?.name||computer);
       renderComposerTokens(t,displayModel,!compose.hidden);
       $('answer-context').hidden=false;

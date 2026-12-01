@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-417 — Use the closed folder under the reply field
+
+Codex reused the collapsed sidebar project glyph in the reply footer. The queue fixture checked the same SVG paths, size and stroke across both sidebar states, in light and dark Chromium and WebKit.
+
 ## 2026-12-01 — T-417 T-421 T-422 T-423 — Integrate the next local Mac review
 
 Codex combined the four PRs opened after 1.0.20 and reconciled the Projects page and Antigravity filters in the same window. The combined project fixture expects Antigravity in the agent roster. Owner acceptance precedes publication.

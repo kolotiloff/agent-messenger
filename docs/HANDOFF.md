@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-417 uses the sidebar’s closed-project folder icon below the reply field. Chromium and WebKit verified the glyph with the sidebar project collapsed and expanded in both themes. The change is queued for the next release.
+
 The macOS review candidate for Kotel 1.0.21 (build 250) combines PRs #321, #322, #324 and #325 on top of public 1.0.20. It is for owner acceptance. Publication requires a new owner instruction.
 
 T-417 puts queued owner messages above the reply field, in a separate panel with the same 4 px gap above the composer as between adjacent sidebar task rows. The muted header uses the same 12 px size as the sidebar agent and time, with a comma between the count and timing. The heading, previews and bottom edge use matching vertical spacing. Its disclosure aligns with the delete icons. The queue actions, sidebar toolbars and composer model controls share the 4 px icon button gap. Draft and reply footers use the sidebar project folder and computer icons. The queue offers eligible send-now, recall and delete. The reply keeps its arrow. Browser fixtures use fictional local and paired-computer feeds. Installed multi-device acceptance remains open.

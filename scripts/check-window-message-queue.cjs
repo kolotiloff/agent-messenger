@@ -128,13 +128,20 @@ async function review(browser, colorScheme, output) {
     assert.deepEqual(actionGaps(sidebarTop),actionGaps(sidebarFooter),'the upper sidebar matches its footer');
     const composerFooter = await actionRects(page.locator('#answer-model + button, #answer-access, #answer-tokens'));
     assert.deepEqual(actionGaps(composerFooter),actionGaps(sidebarFooter),'model, access and usage match the sidebar footer');
-    const glyph = selector=>page.locator(selector).first().evaluate(svg=>{
+    const glyph = locator=>locator.first().evaluate(svg=>{
       const {width,height}=svg.getBoundingClientRect();
       return {width,height,stroke:getComputedStyle(svg).strokeWidth,
         paths:[...svg.querySelectorAll('path')].map(path=>path.getAttribute('d'))};
     });
-    assert.deepEqual(await glyph('#answer-project svg'),await glyph('.am-folder-heading[aria-expanded=true] svg'));
-    assert.deepEqual(await glyph('#answer-computer svg'),await glyph('.am-machine-presence.online svg'));
+    const project = page.locator('.am-sidebar-folder').filter({hasText:task.title}).locator('.am-folder-heading');
+    await project.click();
+    assert.equal(await project.getAttribute('aria-expanded'),'false');
+    const closedFolder = await glyph(project.locator('svg'));
+    assert.deepEqual(await glyph(page.locator('#answer-project svg')),closedFolder);
+    await project.click();
+    assert.equal(await project.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await glyph(page.locator('#answer-project svg')),closedFolder);
+    assert.deepEqual(await glyph(page.locator('#answer-computer svg')),await glyph(page.locator('.am-machine-presence.online svg')));
     await input.fill(first);
     await pause(650);
     await send.click();
