@@ -133,7 +133,7 @@ async function review(browser, colorScheme, output) {
     assert.equal(await page.evaluate(()=>window.queueFlights),!output&&colorScheme==='light'?0:3);
     assert.equal(await page.locator('#answer-send').textContent(),'','the composer keeps its arrow');
     const summary = queue.locator('summary');
-    assert.equal(await summary.innerText(),'В очереди 3. Уйдут после текущего хода');
+    assert.equal(await summary.innerText(),'В очереди 3, уйдут после текущего хода');
     const headerStyle = await summary.evaluate(header=>{
       const label=header.querySelector('[data-queue-label]');
       const count=header.querySelector('[data-queue-count]');

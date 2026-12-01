@@ -6715,7 +6715,7 @@
     }
     panel.querySelector('[data-queue-label]').textContent=tr('В очереди');
     panel.querySelector('[data-queue-count]').textContent=notes.length;
-    panel.querySelector('[data-queue-caption]').textContent=tr('Уйдут после текущего хода');
+    panel.querySelector('[data-queue-caption]').textContent=tr('уйдут после текущего хода');
     list.setAttribute('aria-label',tr('В очереди'));
     const active=document.activeElement?.dataset.queueAction;
     const old=new Set([...list.children].map(row=>row.dataset.note));

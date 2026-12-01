@@ -345,7 +345,7 @@
   'Поставлено в очередь для исполнителя':'Queued for the worker',
   'Отправить сейчас':'Send now',
   'В очередь':'Queue message',
-  'Уйдут после текущего хода':'Send after the current turn',
+  'уйдут после текущего хода':'will be sent after the current turn',
   'Отзываем…':'Withdrawing…',
   'Доставка не подтверждена':'Delivery unconfirmed',
   'Сейчас это сообщение нельзя передать в текущий ход':'This message cannot be sent to the current turn now',
