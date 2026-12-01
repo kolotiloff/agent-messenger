@@ -1385,3 +1385,8 @@ Show compact install and remove icon buttons with accessible labels and existing
 ## D-336 — Show sign-in and sign-out icons on the roster (T-387)
 
 Use the shared neutral 16 px action icon style with one door outline and opposite arrows. Keep the installed version as the roster caption. The gear opens the agent settings directly.
+
+
+## D-329 — Use stable public versions and retain the signed build sequence (T-421)
+
+Kotel 1.0.20 uses tag `v1.0.20` and independent build 249. The sequence remains the signed update floor and Sparkle bundle version. The public name and version also apply to the local review app, which keeps its existing separate bundle identifier. Installed build 227 needs one compatibility update to build 248 with a legacy tag and manifest. That bridge can install the stable release through the same signed channel. Stage both legs as private drafts before authorized publication.

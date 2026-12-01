@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 )
 
@@ -16,20 +15,6 @@ import (
 
 // netNoteSince is the first build that reads a "note" message.
 const netNoteSince = 67
-
-// peerAtLeast says whether a reported version is the given preview build or
-// newer. A version this code cannot read is assumed newer; none is older.
-func peerAtLeast(version string, build int) bool {
-	if version == "" {
-		return false
-	}
-	m := previewBuild.FindStringSubmatch(version)
-	if m == nil {
-		return true
-	}
-	n, err := strconv.Atoi(m[1])
-	return err == nil && n >= build
-}
 
 // noteRemoteTask sends a note to the computer that runs the
 // task. The note is kept here too, marked sent, for the window and for a
@@ -56,7 +41,7 @@ func noteRemoteTask(machine, tx *sql.Tx, t Task, remote netLink, opID, text, aut
 	if broker == "" || broker != remote.broker || !found || peer.Age < 0 || peer.Age > PeerFresh {
 		return fmt.Errorf("%w: no contact with the computer that runs this task; the note was not sent", ErrRejected)
 	}
-	if !peerAtLeast(peer.Version, netNoteSince) {
+	if !peerBuildAtLeast(peer.Version, netNoteSince) {
 		return fmt.Errorf("%w: %s runs an older Messenger that does not take notes for its workers; update it", ErrRejected, peer.Name)
 	}
 	id, err := randomID()

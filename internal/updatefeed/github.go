@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -50,16 +51,16 @@ type release struct {
 	Assets []releaseAsset `json:"assets"`
 }
 
-func (r release) previewBuild() int {
+func (r release) version() string {
 	version, ok := strings.CutPrefix(r.Tag, "v")
-	if !ok || !versionPattern.MatchString(version) {
-		return 0
+	if !ok || !buildinfo.IsRelease(version) {
+		return ""
 	}
-	build, _ := strconv.Atoi(version[strings.LastIndexByte(version, '.')+1:])
-	return build
+	return version
 }
 
 type SyncResult struct {
+	Build   int    `json:"build,omitempty"`
 	Updated bool   `json:"updated"`
 	Version string `json:"version,omitempty"`
 	State   string `json:"state"`
@@ -272,11 +273,12 @@ func (c Channel) syncGitHub(ctx context.Context, minimumBuild int, client *http.
 	// A freshly published release can appear below older releases in the list.
 	// Tags determine the order only. The signed manifest confirms the version.
 	sort.SliceStable(releases, func(i, j int) bool {
-		return releases[i].previewBuild() > releases[j].previewBuild()
+		return buildinfo.Older(releases[j].version(), releases[i].version()) ||
+			(releases[j].version() == "" && releases[i].version() != "")
 	})
 	manifestName := "update-" + runtime.GOOS + "-" + runtime.GOARCH + ".json"
 	for _, r := range releases {
-		if r.Draft || r.previewBuild() == 0 {
+		if r.Draft || r.version() == "" {
 			continue
 		}
 		ma, found, err := r.uniqueAsset(manifestName, 32768)
@@ -316,14 +318,14 @@ func (c Channel) syncGitHub(ctx context.Context, minimumBuild int, client *http.
 			return result, errors.New("conflicting package for existing build")
 		}
 		if m.Build <= floor {
-			return SyncResult{State: "current", Version: m.Version}, nil
+			return SyncResult{State: "current", Version: m.Version, Build: m.Build}, nil
 		}
 		archive, found, err := r.uniqueAsset(m.SHA256+".zip", MaxArchive)
 		if err != nil || !found || archive.Size != m.Length {
 			return result, errors.New("signed archive missing or wrong size")
 		}
 		if !fetch {
-			return SyncResult{Version: m.Version, State: "found"}, nil
+			return SyncResult{Version: m.Version, Build: m.Build, State: "found"}, nil
 		}
 		// The size is bounded both by signed metadata and the response reader.
 		// Download completes and is verified before any active channel file changes.
@@ -343,7 +345,7 @@ func (c Channel) syncGitHub(ctx context.Context, minimumBuild int, client *http.
 		if err = c.publishDownloaded(m, manifest, signature, data); err != nil {
 			return result, err
 		}
-		return SyncResult{Updated: true, Version: m.Version, State: "downloaded"}, nil
+		return SyncResult{Updated: true, Version: m.Version, Build: m.Build, State: "downloaded"}, nil
 	}
 	return SyncResult{State: "no_release"}, nil
 }

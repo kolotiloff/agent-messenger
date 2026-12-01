@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-421 is stacked on PR #316. Kotel 1.0.20 uses tag `v1.0.20` and build 249. The local review app retains its separate bundle identifier. The published 227 updater accepts only legacy tags and manifests, so prepare the compatibility build 248 first. See [UPDATES.md](UPDATES.md) for the two private draft runs. Public release remains 1.0.19-preview.227.
+
 Local archive panes open at their latest message, including when a hidden pane is shown again. The window keeps previously loaded pages and stays at the end when an automatic earlier-page read fills a short viewport. Settings labels the managed agent profile action Create and explains the sign-in requirement under the row title.
 
 Settings uses a labeled notification test row and the network update dialog only draws separators between computers.

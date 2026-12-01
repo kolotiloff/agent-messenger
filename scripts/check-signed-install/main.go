@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/selfupdate"
@@ -16,11 +17,15 @@ import (
 
 func main() {
 	if len(os.Args) != 6 {
-		panic("expected channel, public key, installed program, old version, new version")
+		panic("expected channel, public key, installed program, old build, new version")
 	}
 	channel := updatefeed.Channel{Directory: os.Args[1], PublicKey: os.Args[2]}
+	previousBuild, err := strconv.Atoi(os.Args[4])
+	if err != nil || previousBuild <= 0 {
+		panic("invalid previous build")
+	}
 	m, err := channel.Load()
-	if err != nil || m.Version != os.Args[5] || m.Build <= selfupdate.Build(os.Args[4]) {
+	if err != nil || m.Version != os.Args[5] || m.Build <= previousBuild {
 		panic(fmt.Sprintf("signed upgrade destination: %s (%v)", m.Version, err))
 	}
 	if runtime.GOOS == "darwin" {
@@ -31,7 +36,7 @@ func main() {
 		}
 		return
 	}
-	updater := selfupdate.Updater{Channel: channel, Executable: os.Args[3], Running: selfupdate.Build(os.Args[4])}
+	updater := selfupdate.Updater{Channel: channel, Executable: os.Args[3], Running: previousBuild}
 	result, err := updater.Apply(context.Background())
 	if err != nil || result.Version != m.Version || !updater.MatchesInstalledUpdate(os.Args[3], m.Version) {
 		panic(fmt.Sprintf("installed package: %s (%v)", result.State, err))

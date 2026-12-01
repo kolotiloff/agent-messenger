@@ -6,8 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
@@ -38,12 +36,7 @@ func runUpdateChannel(fetch bool) error {
 	if err != nil {
 		return err
 	}
-	version := buildinfo.Current().Version
-	index := strings.LastIndex(version, ".")
-	build := 0
-	if index >= 0 {
-		build, _ = strconv.Atoi(version[index+1:])
-	}
+	build := buildinfo.Current().Build
 	// Each transfer has its own limits: a stalled one ends after a minute
 	// without data, a slow one may go on (T-203).
 	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)

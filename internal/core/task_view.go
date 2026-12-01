@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -287,7 +288,7 @@ func remoteContact(machine, tx *sql.Tx, task string, link netLink, out *RemoteCo
 	if found && age >= 0 {
 		out.LastSeen = time.Now().UTC().Add(-time.Duration(age) * time.Second).Format(time.RFC3339)
 	}
-	out.CanSteerNotes = previewBuild.MatchString(peer.Version) && peerBuildAtLeast(peer.Version, steerNoteSince)
+	out.CanSteerNotes = buildinfo.IsRelease(peer.Version) && peerBuildAtLeast(peer.Version, steerNoteSince)
 	out.Lost = broker == "" || broker != link.broker || !found || age < 0 || age > PeerFresh
 	if !out.Lost && peer.Age >= 0 && peer.Age <= PeerFresh {
 		out.Delayed = peer.OutboxDelayedMinutes()

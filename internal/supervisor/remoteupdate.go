@@ -12,7 +12,6 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
-	"github.com/kolotiloff/agent-messenger/internal/selfupdate"
 )
 
 // Updating this computer at another computer's request (T-078, D-100,
@@ -424,8 +423,7 @@ func (s *Supervisor) startQueuedUpdate(now time.Time) string {
 	if !ok || s.updateBusy() {
 		return ""
 	}
-	running := selfupdate.Build(buildinfo.Version)
-	if target := selfupdate.Build(p.Target); target > 0 && running >= target {
+	if order, known := buildinfo.CompareVersions(p.Target, buildinfo.Version); known && order <= 0 {
 		if err := s.store.FinishPendingUpdate(p.ID, core.UpdateDone, buildinfo.Version, "запрошенная версия уже установлена"); err != nil {
 			return "результат обновления не записан: " + err.Error()
 		}

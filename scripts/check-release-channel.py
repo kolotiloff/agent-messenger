@@ -42,7 +42,7 @@ def asset(release, name):
     return item
 
 
-def verify(release, target, verifier, key, directory):
+def verify(release, target, verifier, key, directory, expected_build=None):
     name = f"update-{target}.json"
     manifest = directory / name
     manifest.write_bytes(read(asset(release, name)["browser_download_url"], 32768))
@@ -50,8 +50,8 @@ def verify(release, target, verifier, key, directory):
     subprocess.run([verifier, key, manifest, signature.decode().strip()], check=True)
     data = json.loads(manifest.read_bytes())
     version = data["version"]
-    _, build = release_info(version)
-    if (data["build"] < 101 or build != data["build"] or "v" + version != release["tag_name"]
+    _, build = release_info(version, data["build"])
+    if (data["build"] < 101 or expected_build not in (None, build) or "v" + version != release["tag_name"]
             or target != f"{data['os']}-{data['arch']}" or not re.fullmatch("[a-f0-9]{64}", data["sha256"])):
         raise ValueError(f"Invalid signed upgrade destination for {target}")
     archive = asset(release, data["sha256"] + ".zip")
@@ -67,7 +67,7 @@ def verify(release, target, verifier, key, directory):
     subprocess.run([verifier, key, location, data["signature"]], check=True)
 
 
-def inspect(version, verifier, key, directory):
+def inspect(version, build, verifier, key, directory):
     releases = [r for r in json.loads(read(API, 2 << 20)) if not r["draft"]]
     expected = next((r for r in releases if r["tag_name"] == "v" + version), None)
     if not expected:
@@ -75,7 +75,7 @@ def inspect(version, verifier, key, directory):
     blocked = []
     for target in TARGETS:
         name = f"update-{target}.json"
-        verify(expected, target, verifier, key, directory)
+        verify(expected, target, verifier, key, directory, build)
         for release in releases:
             item = asset(release, name)
             if item is None:
@@ -95,14 +95,16 @@ def inspect(version, verifier, key, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
+    parser.add_argument("--build")
     parser.add_argument("--retire-legacy-manifests", action="store_true")
     args = parser.parse_args()
+    _, build = release_info(args.version, args.build)
     key = Path("desktop/macos/update-public-key.txt").read_text().strip()
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         verifier = directory / "verify"
         subprocess.run(["go", "build", "-o", verifier, "./scripts/verify-update-signature"], check=True)
-        blocked = inspect(args.version, verifier, key, directory)
+        blocked = inspect(args.version, build, verifier, key, directory)
         if blocked and not args.retire_legacy_manifests:
             raise SystemExit("Older manifests precede the signed upgrade: " +
                              ", ".join(f"{tag}/{a['name']}" for tag, a in blocked))
@@ -116,7 +118,7 @@ def main():
         if blocked:
             for delay in (5, 15, 30, 60, 60):
                 time.sleep(delay)
-                if not inspect(args.version, verifier, key, directory):
+                if not inspect(args.version, build, verifier, key, directory):
                     return
             raise SystemExit("Public listing still serves old manifest names; recheck after cache expiry.")
 

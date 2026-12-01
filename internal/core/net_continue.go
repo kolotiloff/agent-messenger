@@ -4,9 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 )
 
 // A follow-up goes to the computer that owns the saved worker conversation.
@@ -22,8 +22,6 @@ const (
 	continueWithSettingsKind = "continue_with_settings"
 )
 
-var previewBuild = regexp.MustCompile(`^(?:0\.0\.0|[1-9][0-9]*\.[0-9]+\.[0-9]+)-preview\.(\d+)$`)
-
 // peerReadsContinue says whether a computer's reported version reads
 // "continue" messages. A version this code cannot read is assumed newer.
 func peerReadsContinue(version string) bool {
@@ -36,12 +34,10 @@ func peerBuildAtLeast(version string, since int) bool {
 	if version == "" {
 		return false
 	}
-	m := previewBuild.FindStringSubmatch(version)
-	if m == nil {
-		return true
+	if build := buildinfo.LegacyBuild(version); build > 0 {
+		return build >= since
 	}
-	n, err := strconv.Atoi(m[1])
-	return err == nil && n >= since
+	return true
 }
 
 // A local close while the executor is unreachable does not establish that

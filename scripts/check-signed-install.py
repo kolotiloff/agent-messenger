@@ -106,6 +106,9 @@ def package(tag):
     name = "update-" + target + ".json"
 
     def download(asset):
+        fixtures = os.environ.get("KOTEL_SIGNED_FIXTURES")
+        if fixtures:
+            return Path(shutil.copyfile(Path(fixtures) / tag / asset, folder / asset))
         run("gh", "release", "download", tag, "--repo", os.environ["GITHUB_REPOSITORY"],
             "--pattern", asset, "--dir", folder)
         return folder / asset
@@ -144,7 +147,7 @@ def unpack(archive, dest):
 _, old_zip, old_meta = package(previous_tag)
 channel, new_zip, new_meta = package("v" + version)
 assert new_meta["revision"] == os.environ["CANDIDATE_REVISION"]
-assert new_meta["build"] > old_meta["build"]
+assert new_meta["build"] == int(os.environ["BUILD_NUMBER"]) > old_meta["build"]
 # All network access is complete. The packaged programs receive no GitHub token.
 os.environ.pop("GH_TOKEN", None)
 source = work / "previous"
@@ -209,7 +212,7 @@ try:
     assert len(before["Requests"]) == 1 and not before["Attempts"]
 finally:
     stop()
-run(install, channel, key, exe, previous, version, env=env)
+run(install, channel, key, exe, str(old_meta["build"]), version, env=env)
 if system == "darwin":
     # Sparkle installs a whole bundle. Overlaying an archive would retain
     # resources removed in this version and invalidate the code signature.

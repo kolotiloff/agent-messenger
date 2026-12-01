@@ -8,7 +8,6 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
-	"github.com/kolotiloff/agent-messenger/internal/selfupdate"
 )
 
 // Automatic updates of this computer (T-277, D-191). While the owner has
@@ -82,16 +81,16 @@ func (s *Supervisor) autoUpdate() string {
 		}()
 	}
 	a.mu.Unlock()
-	build, running := selfupdate.Build(found), selfupdate.Build(buildinfo.Version)
+	order, known := buildinfo.CompareVersions(found, buildinfo.Version)
 	if hasPending {
-		if checkedFor == pending.ID && build > 0 && build <= running {
+		if checkedFor == pending.ID && known && order <= 0 {
 			if err := s.store.FinishPendingUpdate(pending.ID, core.UpdateDone, buildinfo.Version, "уже последняя версия"); err != nil {
 				return "результат обновления не записан: " + err.Error()
 			}
 		}
 		return ""
 	}
-	if !on || build <= running || ProgramPath(s.root) == "" {
+	if !on || !known || order <= 0 || ProgramPath(s.root) == "" {
 		return ""
 	}
 	queued, err := s.store.QueueAutoUpdate(found)

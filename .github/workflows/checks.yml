@@ -136,7 +136,7 @@ jobs:
         env:
           SOURCE_REVISION: ${{ github.sha }}
         run: |
-          bash scripts/build-mac-app.sh "$RUNNER_TEMP/mac-desktop" 0.0.0-preview.appci "$SOURCE_REVISION"
+          bash scripts/build-mac-app.sh "$RUNNER_TEMP/mac-desktop" 1.0.20 "$SOURCE_REVISION" 249
           python3 scripts/check-desktop.py "$RUNNER_TEMP/mac-desktop/Kotel.app/Contents/Resources/kotel"
       - name: Save tested Mac preview archives (not a release)
         if: matrix.package == true
@@ -168,6 +168,8 @@ jobs:
         run: bash scripts/check-windows.sh
       - name: Upgrade old and manually repaired project databases on Windows
         run: go test -count=1 -timeout=3m ./internal/core -run "^TestActiveProjectMigratesRemoteLiveUsage$"
+      - name: Stable version discovery on the signed update channel
+        run: go test -count=1 -v ./internal/updatefeed -run '^TestStableSignedUpdateTransition$'
       - name: Windows setup and LAN discovery regressions (no real agents)
         run: |
           go test -count=1 -timeout=3m ./internal/localui -run '^(TestWindowsSetupFind|TestWindowsTerminalCreatesInteractiveChild|TestAgentSetupReceiptAndRegistration|TestAgentSetupUnknownIsNotRetried|TestSetupFindRecoversMissingInstallReceipt|TestTrustUsesRegisteredCLIAndExactFolder|TestAgentLoginAndInstallRoutes)$'
@@ -197,7 +199,7 @@ jobs:
           go-version: stable
           cache: false
       - name: Build the downloads (the release builds them the same way)
-        run: bash scripts/package-others.sh 0.0.0-preview.ci "$GITHUB_SHA" "$RUNNER_TEMP/others" "$RUNNER_TEMP/updates"
+        run: bash scripts/package-others.sh 1.0.20 "$GITHUB_SHA" "$RUNNER_TEMP/others" "$RUNNER_TEMP/updates" 249
       - name: The update archives are signed and checked (throwaway key)
         run: |
           # The release signs with the real key on the macOS job; here a
@@ -229,7 +231,7 @@ jobs:
           GO
           go build -o "$RUNNER_TEMP/test-signer" "$RUNNER_TEMP/signer/main.go"
           echo "test notes" > "$RUNNER_TEMP/notes.txt"
-          python3 scripts/sign-other-updates.py "$RUNNER_TEMP/updates" --version 0.0.0-preview.1 --revision "$GITHUB_SHA" \
+          python3 scripts/sign-other-updates.py "$RUNNER_TEMP/updates" --version 1.0.20 --build 249 --revision "$GITHUB_SHA" \
             --notes "$RUNNER_TEMP/notes.txt" --sign "$RUNNER_TEMP/test-signer -p" \
             --public-key "$("$RUNNER_TEMP/test-signer" public)" --out "$RUNNER_TEMP/signed"
           ls "$RUNNER_TEMP/signed"

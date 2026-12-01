@@ -201,6 +201,16 @@ func TestGitHubDownloadCommitAndFailurePreservePreviousPackage(t *testing.T) {
 }
 
 func TestGitHubSelectsHighestBuildInUnorderedList(t *testing.T) {
+	checkReleaseOrder(t, map[int]string{99: "0.0.0-preview.99", 98: "0.0.0-preview.98", 100: "0.0.0-preview.100", 101: "0.0.0-preview.101"}, 99, 100, 101)
+}
+
+func TestStableSignedUpdateTransition(t *testing.T) {
+	checkReleaseOrder(t, map[int]string{227: "1.0.19-preview.227", 248: "1.0.19-preview.248", 249: "1.0.20", 250: "1.0.21"}, 248, 249, 250)
+	checkReleaseOrder(t, map[int]string{248: "1.0.19-preview.248", 249: "1.0.20", 250: "1.0.21"}, 249, 250, 0)
+}
+
+func checkReleaseOrder(t *testing.T, versions map[int]string, minimum, newest, draft int) {
+	t.Helper()
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -209,9 +219,12 @@ func TestGitHubSelectsHighestBuildInUnorderedList(t *testing.T) {
 	name := "update-" + runtime.GOOS + "-" + runtime.GOARCH + ".json"
 	list := []release{}
 	files := map[string][]byte{}
-	for _, build := range []int{99, 98, 100, 101} {
-		m, raw, sig, archive := fixturePackage(t, key, build)
-		r := release{Tag: "v" + m.Version, Page: legacyRepository + "/releases/tag/v" + m.Version, Draft: build == 101}
+	for build, version := range versions {
+		m, _, _, archive := fixturePackage(t, key, build)
+		m.Version = version
+		raw, _ := json.Marshal(m)
+		sig := []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(key, raw)))
+		r := release{Tag: "v" + m.Version, Page: legacyRepository + "/releases/tag/v" + m.Version, Draft: build == draft}
 		for _, asset := range []struct {
 			name string
 			data []byte
@@ -247,8 +260,8 @@ func TestGitHubSelectsHighestBuildInUnorderedList(t *testing.T) {
 		fetch bool
 		state string
 	}{{false, "found"}, {true, "downloaded"}} {
-		got, err := channel.syncGitHub(context.Background(), 99, client, check.fetch)
-		if err != nil || got.Version != "0.0.0-preview.100" || got.State != check.state {
+		got, err := channel.syncGitHub(context.Background(), minimum, client, check.fetch)
+		if err != nil || got.Version != versions[newest] || got.Build != newest || got.State != check.state {
 			t.Fatalf("fetch=%t: got %+v, error %v", check.fetch, got, err)
 		}
 	}

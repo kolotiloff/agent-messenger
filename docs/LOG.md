@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-421 — Separate Kotel release and build numbers
+
+Prepared the stable version and two-stage signed transition from public build 227 on top of PR #316. Kept the review app's separate bundle identifier. No release was published.
+
 ## 2026-12-01 — T-387 — Agent account icons
 
 Codex added matching sign-in and sign-out icons to the local agent roster and restored direct access to agent settings from the gear. Review continues in PR 316.

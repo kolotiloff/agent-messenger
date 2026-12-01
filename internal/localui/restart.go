@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
@@ -16,8 +15,6 @@ import (
 // its place. Only the desktop launcher provides one: it knows how the window
 // starts a client. A browser window gets none and shows a command instead.
 type Restarter func(context.Context) error
-
-var releaseVersion = regexp.MustCompile(`^([0-9]+)\.([0-9]+)\.([0-9]+)-preview\.([0-9]+)$`)
 
 // clientOutdated reports whether the background client is older than this
 // window. A client without a version predates version reporting. Two
@@ -30,18 +27,14 @@ func clientOutdated(client, window string) bool {
 	if client == "" {
 		return true
 	}
-	c, w := releaseVersion.FindStringSubmatch(client), releaseVersion.FindStringSubmatch(window)
-	if c == nil || w == nil {
-		return false
-	}
-	for i := 1; i < len(c); i++ {
-		a, _ := strconv.Atoi(c[i])
-		b, _ := strconv.Atoi(w[i])
-		if a != b {
-			return a < b
+	if buildinfo.LegacyBuild(client) > 0 && buildinfo.LegacyBuild(window) > 0 {
+		clientBase, _, _ := strings.Cut(client, "-preview.")
+		windowBase, _, _ := strings.Cut(window, "-preview.")
+		if order, known := buildinfo.CompareVersions(clientBase, windowBase); known && order != 0 {
+			return order < 0
 		}
 	}
-	return false
+	return buildinfo.Older(client, window)
 }
 
 // clientInfo answers which client version runs and whether the window can

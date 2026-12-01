@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 )
 
 const messageAttachmentsSince = 143
@@ -122,7 +124,7 @@ func enqueueTaskMessage(machine, tx *sql.Tx, remote netLink, messageID, task, op
 		if err != nil {
 			return err
 		}
-		if !found || !previewBuild.MatchString(peer.Version) || !peerBuildAtLeast(peer.Version, messageAttachmentsSince) {
+		if !found || !buildinfo.IsRelease(peer.Version) || !peerBuildAtLeast(peer.Version, messageAttachmentsSince) {
 			return fmt.Errorf("%w: update the executor's Messenger to send attachments with a message", ErrRejected)
 		}
 		if err := json.Unmarshal(raw, &body.Attachments); err != nil {

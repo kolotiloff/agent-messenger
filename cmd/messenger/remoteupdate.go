@@ -222,7 +222,7 @@ func (r *remoteUpdate) run(ctx context.Context) (string, string, string) {
 	}
 	// No newer signed release. A client older than the program file (the
 	// window was updated, the client was not restarted) is restarted.
-	if client, err := r.clientVersion(ctx); err == nil && selfupdate.Build(client) < selfupdate.Build(r.running) {
+	if client, err := r.clientVersion(ctx); err == nil && buildinfo.Older(client, r.running) {
 		if err := r.restart(ctx, r.program); err != nil {
 			return core.UpdateFailed, "", "фоновый клиент не перезапущен: " + err.Error()
 		}
@@ -244,7 +244,7 @@ func autoUpdateFinder() supervisor.UpdateFinder {
 		return nil
 	}
 	channel := updatefeed.Channel{Directory: filepath.Join(home, "updates"), PublicKey: buildinfo.UpdatePublicKey}
-	running := selfupdate.Build(buildinfo.Version)
+	running := buildinfo.Current().Build
 	if running <= 0 {
 		return nil
 	}

@@ -1801,7 +1801,7 @@
     }
     const caption=installing?tr('Обновление устанавливается'):mark.state==='waiting'?tr('Обновление запрошено'):tr('Ждёт обновления');
     // The update board can confirm the queue while the roster is delayed.
-    const canCancel=!installing&&!!mark.id&&(!peer||updateBuildNumber(peer.version)>=100);
+    const canCancel=!installing&&!!mark.id&&(!peer||supportsUpdateBuild(peer.version,100));
     return {caption,canCancel,key,device,broker,requestID:mark.id};
   }
   async function cancelUpdate({key,device,broker,requestID}){
@@ -3465,7 +3465,7 @@
   }
   function taskDraftModels(computer){
     const usesCoordinatorModels=computer?.version==='dev'||
-      (/^(?:0\.0\.0|[1-9]\d*\.\d+\.\d+)-preview\.\d+$/.test(computer?.version)&&updateBuildNumber(computer.version)>=82);
+      (isStableVersion(computer?.version)||(/^\d+\.\d+\.\d+-preview\.\d+$/.test(computer?.version)&&updateBuildNumber(computer.version)>=82));
     return (computer?.agents||[]).filter(a=>!a.paused).flatMap(a=>{
       const agent=names[a.agent]||a.agent;
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
@@ -8578,6 +8578,8 @@
     const match=String(version).match(/^v?(?:\d+\.\d+\.\d+-preview\.|0\.)(\d+)$/);
     return match?Number(match[1]):0;
   }
+  function isStableVersion(version){return /^v?(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(version);}
+  function supportsUpdateBuild(version,minimum){return isStableVersion(version)||updateBuildNumber(version)>=minimum;}
   function versionRank(version){
     const v=versionName(String(version||'').replace(/^v/,'')).replace(/^v/,'');
     return v.split(/[.-]/).map(x=>Number(x)||0);
@@ -8586,6 +8588,8 @@
     if(!a||!b)return false;
     const aBuild=updateBuildNumber(a),bBuild=updateBuildNumber(b);
     if(aBuild&&bBuild)return aBuild<bBuild;
+    if(aBuild&&isStableVersion(b))return true;
+    if(bBuild&&isStableVersion(a))return false;
     const x=versionRank(a),y=versionRank(b);
     for(let i=0;i<Math.max(x.length,y.length);i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0);}
     return false;
