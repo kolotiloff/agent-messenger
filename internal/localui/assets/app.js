@@ -8242,10 +8242,8 @@
     const fresh=projectPageFor!==name;
     if(fresh){$('project-page-status').textContent='';$('project-rules-status').textContent='';clearTimeout(rulesTimer);rulesTimer=0;}
     projectPageFor=name;
-    // Other computers and the coordinator know the project by its original key.
-    const renamed=!!settings.project_title&&settings.project_title!==name;
     $('project-page-key').hidden=false;
-    $('project-page-key').textContent=(renamed?tr('Для других компьютеров и координатора проект по-прежнему называется «')+name+'». ':'')+tr('На других компьютерах сети у проекта должно быть точно такое же название «')+name+tr('»: задачу принимает проект с тем же названием.');
+    $('project-page-key').textContent=tr('На всех компьютерах используйте имя проекта «{project}», чтобы передавать задачи по сети.').replace('{project}',()=>name);
     if(fresh||document.activeElement!==$('project-page-folder'))$('project-page-folder').value=settings.folder||'';
     if(fresh||(document.activeElement!==$('project-page-rules')&&!rulesTimer))$('project-page-rules').value=settings.worker_rules||'';
     renderCoordinatorRow();

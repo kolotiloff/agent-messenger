@@ -1418,4 +1418,4 @@ Name the settings section Projects. Place the shared settings dropdown in the fi
 
 Group the Settings navigation by purpose. Place Projects, Agents and Network first, then add an inset divider before General, Dictation, Speech and Notifications. Keep the same groups at narrow widths and show audio settings where supported.
 
-Combine the current project's title and the project picker in the first setting row. Edit the title in the field or use its trailing button to choose a project. Save the display title on Enter or focus loss and keep the project key for network routing.
+Combine the current project's title and the project picker in the first setting row. Edit the title in the field or use its trailing button to choose a project. Save the display title on Enter or focus loss and keep the project key for network routing. Show the key once in the note below the field.

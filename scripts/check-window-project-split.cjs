@@ -1486,6 +1486,7 @@ if (require.main === module) (async()=>{
           await name.fill('Редактор');
           await name.press('Enter');
           await draftPage.waitForFunction(()=>document.querySelector('#project-settings-select').selectedOptions[0]?.textContent==='Редактор');
+          assert.equal(await screen.locator('#project-page-key').textContent(),'На всех компьютерах используйте имя проекта «tools», чтобы передавать задачи по сети.');
           await selector.click();
           await projectMenu.getByRole('option',{name:'Редактор',exact:true,selected:true}).waitFor();
           await draftPage.keyboard.press('Escape');
