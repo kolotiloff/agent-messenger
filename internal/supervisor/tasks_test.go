@@ -132,11 +132,13 @@ func (h *taskHarness) waitState(id string, states ...string) core.Task {
 }
 
 type loggedRun struct {
-	Args      []string `json:"args"`
-	Cwd       string   `json:"cwd"`
-	WorkerRun string   `json:"worker_run"`
-	Sandbox   string   `json:"sandbox"`
-	Resumed   string   `json:"resumed"`
+	Args        []string `json:"args"`
+	Cwd         string   `json:"cwd"`
+	WorkerRun   string   `json:"worker_run"`
+	Sandbox     string   `json:"sandbox"`
+	Resumed     string   `json:"resumed"`
+	Environment string   `json:"environment"`
+	CursorData  string   `json:"cursor_data"`
 }
 
 func (h *taskHarness) runs() []loggedRun {
@@ -415,20 +417,23 @@ func TestTaskOutputIsReadToTheEnd(t *testing.T) {
 
 func TestTaskQuestionResumesTheSameConversation(t *testing.T) {
 	for _, test := range []struct{ provider, profile string }{
-		{"claude", "messenger-only"}, {"codex", "messenger-only"}, {"codex", "worker"}, {"cursor", "messenger-only"},
+		{"claude", "messenger-only"}, {"codex", "messenger-only"}, {"cursor", "messenger-only"},
+		{"claude", "worker"}, {"codex", "worker"}, {"cursor", "worker"},
 	} {
 		provider := test.provider
 		t.Run(provider+"/"+test.profile, func(t *testing.T) {
 			h := newTaskHarness(t, "ask-then-report", AdapterLauncher{AllowTasks: true})
 			defer h.stop()
-			if test.profile == "worker" {
-				cli, err := os.Executable()
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := h.st.SetComputerAgent(provider, cli, "", test.profile); err != nil {
-					t.Fatal(err)
-				}
+			cli, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			environment, err := PrepareAgentProfile(h.root, provider)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := h.st.SetComputerAgent(provider, cli, environment, test.profile); err != nil {
+				t.Fatal(err)
 			}
 			id := h.startTask("op-1", provider, "Build level")
 			task := h.waitState(id, "waiting_coordinator")
@@ -439,6 +444,9 @@ func TestTaskQuestionResumesTheSameConversation(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 			if len(h.runs()) != 1 {
 				t.Fatal("a run started while waiting")
+			}
+			if err := h.st.SetComputerAgent(provider, cli, "", test.profile); err != nil {
+				t.Fatal(err)
 			}
 			if err := h.st.AnswerTask(id, task.OpenQuestion.ID, "ans-1", "Level 2", core.AudienceCoordinator); err != nil {
 				t.Fatal(err)
@@ -455,6 +463,14 @@ func TestTaskQuestionResumesTheSameConversation(t *testing.T) {
 			if len(runs) != 2 {
 				t.Fatalf("runs %d", len(runs))
 			}
+			for _, run := range runs {
+				if run.Environment != environment || (provider == "cursor" && run.CursorData != environment) {
+					t.Fatalf("task lost its original profile: %+v", run)
+				}
+			}
+			if task.SessionID == "" || done.SessionID != task.SessionID {
+				t.Fatal("task session binding changed")
+			}
 			resumeFlag := []string{"--resume", done.SessionID}
 			switch provider {
 			case "codex":
@@ -462,7 +478,7 @@ func TestTaskQuestionResumesTheSameConversation(t *testing.T) {
 			case "cursor":
 				resumeFlag = []string{"--resume=" + done.SessionID}
 			}
-			if test.profile == "worker" {
+			if provider == "codex" && test.profile == "worker" {
 				if runs[1].Resumed != task.SessionID || done.SessionID != task.SessionID {
 					t.Fatalf("worker did not resume the same conversation")
 				}
@@ -838,7 +854,7 @@ func TestRunAfterFinalMessageIsDescribedNotClosed(t *testing.T) {
 	h.stop()
 }
 
-func TestCodexExitDelayNotifiesOnceThenReports(t *testing.T) {
+func TestCodexExitDelayDeliversSavedReportThenVerifiesExit(t *testing.T) {
 	old := taskLingerAfter.Swap(int64(100 * time.Millisecond))
 	t.Cleanup(func() { taskLingerAfter.Store(old) })
 	h := newTaskHarness(t, "final-then-exit", AdapterLauncher{AllowTasks: true})
@@ -849,6 +865,15 @@ func TestCodexExitDelayNotifiesOnceThenReports(t *testing.T) {
 		for _, e := range coordinatorEvents(t, h.st) {
 			if e.Kind == core.TaskEventWorkerStillRunning && e.TaskID == id {
 				warningSeq = e.Seq
+				if !strings.HasSuffix(e.Text, "\nfinished") {
+					t.Fatalf("saved report missing from exit warning: %+v", e)
+				}
+				if task, err := h.st.TaskByID(id); err != nil || task.State != "running" {
+					t.Fatalf("early report closed the task: %+v %v", task, err)
+				}
+				if r := taskReservations(t); len(r) != 1 {
+					t.Fatalf("early report released the reservation: %+v", r)
+				}
 				idle, err := h.st.IdleComputers("Game", []core.TaskEvent{e})
 				if err != nil || len(idle) != 0 {
 					t.Fatalf("exit warning freed computer: %v %v", idle, err)

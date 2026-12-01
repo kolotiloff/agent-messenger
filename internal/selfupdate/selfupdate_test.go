@@ -297,7 +297,7 @@ func TestInstalledProgramGoesThroughTheInstaller(t *testing.T) {
 }
 
 func TestBuild(t *testing.T) {
-	if Build("0.0.0-preview.33") != 33 || Build("dev") != 0 {
+	if buildinfo.LegacyBuild("0.0.0-preview.33") != 33 || buildinfo.LegacyBuild("dev") != 0 {
 		t.Fatal("build numbers")
 	}
 }
@@ -317,20 +317,28 @@ func TestLookFindsAndUpdateDownloadsAndInstalls(t *testing.T) {
 		f.reports(m.Version, revision)
 		return nil
 	}
-	u.Find = func(context.Context) (string, error) { return "", errors.New("offline") }
+	u.Find = func(context.Context) (updatefeed.SyncResult, error) {
+		return updatefeed.SyncResult{}, errors.New("offline")
+	}
 	if s := u.Look(context.Background()); s.State != "idle" {
 		t.Fatalf("failed look %+v", s)
 	}
-	u.Find = func(context.Context) (string, error) { return "0.0.0-preview.32", nil }
+	u.Find = func(context.Context) (updatefeed.SyncResult, error) {
+		return updatefeed.SyncResult{State: "current", Version: "0.0.0-preview.32", Build: 32}, nil
+	}
 	if s := u.Look(context.Background()); s.State != "idle" {
 		t.Fatalf("same version %+v", s)
 	}
-	u.Find = func(context.Context) (string, error) { return "0.0.0-preview.33", nil }
+	u.Find = func(context.Context) (updatefeed.SyncResult, error) {
+		return updatefeed.SyncResult{State: "found", Version: "0.0.0-preview.33", Build: 33}, nil
+	}
 	if s := u.Look(context.Background()); s.State != "found" || s.Version != "0.0.0-preview.33" || synced != 0 {
 		t.Fatalf("look %+v, synced %d", s, synced)
 	}
 	// A failed look keeps what was found.
-	u.Find = func(context.Context) (string, error) { return "", errors.New("offline") }
+	u.Find = func(context.Context) (updatefeed.SyncResult, error) {
+		return updatefeed.SyncResult{}, errors.New("offline")
+	}
 	if s := u.Look(context.Background()); s.State != "found" {
 		t.Fatalf("found lost %+v", s)
 	}

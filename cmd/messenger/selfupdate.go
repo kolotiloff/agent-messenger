@@ -125,7 +125,7 @@ func updatedWindowProgram(ctx context.Context, root string, updater *selfupdate.
 // signed channel in home: the window's and the remote update's (T-078).
 func newUpdater(home, executable string) *selfupdate.Updater {
 	channel := updatefeed.Channel{Directory: filepath.Join(home, "updates"), PublicKey: buildinfo.UpdatePublicKey}
-	running := selfupdate.Build(buildinfo.Version)
+	running := buildinfo.Current().Build
 	u := &selfupdate.Updater{
 		Channel:    channel,
 		Executable: executable,
@@ -134,13 +134,7 @@ func newUpdater(home, executable string) *selfupdate.Updater {
 			_, err := channel.SyncGitHub(ctx, running)
 			return err
 		},
-		Find: func(ctx context.Context) (string, error) {
-			r, err := channel.FindGitHub(ctx, running)
-			if r.State != "found" {
-				return "", err
-			}
-			return r.Version, err
-		},
+		Find: func(ctx context.Context) (updatefeed.SyncResult, error) { return channel.FindGitHub(ctx, running) },
 	}
 	if prefix := distribution.InstallPrefix(executable); prefix != "" && runtime.GOOS != "windows" {
 		u.Install = func(program string, info buildinfo.Info) (string, error) {

@@ -117,6 +117,31 @@ func EnsureCodexCoordinator(path, messenger, root, project string) error {
 	return writeCodexConfig(path, []byte(body), raw)
 }
 
+// RemoveCodexCoordinator removes only a project table for this coordinator.
+func RemoveCodexCoordinator(path, messenger, root, project string) error {
+	for _, name := range []string{filepath.Dir(path), path} {
+		if err := codexConfigLink(name); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	state, kept, _, err := configuredCodexServer(string(raw), messenger, root, project)
+	if err != nil || (state != LinkConnected && state != LinkStale) {
+		return err
+	}
+	out := strings.Join(kept, "\n")
+	if len(kept) > 0 && bytes.HasSuffix(raw, []byte("\n")) {
+		out += "\n"
+	}
+	return writeCodexConfig(path, []byte(out), raw)
+}
+
 // Rename only canonical table paths produced by the app. Nested tool policy
 // follows the same table. Unrelated values and line endings survive verbatim.
 func renameCodexServer(raw string) (string, error) {
@@ -240,7 +265,7 @@ func writeCodexConfig(path string, data, previous []byte) error {
 		return err
 	}
 	if (previous == nil) != errors.Is(err, os.ErrNotExist) || !bytes.Equal(current, previous) {
-		return errors.New("Codex config changed while connecting")
+		return errors.New("Codex config changed during the operation")
 	}
 	return platform.ReplaceFile(f.Name(), path)
 }
@@ -392,7 +417,7 @@ func classifyCodexConfig(name, raw, messenger, root, project string) (string, []
 		}
 		return LinkStale, kept, nil
 	}
-	return LinkConnected, nil, nil
+	return LinkConnected, kept, nil
 }
 
 // lineQuoteOpen reports a quote that is still open at the end of one line.

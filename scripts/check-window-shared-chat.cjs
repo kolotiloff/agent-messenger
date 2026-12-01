@@ -4,12 +4,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
+const shots = process.env.SCREENSHOT_DIR;
 
 (async () => {
   const engine = process.env.BROWSER_ENGINE || 'chromium';
   const browser = await playwright[engine].launch({headless: true});
   try {
-    const page = await browser.newPage({viewport: {width: 1200, height: 760}, locale: 'ru'});
+    const page = await browser.newPage({viewport: {width: 1200, height: 760}, locale: 'ru',
+      ...(shots ? {colorScheme:'dark',deviceScaleFactor:2} : {})});
     page.setDefaultTimeout(9000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -19,7 +21,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const legacy = {...task, id: 'legacy', title: 'Старый клиент', chat: undefined, chat_write: undefined, report: 'Короткий отчёт'};
     const legacyEmpty = {...legacy, id: 'legacy-empty', title: 'Задача без отчёта', report: ''};
     const empty = {...task, id: 'empty', title: 'Пустая переписка'};
-    const peer = {peer: 'origin', name: 'ПК-2', age: 0, tasks: [task, legacy, legacyEmpty, empty]};
+    const shortArchive = {...task, id: 'short-archive', title: 'Короткий общий архив', state: 'done', archived: true, finished_at: at};
+    const longArchive = {...shortArchive, id: 'long-archive', title: 'Длинный общий архив'};
+    const peer = {peer: 'origin', name: 'ПК-2', age: 0, tasks: [task, legacy, legacyEmpty, empty, shortArchive, longArchive]};
     const lost = {...legacy, id: 'lost', title: 'Задача другого компьютера'};
     const offline = {peer: 'offline', name: 'ПК-3', age: -1, tasks: [lost]};
     const ownLost = {...lost, id: 'own-lost', title: 'Моя задача на другом компьютере',
@@ -28,8 +32,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       item: {kind: 'text', author: 'worker', text, at}});
     const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
     let updated = false, failOlder = true, failInitial = true, sourceOffline = false;
-    const requests = [], submissions = [];
-    let gap = false;
+    const requests = [], cacheRequests = [], submissions = [];
+    let releaseInitial;
+    const initial = new Promise(resolve => { releaseInitial = resolve; });
+    let gap = false, missingBoundary = true, staleBoundary = true, archiveOffline = true;
+    let releaseFresh;
+    const freshArchive = new Promise(resolve => { releaseFresh = resolve; });
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     let noteState = '';
     const noteText = 'Сообщение с третьего компьютера';
     const notePart = state => ({key: 'note-'+state, message: 30, item: {
@@ -50,6 +59,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         return route.fulfill({json: {ok: true, result: {state: 'queued'}}});
       }
       if (pathname === '/api/shared-task-chat-cache') {
+        const q = Object.fromEntries(url.searchParams);
+        cacheRequests.push(q);
+        if (q.task === shortArchive.id && !q.before) return route.fulfill({json: {
+          state: 'ready', start: 12, known: 'short-cache', parts: [part(12, 'Короткий последний ответ')],
+        }});
+        if (q.task === longArchive.id && !q.before) return route.fulfill({json: {
+          state: 'ready', start: 45, previous: '44', known: 'archive-cache', parts: [part(45, 'Последний ответ из копии')],
+        }});
         if(sourceOffline && url.searchParams.get('task')===task.id) return route.fulfill({json:{
           state:'ready',start:29,known:'cached',parts:[part(29,'Сохранённый ответ с ПК-2')]}});
         return route.fulfill({json:{state:'missing'}});
@@ -60,11 +77,41 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         assert.equal(q.peer, peer.peer);
         if (q.task === empty.id) return route.fulfill({json: q.known
           ? {state: 'unchanged'} : {state: 'ready', start: 0, known: 'empty', parts: []}});
+        if (q.task === shortArchive.id) {
+          if (q.before) {
+            assert.equal(q.before, staleBoundary ? '12.11' : '12.revised-11');
+            await delay(350);
+            if (staleBoundary) return route.fulfill({json: {state: 'changed'}});
+            return route.fulfill({json: {state: 'ready', start: 0, parts: parts(0, 12)}});
+          }
+          if (missingBoundary) {
+            assert.equal(q.known,undefined,'an incomplete cached tail requires a fresh boundary');
+            return route.fulfill({json: {state: 'ready', start:12, known:'short-fresh',
+              parts:[part(12,'Короткий последний ответ')]}});
+          }
+          return route.fulfill({json: {state: 'ready', start: 12, previous: staleBoundary ? '11' : 'revised-11', known: 'short-fresh',
+            parts: [part(12, 'Короткий последний ответ')]}});
+        }
+        if (q.task === longArchive.id) {
+          if (q.before) {
+            if (q.before === '30.29') {
+              await delay(350);
+              if (archiveOffline) return route.fulfill({json: {state: 'offline'}});
+              return route.fulfill({json: {state: 'ready', start: 15, before: '15.14', parts: parts(15, 30)}});
+            }
+            assert.equal(q.before, '15.14');
+            return route.fulfill({json: {state: 'ready', start: 0, parts: parts(0, 15)}});
+          }
+          if (q.known === 'archive-fresh') return route.fulfill({json: {state: 'unchanged'}});
+          await freshArchive;
+          return route.fulfill({json: {state: 'ready', start: 30, before: '30.29', known: 'archive-fresh', watch:true,
+            parts: [...parts(30, 46), part(46, 'Самое последнее сообщение')]}});
+        }
         assert.equal(q.task, task.id);
         if (sourceOffline) return route.fulfill({json:{state:'offline'}});
         if (failInitial) {
           failInitial = false;
-          await new Promise(resolve => setTimeout(resolve, 300));
+          await initial;
           return route.fulfill({json: {state: 'timeout'}});
         }
         if (gap) {
@@ -118,9 +165,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       };
       if (pathname.startsWith('/api/')) return route.fulfill({json: api[pathname] || {ok: true}});
       const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
-      if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) {
+      if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'activity-mark.png'].includes(filename)) {
         return route.fulfill({status: 404, body: ''});
       }
+      if (filename.endsWith('.png')) return route.fulfill({body: await fs.readFile(path.join(assets, filename)), contentType: 'image/png'});
       let body = await fs.readFile(path.join(assets, filename), 'utf8');
       if (filename === 'index.html') body = body.replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"');
       return route.fulfill({body, contentType: filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
@@ -135,15 +183,41 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const message = text => thread.getByText(text, {exact: true});
     const composer = page.locator('#shared-compose');
     const retry = thread.getByRole('button', {name: 'Повторить'});
-    const loading = message('Загружаем переписку с ПК-2…');
-    await loading.waitFor();
+    const opening = page.locator('.am-chat-body > .am-pane-loading');
+    const olderLoading = page.getByRole('status', {name: 'Загружаем предыдущие сообщения…'});
+    const unavailable = message('Предыдущие сообщения пока недоступны');
+    const pull = async () => {
+      await thread.hover({position: {x: 30, y: 70}});
+      await page.mouse.wheel(0, -64);
+    };
+    const openTop = () => thread.evaluate(node => { node.scrollTop = 0; });
+    const atEnd = () => page.waitForFunction(() => {
+      const n = document.querySelector('#thread');
+      const last = n.querySelector('.am-shared-chat-messages article:last-child');
+      return last && n.scrollHeight - n.clientHeight - n.scrollTop <= 1 &&
+        last.getBoundingClientRect().bottom <= n.getBoundingClientRect().bottom;
+    });
+    const olderRequests = (task, before) => requests.filter(q => q.task === task && q.before && (!before || q.before === before));
+    await opening.waitFor();
+    assert.equal(await opening.textContent(),'');
+    const mark = opening.locator('.am-activity-mark');
+    assert.equal(await mark.isVisible(),true);
+    assert.match(await mark.evaluate(node=>getComputedStyle(node).maskImage),/activity-mark\.png/);
+    assert.equal(await mark.evaluate(node=>getComputedStyle(node).animationName),'am-spin');
+    assert.equal(await mark.evaluate(node=>{
+      const mark=node.getBoundingClientRect(),pane=node.closest('.am-chat-body').getBoundingClientRect();
+      return Math.abs(mark.x+mark.width/2-pane.x-pane.width/2)<1&&Math.abs(mark.y+mark.height/2-pane.y-pane.height/2)<1;
+    }),true,'the empty shared chat centers its loading mark');
+    if (shots) await page.screenshot({path:path.join(shots,`chat-opening-${engine}.png`)});
+    releaseInitial();
     assert.equal(await composer.isVisible(), false, 'hide the composer while opening the chat');
     await message('Нет ответа от ПК-2').waitFor();
     assert.equal(await composer.isVisible(), false, 'a failed first page leaves the composer hidden');
     await retry.click();
-    await loading.waitFor();
+    await opening.waitFor();
     assert.equal(await composer.isVisible(), false, 'keep the composer hidden during retry');
     await message('Сообщение 29').waitFor();
+    await opening.waitFor({state:'hidden'});
     await composer.waitFor();
     const composerStyles = id => page.locator(id + ' .am-compose-field').evaluate(field => {
       const {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft} = getComputedStyle(field);
@@ -154,9 +228,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await message('Сообщение 0').count(), 0);
     assert.equal(await page.locator('#compose').isVisible(), false);
     assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop < 2));
-    await thread.evaluate(node => { node.scrollTop = 0; });
-    await thread.getByRole('status', {name: 'Загружаем предыдущие сообщения…'}).waitFor();
-    await message('Нет ответа от ПК-2').waitFor();
+    await openTop();
+    await pull();
+    await olderLoading.waitFor();
+    await unavailable.waitFor();
     assert.equal(await composer.isVisible(), true, 'a failed older page keeps the loaded chat writable');
     const anchor = message('Сообщение 10');
     const anchorY = (await anchor.boundingBox()).y;
@@ -197,13 +272,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await bubble.getByText('Наблюдатель', {exact: true}).waitFor();
     await bubble.getByText('В очереди', {exact: true}).waitFor();
     noteState = 'delivered';
-    await bubble.getByText('Передано исполнителю', {exact: true}).waitFor();
+    await bubble.getByText('В очереди', {exact: true}).waitFor({state:'detached'});
+    assert.equal(await bubble.getByText('Передано исполнителю', {exact: true}).count(),0);
     assert.equal(await message(noteText).count(), 1);
     gap = true;
     const savedNode = await message('Обновлённый ответ').elementHandle();
     await message('Сообщение 64').waitFor();
-    await message('Сообщение 45').waitFor();
     const bridge = thread.getByRole('button', {name:'Загрузить пропущенные сообщения'});
+    assert.equal(await message('Сообщение 45').count(), 0);
+    await bridge.click();
+    await message('Сообщение 45').waitFor();
     await bridge.click();
     await message('Сообщение 31').waitFor();
     assert.equal(await bridge.count(),0);
@@ -225,6 +303,80 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await thread.locator('.am-chat-status').getByText('Полная история задачи на ПК-2', {exact: true}).waitFor();
     await row(legacyEmpty.title).click();
     await thread.locator('.am-chat-status').getByText('Отчёта пока нет. Полная история задачи на ПК-2', {exact: true}).waitFor();
+    if (!await row(shortArchive.title).isVisible()) await page.locator('#list-toggle').click();
+    await row(shortArchive.title).click();
+    await message('Короткий последний ответ').waitFor();
+    await unavailable.waitFor();
+    assert.equal(await thread.locator('.am-chat-date').count(), 0, 'an incomplete page is not the beginning');
+    assert.equal(await thread.evaluate(n => n.scrollHeight - n.clientHeight), 0);
+    assert.equal(olderRequests(shortArchive.id).length, 0, 'a missing boundary cannot be requested');
+    missingBoundary = false;
+    await retry.click();
+    await unavailable.waitFor({state:'detached'});
+    await olderLoading.waitFor({state:'hidden'});
+    assert.equal(olderRequests(shortArchive.id).length,0,'getting a usable boundary does not fetch history');
+    await pull();
+    await olderLoading.waitFor();
+    await unavailable.waitFor();
+    assert.equal(olderRequests(shortArchive.id).length,1,'an upward gesture asks for an earlier page even when the chat fits');
+    assert.equal(await message('Короткий последний ответ').count(), 1, 'a stale boundary preserves the reply');
+    staleBoundary = false;
+    await retry.click();
+    await unavailable.waitFor({state:'detached'});
+    await olderLoading.waitFor({state:'hidden'});
+    const shortAnchor=message('Короткий последний ответ');
+    const shortY=(await shortAnchor.boundingBox()).y;
+    await pull();
+    await message('Сообщение 0').waitFor();
+    assert.ok(Math.abs((await shortAnchor.boundingBox()).y-shortY)<=2,'a shared short page retains its position');
+    assert.deepEqual(olderRequests(shortArchive.id).map(q => q.before), ['12.11', '12.revised-11']);
+    assert.equal(await unavailable.count(), 0);
+
+    await row(longArchive.title).click();
+    await opening.waitFor();
+    assert.equal(await message('Последний ответ из копии').count(),0);
+    assert.equal(cacheRequests.filter(q=>q.task===longArchive.id).length,0,'opening a reachable archive goes directly to the source');
+    releaseFresh();
+    await message('Самое последнее сообщение').waitFor();
+    await atEnd();
+    await opening.waitFor({state:'hidden'});
+    assert.equal(requests.filter(q=>q.task===longArchive.id&&!q.before).length,1);
+    assert.equal(await thread.getByRole('status',{name:'Загружаем переписку с ПК-2…'}).count(),0);
+    assert.equal(olderRequests(longArchive.id).length, 0, 'fresh tail did not load older pages');
+    await openTop();
+    await pull();
+    const icon = olderLoading.locator('.am-activity-mark');
+    await icon.waitFor();
+    assert.match(await icon.evaluate(n => getComputedStyle(n).maskImage), /activity-mark\.png/);
+    await unavailable.waitFor();
+    assert.equal(await message('Самое последнее сообщение').count(), 1);
+    assert.equal(olderRequests(longArchive.id, '30.29').length, 1);
+    archiveOffline = false;
+    const firstAnchor = message('Сообщение 30');
+    const firstY = (await firstAnchor.boundingBox()).y;
+    await retry.click();
+    await olderLoading.waitFor();
+    assert.equal((await firstAnchor.boundingBox()).y,firstY,'a pending retry leaves the transcript in place');
+    await pull();
+    await message('Сообщение 15').waitFor();
+    assert.ok(Math.abs((await firstAnchor.boundingBox()).y - firstY) <= 2, 'first prepend moved the visible reply');
+    assert.equal(olderRequests(longArchive.id, '30.29').length, 2, 'an in-flight request was duplicated');
+    await openTop();
+    const secondAnchor = message('Сообщение 15');
+    const secondY = (await secondAnchor.boundingBox()).y;
+    await pull();
+    await message('Сообщение 0').waitFor();
+    await olderLoading.waitFor({state:'detached'});
+    assert.ok(Math.abs((await secondAnchor.boundingBox()).y - secondY) <= 2, 'second prepend moved the visible reply');
+    assert.deepEqual(olderRequests(longArchive.id).map(q => q.before), ['30.29', '30.29', '15.14']);
+    assert.equal(await thread.locator('.am-chat-date').count(), 1, 'reached the confirmed beginning');
+    await openTop();
+    await pull();
+    await delay(450);
+    assert.equal(olderRequests(longArchive.id).length, 3, 'the confirmed beginning has no previous page');
+    assert.equal(await olderLoading.count(), 0);
+    assert.equal(await unavailable.count(), 0);
+    await row(legacy.title).click();
     const sent = requests.length;
     await page.waitForTimeout(4000);
     assert.equal(requests.length, sent);
@@ -235,7 +387,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await row(task.title).getByText('Contact lost', {exact: true}).waitFor();
     }
     assert.deepEqual(errors, []);
-    console.log(engine + ': shared chat, pagination, retry, note delivery, legacy summary, and localized lost-contact captions');
+    console.log(engine + ': shared archive opening, anchored pagination, boundary recovery, retry, and shared chat regressions');
   } finally {
     await browser.close();
   }

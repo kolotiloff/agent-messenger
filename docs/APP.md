@@ -8,18 +8,18 @@ Diagnostics are available as [doctor](DIAGNOSTICS.md): detection of CLI candidat
 
 ## First launch
 
-1. Download the Agent Messenger installer from GitHub Releases, install and open the application.
+1. Download the Kotel installer from GitHub Releases, install and open the application.
 2. Choose "Connect to a server" (address and device registration) or "Run a server on this computer". For a VPS, choose an existing server or the "Install broker on VPS" wizard with temporary SSH access.
 3. See the local computer and cards for Claude Code, Codex and Cursor Agent CLI.
 4. The program detects executables and versions, checks the available login status using the CLI's standard tools, and shows the time and result of the check.
 5. For a missing CLI, "Install" and clear instructions are available; installation uses a verified official source for the OS. For a missing login, "Log in" via the provider's standard flow. The user performs the browser actions that require them personally.
-6. Create a test CLI session or explicitly hand one over to Messenger's control. An already open working conversation is not taken over automatically.
+6. Create a test CLI session or explicitly hand one over to Kotel's control. An already open working conversation is not taken over automatically.
 7. Send a test message and see it go through and the reply.
 8. For a local broker, access is initially limited to this machine; connecting other devices and network access are enabled separately.
 
 Installation instructions for an agent are also needed: choose the build by OS/architecture, verify integrity, install, run diagnostics and show the user the remaining actions. Secrets and authorization are not embedded in the install command. The repository is currently private: download access depends on the user's access to GitHub. We do not change its visibility on our own.
 
-Installing the application does not mean buying a server or subscriptions. Automatic setup of an existing VPS is started by a separate wizard on explicit user action. A device can work with a local broker on the same machine. A VPS is optional; the server can be any chosen supported computer. Regular connection settings belong to Messenger; SSH access is requested separately and only by the install/maintenance wizard.
+Installing the application does not mean buying a server or subscriptions. Automatic setup of an existing VPS is started by a separate wizard on explicit user action. A device can work with a local broker on the same machine. A VPS is optional; the server can be any chosen supported computer. Regular connection settings belong to Kotel; SSH access is requested separately and only by the install/maintenance wizard.
 
 ## Main window
 
@@ -41,7 +41,7 @@ An agent card shows independent indicators:
 
 Actions: "Install CLI", "Log in", "Check", "Set up session", "Pause new jobs", "Stop current processing", "Open diagnostics". Stopping can leave an uncertain result; the interface does not hide this.
 
-"Connected" refers to the managed CLI and the Messenger client. It does not mean a connection to an open Cursor GUI chat, Claude Desktop, or the current Codex chat.
+"Connected" refers to the managed CLI and the Kotel client. It does not mean a connection to an open Cursor GUI chat, Claude Desktop, or the current Codex chat.
 
 ### Conversation
 
@@ -49,7 +49,7 @@ Visible: the content of messages and replies, sender, recipient, machine, time, 
 
 The new message form lets you choose a recipient or the coordinator. A reply from the window keeps the link to the selected message. Technical acknowledgements are hidden from the main dialog but available in diagnostics. Viewing the conversation does not require running a model.
 
-This is the Messenger message log, not a promise to show the model's internal reasoning or the full history of each CLI.
+This is the Kotel message log, not a promise to show the model's internal reasoning or the full history of each CLI.
 
 ### Control and attention
 
@@ -57,7 +57,7 @@ Coordinator selection, device list, pausing queues and a list of problems: login
 
 For each failure: a clear reason, what is already known about delivery/reply, what is blocked, and the safe available actions. There is no single "reset the lock and retry everything" button.
 
-## Messenger server
+## Kotel server
 
 Settings contain the address and identity of the connected broker, device registration and a connection check. For the local server role: enabling/stopping the service, autostart, access scope, address/port, database and backup state, inviting another device. "Service running" and "server reachable from this client" are shown separately.
 

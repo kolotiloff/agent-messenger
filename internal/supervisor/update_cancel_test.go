@@ -12,6 +12,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
 func TestRemoteUpdateCancellationLeavesWorkRunningAcrossProjects(t *testing.T) {
@@ -119,7 +120,9 @@ func TestQueuedUpdateCompletesWhileTasksRunWhenVersionAlreadyInstalled(t *testin
 			if _, err := s.store.RequestNetUpdate("", "Game"); err != nil {
 				t.Fatal(err)
 			}
-			s.findUpdate = func(context.Context) (string, error) { return buildinfo.Version, nil }
+			s.findUpdate = func(context.Context) (updatefeed.SyncResult, error) {
+				return updatefeed.SyncResult{Version: buildinfo.Version, Build: buildinfo.Current().Build}, nil
+			}
 		} else {
 			if err := s.store.SetAutoUpdate(true); err != nil {
 				t.Fatal(err)

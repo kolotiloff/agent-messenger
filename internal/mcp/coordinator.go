@@ -64,7 +64,7 @@ var (
 )
 
 // T-161: a background shell session is not a promise to resume an idle chat.
-const activeWaitInstructions = `Waiting mode: active wait. Background command completion is not a verified wake-up mechanism for this client (including Codex and Cursor). While the owner wants you to follow running workers, keep this turn active: call wait with your last cursor and timeout_seconds 30, handle events, then wait again. An empty timeout is not completion. Use commentary for progress and respond to owner messages between calls. Do not end your turn merely because workers are still running or a shell command returned a session id. If the owner stops monitoring or you must end the turn, say that automatic monitoring stops; events remain saved for the next wait. On the owner's next message, read wait with your last cursor and timeout_seconds 1 first. Stop waiting if superseded or no work remains that the owner asked you to follow.
+const activeWaitInstructions = `Waiting mode: active wait. Background command completion is not a verified wake-up mechanism for this client (including Codex and Grok Build). While the owner wants you to follow running workers, keep this turn active: call wait with your last cursor and timeout_seconds 30, handle events, then wait again. An empty timeout is not completion. Use commentary for progress and respond to owner messages between calls. Do not end your turn merely because workers are still running or a shell command returned a session id. If the owner stops monitoring or you must end the turn, say that automatic monitoring stops; events remain saved for the next wait. On the owner's next message, read wait with your last cursor and timeout_seconds 1 first. Stop waiting if superseded or no work remains that the owner asked you to follow.
 `
 
 const backgroundWaitInstructions = `Waiting mode: background watch for Claude Code. Once tasks are started or answered, run the watch command with the shell tool's background-task notification mechanism, then end your turn. A plain detached process is not enough. When notified, call wait with your last cursor and timeout_seconds 1, handle events, then start the watch again with the new cursor. If background completion notifications are unavailable, keep your turn active with wait (timeout_seconds 30) instead. After an owner message, read wait first. Stop watching if superseded or the owner stops monitoring.
@@ -86,7 +86,7 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - The owner may write to a working worker from the window. wait then returns an owner_note event with the text; the worker reads it only when its current run ends (a worker CLI takes no input while it works, which can be many minutes) and continues the same task, so a report it had written by then is held and a new one follows. Nothing to do on your side; do not repeat the note to the worker.
 - If the owner writes to a worker that waits for your answer, the owner's message is the answer and the worker continues at once: wait returns owner_answered for that question. Do not answer it again; your answer would be refused.
 - Never start a task again by yourself after it failed, was interrupted or blocked; tell the owner and let them decide.
-- worker_still_running: Codex finished its turn at least a minute ago and its worker process is still alive. Tell the owner. The task still holds its locks. Keep waiting for a report or another outcome, and do not start it again or cancel it on your own.
+- worker_still_running: Codex finished its turn at least a minute ago and its worker process is still alive. Tell the owner, including the worker’s saved report if it is included. The task still holds its locks. Keep waiting for the run outcome. If the same report arrives with verified completion, tell the owner that the run closed without repeating the report. Do not start the task again or cancel it on your own.
 - worker_quiet: the Codex worker is still alive and has sent no output for at least ten minutes, with no known running command. Tell the owner what was observed. This event does not complete or stop a task.
 - not_accepted: a task sent to another computer was not accepted within 5 minutes; the event gives the likely reason (offline, not in the network, an earlier network). Nothing is retried. When the reason says the computer is online but has not answered, the task may be running there with its replies lost: do not start it again; ask the owner to look at that computer. Tell the owner; cancelling it closes it here at once, and a new start_task is the owner's call.
 - idle_computers in a wait result names the computers where a task just stopped and nothing of this project runs now: give them the next task if the plan has one, or tell the owner.
@@ -443,7 +443,7 @@ func coordinatorTools() []map[string]any {
 	return []map[string]any{
 		{"name": "list_agents", "description": "List this project's computers (this one and the other computers of its network), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",
 			"inputSchema": obj(map[string]any{})},
-		{"name": "agent_version", "description": "Check the installed CLI version of one registered Claude Code, Codex or Cursor agent. Defaults to this computer. On another computer, waits up to 20 seconds; if waiting, pass only the returned request_id to read the reply.",
+		{"name": "agent_version", "description": "Check the installed CLI version of one registered Claude Code, Codex or Grok Build agent. Defaults to this computer. On another computer, waits up to 20 seconds; if waiting, pass only the returned request_id to read the reply.",
 			"inputSchema": obj(map[string]any{
 				"agent":      map[string]any{"type": "string", "enum": []string{"claude", "codex", "cursor"}},
 				"computer":   str("computer id from list_agents; omit for this computer"),
@@ -539,6 +539,9 @@ func (c *coordinator) messageSender(model string) core.MessageSender {
 	c.mu.Lock()
 	client := strings.ToLower(strings.TrimSpace(c.clientName))
 	c.mu.Unlock()
+	if client == "agy" || strings.Contains(client, "antigravity") {
+		return core.MessageSender{Agent: "antigravity", Model: model}
+	}
 	for _, agent := range []string{"claude", "codex", "cursor"} {
 		if strings.Contains(client, agent) {
 			return core.MessageSender{Agent: agent, Model: model}

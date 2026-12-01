@@ -17,6 +17,29 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
+func TestAgentRegistrationDistinguishesOmittedAndExplicitEnvironment(t *testing.T) {
+	root := t.TempDir()
+	cli := filepath.Join(root, "agent")
+	for _, tc := range []struct {
+		environment *string
+		cmd         string
+	}{
+		{nil, "agent-register"},
+		{new(string), "agent-set"},
+		{&root, "agent-set"},
+	} {
+		payload := map[string]string{"provider": "codex", "cli": cli}
+		if tc.environment != nil {
+			payload["environment"] = *tc.environment
+		}
+		raw, _ := json.Marshal(payload)
+		req, ok := decodeTaskMutation("/api/agent-set", json.NewDecoder(strings.NewReader(string(raw))))
+		if !ok || req.Cmd != tc.cmd || req.CLI != cli || (tc.environment != nil && req.Environment != *tc.environment) {
+			t.Fatalf("wrong request for %s: %+v", raw, req)
+		}
+	}
+}
+
 func TestAgentSetupReceiptAndRegistration(t *testing.T) {
 	root := t.TempDir()
 	cli := filepath.Join(root, "a CLI.exe")
@@ -26,11 +49,7 @@ func TestAgentSetupReceiptAndRegistration(t *testing.T) {
 	startTerminalFunc = func(argv, env []string) error { launched++; return nil }
 	t.Cleanup(func() { startTerminalFunc = old })
 	call := func(_ context.Context, r control.Request) (control.Response, error) {
-		if r.Cmd == "window-view" {
-			b, _ := json.Marshal(core.WindowView{Agents: []core.WindowAgent{{Agent: "codex", Env: root}}})
-			return control.Response{OK: true, Overview: b}, nil
-		}
-		if r.Cmd != "agent-set" || r.CLI != cli || r.Environment != root {
+		if r.Cmd != "agent-register" || r.CLI != cli || r.Environment != "" {
 			t.Fatalf("unexpected registration: %+v", r)
 		}
 		registered++
@@ -98,9 +117,6 @@ func TestAgentSetupUnknownIsNotRetried(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "result"), []byte("found\n"+cli+"\n"), 0600)
 	calls := 0
 	call := func(_ context.Context, r control.Request) (control.Response, error) {
-		if r.Cmd == "window-view" {
-			return control.Response{OK: true, Overview: json.RawMessage(`{}`)}, nil
-		}
 		calls++
 		return control.Response{}, errors.New("lost reply")
 	}
@@ -136,9 +152,6 @@ func TestSetupFindRecoversMissingInstallReceipt(t *testing.T) {
 			startTerminalFunc = func(argv, env []string) error { launched++; return nil }
 			t.Cleanup(func() { startTerminalFunc = old })
 			call := func(_ context.Context, r control.Request) (control.Response, error) {
-				if r.Cmd == "window-view" {
-					return control.Response{OK: true, Overview: json.RawMessage(`{}`)}, nil
-				}
 				registered++
 				if uncertain {
 					return control.Response{}, errors.New("lost reply")
@@ -252,13 +265,14 @@ chmod +x "$HOME/.local/bin/` + name + `"
 				}
 				fixture := filepath.Join(dir, "fake-installer")
 				os.WriteFile(fixture, []byte(installer), 0700)
-				os.WriteFile(filepath.Join(fake, "curl"), []byte("#!/bin/sh\ncp \"$AM_TEST_INSTALLER\" \"$4\"\n"), 0700)
-				script, _ := setupScript("darwin", provider, "install", dir)
+				url := map[string]string{"claude": "https://claude.ai/install.sh", "codex": "https://chatgpt.com/codex/install.sh", "cursor": "https://cursor.com/install"}[provider]
+				os.WriteFile(filepath.Join(fake, "curl"), []byte("#!/bin/sh\n[ \"$2\" = \"$AM_TEST_INSTALLER_URL\" ] || exit 1\ncp \"$AM_TEST_INSTALLER\" \"$4\"\n"), 0700)
+				script, _ := setupScript(runtime.GOOS, provider, "install", dir)
 				script = strings.ReplaceAll(script, "/opt/homebrew/bin /usr/local/bin", shellLine([]string{filepath.Join(dir, "no-global-tools")}, nil))
 				path := filepath.Join(dir, "setup.sh")
 				os.WriteFile(path, []byte(script), 0700)
 				cmd := exec.Command("/bin/sh", path)
-				cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+fake+":/usr/bin:/bin", "AM_TEST_INSTALLER="+fixture)
+				cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+fake+":/usr/bin:/bin", "AM_TEST_INSTALLER="+fixture, "AM_TEST_INSTALLER_URL="+url)
 				out, err := cmd.CombinedOutput()
 				if !fail && err != nil {
 					t.Fatalf("%v %s", err, out)
@@ -272,7 +286,7 @@ chmod +x "$HOME/.local/bin/` + name + `"
 					t.Fatalf("%q want %q (%s)", raw, want, out)
 				}
 				// Find uses the same terminal PATH but never downloads or runs an installer.
-				script, _ = setupScript("darwin", provider, "find", dir)
+				script, _ = setupScript(runtime.GOOS, provider, "find", dir)
 				if strings.Contains(script, "curl") {
 					t.Fatal("find installs")
 				}
@@ -310,6 +324,65 @@ func TestWindowsSetupFind(t *testing.T) {
 	if string(raw) != "found\n"+cli+"\n" {
 		t.Fatalf("receipt %q", raw)
 	}
+}
+
+func TestWindowsSetupInstall(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("requires Windows PowerShell")
+	}
+	for _, fixture := range []struct{ provider, executable, installDir, url string }{
+		{"claude", "claude.exe", `profile\.local\bin`, "https://claude.ai/install.ps1"},
+		{"codex", "codex.exe", `local\Programs\OpenAI\Codex\bin`, "https://chatgpt.com/codex/install.ps1"},
+		{"cursor", "cursor-agent.exe", `local\cursor-agent`, "https://cursor.com/install?win32=true"},
+	} {
+		t.Run(fixture.provider, func(t *testing.T) {
+			dir := t.TempDir()
+			profile := filepath.Join(dir, "profile")
+			local := filepath.Join(dir, "local")
+			cli := filepath.Join(dir, fixture.installDir, fixture.executable)
+			t.Setenv("USERPROFILE", profile)
+			t.Setenv("LOCALAPPDATA", local)
+			t.Setenv("CODEX_INSTALL_DIR", "")
+			t.Setenv("KOTEL_TEST_INSTALLER_URL", fixture.url)
+			t.Setenv("KOTEL_TEST_INSTALLED_CLI", cli)
+			t.Setenv("PATH", filepath.Join(dir, "empty-path"))
+			script, argv := setupScript(runtime.GOOS, fixture.provider, "install", dir)
+			// Ignore the host's PATH and replace the network response with a
+			// script that still has to run to create the expected launcher.
+			script = windowsFixturePATH(script)
+			script = `function Invoke-WebRequest([switch]$UseBasicParsing, [string]$Uri, [string]$OutFile) {
+ if ($Uri -cne $env:KOTEL_TEST_INSTALLER_URL) {throw 'Unexpected installer URL'}
+ @'
+$ErrorActionPreference='Stop'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $env:KOTEL_TEST_INSTALLED_CLI) | Out-Null
+Set-Content -LiteralPath $env:KOTEL_TEST_INSTALLED_CLI -Value 'fixture'
+'@ | Set-Content -LiteralPath $OutFile
+}
+` + script
+			if err := os.WriteFile(filepath.Join(dir, "setup.ps1"), []byte("\ufeff"+script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(argv[0], append([]string{"-NoProfile"}, argv[1:]...)...)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, "result"))
+			if err != nil || string(raw) != "found\n"+cli+"\n" {
+				t.Fatalf("receipt %q: %v (%s)", raw, err, out)
+			}
+		})
+	}
+}
+
+func windowsFixturePATH(script string) string {
+	lines := strings.Split(script, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "$env:PATH=") {
+			lines[i] = ""
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func TestTrustUsesRegisteredCLIAndExactFolder(t *testing.T) {

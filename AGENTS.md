@@ -1,8 +1,8 @@
-# Agent Messenger — instructions for coding agents
+# Kotel — instructions for coding agents
 
-This file is shared by all coding agents working on this repo (Claude Code reads it via `CLAUDE.md`, Cursor and Codex read `AGENTS.md`). Keep the rules in this one file.
+This file is shared by all coding agents working on this repo (Claude Code reads it via `CLAUDE.md`, Grok Build and Codex read `AGENTS.md`). Keep the rules in this one file.
 
-Agent Messenger lets coding agents (Claude Code, Codex, Cursor Agent CLI) exchange messages on macOS, Windows and Linux. It is a technical preview for one Mac, not a release. Read [docs/HANDOFF.md](docs/HANDOFF.md) for the current state and next task, and [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md) for the overall plan.
+Kotel coordinates coding agents and routes tasks between macOS, Windows and Linux computers. Claude Code, Codex and Grok Build can execute tasks. Those agents and Google Antigravity can coordinate through MCP. Read [docs/HANDOFF.md](docs/HANDOFF.md) for the current state and next task, and [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md) for the overall plan.
 
 ## Layout
 

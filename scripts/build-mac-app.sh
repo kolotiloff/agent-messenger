@@ -2,9 +2,12 @@
 set -euo pipefail
 # Local technical preview: no Developer ID, notarization, services or model calls.
 [[ "$(uname -s)" == Darwin ]] || { echo 'macOS is required' >&2; exit 1; }
-[[ $# == 3 ]] || { echo 'Usage: build-mac-app.sh OUTPUT_DIRECTORY PREVIEW_VERSION SOURCE_SHA' >&2; exit 1; }
+[[ $# == 3 || $# == 4 ]] || { echo 'Usage: build-mac-app.sh OUTPUT_DIRECTORY VERSION SOURCE_SHA [BUILD_NUMBER]' >&2; exit 1; }
 out="$1"; version="$2"; revision="$3"
-[[ "$out" == /* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview[0-9A-Za-z.-]*$ && "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo 'Absolute output, preview version and full SHA required' >&2; exit 1; }
+[[ "$out" == /* && "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo 'Absolute output and full SHA required' >&2; exit 1; }
+version_args=("$version" "${@:4}")
+build_number="$(python3 scripts/release_version.py --allow-ci --build-number "${version_args[@]}")"
+short_version="$(python3 scripts/release_version.py --allow-ci "${version_args[@]}")"
 app="$out/Kotel.app"
 [[ ! -e "$app" && ! -e "$out/Agent-Messenger-mac.zip" ]] || { echo 'Output already exists; refusing overwrite' >&2; exit 1; }
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -20,13 +23,12 @@ public_key="$(cat desktop/macos/update-public-key.txt)"
 [[ "$public_key" =~ ^[A-Za-z0-9/+]{43}=$ ]] || { echo 'Invalid update public key' >&2; exit 1; }
 local_preview="${KOTEL_LOCAL_DESKTOP_PREVIEW:-0}"
 [[ "$local_preview" == 0 || "$local_preview" == 1 ]] || { echo 'KOTEL_LOCAL_DESKTOP_PREVIEW must be 0 or 1' >&2; exit 1; }
-CGO_ENABLED=0 "$go_bin" build -trimpath -buildvcs=false -ldflags "-X github.com/kolotiloff/agent-messenger/internal/buildinfo.Version=$version -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Revision=$revision -X github.com/kolotiloff/agent-messenger/internal/buildinfo.UpdatePublicKey=$public_key -X github.com/kolotiloff/agent-messenger/internal/buildinfo.LocalDesktopPreview=$local_preview" -o "$app/Contents/Resources/kotel" ./cmd/messenger
+CGO_ENABLED=0 "$go_bin" build -trimpath -buildvcs=false -ldflags "-X github.com/kolotiloff/agent-messenger/internal/buildinfo.Version=$version -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Build=$build_number -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Revision=$revision -X github.com/kolotiloff/agent-messenger/internal/buildinfo.UpdatePublicKey=$public_key -X github.com/kolotiloff/agent-messenger/internal/buildinfo.LocalDesktopPreview=$local_preview" -o "$app/Contents/Resources/kotel" ./cmd/messenger
 xcrun swiftc -target "$arch-apple-macos15.0" -swift-version 5 -O -F "$sparkle" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks -framework AppKit -framework WebKit desktop/macos/main.swift desktop/macos/Updater.swift desktop/macos/BundleName.swift desktop/macos/Dictation.swift desktop/macos/ConversationAudio.swift -o "$app/Contents/MacOS/AgentMessenger"
 cp desktop/macos/Info.plist "$app/Contents/Info.plist"
 if [[ "$local_preview" == 1 ]]; then
   bash scripts/prepare-speech-mac.sh "${KOTEL_SPEECH_CACHE:-$out/speech-sdk}" "$arch" "$app/Contents/MacOS"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.kolotiloff.agent-messenger.local-preview" \
-    -c "Set :CFBundleName Kotel Preview" -c "Set :CFBundleDisplayName Kotel Preview" \
     -c "Add :AMLocalDesktopPreview bool true" "$app/Contents/Info.plist"
 fi
 mkdir -p "$app/Contents/Frameworks"
@@ -43,12 +45,6 @@ automatic_checks=true
 /usr/libexec/PlistBuddy -c "Add :SUScheduledCheckInterval integer 3600" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :AMClientAPI integer 1" "$app/Contents/Info.plist"
 # Keep the native About panel and future updater aligned with the bundled CLI.
-# Non-numbered CI/development previews have build 0, never a release sequence.
-build_number="${version##*.}"
-[[ "$build_number" =~ ^[1-9][0-9]{0,8}$ ]] || build_number=0
-# People see the short version (0.58); the program inside keeps the full one.
-short_version="$version"
-[[ "$build_number" != 0 ]] && short_version="$(python3 scripts/release_version.py "$version")"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $short_version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
 xcrun swiftc -swift-version 5 desktop/macos/icon.swift -o "$out/icon-generator"

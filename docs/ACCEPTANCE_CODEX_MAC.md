@@ -30,7 +30,7 @@ M=$(find ~/AgentMessengerTest/bin -name messenger -type f -perm -u+x | head -1);
 
 ## 2. Stop the app's client
 
-Quit Agent Messenger (Cmd+Q). Then stop its background client; only one client may run per user:
+Quit Kotel (Cmd+Q). Then stop its background client; only one client may run per user:
 
 ```bash
 R="$HOME/Library/Application Support/AgentMessenger"
@@ -81,7 +81,7 @@ When the reply is there, send the second message:
 ## 6. Summary
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kolotiloff/agent-messenger/main/scripts/codex-acceptance-summary.py -o ~/AgentMessengerTest/summary.py
+curl -fsSL https://raw.githubusercontent.com/kolotiloff/kotel/main/scripts/codex-acceptance-summary.py -o ~/AgentMessengerTest/summary.py
 "$M" --root "$R" inspect | python3 ~/AgentMessengerTest/summary.py codex-test
 ```
 
@@ -101,6 +101,6 @@ The summary prints states and reply texts only, with no thread IDs or tokens. Se
 "$M" --root "$R" shutdown
 ```
 
-Then open Agent Messenger as usual.
+Then open Kotel as usual.
 
 **What remains after the run.** Shutdown closes the Codex owner, so its setup becomes uncertain on the next start. Its reservation stays in the same data directory, which does not block the app. That reservation can be retired with `recover-codex --alias codex-test --confirm preserve-uncertain` after the next reboot. The `codex-test` alias stays taken until then.

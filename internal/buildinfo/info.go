@@ -1,9 +1,13 @@
 package buildinfo
 
-import "runtime"
+import (
+	"runtime"
+	"strconv"
+)
 
 // Set by the packaging build. Development builds remain visibly unversioned.
 var Version = "dev"
+var Build = ""
 var Revision = "unknown"
 
 // Public update verification key; the signing key never enters a build.
@@ -13,6 +17,7 @@ var UpdatePublicKey = ""
 var LocalDesktopPreview = ""
 
 type Info struct {
+	Build    int    `json:"build,omitempty"`
 	Version  string `json:"version"`
 	Revision string `json:"revision"`
 	OS       string `json:"os"`
@@ -20,4 +25,10 @@ type Info struct {
 	Go       string `json:"go"`
 }
 
-func Current() Info { return Info{Version, Revision, runtime.GOOS, runtime.GOARCH, runtime.Version()} }
+func Current() Info {
+	build := LegacyBuild(Version)
+	if Build != "" {
+		build, _ = strconv.Atoi(Build)
+	}
+	return Info{Build: build, Version: Version, Revision: Revision, OS: runtime.GOOS, Arch: runtime.GOARCH, Go: runtime.Version()}
+}

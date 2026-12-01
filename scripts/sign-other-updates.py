@@ -15,6 +15,7 @@ from release_version import release_info
 p = argparse.ArgumentParser()
 p.add_argument('archives', type=pathlib.Path, help='folder with <os>-<arch>.zip files')
 p.add_argument('--version', required=True)
+p.add_argument('--build')
 p.add_argument('--revision', required=True)
 p.add_argument('--notes', required=True, type=pathlib.Path)
 p.add_argument('--sign', required=True, help='signing command; the file to sign is appended (prints a base64 signature)')
@@ -22,7 +23,7 @@ p.add_argument('--public-key', required=True)
 p.add_argument('--out', required=True, type=pathlib.Path)
 a = p.parse_args()
 
-_, build = release_info(a.version)
+_, build = release_info(a.version, a.build)
 if not re.fullmatch(r'[0-9a-f]{40}', a.revision):
     raise SystemExit('A full source revision is required')
 notes = a.notes.read_text()

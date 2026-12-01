@@ -79,7 +79,7 @@ For the persistent Claude process, the semantics of stopping and revoking the cu
 
 After `shutdown`, the queue stays. The next `serve` immediately revokes MCP for attempts it did not launch itself and does not release their lock. Session registration is `register-session` on an already running client: provider, environment directory, exact ID, alias and CLI path. After that, the queue may launch exactly this executable. An empty process group after it exits does not complete the attempt.
 
-The unfinished Python draft is kept in [experiments/python_client_draft](https://github.com/kolotiloff/agent-messenger/tree/41e0e6e7e3f20275d480f6b064a881e7b5f4cf9e/experiments/python_client_draft/README.md). It is not a product and not a step that still has to be rewritten in Go. The test bench's executable scenarios are still in `experiments/session_safety`.
+The unfinished Python draft is kept in [experiments/python_client_draft](https://github.com/kolotiloff/kotel/tree/41e0e6e7e3f20275d480f6b064a881e7b5f4cf9e/experiments/python_client_draft/README.md). It is not a product and not a step that still has to be rewritten in Go. The test bench's executable scenarios are still in `experiments/session_safety`.
 
 ## Confirmation levels of the first stage
 
@@ -112,9 +112,9 @@ The control loop runs one attempt at a time. The database lock, however, is sepa
 Use a supported stable Go version. Do not use real models, working chats or GUI sessions. Do not install a service or autostart. If a client or a protective reservation already exists, do not create another database to get around it; use the documented recovery.
 
 ```sh
-git clone https://github.com/kolotiloff/agent-messenger.git
+git clone https://github.com/kolotiloff/kotel.git
 # Choose a verified branch/revision: the preview changes are still in a draft PR.
-cd agent-messenger
+cd kotel
 bash scripts/check.sh
 go build -o /tmp/agent-messenger ./cmd/messenger
 ROOT="$(mktemp -d /tmp/agent-messenger-check.XXXXXX)"

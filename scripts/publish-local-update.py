@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish one signed preview to this user's local development channel.
+"""Stage one signed update to this user's local development channel.
 The private key stays in Keychain. No upload, provider call or client shutdown.
 """
 import argparse,base64,hashlib,json,os,pathlib,plistlib,re,shutil,subprocess,tempfile
@@ -15,11 +15,12 @@ a=p.parse_args();source=a.bundle_directory.resolve();target=a.directory.resolve(
 app=source/'Kotel.app';archive=source/'Agent-Messenger-mac.zip'
 with (app/'Contents/Info.plist').open('rb') as f: info=plistlib.load(f)
 build=int(info['CFBundleVersion'])
+if info.get('AMLocalDesktopPreview'): raise SystemExit('A local desktop copy cannot be a signed update')
 if info.get('AMClientAPI')!=1: raise SystemExit('Unsupported client API')
 subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True)
 meta=json.loads(subprocess.check_output([str(app/'Contents/Resources/kotel'),'version']))
 version = meta['version']
-display, package_build = release_info(version)
+display, package_build = release_info(version, meta.get("build", build))
 if (info['CFBundleShortVersionString'], build) != (display, package_build):
     raise SystemExit('Bundle version does not match the embedded client')
 if meta['revision']=='0'*40 or meta['os']!='darwin' or not re.fullmatch('[0-9a-f]{40}',meta['revision']): raise SystemExit('Bundle metadata mismatch')

@@ -11,7 +11,6 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/distribution"
-	"github.com/kolotiloff/agent-messenger/internal/selfupdate"
 )
 
 // Owner, 2026-11-12: on Linux a new version could only be put in place by
@@ -58,7 +57,7 @@ func openFromInstallation(exe, prefix, version string, install func(source, pref
 	if link == "" {
 		return ""
 	}
-	if selfupdate.Build(version) > selfupdate.Build(installed) {
+	if buildinfo.Older(installed, version) {
 		if err := install(exe, prefix); err != nil {
 			fmt.Fprintln(out, "Установленную программу не удалось обновить, открываю этот файл:", err)
 			return ""

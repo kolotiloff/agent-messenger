@@ -19,6 +19,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 )
 
 const MaxArchive = 256 << 20
@@ -44,17 +46,15 @@ var revisionPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // ShortVersion is the version people see: 0.58 for 0.0.0-preview.58. The
 // full version stays in manifests and tags, which installed programs check.
 func ShortVersion(version string) string {
-	if versionPattern.MatchString(version) && strings.HasPrefix(version, "0.0.0-preview.") {
+	if buildinfo.LegacyBuild(version) > 0 && strings.HasPrefix(version, "0.0.0-preview.") {
 		return "0." + strings.TrimPrefix(version, "0.0.0-preview.")
 	}
-	if versionPattern.MatchString(version) && !strings.HasPrefix(version, "0.") {
+	if buildinfo.LegacyBuild(version) > 0 && !strings.HasPrefix(version, "0.") {
 		base, _, _ := strings.Cut(version, "-preview.")
 		return strings.TrimSuffix(base, ".0")
 	}
 	return version
 }
-
-var versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-preview\.[1-9][0-9]{0,8}$`)
 
 type Channel struct{ Directory, PublicKey string }
 
@@ -104,8 +104,8 @@ func VerifyManifest(publicKey string, raw, sigText []byte) (Manifest, error) {
 	}
 	archiveSig, err := base64.StdEncoding.DecodeString(m.Signature)
 	if err != nil || len(archiveSig) != ed25519.SignatureSize || m.Schema != 1 || m.ClientAPI != ClientAPI ||
-		m.OS != runtime.GOOS || m.Arch != runtime.GOARCH || m.Build <= 0 || m.Build > 999999999 ||
-		!versionPattern.MatchString(m.Version) || !strings.HasSuffix(m.Version, fmt.Sprintf(".%d", m.Build)) || !revisionPattern.MatchString(m.Revision) || !digestPattern.MatchString(m.SHA256) ||
+		m.OS != runtime.GOOS || m.Arch != runtime.GOARCH || m.Build <= 0 || m.Build > buildinfo.MaxBuild ||
+		(!buildinfo.IsStable(m.Version) && buildinfo.LegacyBuild(m.Version) != m.Build) || !revisionPattern.MatchString(m.Revision) || !digestPattern.MatchString(m.SHA256) ||
 		m.Length <= 0 || m.Length > MaxArchive || len(m.Notes) > 16000 {
 		return Manifest{}, errors.New("incompatible update manifest")
 	}

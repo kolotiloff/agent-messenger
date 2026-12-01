@@ -476,14 +476,26 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: "statistics unavailable"}
 		}
 		return Response{OK: true, Overview: raw}
-	case "coordinator-connect":
-		h, ok := handler.(interface {
-			ConnectCoordinator(string, string) (any, error)
-		})
-		if !ok {
-			return Response{Error: "coordinator connection unsupported; update the background client"}
+	case "coordinator-connect", "coordinator-remove":
+		var action func(string, string) (any, error)
+		switch request.Cmd {
+		case "coordinator-connect":
+			if h, ok := handler.(interface {
+				ConnectCoordinator(string, string) (any, error)
+			}); ok {
+				action = h.ConnectCoordinator
+			}
+		case "coordinator-remove":
+			if h, ok := handler.(interface {
+				RemoveCoordinator(string, string) (any, error)
+			}); ok {
+				action = h.RemoveCoordinator
+			}
 		}
-		value, err := h.ConnectCoordinator(request.Alias, request.Provider)
+		if action == nil {
+			return Response{Error: "Для этого действия обновите фоновый клиент Kotel."}
+		}
+		value, err := action(request.Alias, request.Provider)
 		if err != nil {
 			return Response{Error: err.Error()}
 		}
@@ -492,6 +504,15 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: "result unavailable"}
 		}
 		return Response{OK: true, Overview: raw}
+	case "agent-register":
+		h, ok := handler.(interface{ RegisterAgent(string, string) error })
+		if !ok {
+			return Response{Error: "agent registration requires an updated background client"}
+		}
+		if err := h.RegisterAgent(request.Provider, request.CLI); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case "project-create", "project-folder", "task-owner-answer", "agent-set", "task-cancel":
 		h, ok := handler.(interface {
 			CreateProject(string, string) error

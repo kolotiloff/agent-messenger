@@ -130,26 +130,13 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 			writeJSON(w, st)
 			return
 		}
-		// Keep a registered agent's profile; discovery must not switch accounts.
-		response, err := call(r.Context(), control.Request{Cmd: "window-view"})
-		var view core.WindowView
-		if err != nil || !response.OK || json.Unmarshal(response.Overview, &view) != nil {
-			http.Error(w, "client unavailable", 503)
-			return
-		}
-		profile := ""
-		for _, a := range view.Agents {
-			if a.Agent == in.Provider {
-				profile = a.Env
-			}
-		}
 		claim, err := os.OpenFile(filepath.Join(dir, "claimed"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			http.Error(w, "registration already attempted", 409)
 			return
 		}
 		claim.Close()
-		response, err = call(r.Context(), control.Request{Cmd: "agent-set", Provider: in.Provider, CLI: st.CLI, Environment: profile})
+		response, err := call(r.Context(), control.Request{Cmd: "agent-register", Provider: in.Provider, CLI: st.CLI})
 		if err == nil && response.OK {
 			_ = os.WriteFile(filepath.Join(dir, "connected"), []byte(st.ID), 0600)
 			if in.Action == "find" {
@@ -214,10 +201,30 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 	writeJSON(w, s.status(in.Provider, in.Action))
 }
 
+// Both operations must find the same native launcher even before PATH is refreshed.
+const windowsFindAgent = `function Find-Agent($name) {
+  $c=Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($c -and [IO.Path]::IsPathRooted($c.Source)) {return $c.Source}
+  $bases=@((Join-Path $env:USERPROFILE '.local\bin'))
+  if ($name -eq 'cursor-agent') {$bases+=(Join-Path $env:LOCALAPPDATA 'cursor-agent')}
+  if ($name -eq 'codex') {$bases+=@($env:CODEX_INSTALL_DIR,(Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'))}
+  foreach ($base in $bases) {
+   if (!$base) {continue}
+   foreach ($ext in @('.exe','.cmd','.ps1')) { $p=Join-Path $base ($name+$ext); if (Test-Path -LiteralPath $p -PathType Leaf) {return $p} }
+  }
+  if ($name -eq 'cursor-agent') {
+   foreach ($ext in @('.exe','.cmd','.ps1')) {
+    $p=Join-Path $env:LOCALAPPDATA ('cursor-agent\agent'+$ext)
+    if (Test-Path -LiteralPath $p -PathType Leaf) {return $p}
+   }
+  }
+ return ''
+}`
+
 // The URLs and shell code are fixed here, never accepted from HTTP requests.
 // Download first: a failed curl must not look like a successful empty script.
 func setupScript(goos, provider, action, dir string) (string, []string) {
-	names := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent agent"}[provider]
+	names := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent"}[provider]
 	urls := map[string]string{"claude": "https://claude.ai/install.sh", "codex": "https://chatgpt.com/codex/install.sh", "cursor": "https://cursor.com/install"}
 	if goos == "windows" {
 		urls = map[string]string{"claude": "https://claude.ai/install.ps1", "codex": "https://chatgpt.com/codex/install.ps1", "cursor": "https://cursor.com/install?win32=true"}
@@ -229,19 +236,10 @@ function Complete-Setup($state,$path) {
  [IO.File]::WriteAllText((Join-Path $amDir 'result.tmp'), "$state` + "`n" + `$path` + "`n" + `", (New-Object Text.UTF8Encoding($false)))
  Move-Item -LiteralPath (Join-Path $amDir 'result.tmp') -Destination (Join-Path $amDir 'result') -Force
 }
-function Find-Agent {
- foreach ($name in ` + q(strings.ReplaceAll(names, " ", ",")) + `.Split(',')) {
-  $c=Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($c -and [IO.Path]::IsPathRooted($c.Source)) {return $c.Source}
-  foreach ($base in @((Join-Path $env:USERPROFILE '.local\bin'),(Join-Path $env:LOCALAPPDATA 'cursor-agent'))) {
-   foreach ($ext in @('.exe','.cmd','.ps1')) { $p=Join-Path $base ($name+$ext); if (Test-Path -LiteralPath $p -PathType Leaf) {return $p} }
-  }
- }
- return ''
-}
+` + windowsFindAgent + `
 try {
  $env:PATH=$env:PATH+';'+[Environment]::GetEnvironmentVariable('PATH','User')+';'+[Environment]::GetEnvironmentVariable('PATH','Machine')
- $amCLI=Find-Agent
+ $amCLI=Find-Agent ` + q(names) + `
 `
 		if action == "install" {
 			script += ` if (!$amCLI) {
@@ -249,7 +247,7 @@ try {
   & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $amDir 'installer.ps1')
   if ($LASTEXITCODE -ne 0) {throw 'Installer failed'}
   $env:PATH=[Environment]::GetEnvironmentVariable('PATH','User')+';'+[Environment]::GetEnvironmentVariable('PATH','Machine')+';'+$env:PATH
-  $amCLI=Find-Agent
+  $amCLI=Find-Agent ` + q(names) + `
  }
 `
 		}
@@ -274,6 +272,10 @@ find_agent() {
  for am_name in ` + names + `; do
   am_path=$(command -v "$am_name" 2>/dev/null) || am_path=''
   case "$am_path" in /*) if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi;; esac
+  if [ "$am_name" = codex ] && [ -n "$CODEX_INSTALL_DIR" ]; then
+   am_path="$CODEX_INSTALL_DIR/codex"
+   if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi
+  fi
   for am_base in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
    am_path="$am_base/$am_name"
    if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi

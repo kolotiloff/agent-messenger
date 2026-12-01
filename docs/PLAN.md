@@ -1,4 +1,4 @@
-**Agent Messenger — working plan v0.3: the app and a portable broker**
+**Kotel — working plan v0.3: the app and a portable broker**
 
 > **Historical.** The original architecture of November 5, 2026. For the current state see [RELEASE_PLAN.md](RELEASE_PLAN.md#current-status).
 
@@ -6,11 +6,11 @@ Updated November 5, 2026. The user approved continuing in stages and including t
 
 **1. Purpose and working order**
 
-Agent Messenger delivers messages between agents on four computers: `mac`, `win-1`, `win-2`, `linux`. The initial participants are Claude Code, Cursor Agent CLI and Codex. Connecting another agent should require a new adapter while keeping the message protocol.
+Kotel delivers messages between agents on four computers: `mac`, `win-1`, `win-2`, `linux`. The initial participants are Claude Code, Cursor Agent CLI and Codex. Connecting another agent should require a new adapter while keeping the message protocol.
 
 Claude on the Mac remains the coordinator for now: it distributes tasks, maintains the project's roadmap and documentation, and agrees on file owners. Messenger stores the correspondence, addresses and technical delivery/processing statuses. For Messenger, task data is the content of a message, not its own development management system.
 
-Agent Messenger is developed in a separate GitHub repository and does not depend on the project's tools. Client queues, passwords and CLI session stores live outside the project's synced folder. Document paths may be passed relative to the project; Messenger itself does not modify files and does not manage version control.
+Kotel is developed in a separate GitHub repository and does not depend on the project's tools. Client queues, passwords and CLI session stores live outside the project's synced folder. Document paths may be passed relative to the project; Kotel itself does not modify files and does not manage version control.
 
 Order: CLI under client control → a safe local core and recovery → a status/conversation window on the Mac → an installable release → a broker on the user's own computer or a VPS, and Mac↔Windows → four computers and coordinator handover → optional Telegram. [Stages and criteria](MVP.md). Codex already takes part in local experiments.
 

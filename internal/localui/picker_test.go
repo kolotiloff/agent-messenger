@@ -78,4 +78,12 @@ func TestPickCommands(t *testing.T) {
 			t.Fatal(kind, cmd, err)
 		}
 	}
+	cmd, err := pickCommand("windows", "attach-file", `C:\Users\me`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := strings.Join(cmd.Args, " ")
+	if !strings.Contains(script, "OpenFileDialog") || !strings.Contains(script, "Все файлы (*.*)|*.*") || strings.Contains(script, "*.exe") {
+		t.Fatal("the attachment dialog must show all files by default")
+	}
 }

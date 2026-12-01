@@ -29,7 +29,7 @@
 
 ## What it does
 
-- **Coordinator and workers.** Use a local Claude Code, Codex or Cursor chat as the coordinator. It assigns work to separate worker sessions in the project folder. Claude Code can receive background-task notifications. Codex and Cursor use `wait` during an active turn to receive worker events.
+- **Coordinator and workers.** Use a local Claude Code, Codex or Grok Build chat as the coordinator. The source also includes project MCP setup for Google Antigravity. The coordinator assigns work to separate worker sessions in the project folder. Claude Code can receive background-task notifications. Other coordinators use `wait` during an active turn to receive worker events.
 - **Several computers.** Host the server on one of your computers or a Linux VPS. Join on the same local network with six digits, or use a long invitation with the server's reachable address. The coordinator can assign tasks to a computer that accepts them and has a folder for the project. Drag computer cards to set the order in your window.
 - **Projects and tasks.** Run tasks across several projects and see their activity in one sidebar. Group tasks by project or computer. Open a conversation alongside another to follow both at once, or drag its tab into a split. Each project has its own history and statistics.
 - **Conversations and run controls.** Write to a worker, answer a question or stop an eligible task from its conversation. Follow command and reply activity when the worker reports it. Choose a model and access level for the next turn when the conversation supports it. Move direct chats to the Archive when you are done with them. Kotel preserves uncertain outcomes for review. **Any commands** is off by default.
@@ -63,7 +63,7 @@
 |---|---|
 | Mac app | Apple Silicon, macOS 15 or later. Updates through Sparkle. The preview is ad-hoc signed and awaits Apple notarization. |
 | Windows and Linux | x64 and ARM64 packages. Windows installs for the current user. Linux can run from the downloaded file or install for the current user. Windows previews may trigger SmartScreen. |
-| Workers | Claude Code, Codex and Cursor. Tests use fake CLIs only; real agents are checked in separate acceptance runs. |
+| Workers | Claude Code, Codex and Grok Build through the compatible `agent` CLI. Tests use fake CLIs only; real agents are checked in separate acceptance runs. |
 | Network | Local network and internet modes, invitations by code and TLS with a pinned certificate. Use invitations for your own trusted computers. [Server guide](docs/BROKER.md) |
 | In development | Full conversations for tasks assigned by another computer, coordinator handover between computers and a phone view. |
 

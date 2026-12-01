@@ -158,6 +158,16 @@ func CoordinatorLink(config, folder, messenger, root, project string) (string, e
 
 // ClaudeCoordinatorEntry identifies the local entry used by this project.
 func ClaudeCoordinatorEntry(config, folder, messenger, root, project string) (string, string, error) {
+	return claudeCoordinatorEntry(config, folder, messenger, root, project, false)
+}
+
+// ClaudeLocalCoordinatorEntry inspects only the scope that Claude's remove
+// command changes. A global entry can become visible after a local removal.
+func ClaudeLocalCoordinatorEntry(config, folder, messenger, root, project string) (string, string, error) {
+	return claudeCoordinatorEntry(config, folder, messenger, root, project, true)
+}
+
+func claudeCoordinatorEntry(config, folder, messenger, root, project string, localOnly bool) (string, string, error) {
 	raw, err := os.ReadFile(config)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return LinkUnknown, "", err
@@ -216,10 +226,13 @@ func ClaudeCoordinatorEntry(config, folder, messenger, root, project string) (st
 		if slices.Contains(disabled, found) {
 			return LinkOff, found, nil
 		}
-		if state == LinkConnected {
+		if state == LinkConnected || localOnly {
 			return state, found, nil
 		}
 	} else {
+		if localOnly {
+			return LinkMissing, "", nil
+		}
 		found = CoordinatorServerName
 		for _, name := range []string{CoordinatorServerName, legacyCoordinatorName} {
 			if slices.Contains(disabled, name) {

@@ -4,13 +4,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {projects, reply} = require('./check-window-project-split.cjs');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
+const shots = process.env.SCREENSHOT_DIR;
 
 (async () => {
   const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
   const engine = process.env.BROWSER_ENGINE || 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    const page = await browser.newPage({viewport:{width:1200,height:800}});
+    const page = await browser.newPage({viewport:{width:1200,height:800},colorScheme:'dark',deviceScaleFactor:shots?2:1});
     const writes = [];
     await page.addInitScript(() => {
       window.amDesktop = 'mac';
@@ -57,17 +58,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await voiceSwitch.isDisabled(),true);
     await models(state);
     assert.equal(await mic.getAttribute('title'),'Включите диктовку в разделе «Диктовка»');
-    assert.deepEqual(await page.locator('#voice-page :is(h2,h3)').allTextContents(),['Диктовка']);
+    assert.deepEqual(await page.locator('#voice-page h2').allTextContents(),['Диктовка']);
     const settingType = selector => page.locator(selector).evaluate(node => {
       const style=getComputedStyle(node);
       return [style.fontSize,style.fontWeight];
     });
     const voiceRowType=await settingType('#voice-enabled-label');
-    for (const id of ['voice-models-title','voice-microphone-title']) {
-      assert(await page.locator('#'+id).evaluate(label=>label.parentElement.matches('.am-card > .am-setting-row:first-child')));
-      assert.deepEqual(await settingType('#'+id),voiceRowType);
-    }
-    for (const width of [1200, 800, 600]) {
+    assert.deepEqual(await settingType('#voice-models-title'),voiceRowType);
+    assert.deepEqual(await page.locator('#voice-models-title').evaluate(title=>[
+      title.parentElement.classList.contains('am-settings-roster'),getComputedStyle(title).borderBottomWidth,
+      Math.round(title.getBoundingClientRect().height),
+    ]),[true,'1px',44]);
+    assert.equal(await page.locator('.am-settings > #voice-models-section.am-settings-roster').count(),1);
+    assert.equal(await page.locator('#voice-microphone #voice-language-row').count(),1);
+    assert.deepEqual(await settingType('#voice-microphone-title'),voiceRowType);
+    assert.deepEqual(await page.locator('#voice-models > .am-setting-row').evaluateAll(
+      rows=>rows.map(row=>getComputedStyle(row).borderTopWidth)),['0px','1px']);
+    for (const width of [1200, 800, 600, 390]) {
       await page.setViewportSize({width,height:800});
       const rows = await page.locator('#voice-page .am-inline-setting').evaluateAll(rows => rows.map(row => {
         const label = row.querySelector('label').getBoundingClientRect();
@@ -77,15 +84,17 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           contained: trigger.left >= bounds.left - 1 && trigger.right <= bounds.right + 1,
           endsAtRight: Math.abs(trigger.right - bounds.right) < 1,
           stacked: label.bottom <= trigger.top,
+          width: trigger.width,
         };
       }));
       for (const row of rows) {
-        assert.deepEqual(row, {contained:true,endsAtRight:true,stacked:width===600}, `Voice selector at ${width}px`);
+        assert.deepEqual(row, {contained:true,endsAtRight:true,stacked:width===390,width:224}, `Voice selector at ${width}px`);
       }
       const languageText=page.locator('#voice-language-row .am-select-value');
       assert.equal(await languageText.evaluate(text=>text.scrollWidth<=text.clientWidth+1),true);
     }
     await page.setViewportSize({width:1200,height:800});
+    if(shots)await page.locator('#voice-page .am-settings').screenshot({path:path.join(shots,'settings-recognition.png')});
     await page.getByRole('button',{name:'Проверить микрофон'}).click();
     const microphoneCheck=await last();
     assert.equal(microphoneCheck.action,'test-microphone');
@@ -168,7 +177,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await voiceSwitch.click();
     await models(ready);
     await page.locator('#settings-close').click();
-    assert.equal(await mic.isEnabled(),true);
+    await mic.locator('xpath=self::button[not(@disabled) and not(@aria-disabled="true")]').waitFor();
     await answer.fill('До после');
     await answer.press('Meta+Shift+KeyD');
     const held=await last();
@@ -178,6 +187,22 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await emit(held.id,'empty');
     const field = page.locator('#compose .am-compose-field');
     const fieldAtRest = await field.boundingBox();
+    const micPath = mic.locator('svg');
+    for (const icon of [micPath, ...['#answer-add','#task-draft-add','#answer-send','#task-draft-send',
+      '#shared-note-send','#task-draft .am-dictation-button'].map(selector=>page.locator(selector+' svg'))]) {
+      assert.deepEqual(await icon.evaluate(svg=>{
+        const {width,height}=getComputedStyle(svg);
+        return [width,height];
+      }),['18px','18px']);
+    }
+    if(shots){
+      const original=await answer.inputValue();
+      await answer.fill('Проверяю значки поля ввода');
+      await field.screenshot({path:path.join(shots,'composer-18px.png')});
+      await answer.fill(original);
+    }
+    const idleIcon = await micPath.innerHTML();
+    const idleColor = await mic.evaluate(node=>getComputedStyle(node).color);
     await answer.evaluate(input => input.setSelectionRange(3,3));
     await mic.click();
     const first = await last();
@@ -185,6 +210,28 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(first.language,'ru');
     assert.equal(first.silence,15);
     await emit(first.id,'recording');
+    assert.equal(await micPath.innerHTML(),idleIcon);
+    assert.equal(await mic.getAttribute('aria-pressed'),'true');
+    assert.notEqual(await mic.evaluate(node=>getComputedStyle(node).color),idleColor);
+    const recordingStyle = () => mic.evaluate(async node => {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      await Promise.all(node.getAnimations().map(animation => animation.finished));
+      const style = getComputedStyle(node);
+      return {background:style.backgroundColor,color:style.color};
+    });
+    const originalScheme = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    for (const colorScheme of ['light','dark']) {
+      await page.emulateMedia({colorScheme});
+      await page.mouse.move(1,1);
+      const resting = await recordingStyle();
+      await mic.hover();
+      const hovered = await recordingStyle();
+      assert.notEqual(hovered.background,resting.background);
+      assert.equal(hovered.color,resting.color);
+      await page.mouse.move(1,1);
+      assert.deepEqual(await recordingStyle(),resting);
+    }
+    await page.emulateMedia({colorScheme:originalScheme});
     assert.deepEqual(await field.boundingBox(),fieldAtRest);
     const meter = field.locator('.am-dictation-meter');
     const latestLevel = () => meter.locator('span').last().evaluate(bar=>bar.style.getPropertyValue('--am-dictation-level'));
@@ -196,11 +243,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await latestLevel(),'0');
     await mic.click();
     assert.equal((await last()).action,'stop');
+    assert.equal(await mic.getAttribute('aria-pressed'),'false');
+    assert.equal(await micPath.innerHTML(),idleIcon);
     assert.deepEqual(await field.boundingBox(),fieldAtRest);
     await field.getByRole('status').getByText('Распознаём речь…').waitFor();
     assert.equal(await meter.isVisible(),false);
     assert.equal(await answer.inputValue(),'До после');
     await emit(first.id,'text','середина');
+    assert.equal(await mic.evaluate(node=>getComputedStyle(node).color),idleColor);
     assert.equal(await answer.inputValue(),'До середина после');
     await answer.evaluate(input => input.setSelectionRange(input.value.length,input.value.length));
     await answer.press('!');
@@ -217,6 +267,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.deepEqual(await field.boundingBox(),fieldAtRest);
       assert.equal(await answer.inputValue(),'До середина после!');
     }
+
+    await mic.click();
+    await emit((await last()).id,'failed');
+    const transcriptionFailure=page.locator('#compose .am-dictation-status');
+    await transcriptionFailure.getByText('Не удалось распознать речь',{exact:true}).waitFor();
+    await transcriptionFailure.waitFor({state:'hidden',timeout:10000});
+    assert.equal(await answer.inputValue(),'До середина после!');
 
     await mic.click();
     const cancelled = await last();

@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 )
 
 // Updating another computer of the network (T-078, D-100, T-155, D-133).
@@ -315,30 +316,23 @@ func (u NetUpdate) PeerUpdateState(version string, pending bool, requestID strin
 	before := presenceAge < 0 || now.Add(-time.Duration(presenceAge)*time.Second).Before(at)
 	otherRequest := pending && requestID != "" && requestID != u.ID
 	if u.State == UpdateDone {
-		newBuild, oldBuild := updateBuild(u.Version), updateBuild(version)
+		newVersion, oldVersion := updateVersion(u.Version), updateVersion(version)
+		order, comparable := buildinfo.CompareVersions(oldVersion, newVersion)
 		switch {
-		case newBuild != 0 && oldBuild > newBuild:
+		case comparable && order > 0:
 			return version, pending
-		case newBuild != 0 && (oldBuild < newBuild && oldBuild != 0 || version == "" || before && oldBuild == 0):
+		case buildinfo.IsRelease(newVersion) && (comparable && order < 0 || version == "" || before && !comparable):
 			return u.Version, otherRequest
 		}
 	}
 	return version, pending && (!before || otherRequest)
 }
 
-func updateBuild(version string) int {
-	m := previewBuild.FindStringSubmatch(version)
-	if m == nil && strings.HasPrefix(version, "0.") {
-		m = previewBuild.FindStringSubmatch("0.0.0-preview." + strings.TrimPrefix(version, "0."))
+func updateVersion(version string) string {
+	if strings.HasPrefix(version, "0.") && strings.Count(version, ".") == 1 {
+		return "0.0.0-preview." + strings.TrimPrefix(version, "0.")
 	}
-	if m == nil {
-		return 0
-	}
-	n, err := strconv.Atoi(m[1])
-	if err != nil {
-		return 0
-	}
-	return n
+	return version
 }
 
 // NetUpdateRequests lists the other computers' requests to update this
@@ -474,7 +468,7 @@ func (s *Store) RecordMessengerUpdate(project, state, version, text string) erro
 // The broker can publish these status fields without reading the message body.
 func updateReplyOp(prefix, id, state, version string) string {
 	op := prefix + "." + id + "." + state
-	if state == UpdateDone && updateBuild(version) > 0 && len(version) <= 40 {
+	if state == UpdateDone && buildinfo.IsRelease(updateVersion(version)) && len(version) <= 40 {
 		op += "." + version
 	}
 	return op

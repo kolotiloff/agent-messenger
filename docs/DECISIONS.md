@@ -248,7 +248,7 @@ A worker's question to the owner (`ask_owner`) and the owner's answer also reach
 
 2026-11-09, Claude Code, owner's agreement.
 
-GitHub answers 60 API requests an hour per address without an account, and all of the owner's computers reach it through one address. A check made three API requests (the release list and two files) every 5 minutes on each computer, so the limit ran out and even a manual check failed. Now only the release list uses the API; the release files are downloaded from the release's own download address, which must be exactly `https://github.com/kolotiloff/agent-messenger/releases/download/<tag>/<name>`. Checks run every 30 minutes. When GitHub refuses for its limit, the window says so and when to try again; nothing retries on its own beyond the usual next check. Signature and checksum checks are unchanged.
+GitHub answers 60 API requests an hour per address without an account, and all of the owner's computers reach it through one address. A check made three API requests (the release list and two files) every 5 minutes on each computer, so the limit ran out and even a manual check failed. Now only the release list uses the API; the release files are downloaded from the release's own download address, which must be exactly `https://github.com/kolotiloff/kotel/releases/download/<tag>/<name>`. Checks run every 30 minutes. When GitHub refuses for its limit, the window says so and when to try again; nothing retries on its own beyond the usual next check. Signature and checksum checks are unchanged.
 
 ## D-105 — Short version for people (T-104)
 
@@ -1126,6 +1126,8 @@ Use the shared chat status style for delivery, wait and outcome messages. Keep t
 
 Check report and change-card paths inside the registered local copy of the task project. Show a muted caption and plain text for confirmed missing files. Leave existing links available when local project state or path availability cannot be established. Use the same path scope as the file viewer.
 
+Keep the missing-file caption on the right of the path on the same row. Clip the start of long paths and show the full path on hover. Keep line counts in their own column when available.
+
 ## D-289 — Separate the history of future tasks by profile
 
 Agent settings can prepare and select a profile under the computer's Kotel data directory. Tasks retain their saved profile for all subsequent runs. The action leaves existing histories and credentials in place. Cursor needs separate overrides for configuration and history, and still uses shared sign-in. A marker limits the extra history override to managed profiles so earlier custom profiles keep their original history location.
@@ -1138,9 +1140,13 @@ Use the same elapsed-time formatter for every agent and task state. At minute pr
 
 Use the system voice by default. The local Mac preview can install offline voices and read individual messages or opted-in replies. Default notifications cover new owner questions while the window is in the background. A coordination mark belongs to the session that has the stored project grant.
 
-Use the standard green for the coordinator mark immediately before the model icon. Voice download progress updates preserve the action button and its focus.
+Voice download progress updates preserve the action button and its focus. The coordinator mark follows D-327.
 
 On macOS post system notifications and let the owner test a banner in Settings. Surface authorization or delivery failures and check for events from the native window while it is in the background.
+
+### Independent notification senders (T-401)
+
+Owner questions and task completions each have three choices: off, all agents, or coordinators only. A coordinator reply previously used the task-completion event, so the completion setting covers it. Preserve the effective sender scope of each event when reading saved switches. In particular, a coordinator-only reply preference becomes coordinator-only completions.
 
 ### Windows and Linux follow-up (T-402)
 
@@ -1270,6 +1276,8 @@ Continue to accept optional retired fields from an open coordinator chat's cache
 
 The recent publication window (seven days or fifty newer tasks) controls discovery. A reader that already opened a chat may keep reading its saved copy offline and request older pages or changes from its origin on reconnect. The origin records the existing reader's grant and checks membership and task visibility on each read. The reader pins a local tail for each retained conversation. Older pages share a bounded cache. The reader revalidates after reconnect and removes saved pages and the catalog entry after a confirmed hide, removal or revocation. A different membership starts without access to previous snapshots. Retention confers read access only. A first open requires a reachable, publishing source.
 
+T-413 starts at the latest shared message from the source and follows the end until the reader moves up. Use a saved page when a fresh read is temporarily unavailable. An upward gesture at the top requests one earlier page, including when the visible page fits. Keep the visible reply in place after prepending. A partial page may recover its cursor from its start offset and preceding part key. A stale or missing boundary offers an explicit tail refresh. An offline page read offers an explicit retry for that boundary. A confirmed beginning has offset zero. Opening or refreshing the tail never starts an earlier-page read.
+
 ## D-317 — Allow an unread batch in a broker watch response (T-406)
 
 A member may request the ordered first inbox batch in its authenticated watch. The server reads without deleting and rechecks membership before responding. The single client network loop ignores sequences already committed while the watch was pending. It applies new messages through the ordinary durable consumer. After applying a batch, the client's waiting goroutine fetches and acknowledges using its durable cursor while the network loop remains available to send outgoing work. Plain watches retain the D-314 response, and a client falls back to the ordinary exchange when an older broker supplies readiness alone.
@@ -1279,3 +1287,127 @@ A member may request the ordered first inbox batch in its authenticated watch. T
 When the oldest queued operation is ready, the sender may include up to seven following operations for that recipient. It sends a lone operation immediately. Each broker insert checks membership and quotas, commits separately, and wakes the recipient. A response acknowledges the exact stored prefix. The sender removes only that prefix from its local queue. On a lost response the sender uses the original operation identities and the recipient applies each effect once. A legacy broker accepts the single-operation protocol. The executor continues to verify the final report through its ordinary run checks.
 
 A compatible broker stamps inbox responses with its current time. A recipient calculates the age of a read request from that stamp and its broker-assigned enqueue time, then tracks elapsed time locally. A legacy response retains the previous wall-clock calculation.
+
+## D-319 — Mark the executor's open owner question (T-411)
+
+Withdrawn from draft PR 309 at the owner’s request. The original proposal was to use the existing waiting color and the caption “Waiting for a reply” on the open owner question. Show a neutral question label in history after the answer. Keep the audience explanation in coordinator-assigned chats.
+
+## D-320 — Keep the microphone icon throughout dictation (T-412)
+
+Use the existing blue accent while the composer microphone is pressed. Increase the blue fill slightly on pointer hover and restore it on pointer exit. Restore the ordinary icon styling when the recording stops and show recognition progress in the field. Reserve the microphone slot in visible native composers when dictation is unavailable or the selected chat is loading. Use the disabled button styling in those states.
+
+Use 20 px artwork for the composer microphone and upward send arrow, with a rounded stroke around 1.5 px at display size. Use a centered filled square around 9 px for task stop. Keep the existing control dimensions.
+
+## D-321 — Load earlier messages during upward scrolling (T-413)
+
+Show no history loading control on opening a chat. With earlier pages available, start a read when an upward gesture approaches the top, including when the page fits. At the top show the muted activity mark over the transcript while the request is pending. Present the returned page immediately and preserve the reader's current position across the prepend. Use the same rotating mark by itself when opening a chat, with an accessible loading label. Keep the explicit retry on an older shared page failure or after a fresh shared tail still lacks a boundary.
+
+## D-322 — Describe why a chat could not continue (T-415)
+
+Withdrawn from draft PR 309 at the owner’s request. The original proposal was to show the active-writer conflict as an occupied session. If identity verification fails without a more specific reason, say that Kotel could not verify the session. Show localized outcome and reason text in the chat and leave the original provider diagnostics in the recorded run.
+
+## D-323 — Use the Statistics tooltip surface throughout the window (T-416)
+
+Route app-authored hover hints through the existing compact Statistics tooltip. Keep its theme tokens, delay, and keyboard behavior. Native operating-system surfaces retain their own tooltip handling.
+
+## D-324 — Keep one visible copy of a confirmed owner question (T-418)
+
+A run can record the same sentence as public worker text and as a question addressed to the owner. The transcript keeps the question when an earlier public text block in the same run has the exact same text. Keep the stored entries and the question's answer path. Require a known run number and a verified owner question before merging.
+
+Show “Waiting for a reply” in the existing waiting color on the open owner question. Keep the audience explanation in coordinator-assigned chats. Answered questions use the neutral history caption.
+
+## D-325 — Set separate agent defaults on first install (T-414)
+
+A new Kotel queue gets a persistent installation default for separate Codex and Claude profiles and Cursor history under the Kotel data root. Cursor keeps shared sign-in. The default is independent of the optional setup wizard. An existing queue keeps its installation defaults. Automatic discovery can update the executable without changing a registered agent’s profile or settings. A task retains the environment and session recorded for its own conversation.
+
+## D-326 — Reveal queued message actions on hover (T-344)
+
+For an owner message eligible for Send now, keep the compact text action visible. Hover or keyboard focus reveals Copy and the existing recall cross on the same row. Devices without hover show all three actions. Right-align every owner note status with its bubble. A visible status offers Copy on hover or keyboard focus without a timestamp. A queued note that can still be recalled keeps its recall cross to the left of the caption. Use a short caption when recall remains unconfirmed. After delivery, use the ordinary timestamp and Copy row. Keep read aloud available wherever the ordinary row already supports it.
+
+## D-327 — Show when a coordinator session is working (T-401)
+
+Place the 12 px role mark at the trailing edge of the sidebar title line. Long titles truncate before the mark. Use the standard green on the mark during a confirmed running turn. Waiting, unconfirmed, disconnected and completed turns keep a gray mark. The title keeps its normal color and remains static in every state.
+
+## D-328 — Fit dropdown options on one line
+
+Use each value menu's existing minimum width and expand to fit its longest option when open. Keep the menu inside the available window and the labels on one line. Show a tooltip with the full label if it exceeds the available window width.
+
+## D-329 — Show sent attachments in the task window (T-389)
+
+Show saved attachments above their outgoing text with the same tile geometry as the composer. Image tiles open the existing image viewer. Files show their name, type and bounded text preview when available. Keep image bytes behind the authenticated picture route and attachment metadata in the task's own window transcript.
+
+The local desktop preview can read attachment metadata and pictures from the active, read-only project route while an older installed client is still running.
+
+## D-330 — Restore queued notes immediately (T-344)
+
+Move a recalled note to the open composer provisionally. Preserve the owner's draft and allow editing. Sending becomes available after the cancellation is confirmed. On a refusal or an unknown result, show the original note and roll back the provisional copy without overwriting draft edits.
+
+## D-331 — Keep archive loading in the transcript (T-413)
+
+Request one newest page on open and defer earlier pages until the reader scrolls up, even when the newest page fits. Apply D-321 for the top loading mark and anchored prepend. A finished shared chat sits idle after a successful read and still revalidates on reconnect or when work resumes.
+
+Select a clicked task or archive conversation immediately. Keep one centered Kotel activity mark fixed to the selected pane through embedded startup, the first transcript read and initial scroll positioning. Once there are messages, show the mark at the top when the reader requests an earlier page. Live message updates retain the reading position. Reserve the scrollbar gutter before displaying the first messages so that the text and composer maintain their alignment. A shared archive selection takes over the conversation area and clears when a local task takes over. A failed first transcript can be retried in place.
+
+## D-332 — Use shared control sizes and Settings card labels (T-412)
+
+Use the existing send and microphone shapes in an 18 px box shared with Attach. Keep their buttons and the stop square at their established sizes. Value dropdowns account for visible scrollbars in the open menu. Settings screens have one prominent title. Use standard setting type for card labels, keep the recognition model rows inside an outlined roster, and place any secondary action for a selector in the same row under the selector.
+
+Archive opening shows the in-chat mark immediately. A short page stays in place until an upward gesture. Offer an explicit refresh when a saved tail lacks a usable shared boundary.
+
+Match the painted top and bottom of the composer glyphs within their 18 px boxes. In General, group the version and network update controls and keep the separator before Sleep. The voice sample uses the existing speaker beside the voice selector. Notification selectors share one resting width and retain content-sized open menus.
+
+Use a tinted caption-height header with one bottom divider inside both the agent and recognition-model rosters.
+
+Use the Notifications resting width of 224 px for Settings value selectors. Open menus retain content sizing. Give the recognition roster its own card and place speech language in the microphone card.
+
+Restore the composer artwork and stroke from before the painted-height adjustment. Keep the shared 18 px SVG box for the microphone, send arrow and Attach.
+
+Shorten the send glyph at its lower endpoint in all three composers for optical balance with the microphone.
+
+Give the local version and network update rows their own card in General, with a divider between the rows and an accessible region label. Draw dividers only between computers in the network update dialog. In Notifications, give the test its own row label and a Run button.
+
+Use the same roster header for downloadable voices. The local agent roster includes all supported CLIs and shows the reported installed version. Installation starts in the terminal. Keep the login requirement beside its action, with account and removal actions also available in agent settings.
+
+## D-333 — Keep ordinary transport receipts out of the chat (T-397)
+
+Keep acceptance events in the feed data for task timing and synchronization. The transcript omits routine acknowledgments, remote acceptance waits and positive delivery receipts. Keep the queue actions, failed or unknown delivery when it requires attention, worker questions and live reasoning.
+
+An already loaded live transcript stays complete across the transition to a finished run. Reuse recently loaded local pages and their last reading position while refreshing the transcript. On wheel input at the top, start loading older pages as soon as a known boundary can be requested.
+
+## D-334 — Open local archives at the latest message (T-413, T-414)
+
+Reuse already loaded pages when reopening a local archive. Position the transcript at the latest message once the pane is visible. An upward gesture requests an earlier page and preserves the reading location. This refines D-333 for archived pages.
+
+Label the managed agent profile row Separate profile and give it a Create action. Explain its effect on future tasks and the sign-in requirement under the title.
+
+## D-335 — Put CLI installation and removal on the roster (T-387)
+
+Show compact install and remove icon buttons with accessible labels and existing terminal confirmations. Keep sign-in beside the roster status when required. The gear menu offers Settings and the applicable account action. The agent dialog keeps executable and profile controls, model selection and project trust. This refines D-332 for the agent roster.
+
+## D-336 — Show sign-in and sign-out icons on the roster (T-387)
+
+Use the shared neutral 16 px action icon style with one door outline and opposite arrows. Keep the installed version as the roster caption. The gear opens the agent settings directly.
+
+## D-337 — Include the saved Codex report in the delayed-exit notice (T-419)
+
+Extend D-173 after a Windows worker completed its turn and saved an explicit report while its process stayed alive. Include the report text in the single delayed-exit notice when the run has a bound identity, the Codex turn still passes its completion checks, and there is no pending follow-up for the worker. Route the notice through the existing durable event path. Update the receiving coordinator to read the full report length. Older receivers retain their advisory text limit.
+
+The notice leaves the task running and its locks held. Ordinary run verification still produces the final outcome and the durable verified report with its attachments and file changes. The coordinator can inform the owner of the saved text immediately and report the final outcome without repeating it. D-021 and D-147 continue to govern process exit and release.
+
+## D-338 — Use stable public versions and retain the signed build sequence (T-421)
+
+Kotel 1.0.20 uses tag `v1.0.20` and independent build 249. The sequence remains the signed update floor and Sparkle bundle version. The public name and version also apply to the local review app, which keeps its existing separate bundle identifier. Installed build 227 needs one compatibility update to build 248 with a legacy tag and manifest. That bridge can install the stable release through the same signed channel. Stage both legs as private drafts before authorized publication.
+
+## D-339 — Grok Build name and project-scoped Antigravity MCP (T-420)
+
+Grok Build uses the existing `cursor` provider ID, stored sessions and compatible CLI invocation. Keep the existing project MCP location and worker guard. The native `grok` command has a separate version banner and documented headless interface. Fresh installation, version and sign-in probes, streamed output, resume and worker permissions need separate acceptance on the unified CLI before changing discovery or launch.
+
+Google Antigravity is an external coordinator. The Project page adds the local `kotel` stdio entry to `.agents/mcp_config.json` only on request. It reads back the saved file and leaves global settings and other servers alone. The saved entry is visible separately from active coordinator MCP clients. The worker roster stays unchanged.
+
+An installed MCP registration keeps its installed caption and Remove action when the agent still needs folder trust. Show the trust status and action in the agent's settings. Keep project MCP setup in the roster and remove the expandable manual commands.
+
+The Project page uses the agent roster styling for MCP and keeps manual instructions collapsed. The Grok Build setup command is identified by `cursor-agent`. Removal cleans up the installer-owned companion command without selecting an unrelated `agent` from PATH. Codex standalone removal uses its installed launcher and package directory while preserving the rest of the profile.
+
+The MCP section uses the same bordered roster, caption and row layout as Available agents. Installed and uninstalled entries use the shared muted caption color. The Install action adds the MCP entry to the project configuration. Use the Antigravity provider mark in the roster and in task messages from its coordinator. The agent setup project-trust warning uses the standard error notice icon centered beside both lines of text.
+
+The MCP roster offers Remove for the current project’s installed or outdated registration. Confirm the agent and project before removal, verify the entry is gone, and preserve unrelated settings and ambiguous or foreign entries. On macOS, when a separate copy recorded its executable for the standard data directory, use the regular Applications bundle for the MCP executable when available. This keeps the installed and legacy alias paths recognized without rewriting provider settings.

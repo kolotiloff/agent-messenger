@@ -1,7 +1,7 @@
 package adapters
 
 // ProviderTitle is the name shown to people for an agent ID: "Claude Code",
-// "Codex", "Cursor". An unknown ID is returned as it is.
+// "Codex", "Grok Build". An unknown ID is returned as it is.
 func ProviderTitle(provider string) string {
 	switch provider {
 	case "claude":
@@ -9,7 +9,7 @@ func ProviderTitle(provider string) string {
 	case "codex":
 		return "Codex"
 	case "cursor":
-		return "Cursor"
+		return "Grok Build"
 	}
 	return provider
 }

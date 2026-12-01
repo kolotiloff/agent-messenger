@@ -66,12 +66,11 @@ const shots = process.env.SCREENSHOT_DIR;
         await route.fulfill({body: await fs.readFile(path.join(assets, filename)), contentType:
           filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
       });
-      // Record every empty pane, loading pane and empty task list ever drawn.
+      // Selecting another computer can load a chat, but never flashes an empty state.
       await page.addInitScript(() => {
         window.flashes = [];
         new MutationObserver(() => {
           if (document.querySelector('#thread .am-pane-empty')) window.flashes.push('empty pane');
-          if (document.querySelector('#thread .am-pane-loading') && window.watching) window.flashes.push('loading pane');
           const list = document.querySelector('#task-list');
           if (window.watching && list && !list.querySelector('.am-task')) window.flashes.push('empty list');
         }).observe(document, {childList: true, subtree: true});

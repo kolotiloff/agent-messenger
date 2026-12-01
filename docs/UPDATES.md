@@ -9,7 +9,7 @@ Updates on Mac, Windows and Linux, and updates of another computer of the networ
 3. Record each installed computer and VPS, OS, installation type, running client and update result. Include disconnected computers and separately installed windows. Verify project history, settings, MCP, network identity and reconnection on each. Queued, offline, downloaded-only or unknown results stay pending. Keep the old GitHub name until every installation runs the bridge and the owner gives the rename command.
 4. At cutover, free the reserved name, rename the original repository and verify its numeric ID, history, CI, links, installer and signed update from the bridge. On failure pause deployment. A signed correction uses a higher build number. Preserve the original install roots, signing identity, service, MCP entries and user data during recovery.
 
-If a native acceptance job needs a harness correction, keep the existing draft. Dispatch Release preview from main with the same version and its signed 40-character source revision in `resume_revision`. This skips rebuilding and signing. Each runner checks the draft target, ancestry and signed manifest revision before exercising the previous installation. All five must succeed to publish those assets.
+If a native acceptance job needs a harness correction, keep the existing draft. Dispatch Release Kotel from main with the same version and build number and its signed 40-character source revision in `resume_revision`. This skips rebuilding and signing. Each runner checks the draft target, ancestry and signed manifest revision before exercising the previous installation. All five must succeed to publish those assets.
 
 ## What gets updated
 
@@ -65,11 +65,15 @@ On Windows, the update and the installer's handoff to the installed program star
 
 ## Releasing from GitHub Actions
 
-The **Release preview** workflow (`.github/workflows/release.yml`) builds, signs and publishes a preview from `main`. Run it under **Actions → Release preview → Run workflow** with the version (for example, `0.0.0-preview.86`) and release notes.
+The **Release Kotel** workflow ([release.yml](../.github/workflows/release.yml)) builds and signs from `main`. Enter the public version, increasing build number and release notes. Set `hold_draft` to keep the signed packages private after the native install checks.
 
-From 1.0, the public name comes from the semantic version before the signed build suffix. For example, `1.0.0-preview.103` displays as 1.0 and sorts as build 103. Earlier builds keep their original names.
+The first stable release is **Kotel 1.0.20**, tag `v1.0.20`, build 249. The client, signed manifest and Mac bundle carry the sequence separately from the version. Sparkle and the installer use the signed sequence to prevent downgrades. Subsequent stable tags are ordered numerically by their version. A signed build must advance the sequence on every supported target.
 
-People see the short version: the release title, the Mac app («О программе», `CFBundleShortVersionString`), the Mac update dialog and the window say «0.58» for `0.0.0-preview.58` (owner, 2026-11-09, D-105). The tag, the manifests and the program's own `version` keep the full form, because every installed program checks it before it accepts an update; changing it would need a release that accepts both forms first, and all computers updated to it.
+### Updating from 1.0.19-preview.227
+
+The installed 227 updater skips stable tags and rejects a stable manifest even when its signature is valid. Prepare `v1.0.19-preview.248` (build 248) from the same source first, with `hold_draft` enabled. Its legacy tag and manifest let 227 install it. Build 248 understands stable releases. Then prepare `v1.0.20` (build 249), also held as a draft. The native release jobs test 227 → 248 and 248 → 249 separately on all five targets, using the exact predecessor's updater and the signed candidate assets.
+
+When publication is approved, publish the compatibility build first as a GitHub prerelease and leave it available for machines still on 227. It does not replace the latest installer. Then publish the verified `v1.0.20` draft. Machines installed directly from the 1.0.20 installer can skip the compatibility step. Subsequent stable releases use the usual latest public release as their predecessor.
 
 1. **Checks.** It refuses any ref other than `main`, a malformed version, an existing tag and empty notes. Then it runs `scripts/check.sh`.
 2. **Build.** It builds the app with `build-mac-app.sh` and runs the desktop lifecycle check.
@@ -78,7 +82,7 @@ People see the short version: the release title, the Mac app («О програ�
    - The key is written to a `0600` temporary file and removed after signing.
    - Each signature (archive and manifest) is verified against `SUPublicEDKey` from the built app by `scripts/verify-update-signature` before anything is kept.
 4. **Windows and Linux.** It signs the four update archives built on the Linux job (`scripts/sign-other-updates.py`, same key file, each signature checked).
-5. **Publishing.** It uploads the Mac assets, the downloads and the signed Windows and Linux updates to a draft release, then publishes it.
+5. **Publishing.** It uploads the full set to a draft. The publication job requires five successful native checks and an explicit dispatch without `hold_draft`.
 
 The secret holds the Sparkle EdDSA key exported once from the developer's Keychain:
 
@@ -92,13 +96,15 @@ Paste the contents of `key.txt` into Settings → Secrets and variables → Acti
 
 ```sh
 SPARKLE_DIR=/absolute/path/to/sparkle \
-  bash scripts/build-mac-app.sh /absolute/path/to/output 0.0.0-preview.NUMBER FULL_SOURCE_SHA
+  bash scripts/build-mac-app.sh /absolute/path/to/output 1.0.20 FULL_SOURCE_SHA 249
 python3 scripts/publish-local-update.py /absolute/path/to/output \
   --sparkle /absolute/path/to/sparkle --notes /absolute/path/to/notes.txt \
   --directory /absolute/path/to/staging-channel
 ```
 
 The script uses a separate Keychain account `agent-messenger-preview`, checks that the ZIP matches the bundle and creates `release-assets` next to the build. Only the three files from this folder are uploaded to the GitHub Release. Upload all files to a draft first, then publish. Do not upload the Keychain, source profiles, test databases, session logs or the internal `current.json`. Local publishing to the main channel remains a development method and a way to make the first transition from the old updater.
+
+The local review build uses `KOTEL_LOCAL_DESKTOP_PREVIEW=1` and a separate bundle identifier, so it can run beside the installed Kotel. It displays the same public name and version. Review bundles cannot be staged as signed updates.
 
 Sparkle is downloaded from the official release with a pinned checksum; its license is included. Python is needed only by the developer for publishing, not by the app. Ad-hoc signing of the Mac app does not replace Developer ID and notarization for distribution to other people's Macs.
 

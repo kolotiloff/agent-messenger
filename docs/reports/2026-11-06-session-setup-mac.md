@@ -16,7 +16,7 @@ Verified: atomic writes, eight simultaneous identical requests, refusal when an 
 
 The full local suite with race checking, formatting and vet passed on Mac. Checking a real CLI, sending a model message, persistent Codex/Cursor and updating a running background client are not part of this acceptance.
 
-For this commit, all four GitHub Actions jobs also passed: Mac/Linux on Go 1.22.2 and stable. They checked race, vet, compilation of targets and test binaries; Mac stable additionally built and checked the preview packages and the shell lifecycle without a GUI. This does not confirm running the product on Windows. [CI result](https://github.com/kolotiloff/agent-messenger/actions/runs/42192877048).
+For this commit, all four GitHub Actions jobs also passed: Mac/Linux on Go 1.22.2 and stable. They checked race, vet, compilation of targets and test binaries; Mac stable additionally built and checked the preview packages and the shell lifecycle without a GUI. This does not confirm running the product on Windows. [CI result](https://github.com/kolotiloff/kotel/actions/runs/42192877048).
 
 ## Installed app
 

@@ -23,7 +23,7 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Published 1.0.14 fixes
 
-[Build 117](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.14-preview.117) passed all five native update checks and public channel verification.
+[Build 117](https://github.com/kolotiloff/kotel/releases/tag/v1.0.14-preview.117) passed all five native update checks and public channel verification.
 
 - In direct chats, answer the owner's current question in their language. Show one verified reply and let the owner expand the preceding progress text. Keep pending and failed output available.
 - Keep the remote download button in place on hover. Give Archive the same default width as Projects and preserve individually saved widths.
@@ -40,7 +40,7 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 Updated 2026-11-25. The details of each release are in [HANDOFF.md](HANDOFF.md) and [TASKS.md).
 
-The program is a technical preview used on Mac, Windows and Linux. [Messenger 1.0.3, build 106](https://github.com/kolotiloff/agent-messenger/releases/tag/v1.0.3-preview.106) is the version covered by this overview. The desktop displays the short version, while the tag and signed manifest retain the numbered build suffix. See [the latest published release](https://github.com/kolotiloff/agent-messenger/releases/latest).
+The program is a technical preview used on Mac, Windows and Linux. [Messenger 1.0.3, build 106](https://github.com/kolotiloff/kotel/releases/tag/v1.0.3-preview.106) is the version covered by this overview. The desktop displays the short version, while the tag and signed manifest retain the numbered build suffix. See [the latest published release](https://github.com/kolotiloff/kotel/releases/latest).
 
 Done since the plan below was written:
 
