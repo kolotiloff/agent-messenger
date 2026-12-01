@@ -1414,4 +1414,4 @@ The MCP roster offers Remove for the current project’s installed or outdated r
 
 ## D-340 — Select a project inside Project settings (T-422)
 
-Name the settings section Projects. Place the shared settings dropdown in the first row of the card, with the label Project to configure. Show the current project on open and use the project's display title in the menu. Changing the dropdown updates the folder, worker instructions, and MCP roster in the open settings window. Writes, installation and removal use the settings selection's project key. Keep project settings selection independent of the task filter and the open conversation.
+Name the settings section Projects. Place the shared settings dropdown in the first row of the card, with the label Current project. Show the current project on open and use the project's display title in the menu. Changing the dropdown updates the folder, worker instructions, and MCP roster in the open settings window. Writes, installation and removal use the settings selection's project key. Keep project settings selection independent of the task filter and the open conversation.

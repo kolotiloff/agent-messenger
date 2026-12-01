@@ -1434,7 +1434,7 @@ if (require.main === module) (async()=>{
         }
         if(section==='project'){
           assert.equal(await settingsNav.locator('[data-tab=project]').textContent(),'Проекты');
-          const selector=screen.getByRole('button',{name:'Проект для настройки',exact:true});
+          const selector=screen.getByRole('button',{name:'Текущий проект',exact:true});
           const heading=screen.getByRole('heading',{name:'Проекты',exact:true});
           const name=screen.locator('#project-page-name');
           const [pickerBox,headingBox,nameBox]=await Promise.all([selector.boundingBox(),heading.boundingBox(),name.boundingBox()]);

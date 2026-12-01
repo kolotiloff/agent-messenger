@@ -363,7 +363,7 @@
   'Проекта пока нет. Создайте его в списке проектов слева.':'No project yet. Create one in the project list on the left.',
   'Название':'Name',
   'Папка проекта':'Project folder',
-  'Проект для настройки':'Project to configure',
+  'Текущий проект':'Current project',
   'Загружаем настройки проекта…':'Loading project settings…',
   'Не удалось открыть настройки проекта.':'Could not open project settings.',
   'Выбрать':'Choose',
