@@ -24,11 +24,11 @@
     if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]')){
       hideTooltip();return;
     }
-    const title=tooltipAnchor.getAttribute('title');
+    const title=tooltipAnchor.dataset.tooltip??tooltipAnchor.getAttribute('title');
     if(title==='')return;
     tooltipTitle=title;
     if(!title){hideTooltip();return;}
-    tooltipAnchor.setAttribute('title','');
+    if(!tooltipAnchor.hasAttribute('data-tooltip'))tooltipAnchor.setAttribute('title','');
     if(tooltip.matches(':popover-open'))showTooltip();
   });
   function hideTooltip(){
@@ -55,13 +55,13 @@
     tooltip.style.top=Math.max(gap,Math.min(top,innerHeight-tip.height-gap))+'px';
   }
   function queueTooltip(target,immediate){
-    const anchor=target.closest('[title]');
+    const anchor=target.closest('[data-tooltip],[title]');
     if(anchor===tooltipAnchor){
       if(immediate&&anchor){clearTimeout(tooltipTimer);showTooltip();}
       return;
     }
     hideTooltip();
-    const title=anchor?.getAttribute('title');
+    const title=anchor?.dataset.tooltip??anchor?.getAttribute('title');
     if(!title||anchor.matches('iframe,[aria-haspopup][aria-expanded="true"]'))return;
     tooltipAnchor=anchor;
     tooltipTitle=title;
@@ -70,8 +70,8 @@
       anchor.setAttribute('aria-label',tooltipTitle);
     }
     // An empty title suppresses the system tooltip, including inherited titles.
-    anchor.setAttribute('title','');
-    tooltipObserver.observe(anchor,{attributes:true,attributeFilter:['title','hidden','aria-expanded']});
+    if(!anchor.hasAttribute('data-tooltip'))anchor.setAttribute('title','');
+    tooltipObserver.observe(anchor,{attributes:true,attributeFilter:['data-tooltip','title','hidden','aria-expanded']});
     for(let parent=anchor.parentElement;parent;parent=parent.parentElement){
       tooltipObserver.observe(parent,{childList:true});
     }
@@ -2493,7 +2493,8 @@
   function appendSidebarRows(rows,items){
     for(const {t,peer,name} of items){
       const row=el('button',undefined,'am-sidebar-task');row.type='button';
-      row.title=t.title;
+      // Keep the rendered row stable while the tooltip is visible during polling.
+      row.dataset.tooltip=t.title;
       const selection=peer?{peer:peer.peer,id:t.id}:null;
       row.dataset.sidebarFocus=JSON.stringify([name,peer?.peer||'',t.id]);
       row.dataset.motionTask=row.dataset.sidebarFocus;
@@ -3094,7 +3095,7 @@
   }
   function appendArchiveTask(row,t,name,computer,status,peer){
     row.dataset.motionTask=JSON.stringify([name,peer?.peer||'',t.id]);
-    row.title=t.title;
+    row.dataset.tooltip=t.title;
     appendTaskWhen(row,t,true);
     row.setAttribute('aria-description',tr('Компьютер')+': '+computer);
     const title=el('span',undefined,'am-task-title am-sidebar-task-title');

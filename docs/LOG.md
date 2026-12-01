@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-416 — Keep task tooltips visible during background refresh
+
+The tooltip used to clear the native title attribute while hovered. The next sidebar refresh compared that row against an unchanged task with its title still present and replaced the hovered row. Sidebar and archive rows now supply the full title as a stable data attribute. The browser regression crosses both task lines and checks that a refresh preserves the hovered row.
+
 ## 2026-12-01 — T-372 T-423 — Distinguish opening actions and list all Antigravity choices
 
 Codex put the three opening actions below the task operations and a divider. Open alongside creates a column and Open in a window provides the separate chat window. The Antigravity settings picker includes 20 options from CLI 1.5.21 and labels its enablement limit. The roster no longer repeats the switch instruction.

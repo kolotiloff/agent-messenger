@@ -200,6 +200,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.waitForResponse(response=>new URL(response.url()).pathname==='/api/window');
     assert.equal(await mainTitle.textContent(),'Новая задача');
     const initialRow=page.locator('#machines .am-sidebar-task').filter({hasText:initialTitle});
+    const taskTooltip=page.locator('.am-button-tooltip:popover-open');
+    await initialRow.locator('.am-sidebar-task-title').hover();
+    await taskTooltip.getByText(initialTitle,{exact:true}).waitFor();
+    const hoveredRow=await initialRow.elementHandle();
+    await page.waitForResponse(response=>new URL(response.url()).pathname==='/api/window');
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await hoveredRow.evaluate(row=>row.isConnected),true,
+      'Polling must preserve the hovered task row when its data is unchanged');
+    await initialRow.locator('.am-sidebar-task-meta').hover();
+    assert.equal(await taskTooltip.textContent(),initialTitle);
+    await page.mouse.move(1,899);
+    await taskTooltip.waitFor({state:'hidden'});
     const openActions=page.getByRole('menuitem',{name:/^Открыть (во вкладке|рядом|в окне)$/});
     const noOpenActions=async title=>{
       await page.locator('#machines .am-sidebar-task').filter({hasText:title}).click({button:'right'});

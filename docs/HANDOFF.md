@@ -12,7 +12,7 @@ T-372 shows the first outgoing message immediately on submission and keeps the c
 
 T-387 separates a found CLI from background registration in the Agents roster and refreshes discovery on window focus. The Antigravity account action uses the CLI's terminal sign-in and checks account state through its model listing without sending a prompt. The 1.0.20 background client refuses Antigravity registration. Use the local 1.0.21 app with the normal background upgrade path for worker acceptance. T-423 shows the 20 choices reported by Antigravity CLI 1.5.21, including optional effort levels. The picker labels 12 as the enabled-model limit. Model search covers catalog entries and existing selections. The Agents roster shows the installed version without repeating the switch instruction. Turn off a previously saved custom ID and save to remove it. Installed acceptance of the updated sequence is pending.
 
-T-416 gives each sidebar and archive task one tooltip containing its full title. T-422 opens Projects first from the program settings menu. The local review also includes the closed composer folder from PR #327.
+T-416 gives each sidebar and archive task one tooltip containing its full title. Hover keeps an unchanged task row and its tooltip in place across background refreshes. T-422 opens Projects first from the program settings menu. The local review also includes the closed composer folder from PR #327.
 
 T-417 uses the sidebar’s closed-project folder icon below the reply field. Chromium and WebKit verified the glyph with the sidebar project collapsed and expanded in both themes. The change is queued for the next release.
 
