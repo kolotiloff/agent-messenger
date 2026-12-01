@@ -1,9 +1,10 @@
 'use strict';
 (() => {
   const root = document.getElementById('am-concept');
-  const paneLocation=location.pathname==='/task-pane'&&window.parent!==window?new URLSearchParams(location.search):null;
-  const paneHost=paneLocation?window.parent:null;
-  if(paneHost)root.classList.add('am-embedded-chat');
+  const paneLocation=location.pathname==='/task-pane'?new URLSearchParams(location.search):null;
+  const paneHost=paneLocation&&window.parent!==window?window.parent:null;
+  const detachedChat=!!paneLocation&&!paneHost;
+  if(paneLocation)root.classList.add('am-embedded-chat');
   // Post native actions from the main document. Native origins and frame guards stay in force.
   const nativeHandlers=(paneHost||window).webkit?.messageHandlers;
   const hasDesktopSpeech=!!(paneHost||window).createDesktopSpeech;
@@ -374,7 +375,7 @@
   }
   let token=location.hash.slice(1)||root.dataset.previewToken||'';
   try{if(token)sessionStorage.setItem('messenger-ui-token',token);else token=sessionStorage.getItem('messenger-ui-token')||'';}catch(_){}
-  if(location.hash)history.replaceState(null,'',location.pathname);
+  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
   const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','messenger-notice-dismissal','kotel-conversation-audio']);
   function remember(key,value){
     try{localStorage.setItem(key,value);}catch(_){}
@@ -659,7 +660,7 @@
   function sharedDisplayTask(t){
     return sharedWorkerRunning(t)?{...t,pending_launch:false,worker_observed:true}:t;
   }
-  const taskPanes=new Map(),filePanes=new Map();
+  const taskPanes=new Map(),filePanes=new Map(),taskWindows=new Map();
   const workspacePane=id=>taskPanes.get(id)||filePanes.get(id);
   const workspacePanes=()=>[...taskPanes.values(),...filePanes.values()];
   const savePaneTree=()=>remember('kotel-pane-layout',JSON.stringify(trimPaneTree(paneTree,new Set(taskPanes.keys()))));
@@ -939,6 +940,7 @@
     savePanes();
   }
   function switchActivePane(task,name){
+    if(focusTaskWindow(task.id))return;
     const pane=taskPanes.get(task.id);
     if(pane&&!pane.cell.hidden){activatePane(pane);return;}
     replacePaneTask(paneActive,task,name);
@@ -1144,6 +1146,7 @@
     return pane;
   }
   function startPaneDrag(event,task,name,fromTab=false){
+    if(taskWindow(task.id)){event.preventDefault();return;}
     paneDragging={task,project:name,fromTab};
     $('task-layout').classList.add('am-pane-dragging');
     event.dataTransfer.effectAllowed='move';
@@ -1253,6 +1256,39 @@
       openTaskPane(task,name,'alongside',false,splitWorkspace(id,edge,task.id),id);
     });
   }
+  function taskWindow(id){
+    const opened=taskWindows.get(id);
+    if(opened?.closed){taskWindows.delete(id);return null;}
+    return opened;
+  }
+  function focusTaskWindow(id){
+    const opened=taskWindow(id);
+    if(!opened)return false;
+    if(opened===true)nativeHandlers.taskWindow.postMessage({action:'focus',id});
+    else opened.focus();
+    return true;
+  }
+  function taskIsOpen(id){
+    const pane=taskPanes.get(id);
+    return !!taskWindow(id)||(pane&&pane.placement!=='parked')||(!paneBoard&&!draftOpen&&!selectedShared&&selectedTask===id);
+  }
+  function openTaskWindow(task,name){
+    if(taskIsOpen(task.id))return;
+    const {id,title}=task;
+    if(nativeHandlers?.taskWindow){
+      taskWindows.set(id,true);
+      nativeHandlers.taskWindow.postMessage({action:'open',id,project:name,title});
+      return;
+    }
+    const query=new URLSearchParams({task:id,project:name});
+    const opened=window.open('/task-pane?'+query+(token?'#'+token:''),'_blank','popup,resizable,width=860,height=720');
+    if(opened)taskWindows.set(id,opened);
+    else showError(Error(tr('Не удалось открыть отдельное окно')));
+  }
+  window.messengerTaskWindowClosed=(id,failed)=>{
+    taskWindows.delete(id);
+    if(failed)showError(Error(tr('Не удалось открыть отдельное окно')));
+  };
   function taskMenu(event,t,p,name,inArchive=false){
     event.preventDefault();
     // Unchanged rows keep their listeners across refreshes. The underlying
@@ -1270,11 +1306,9 @@
     }
     const target=taskEditTarget(t,p,name);
     const entries=[];
-    const pane=taskPanes.get(t.id);
-    const taskOpen=(pane&&pane.placement!=='parked')||(!paneBoard&&!draftOpen&&selectedTask===t.id);
-    if(taskSidebarPreview&&!p&&!taskOpen){
-      entries.push({text:tr('Открыть во вкладке'),pick:()=>openTaskPane(t,name)},
-        {text:tr('Открыть рядом'),pick:()=>openTaskPane(t,name,'alongside')});
+    if(taskSidebarPreview&&!p&&!taskIsOpen(t.id)){
+      entries.push({text:tr('Открыть во вкладке'),pick:()=>{if(!taskIsOpen(t.id))openTaskPane(t,name);}},
+        {text:tr('Открыть рядом'),pick:()=>openTaskWindow(t,name)});
     }
     if(target||(!p&&!t.remote?.from)){
       entries.push({text:tr('Переименовать задачу'),pick:()=>renameTask(t,target)});
@@ -2493,6 +2527,7 @@
       }else row.append(title);
       row.append(meta);
       row.addEventListener('click',()=>{
+        if(!peer&&focusTaskWindow(t.id))return;
         if(tab!=='tasks')show('tasks');
         if(paneBoard&&!selection)switchActivePane(t,name);
         else selectProject(name,selection?'':t.id,'',selection,t.title);
@@ -3134,6 +3169,7 @@
         row.append(agent,el('span',t.title,'am-task-title'),status);
       }
       row.addEventListener('click',()=>{
+        if(focusTaskWindow(t.id))return;
         if(paneBoard){switchActivePane(t,name);return;}
         if(name!==project){selectProject(name,t.id,'',null,t.title);return;}
         saveFeedPosition();
@@ -4169,7 +4205,7 @@
       feedShown='';feedSignature='';feedNeedsPosition=false;
       const title=selected?.title||(openingChat?.project===project&&openingChat.task===selectedTask&&openingChat.shared===selectedShared?openingChat.title:'');
       if(title){
-        if(selectedTask&&taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(selected||{id:selectedTask,title},!!selected);
+        if(selectedTask&&taskSidebarPreview&&!paneLocation&&!paneBoard)showPrimaryTaskTab(selected||{id:selectedTask,title},!!selected);
         else if(head.textContent!==title)head.replaceChildren(conversationTitle(title));
       }else if(!paneBoard&&head.firstChild)head.replaceChildren();
       if(failed){
@@ -6374,7 +6410,11 @@
       if(progress)host.append(progress);
       if(taskSidebarPreview&&quiet)host.append(quiet);
     }
-    if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,true);
+    if(detachedChat&&t.title&&document.title!==t.title){
+      document.title=t.title;
+      nativeHandlers?.taskWindow?.postMessage({action:'title',title:t.title});
+    }
+    if(taskSidebarPreview&&!paneLocation&&!paneBoard)showPrimaryTaskTab(t,true);
     else if(!head.firstElementChild?.isEqualNode(header))head.replaceChildren(header);
     const date=feed.history_before?null:conversationDate(t,feed);
     if(date)out.unshift(date);
@@ -7313,6 +7353,7 @@
   // The background client can be older than this window after an update.
   // The desktop window offers to restart it; a browser window shows how.
   async function loadClientInfo(){
+    if(detachedChat)return;
     clientInfoAt=Date.now();
     try{
       const info=await api('/api/client-info');clientInfo=info;
@@ -7557,7 +7598,7 @@
         offlineReason=error.name==='TimeoutError'||error.name==='TypeError'
           ?tr('Окно потеряло связь с программой Kotel. Закройте окно и откройте снова.')
           :error.message;
-        if(paneHost){
+        if(paneLocation){
           if(!feedShown)showChatOpenFailure(refresh);
           else renderThread();
         }else{
@@ -7574,7 +7615,7 @@
       // goes, so an update starts without the old window showing.
       if(booting){if(!paneHost)await loadClientInfo();booting=false;renderBoot();}
       if(requestScope!==taskWindowQuery())return;
-      if(!paneHost&&!v.projects.some(p=>p.name===project))setProject(v.project||'');
+      if(!paneLocation&&!v.projects.some(p=>p.name===project))setProject(v.project||'');
       if(v.history_unchanged){
         const live=new Set(v.tasks.map(t=>t.id));
         v.tasks.push(...(view?.tasks||[]).filter(t=>finishedStates.includes(t.state)&&!t.keep_open&&!live.has(t.id)));
@@ -7595,16 +7636,16 @@
         const selectedInList=v.tasks.some(t=>t.id===selectedTask);
         // The start response and the sidebar snapshot can arrive in either order.
         if(submittedTask===selectedTask&&selectedInList)submittedTask='';
-        if(!paneHost&&!v.history_paged&&selectedTask&&selectedTask!==submittedTask&&!selectedInList){selectedTask='';feed=null;feedSignature='';}
+        if(!paneLocation&&!v.history_paged&&selectedTask&&selectedTask!==submittedTask&&!selectedInList){selectedTask='';feed=null;feedSignature='';}
         if(selectedShared&&!sharedSelection())selectedShared=null;
         // Choose the top task before drawing, so a project switch goes from
         // loading straight to the conversation without an empty pane between.
         if(!selectedTask&&!selectedShared&&tab==='tasks'&&v.project)openTopTask(true);
-        if(paneHost)renderThread();
+        if(paneLocation)renderThread();
         else{render();if(taskSidebarPreview)loadSidebarProjects();}
       }
-      else if(cameOnline){if(paneHost)renderThread();else renderMachines();}
-      if(!paneHost){updateOpenAgentLimits();applyTopTaskScope();if(cameOnline){taskEditRetryAt=0;readTaskEditNotices();}}
+      else if(cameOnline){if(paneLocation)renderThread();else renderMachines();}
+      if(!paneLocation){updateOpenAgentLimits();applyTopTaskScope();if(cameOnline){taskEditRetryAt=0;readTaskEditNotices();}}
       // Nothing chosen yet (the first start, or the chosen task went away):
       // show the top task instead of an empty conversation.
       if(!selectedTask&&!selectedShared&&tab==='tasks'&&view?.project)openTopTask(true);
@@ -7613,7 +7654,7 @@
         const reading=feedInFlight?.request===feedRequest&&feedInFlight.project===project&&feedInFlight.id===selectedTask;
         if(!reading&&(feed?.provisional||current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
       }
-      if(!paneHost&&!setupLoaded)loadWindowSetup();
+      if(!paneLocation&&!setupLoaded)loadWindowSetup();
       startWindowWatch();
       renderWindowNotice();
     }catch(error){
@@ -7898,6 +7939,7 @@
       row.append(when,titleCell,duration,tokens);
       if(!task.usage_missing&&typeof task.input_tokens==='number')tokens.title=usageLong(task);
       row.addEventListener('click',()=>{
+        if(focusTaskWindow(task.id))return;
         if(paneBoard){
           show('tasks');
           switchActivePane({...task,title:task.title||tr('Без названия')},task.project||project);
@@ -8699,7 +8741,7 @@
   // the sidebar above its first item, less the controls in them.
   function macTitlebar(){
     const bridge=window.webkit?.messageHandlers?.titlebar;
-    if(!window.amMacTitlebar||!bridge)return;
+    if(detachedChat||!window.amMacTitlebar||!bridge)return;
     document.body.classList.add('am-mac-titlebar');
     const sidebar=root.querySelector('.am-sidebar');
     const toolbar=root.querySelector('.am-task-toolbar');
@@ -10259,7 +10301,7 @@
     }
     if(!paneHost||!nativeAudio)send('state');
     function observe(snapshot){
-      if(paneHost||!nativeAudio)return;
+      if(paneLocation||!nativeAudio)return;
       const first=!observed.has(snapshot.project);
       if(first)observed.set(snapshot.project,new Set());
       const seen=observed.get(snapshot.project);
@@ -10437,7 +10479,7 @@
   chatSizeObserver.observe(chatFooter);
   chatSizeObserver.observe($('thread'));
   new ResizeObserver(updateNoticeTooltips).observe($('notices'));
-  if(taskSidebarPreview&&!paneHost){
+  if(taskSidebarPreview&&!paneLocation){
     try{
       for(const saved of JSON.parse(recall('kotel-task-panes')||'[]')){
         if(saved?.id&&saved.project&&saved.title)openTaskPane(saved,saved.project,saved.placement==='tab'?'tab':'alongside',true);
@@ -10759,7 +10801,7 @@
       if(state?.pending||resume==='settings')showWindowSetup(0,resume==='settings');
     }).catch(()=>{});
   }
-  if(paneHost){
+  if(paneLocation){
     renderThread();
     window.messengerPositionNewFeed=()=>{
       if(sharedChat?.followEnd&&sharedChatCurrent(sharedChat))positionSharedEnd(sharedChat);
@@ -10776,7 +10818,8 @@
     };
     window.messengerPaneServerChanged=()=>{if(embeddedChatVisible&&selectedTaskRow())answerControls();};
     window.messengerPaneAppearance=(theme,font)=>{
-      applyTheme(theme);chatFont.value=font;applyChatFont();
+      if(theme!=null)applyTheme(theme);
+      if(font!=null){chatFont.value=font;applyChatFont();}
     };
     window.messengerPaneVisible=visible=>{
       if(embeddedChatVisible===visible)return;
@@ -10788,6 +10831,7 @@
         composerDictation?.cancel();
       }
     };
+    if(detachedChat)window.messengerPaneVisible(true);
     // Keep explicit selection even when the task is outside the current history page.
     setInterval(()=>{if(embeddedChatVisible){updateTimers();if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();}},2000);
     setInterval(pollActiveFeed,500);
@@ -10795,6 +10839,8 @@
       if(['voice-mode','voice-language','voice-silence'].includes(event.key)&&event.newValue!=null){
         $(event.key).value=event.newValue;syncSelects();
       }
+      if(detachedChat&&event.key==='messenger-theme')window.messengerPaneAppearance(event.newValue||'system');
+      if(detachedChat&&event.key==='messenger-chat-font')window.messengerPaneAppearance(undefined,event.newValue||'inter');
     });
     return;
   }

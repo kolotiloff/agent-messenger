@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-372 — Open a single task in a separate window
+
+Codex changed Open alongside to open one chat in a separate window and preserve the main window’s tabs. The menu omits both opening actions for open chats and restores them after closing a separate window. Chromium, WebKit, and an AppKit window connected to a fictional local client verified the three-task scenario.
+
 ## 2026-12-01 — T-372 — Show the new chat at submission
 
 Codex kept the composer on screen and displayed the outgoing message before the start reply. A refusal removes the pending bubble and displays the original draft and attachments. A later Codex spot check recorded two queued notes on one follow-up run from the installed 1.0.20 client with no explicit send-now delivery. The notes had been pending for almost nine and three seconds. The window now reads the conversation immediately after a reply is acknowledged. The queue fixture holds the background watch open while the first three submissions complete.

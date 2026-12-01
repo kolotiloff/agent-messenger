@@ -54,7 +54,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         ? every(() => { if(!window.pauseFixturePolling)callback(...args); },200)
         : every(callback,delay,...args);
     },macTitlebar);
-    await page.route('https://messenger-preview.test/**', async route => {
+    await page.context().route('https://messenger-preview.test/**', async route => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.pathname.startsWith('/api/')) {
@@ -200,8 +200,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.waitForResponse(response=>new URL(response.url()).pathname==='/api/window');
     assert.equal(await mainTitle.textContent(),'Новая задача');
     const initialRow=page.locator('#machines .am-sidebar-task').filter({hasText:initialTitle});
+    const openActions=page.getByRole('menuitem',{name:/Открыть во вкладке|Открыть рядом/});
+    const noOpenActions=async title=>{
+      await page.locator('#machines .am-sidebar-task').filter({hasText:title}).click({button:'right'});
+      await page.getByRole('menuitem',{name:'Переименовать задачу',exact:true}).waitFor();
+      assert.equal(await openActions.count(),0);
+      await page.keyboard.press('Escape');
+    };
     await initialRow.click();
     await initialTab.waitFor();
+    await noOpenActions(initialTitle);
     await initialTab.press('Delete');
     await newTask.waitFor();
     await initialRow.click();
@@ -1264,11 +1272,31 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await openStatistic('Звуки меню');
     await page.getByText('Ответ по задаче game-3',{exact:true}).waitFor();
     assert.equal(await board.count(),0);
+    await open(second);
+    await tab(second).waitFor();
+    await noOpenActions(second);
+    const beforeOpening=await board.locator('.am-pane-cell:visible').count();
+    const beforeTabs=await tabs.allTextContents();
+    const popupOpening=page.waitForEvent('popup');
     await open(first,'Открыть рядом');
-    await panel(first).waitFor();
-    assert((await cell(first).boundingBox()).x>(await cell('Звуки меню').boundingBox()).x,
-      'the task menu opens a new column to the right of the focused task');
-    await tab(first).press('Delete');
+    const detached=await popupOpening;
+    detached.setDefaultTimeout(6500);
+    detached.on('pageerror',error=>errors.push(error.message));
+    await detached.getByText('Ответ по задаче game-1',{exact:true}).waitFor({state:'attached'});
+    await detached.locator('#thread').waitFor();
+    await detached.getByRole('textbox',{name:'Ответ исполнителю'}).waitFor();
+    assert.equal(await detached.locator('.am-sidebar').isVisible(),false);
+    assert.equal((await detached.title()),first);
+    assert.equal(await board.locator('.am-pane-cell:visible').count(),beforeOpening);
+    assert.deepEqual(await tabs.allTextContents(),beforeTabs);
+    assert.equal(await tab(first).count(),0);
+    await noOpenActions(first);
+    await detached.close();
+    await page.locator('#machines .am-sidebar-task').filter({hasText:first}).click({button:'right'});
+    await openActions.first().waitFor();
+    assert.equal(await openActions.count(),2);
+    await page.keyboard.press('Escape');
+    await tab(second).press('Delete');
     const singleHeaderTab=tab('Звуки меню');
     await singleHeaderTab.waitFor();
     const heading=await singleHeaderTab.boundingBox();

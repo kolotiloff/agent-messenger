@@ -1000,7 +1000,7 @@ The requesting client records an unread notice with the outgoing edit and its ou
 
 ## D-265 — Open concurrent task views inside the main window
 
-Use tabs for switching and closing task views. Clicking a task in the sidebar, Statistics, or Archive switches the active pane or focuses its existing visible pane. Read-only summaries from another computer still use the main view. The surrounding panes stay in place and the displaced conversation keeps its in-memory draft and scroll position. Drag an open tab or sidebar task over a conversation or its header to divide that pane. The header and the middle of the conversation choose a column by the pointer's horizontal position. The top and bottom bands around the horizontal center choose rows. Highlight the destination before the drop. Splits can be nested. Open alongside is available from the task menu. Each pane uses the regular conversation. A conversation opened in the main view, including the default selection, has the same closeable tab as a split pane. Remember the split arrangement with the open tabs. Closing the last tab clears the conversation selection and returns to the new-task screen. A background refresh preserves that screen. See T-372.
+Use tabs for switching and closing task views. Clicking a task in the sidebar, Statistics, or Archive switches the active pane or focuses its existing visible pane. Read-only summaries from another computer still use the main view. The surrounding panes stay in place and the displaced conversation keeps its in-memory draft and scroll position. Drag an open tab or sidebar task over a conversation or its header to divide that pane. The header and the middle of the conversation choose a column by the pointer's horizontal position. The top and bottom bands around the horizontal center choose rows. Highlight the destination before the drop. Splits can be nested. The task menu can open a separate task window (D-347). Each pane uses the regular conversation. A conversation opened in the main view, including the default selection, has the same closeable tab as a split pane. Remember the split arrangement with the open tabs. Closing the last tab clears the conversation selection and returns to the new-task screen. A background refresh preserves that screen. See T-372.
 
 ## D-266 — Stop a turn and keep the conversation available
 
@@ -1450,10 +1450,14 @@ Show a compact empty search result. Keep existing saved IDs available in setting
 
 Show the first outgoing message immediately on submission and keep the composer visible. After task creation is confirmed, use the acknowledged task ID and the message to keep the new chat visible through the initial read. Replace the pending bubble with the authoritative message. Return the message and its attachments to the draft if the start fails or remains unconfirmed.
 
-Open in tab puts the chosen task in the focused pane and keeps the previous task in the tab bar. Open alongside adds a column to the right of the focused task within the current window. Keep surrounding splits in place. Omit both commands for an already open tab.
+Open in tab puts the chosen task in the focused pane and keeps the previous task in the tab bar. Keep surrounding splits in place. See D-347 for separate windows and the open commands.
 
 ## D-346 — Deliver one queued message per automatic continuation (T-085, T-417)
 
 After a verified report and run exit, the next automatic note run takes the oldest pending message. The following messages stay in the queue and get their own turns in the same session. Paired task origins receive delivery updates for the message selected for that run. Explicit send-now and the existing context handoff on question answers and explicit continuations retain their rules.
 
 After a reply is acknowledged, read the selected conversation so the queue can reflect its recorded state independently of task list changes and the ongoing watch.
+
+## D-347 — Open a single task in a separate window (T-372)
+
+Open alongside shows one conversation in a separate window. Use available screen space next to the main window when possible and preserve its tabs and splits. Dragging still creates splits inside the main window. The task menu hides both opening actions while the task is open in a tab or in a separate window. A sidebar click focuses an existing separate window. Closing the separate window restores the opening actions.
