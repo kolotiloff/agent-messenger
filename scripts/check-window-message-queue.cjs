@@ -132,6 +132,24 @@ async function review(browser, colorScheme, output) {
     assert.equal(await history.getByText(first,{exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>window.queueFlights),!output&&colorScheme==='light'?0:3);
     assert.equal(await page.locator('#answer-send').textContent(),'','the composer keeps its arrow');
+    const summary = queue.locator('summary');
+    assert.equal(await summary.innerText(),'В очереди 3. Уйдут после текущего хода');
+    const headerStyle = await summary.evaluate(header=>{
+      const label=header.querySelector('[data-queue-label]');
+      const count=header.querySelector('[data-queue-count]');
+      const caption=header.querySelector('[data-queue-caption]');
+      const styles=[label,count,caption].map(element=>getComputedStyle(element));
+      return {
+        colors:styles.map(style=>style.color),
+        sizes:styles.map(style=>style.fontSize),
+        backgrounds:styles.map(style=>style.backgroundColor),
+        tops:[label,count,caption].map(element=>element.getBoundingClientRect().top),
+      };
+    });
+    for(const values of [headerStyle.colors,headerStyle.sizes,headerStyle.tops]){
+      assert.equal(new Set(values).size,1,'the whole header reads as one line');
+    }
+    assert(headerStyle.backgrounds.every(color=>color==='rgba(0, 0, 0, 0)'), 'the count has no badge');
     assert.deepEqual(await rows.evaluateAll(items=>items.map(row=>getComputedStyle(row).borderTopWidth)),
       ['0px','0px','0px'],'queued messages share an uninterrupted panel');
     const heights=await rows.locator('.am-answer-queue-text').evaluateAll(items=>items.map(item=>item.getBoundingClientRect().height));
