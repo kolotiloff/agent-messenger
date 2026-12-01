@@ -32,7 +32,7 @@ In all three cases the app-server exited normally after stdin was closed. No mod
 
 The full `scripts/check.sh` passed on Mac on Go 1.27.3 and Go 1.22.2: formatting, dependencies, vet, all race tests. After tightening the test RPC decoder, the adapters package with the real non-model checks of the installed Codex and the full suite on Go 1.22.2 passed again.
 
-All four GitHub jobs for `b3aa4439691e6d2fa5b38f69483673ca5b2c1110` passed in [run 42206000660](https://github.com/kolotiloff/agent-messenger/actions/runs/42206000660): Mac/Linux, Go 1.22.2/stable, compiling target platforms and Mac package checks. [PR #25](https://github.com/kolotiloff/agent-messenger/pull/25) is merged into the main branch. The installed Codex was not run in CI; its three non-model probes were performed separately on the local Mac.
+All four GitHub jobs for `b3aa4439691e6d2fa5b38f69483673ca5b2c1110` passed in [run 42206000660](https://github.com/kolotiloff/kotel/actions/runs/42206000660): Mac/Linux, Go 1.22.2/stable, compiling target platforms and Mac package checks. [PR #25](https://github.com/kolotiloff/kotel/pull/25) is merged into the main branch. The installed Codex was not run in CI; its three non-model probes were performed separately on the local Mac.
 
 ## Acceptance boundaries
 

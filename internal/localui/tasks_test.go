@@ -289,6 +289,9 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("POST", "/api/coordinator-connect", `{"project":"Моя игра","agent":"cursor"}`); code != 200 || got[len(got)-1].Provider != "cursor" {
 		t.Fatalf("cursor coordinator %d %+v", code, got[len(got)-1])
 	}
+	if code, _ := do("POST", "/api/coordinator-connect", `{"project":"Моя игра","agent":"antigravity"}`); code != 200 || got[len(got)-1].Provider != "antigravity" {
+		t.Fatalf("antigravity coordinator %d %+v", code, got[len(got)-1])
+	}
 	reject = true
 	if code, body := do("POST", "/api/task-answer", `{"task":"task-1","question":"q-1","op_id":"op-2","text":"late"}`); code != 409 || !strings.Contains(body, "no longer open") {
 		t.Fatalf("rejected answer %d %s", code, body)

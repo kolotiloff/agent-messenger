@@ -1,4 +1,4 @@
-# Agent Messenger design foundation
+# Kotel design foundation
 
 On November 5, 2026 the user picked the style of the mockup shown in chat: calm surfaces, rounded corners, colors, spacing and element layout. We keep it as **design v1** and use it to implement the first window. The visual direction should not change without a separate discussion.
 

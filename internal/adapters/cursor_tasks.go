@@ -163,17 +163,17 @@ func CursorConfigFiles(home, profile string) []string {
 
 func cursorTaskArgs(s TaskRunSpec) ([]string, error) {
 	if s.Resume && s.Session == "" {
-		return nil, errors.New("a resumed Cursor task needs its recorded chat id")
+		return nil, errors.New("a resumed Grok Build task needs its recorded chat id")
 	}
 	if !s.Resume && s.Session != "" {
-		return nil, errors.New("a new Cursor task must not name a chat")
+		return nil, errors.New("a new Grok Build task must not name a chat")
 	}
 	if s.Session != "" {
 		if err := rejectLooseID(s.Session); err != nil {
 			return nil, err
 		}
 		if strings.HasPrefix(s.Session, "-") {
-			return nil, errors.New("invalid Cursor chat id")
+			return nil, errors.New("invalid Grok Build chat id")
 		}
 	}
 	args := append(CursorProgram(s.CLI), "-p", "--output-format", "stream-json", "--stream-partial-output", "--trust", "--approve-mcps")
@@ -239,7 +239,7 @@ func parseCursorEvent(e map[string]any, kind string, r *TaskEventResult, note fu
 			}
 		} else {
 			r.Completed = false
-			r.Failure = "Cursor result " + subtype
+			r.Failure = "Grok Build result " + subtype
 			text, _ := e["result"].(string)
 			if text == "" {
 				text = errorText(e)
@@ -249,7 +249,7 @@ func parseCursorEvent(e map[string]any, kind string, r *TaskEventResult, note fu
 	case "error":
 		r.Completed = false
 		text := errorText(e)
-		r.Failure = withErrorText("Cursor error", text)
+		r.Failure = withErrorText("Grok Build error", text)
 		r.noteFailure(text, taskNow())
 	default:
 		// Every other event names the same chat; a different one is a

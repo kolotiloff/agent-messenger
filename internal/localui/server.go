@@ -870,7 +870,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		if in.Agent == "" {
 			in.Agent = "claude"
 		}
-		if in.Agent != "claude" && in.Agent != "codex" && in.Agent != "cursor" {
+		if in.Agent != "claude" && in.Agent != "codex" && in.Agent != "cursor" && in.Agent != "antigravity" {
 			return control.Request{}, false
 		}
 		return control.Request{Cmd: "coordinator-connect", Alias: in.Project, Provider: in.Agent}, true

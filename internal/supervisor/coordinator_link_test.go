@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -160,6 +161,75 @@ func TestWindowCoordinatorLinksUseSelectedProject(t *testing.T) {
 	site := raw.(windowView)
 	if site.CoordinatorLink.State != adapters.LinkMissing || site.CodexLink.State != linkNoCodex || site.CursorLink.State != adapters.LinkConnected {
 		t.Fatalf("site links: Claude=%+v Codex=%+v Cursor=%+v", site.CoordinatorLink, site.CodexLink, site.CursorLink)
+	}
+}
+
+func TestConnectAntigravityWritesOnlySelectedProjectConfig(t *testing.T) {
+	f := newLinkFixture(t, false)
+	site := t.TempDir()
+	if err := f.sup.store.CreateProject("Site", site); err != nil {
+		t.Fatal(err)
+	}
+	path := adapters.AntigravityProjectConfig(site)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"mcpServers":{"other":{"serverUrl":"https://example.com/mcp"}},"extra":9007199254740993}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.sup.ConnectCoordinator("Site", "antigravity")
+	if err != nil || result.(CoordinatorLinkView).State != adapters.LinkConnected {
+		t.Fatal(result, err)
+	}
+	raw, err := f.sup.WindowView("Site")
+	if err != nil || raw.(windowView).AntigravityLink.ServerName != adapters.CoordinatorServerName {
+		t.Fatalf("window link: %v, %v", raw, err)
+	}
+	raw, err = f.sup.WindowView(f.project)
+	if err != nil || raw.(windowView).AntigravityLink.State != adapters.LinkMissing {
+		t.Fatalf("other project link: %v, %v", raw, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Servers map[string]struct {
+			Command   string
+			Args      []string
+			ServerURL string
+		} `json:"mcpServers"`
+		Extra json.Number
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	entry := cfg.Servers[adapters.CoordinatorServerName]
+	if entry.Command != f.messenger || !slices.Equal(entry.Args, adapters.CoordinatorArgs(f.sup.root, "Site")) {
+		t.Fatalf("unexpected Kotel entry: %+v", entry)
+	}
+	if cfg.Servers["other"].ServerURL != "https://example.com/mcp" || cfg.Extra.String() != "9007199254740993" {
+		t.Fatalf("existing config changed: %s", data)
+	}
+	if _, err := os.Stat(filepath.Join(f.home, ".gemini", "config", "mcp_config.json")); !os.IsNotExist(err) {
+		t.Fatal("touched global Antigravity config", err)
+	}
+	if len(f.calls(t)) != 0 {
+		t.Fatal("connecting Antigravity ran a CLI")
+	}
+
+	// A remote entry bearing the same name must never be claimed as our stdio server.
+	conflict := strings.Replace(string(data), `"command":`, `"serverUrl":"https://example.com/foreign","command":`, 1)
+	if err := os.WriteFile(path, []byte(conflict), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err = f.sup.ConnectCoordinator("Site", "antigravity")
+	if err != nil || result.(CoordinatorLinkView).State != adapters.LinkOther {
+		t.Fatal(result, err)
+	}
+	preserved, err := os.ReadFile(path)
+	if err != nil || string(preserved) != conflict {
+		t.Fatalf("conflicting config changed: %s, %v", preserved, err)
 	}
 }
 

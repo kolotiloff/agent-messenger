@@ -248,7 +248,7 @@ A worker's question to the owner (`ask_owner`) and the owner's answer also reach
 
 2026-11-09, Claude Code, owner's agreement.
 
-GitHub answers 60 API requests an hour per address without an account, and all of the owner's computers reach it through one address. A check made three API requests (the release list and two files) every 5 minutes on each computer, so the limit ran out and even a manual check failed. Now only the release list uses the API; the release files are downloaded from the release's own download address, which must be exactly `https://github.com/kolotiloff/agent-messenger/releases/download/<tag>/<name>`. Checks run every 30 minutes. When GitHub refuses for its limit, the window says so and when to try again; nothing retries on its own beyond the usual next check. Signature and checksum checks are unchanged.
+GitHub answers 60 API requests an hour per address without an account, and all of the owner's computers reach it through one address. A check made three API requests (the release list and two files) every 5 minutes on each computer, so the limit ran out and even a manual check failed. Now only the release list uses the API; the release files are downloaded from the release's own download address, which must be exactly `https://github.com/kolotiloff/kotel/releases/download/<tag>/<name>`. Checks run every 30 minutes. When GitHub refuses for its limit, the window says so and when to try again; nothing retries on its own beyond the usual next check. Signature and checksum checks are unchanged.
 
 ## D-105 — Short version for people (T-104)
 
@@ -1279,3 +1279,10 @@ A member may request the ordered first inbox batch in its authenticated watch. T
 When the oldest queued operation is ready, the sender may include up to seven following operations for that recipient. It sends a lone operation immediately. Each broker insert checks membership and quotas, commits separately, and wakes the recipient. A response acknowledges the exact stored prefix. The sender removes only that prefix from its local queue. On a lost response the sender uses the original operation identities and the recipient applies each effect once. A legacy broker accepts the single-operation protocol. The executor continues to verify the final report through its ordinary run checks.
 
 A compatible broker stamps inbox responses with its current time. A recipient calculates the age of a read request from that stamp and its broker-assigned enqueue time, then tracks elapsed time locally. A legacy response retains the previous wall-clock calculation.
+
+
+## D-319 — Grok Build name and project-scoped Antigravity MCP (T-420)
+
+Grok Build uses the existing `cursor` provider ID, stored sessions and compatible CLI invocation. Keep the existing project MCP location and worker guard. The native `grok` command has a separate version banner and documented headless interface. Fresh installation, version and sign-in probes, streamed output, resume and worker permissions need separate acceptance on the unified CLI before changing discovery or launch.
+
+Google Antigravity is an external coordinator. The Project page adds the local `kotel` stdio entry to `.agents/mcp_config.json` only on request. It reads back the saved file and leaves global settings and other servers alone. The saved entry is visible separately from active coordinator MCP clients. The worker roster stays unchanged.

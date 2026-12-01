@@ -1,11 +1,11 @@
 ---
 name: messenger-coordinator
-description: Use when this chat coordinates worker agents through the Agent Messenger MCP tools (list_agents, start_task, wait, tasks, answer, cancel).
+description: Use when this chat coordinates worker agents through the Kotel MCP tools (list_agents, start_task, wait, tasks, answer, cancel).
 ---
 
-# Agent Messenger: coordinator tools
+# Kotel: coordinator tools
 
-This chat is connected to Agent Messenger for one project. Messenger starts worker agents (Claude Code, Codex) in the project's folder, one new session per task, and tells you when they report or ask.
+This chat is connected to Kotel for one project. Kotel starts worker agents (Claude Code, Codex, Grok Build) in the project's folder, one new session per task, and tells you when they report or ask.
 
 How work is planned and split is decided with the owner under this project's own rules. This skill only explains the tools.
 

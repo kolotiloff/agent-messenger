@@ -13,17 +13,12 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
-// CursorProjectConfig is shared by the editor and CLI for this folder (T-162).
-func CursorProjectConfig(folder string) string { return filepath.Join(folder, ".cursor", "mcp.json") }
-
-// CursorCoordinatorLink only inspects the project entry. Cursor's separate
-// approval/disabled-server lists remain under the owner's control.
-func CursorCoordinatorLink(path, messenger, root, project string) (state, serverName string, err error) {
-	raw, _, err := readCursorCoordinatorConfig(path)
+func jsonCoordinatorLink(path, messenger, root, project string) (state, serverName string, err error) {
+	raw, _, err := readJSONCoordinatorConfig(path)
 	if err != nil {
 		return LinkUnknown, "", err
 	}
-	state, _, servers, _, err := classifyCursorCoordinator(raw, messenger, root, project)
+	state, _, servers, _, err := classifyJSONCoordinator(raw, messenger, root, project)
 	if state == LinkConnected {
 		serverName = CoordinatorServerName
 		if _, legacy := servers[legacyCoordinatorName]; legacy {
@@ -33,17 +28,15 @@ func CursorCoordinatorLink(path, messenger, root, project string) (state, server
 	return state, serverName, err
 }
 
-// EnsureCursorCoordinator changes only our server entry. Other JSON values
-// survive; foreign, disabled, ambiguous and unreadable files stay byte-for-byte.
-func EnsureCursorCoordinator(path, messenger, root, project string) error {
+func ensureJSONCoordinator(path, messenger, root, project string, newEntry map[string]json.RawMessage) error {
 	if !filepath.IsAbs(path) || !filepath.IsAbs(messenger) {
-		return errors.New("cursor config and messenger need absolute paths")
+		return errors.New("MCP config and messenger need absolute paths")
 	}
-	raw, mode, err := readCursorCoordinatorConfig(path)
+	raw, mode, err := readJSONCoordinatorConfig(path)
 	if err != nil {
 		return err
 	}
-	state, top, servers, entry, err := classifyCursorCoordinator(raw, messenger, root, project)
+	state, top, servers, entry, err := classifyJSONCoordinator(raw, messenger, root, project)
 	if err != nil {
 		return err
 	}
@@ -51,12 +44,8 @@ func EnsureCursorCoordinator(path, messenger, root, project string) error {
 		return nil
 	}
 	if entry == nil {
-		entry = map[string]json.RawMessage{}
-		entry["type"], _ = json.Marshal("stdio")
+		entry = newEntry
 		entry["args"], _ = json.Marshal(CoordinatorArgs(root, project))
-		// As with the worker tools, explicitly forward the worker guard through
-		// Cursor's interpolation. Ordinary coordinator chats leave it empty.
-		entry["env"], _ = json.Marshal(map[string]string{WorkerRunVariable: "${env:" + WorkerRunVariable + "}"})
 	}
 	entry["command"], _ = json.Marshal(messenger)
 	name := CoordinatorServerName
@@ -91,17 +80,17 @@ func EnsureCursorCoordinator(path, messenger, root, project string) error {
 		return closeErr
 	}
 	// Do not overwrite an edit made while the new file was prepared.
-	current, _, err := readCursorCoordinatorConfig(path)
+	current, _, err := readJSONCoordinatorConfig(path)
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(current, raw) {
-		return errors.New("cursor config changed while connecting; nothing was replaced")
+		return errors.New("MCP config changed while connecting; nothing was replaced")
 	}
 	return platform.ReplaceFile(tmp.Name(), path)
 }
 
-func readCursorCoordinatorConfig(path string) ([]byte, os.FileMode, error) {
+func readJSONCoordinatorConfig(path string) ([]byte, os.FileMode, error) {
 	mode := os.FileMode(0o600)
 	for _, name := range []string{filepath.Dir(path), path} {
 		info, err := os.Lstat(name)
@@ -112,15 +101,15 @@ func readCursorCoordinatorConfig(path string) ([]byte, os.FileMode, error) {
 			return nil, mode, err
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return nil, mode, errors.New("cursor config path is a symlink")
+			return nil, mode, errors.New("MCP config path is a symlink")
 		}
 		if name == path {
 			if !info.Mode().IsRegular() || info.Size() > 1<<20 {
-				return nil, mode, errors.New("cursor config is not a regular file of at most 1 MB")
+				return nil, mode, errors.New("MCP config is not a regular file of at most 1 MB")
 			}
 			mode = info.Mode().Perm()
 		} else if !info.IsDir() {
-			return nil, mode, errors.New("cursor config parent is not a directory")
+			return nil, mode, errors.New("MCP config parent is not a directory")
 		}
 	}
 	f, err := os.Open(path)
@@ -133,7 +122,7 @@ func readCursorCoordinatorConfig(path string) ([]byte, os.FileMode, error) {
 	defer f.Close()
 	raw, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
 	if err == nil && len(raw) > 1<<20 {
-		err = errors.New("cursor config exceeds 1 MB")
+		err = errors.New("MCP config exceeds 1 MB")
 	}
 	return raw, mode, err
 }
@@ -174,7 +163,7 @@ func mcpConfigObject(raw []byte) (map[string]json.RawMessage, error) {
 	return result, nil
 }
 
-func classifyCursorCoordinator(raw []byte, messenger, root, project string) (state string, top, servers, entry map[string]json.RawMessage, err error) {
+func classifyJSONCoordinator(raw []byte, messenger, root, project string) (state string, top, servers, entry map[string]json.RawMessage, err error) {
 	state = LinkUnknown
 	top, servers = map[string]json.RawMessage{}, map[string]json.RawMessage{}
 	if raw != nil {
@@ -206,17 +195,19 @@ func classifyCursorCoordinator(raw []byte, messenger, root, project string) (sta
 		return
 	}
 	var server struct {
-		Type     string   `json:"type"`
-		Command  string   `json:"command"`
-		Args     []string `json:"args"`
-		URL      string   `json:"url"`
-		Disabled bool     `json:"disabled"`
-		Enabled  *bool    `json:"enabled"`
+		Type      string   `json:"type"`
+		Command   string   `json:"command"`
+		Args      []string `json:"args"`
+		URL       string   `json:"url"`
+		ServerURL string   `json:"serverUrl"`
+		HTTPURL   string   `json:"httpUrl"`
+		Disabled  bool     `json:"disabled"`
+		Enabled   *bool    `json:"enabled"`
 	}
 	if err = json.Unmarshal(value, &server); err != nil {
 		return
 	}
-	if server.URL != "" || (server.Type != "" && server.Type != "stdio") || server.Command == "" || !slices.Equal(server.Args, CoordinatorArgs(root, project)) {
+	if server.URL != "" || server.ServerURL != "" || server.HTTPURL != "" || (server.Type != "" && server.Type != "stdio") || server.Command == "" || !slices.Equal(server.Args, CoordinatorArgs(root, project)) {
 		state = LinkOther
 		return
 	}

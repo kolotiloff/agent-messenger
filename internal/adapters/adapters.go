@@ -130,11 +130,11 @@ func CursorArgs(cli, conversationID, workspace string) ([]string, error) {
 // CheckCursorIsolation refuses a launch profile that already has a global MCP config.
 func CheckCursorIsolation(home, configDir string) error {
 	if configDir != "" {
-		return errors.New("CURSOR_CONFIG_DIR is set and must be inspected before a Cursor launch")
+		return errors.New("CURSOR_CONFIG_DIR is set and must be inspected before a Grok Build launch")
 	}
 	path := filepath.Join(home, ".cursor", "mcp.json")
 	if _, err := os.Stat(path); err == nil {
-		return errors.New("global Cursor MCP config exists")
+		return errors.New("global Grok Build MCP config exists")
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

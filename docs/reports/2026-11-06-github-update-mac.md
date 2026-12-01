@@ -4,7 +4,7 @@ Checked on November 6, 2026 on the user's Mac, Apple Silicon. Released code: `0f
 
 ## Actual result
 
-- [Preview.13](https://github.com/kolotiloff/agent-messenger/releases/tag/v0.0.0-preview.13) was published with three assets: signed metadata, its signature and the archive.
+- [Preview.13](https://github.com/kolotiloff/kotel/releases/tag/v0.0.0-preview.13) was published with three assets: signed metadata, its signature and the archive.
 - Before the app check, the main local channel contained build 12. Build 13 was prepared in a separate staging directory and was not copied locally into this channel.
 - The check was started from the installed app. A new window process and the installed version `0.0.0-preview.13` with the exact release revision were then observed; the main channel received build 13 from GitHub. The checksum of the downloaded archive matched the signed metadata and the GitHub asset digest.
 - All 13 requests, 10 attempts and 9 replies matched before and after the transition. The running background client kept the same PID. There were no new model attempts; model run permission remained off.
@@ -12,7 +12,7 @@ Checked on November 6, 2026 on the user's Mac, Apple Silicon. Released code: `0f
 
 ## Code checks
 
-[CI for the exact source commit](https://github.com/kolotiloff/agent-messenger/actions/runs/42178423429): all four jobs succeeded — macOS/Linux, Go 1.22.2 and stable. This includes race checks, compilation for target platforms and Mac package tests per the CI matrix. JavaScript passed a syntax check; Swift passed type checking and the build. The transport separately tests corruption, signatures, size/address limits, locks and preservation of the previous channel.
+[CI for the exact source commit](https://github.com/kolotiloff/kotel/actions/runs/42178423429): all four jobs succeeded — macOS/Linux, Go 1.22.2 and stable. This includes race checks, compilation for target platforms and Mac package tests per the CI matrix. JavaScript passed a syntax check; Swift passed type checking and the build. The transport separately tests corruption, signatures, size/address limits, locks and preservation of the previous channel.
 
 ## Boundaries
 

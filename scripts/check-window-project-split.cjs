@@ -164,7 +164,7 @@ if (require.main === module) (async()=>{
     assert.match(await limits.locator('.am-agent-limits-meta').first().textContent(),/, 28\s?%$/);
     await limits.getByText('Срок сброса прошёл',{exact:true}).waitFor();
     await limits.locator('.am-agent-limits-provider').filter({hasText:'Claude Code'}).getByText('Лимит не определён',{exact:true}).waitFor();
-    assert.equal(await limits.locator('.am-agent-limits-provider').filter({hasText:'Cursor'}).getByText('Лимит не определён',{exact:true}).count(),6);
+    assert.equal(await limits.locator('.am-agent-limits-provider').filter({hasText:'Grok Build'}).getByText('Лимит не определён',{exact:true}).count(),6);
     assert.equal(await limitsButton.locator('svg > circle.am-usage-ring-track').count(),1);
     assert.ok((await limits.boundingBox()).y<(await limitsButton.boundingBox()).y);
     const limitsHeader=limits.locator('.am-agent-limits-header');
@@ -1680,7 +1680,7 @@ if (require.main === module) (async()=>{
         const [provider,model]=node.children;
         return getComputedStyle(provider).color!==getComputedStyle(model).color;
       }),true);
-      assert.deepEqual(await modelMenu.locator('.am-model-group-title').allTextContents(),['Claude Code','Codex','Cursor']);
+      assert.deepEqual(await modelMenu.locator('.am-model-group-title').allTextContents(),['Claude Code','Codex','Grok Build']);
       assert.deepEqual(await modelMenu.getByRole('group').evaluateAll(groups=>groups.map(group=>[
         getComputedStyle(group).paddingBlockStart,
         getComputedStyle(group).paddingBlockEnd,
@@ -1696,8 +1696,8 @@ if (require.main === module) (async()=>{
       const gutter=await modelMenu.getByRole('listbox').evaluate(list=>list.offsetWidth-list.clientWidth);
       assert.equal(searchBox.x,optionBox.x);
       assert(Math.abs(searchBox.width-optionBox.width-gutter)<1);
-      await draftSearch.fill('cursor composer');
-      assert.equal(await modelMenu.getByRole('group',{name:'Cursor'}).count(),1);
+      await draftSearch.fill('grok build composer');
+      assert.equal(await modelMenu.getByRole('group',{name:'Grok Build'}).count(),1);
       assert.equal(await modelMenu.getByRole('group',{name:'Claude Code'}).count(),0);
       await draftSearch.fill('неизвестная модель');
       assert.equal(await modelMenu.getByRole('option').count(),0);

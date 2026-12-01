@@ -35,6 +35,7 @@ type windowView struct {
 	CoordinatorLink *CoordinatorLinkView `json:"coordinator_link,omitempty"`
 	CodexLink       *CoordinatorLinkView `json:"codex_link,omitempty"`
 	CursorLink      *CoordinatorLinkView `json:"cursor_link,omitempty"`
+	AntigravityLink *CoordinatorLinkView `json:"antigravity_link,omitempty"`
 	// FeedbackCount is how many remarks the feedback journal holds (T-135).
 	FeedbackCount int `json:"feedback_count"`
 	// FeedbackNew is how many of them were in no export yet: the next export
@@ -94,15 +95,17 @@ func (s *Supervisor) WindowViewFiltered(project, agent, computer, version string
 	if v.Project != "" {
 		s.repairStaleCoordinator(v.Project)
 		t, state, ok := s.resolveCoordinatorTarget(target)
-		claude, codex, cursor := state, state, state
+		claude, codex, cursor, antigravity := state, state, state, state
 		if ok {
 			claude = s.readCoordinatorLink(v.Project, t)
 			codex = s.readCodexLink(v.Project, t)
 			cursor = s.readCursorLink(v.Project, t)
+			antigravity = s.readAntigravityLink(v.Project, t)
 		}
 		out.CoordinatorLink = &claude
 		out.CodexLink = &codex
 		out.CursorLink = &cursor
+		out.AntigravityLink = &antigravity
 	}
 	return out, nil
 }

@@ -126,7 +126,7 @@ func (s *Supervisor) CoordinatorLinkState(project string) CoordinatorLinkView {
 }
 
 // ConnectCoordinator is the window's «Подключить» (control command
-// coordinator-connect). agent is "claude" (the default), "codex" or "cursor".
+// coordinator-connect). agent is "claude" (the default), "codex", "cursor" or "antigravity".
 func (s *Supervisor) ConnectCoordinator(project, agent string) (any, error) {
 	switch agent {
 	case "", "claude":
@@ -135,8 +135,10 @@ func (s *Supervisor) ConnectCoordinator(project, agent string) (any, error) {
 		return s.connectCodexCoordinator(project), nil
 	case "cursor":
 		return s.connectCursorCoordinator(project), nil
+	case "antigravity":
+		return s.connectAntigravityCoordinator(project), nil
 	default:
-		return CoordinatorLinkView{State: linkFailed, Detail: "Координатором может быть Claude Code, Codex или Cursor."}, nil
+		return CoordinatorLinkView{State: linkFailed, Detail: "Координатором может быть Claude Code, Codex, Grok Build или Google Antigravity."}, nil
 	}
 }
 
@@ -307,7 +309,41 @@ func (s *Supervisor) connectCursorCoordinator(project string) CoordinatorLinkVie
 	}
 	after := s.readCursorLink(project, t)
 	if after.State != adapters.LinkConnected {
-		return CoordinatorLinkView{State: linkFailed, Detail: "Cursor не записал подключение."}
+		return CoordinatorLinkView{State: linkFailed, Detail: "Grok Build не записал подключение."}
+	}
+	return after
+}
+
+func (s *Supervisor) readAntigravityLink(project string, t coordinatorTarget) CoordinatorLinkView {
+	state, name, err := adapters.AntigravityCoordinatorLink(adapters.AntigravityProjectConfig(t.folder), t.messenger, s.root, project)
+	view := CoordinatorLinkView{State: state, ServerName: name}
+	if err != nil {
+		view.Detail = err.Error()
+	}
+	return view
+}
+
+func (s *Supervisor) connectAntigravityCoordinator(project string) CoordinatorLinkView {
+	coordinatorConnect.Lock()
+	defer coordinatorConnect.Unlock()
+	t, view, ok := s.coordinatorTarget(project)
+	if !ok {
+		return view
+	}
+	before := s.readAntigravityLink(project, t)
+	if before.State != adapters.LinkMissing && before.State != adapters.LinkStale {
+		return before
+	}
+	path := adapters.AntigravityProjectConfig(t.folder)
+	if err := adapters.EnsureAntigravityCoordinator(path, t.messenger, s.root, project); err != nil {
+		return CoordinatorLinkView{State: linkFailed, Detail: err.Error()}
+	}
+	after := s.readAntigravityLink(project, t)
+	if after.State != adapters.LinkConnected {
+		if after.Detail != "" {
+			return CoordinatorLinkView{State: linkFailed, Detail: after.Detail}
+		}
+		return CoordinatorLinkView{State: linkFailed, Detail: "Не удалось подтвердить запись подключения Google Antigravity."}
 	}
 	return after
 }

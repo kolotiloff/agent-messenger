@@ -36,7 +36,7 @@ Host a broker on a desktop computer or Linux VPS. Computers join by a long invit
 **On a Linux VPS** (T-036, D-138). One command as root installs or updates the server:
 
 ```bash
-curl -fsSL https://github.com/kolotiloff/agent-messenger/releases/latest/download/install-server.sh | sh
+curl -fsSL https://github.com/kolotiloff/kotel/releases/latest/download/install-server.sh | sh
 ```
 
 It downloads the Linux program of the same release and checks its SHA-256, installs it as `/opt/agent-messenger/messenger` with data in `/var/lib/agent-messenger`, runs it as the systemd service `agent-messenger` (`messenger server run`), turns on the internet scope with the public address of the computer's network card, opens the port in ufw or firewalld if they are active, and prints an invitation. `AM_PUBLIC`, `AM_PORT` and `AM_VERSION` override the address, the port and the release. Running it again updates the program; the data and the devices stay. A firewall in the hosting provider's panel is not touched: open TCP 47100 there.

@@ -342,8 +342,9 @@
   // talks to the coordinator in the Claude app. Its only actions are creating
   // a project, changing the project folder, connecting an agent program and
   // answering a worker's question to the owner.
-  const names={claude:'Claude Code',codex:'Codex',cursor:'Cursor'};
-  const shortNames={claude:'Claude',codex:'Codex',cursor:'Cursor'};
+  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build'};
+  const antigravityName='Google Antigravity';
+  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build'};
   function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
   function providerIcon(provider){
     const wrap=el('span',undefined,'am-provider-icon');wrap.setAttribute('aria-hidden','true');
@@ -1432,7 +1433,8 @@
   function coordinatorName(client){
     const c=(client||'').toLowerCase();
     if(c.includes('codex'))return ['codex','Codex'];
-    if(c.includes('cursor'))return ['cursor','Cursor'];
+    if(c.includes('cursor')||/^grok[ _-]build/.test(c))return ['cursor',names.cursor];
+    if(c.includes('antigravity')||c==='agy')return ['antigravity',antigravityName];
     if(c.includes('claude')||!c||c==='coordinator')return ['claude','Claude'];
     return ['',client];
   }
@@ -3284,7 +3286,8 @@
     steps.append(coordinatorAgentRow('claude',view.coordinator_link||{state:'unknown'}));
     steps.append(coordinatorAgentRow('codex',view.codex_link||{state:'unknown'}));
     steps.append(coordinatorAgentRow('cursor',view.cursor_link||{state:'unknown'}));
-    const manual=el('details',undefined,'am-tool');manual.append(el('summary',tr('Подключить вручную через Терминал')));
+    if(view.antigravity_link)steps.append(coordinatorAgentRow('antigravity',view.antigravity_link));
+    const manual=el('details',undefined,'am-tool');manual.append(el('summary',tr('Подключить вручную')));
     const claudeCmd='cd '+shellQuote(view.folder)+' && claude mcp add --scope local kotel -- '+shellQuote(view.messenger)+' --root '+shellQuote(view.data_root)+' coordinator --project '+shellQuote(view.project);
     const codexToml='[mcp_servers.kotel]\ncommand = '+JSON.stringify(view.messenger)+'\nargs = ["--root", '+JSON.stringify(view.data_root)+', "coordinator", "--project", '+JSON.stringify(view.project)+']\ndefault_tools_approval_mode = "approve"\ntool_timeout_sec = 180\n';
     const block=(title,text)=>{
@@ -3293,10 +3296,12 @@
       const wrap=el('div');wrap.append(el('p',title,'am-small am-muted'),el('pre',text,'am-command'),copy);return wrap;
     };
     const cursorJSON=JSON.stringify({mcpServers:{kotel:{type:'stdio',command:view.messenger,args:['--root',view.data_root,'coordinator','--project',view.project],env:{AGENT_MESSENGER_WORKER_RUN:'${env:AGENT_MESSENGER_WORKER_RUN}'}}}},null,2);
+    const antigravityJSON=JSON.stringify({mcpServers:{kotel:{command:view.messenger,args:['--root',view.data_root,'coordinator','--project',view.project]}}},null,2);
     for(const [agent,title,example] of [
       ['claude','Claude Code',claudeCmd],
       ['codex','Codex (.codex/config.toml)',codexToml],
-      ['cursor','Cursor (.cursor/mcp.json)',cursorJSON]
+      ['cursor','Grok Build (.cursor/mcp.json)',cursorJSON],
+      ['antigravity','Google Antigravity (.agents/mcp_config.json)',antigravityJSON]
     ]){
       const state=coordinatorLink(agent)?.state;
       if(state==='missing'||state==='no_'+agent)manual.append(block(title,example));
@@ -3306,19 +3311,21 @@
     if(box.querySelector('details')?.open)manual.open=true;
     if(box.innerHTML!==body.innerHTML)box.replaceWith(body);
   }
-  function coordinatorLink(agent){return agent==='cursor'?view?.cursor_link:agent==='codex'?view?.codex_link:view?.coordinator_link;}
+  const coordinatorLinkKeys={claude:'coordinator_link',codex:'codex_link',cursor:'cursor_link',antigravity:'antigravity_link'};
+  function coordinatorLink(agent){return view?.[coordinatorLinkKeys[agent]];}
   function coordinatorAgentOn(agent){
     const link=coordinatorLink(agent);
     return link?.state==='connected';
   }
   function coordinatorAgentRow(agent,link){
-    const title=names[agent]||agent;
+    const title=agent==='antigravity'?antigravityName:names[agent]||agent;
     const connect=[tr('Подключить'),()=>connectCoordinator(agent)];
     const failure=linkFailure?.project===view.project&&linkFailure?.agent===agent?linkFailure:null;
     const missing='no_'+agent;
     if(linkBusy===agent)return stepRow(1,title,tr('Подключаем…'),null);
     if(link.state==='connected'){
-      let sub=agent==='cursor'?tr('Записано. Откройте новый чат Cursor в этой папке и разрешите подключение Kotel'):tr('Подключён. Откройте папку проекта в новом чате');
+      let sub=agent==='cursor'?tr('Записано. Откройте новый чат Grok Build в этой папке и разрешите подключение Kotel'):tr('Подключён. Откройте папку проекта в новом чате');
+      if(agent==='antigravity')sub=tr('Записано. Откройте папку в Google Antigravity и проверьте Kotel в списке MCP.');
       if(agent==='claude')sub=tr('Откройте эту папку в локальном сеансе Claude Code. Проверьте Kotel в списке MCP.');
       if(link.server_name==='messenger')sub=tr('В проекте сохранено подключение «messenger». Для существующего чата оставьте это имя.');
       if(agent==='codex'&&(view.agents||[]).some(a=>a.agent==='codex'&&a.trust?.state==='not_trusted'))sub=tr('Записано. Подтвердите доверие папке кнопкой «Доверять» на карточке Codex во вкладке «Агенты».');
@@ -3329,14 +3336,14 @@
     if(link.state==='no_folder')return stepRow(1,title,tr('Сначала укажите папку проекта'),null);
     if(link.state==='other')return stepRow('no',title,tr('Запись MCP относится к другому подключению. Проверьте настройки агента.'),null);
     if(link.state==='off')return stepRow('no',title,tr('Подключение MCP выключено в настройках агента'),null);
-    if(link.state==='unknown')return stepRow('no',title,(agent==='cursor'?tr('Не удалось прочитать настройки Cursor'):agent==='codex'?tr('Не удалось прочитать настройки Codex'):tr('Не удалось прочитать настройки Claude'))+(link.detail?': '+link.detail:''),connect);
+    if(link.state==='unknown')return stepRow('no',title,(agent==='cursor'?tr('Не удалось прочитать настройки Grok Build'):agent==='codex'?tr('Не удалось прочитать настройки Codex'):agent==='antigravity'?tr('Не удалось прочитать настройки Google Antigravity'):tr('Не удалось прочитать настройки Claude'))+(link.detail?': '+link.detail:''),connect);
     if(agent==='claude'&&link.state==='missing')return stepRow(1,title,tr('MCP не подключён для этой папки в Claude Code'),connect);
     return stepRow(1,title,tr('Не подключён'),connect);
   }
   // Whether this computer's Claude Code is the project's coordinator. Other
   // computers are not shown: any computer may have its own (owner, T-152).
   function coordinatorPlace(){
-    return view?.coordinator?.connected||coordinatorAgentOn('claude')||coordinatorAgentOn('codex')||coordinatorAgentOn('cursor');
+    return view?.coordinator?.connected||Object.keys(coordinatorLinkKeys).some(coordinatorAgentOn);
   }
   // First-run setup links to the same settings used during normal work.
   function welcome(){
@@ -3363,8 +3370,9 @@
       peers?null:[tr('Настроить подключение'),()=>show('server')]));
 
     const place=hasProject&&coordinatorPlace();
-    const who=[coordinatorAgentOn('claude')&&'Claude Code',coordinatorAgentOn('codex')&&'Codex',coordinatorAgentOn('cursor')&&'Cursor'].filter(Boolean).join(', ');
-    const codexBare=coordinatorAgentOn('codex')&&!coordinatorAgentOn('claude')&&!coordinatorAgentOn('cursor')&&agents.some(a=>a.agent==='codex'&&a.trust?.state==='not_trusted');
+    const linked=Object.keys(coordinatorLinkKeys).filter(coordinatorAgentOn);
+    const who=linked.map(agent=>agent==='antigravity'?antigravityName:names[agent]).join(', ');
+    const codexBare=linked.length===1&&linked[0]==='codex'&&agents.some(a=>a.agent==='codex'&&a.trust?.state==='not_trusted');
     const coordSub=codexBare?tr('Записано. Подтвердите доверие папке кнопкой «Доверять» на карточке Codex во вкладке «Агенты».'):
       place?(who?tr('Подключён: ')+who:tr('Подключён на этом компьютере')):
       tr('По желанию подключите чат, который будет распределять задачи.');
@@ -3378,7 +3386,7 @@
     switch(provider){
       case 'codex':return tr('Работает в песочнице с записью в папку проекта.');
       case 'claude':return tr('Может редактировать проект. Команды проверяются по правилам Claude Code.');
-      case 'cursor':return tr('Работает в песочнице Cursor.');
+      case 'cursor':return tr('Работает в песочнице Grok Build.');
       default:return tr('Применяются ограничения агента.');
     }
   }
@@ -4005,7 +4013,7 @@
       count=tr('{tokens} за текущий ход').replace('{tokens}',tokensFull(current));
     }
     $('answer-context-summary').textContent=tr('Контекстное окно')+' '+occupancy;
-    if(task.agent==='cursor'&&!hasContext)$('answer-context-summary').textContent=tr('Cursor не передал замер контекстного окна.');
+    if(task.agent==='cursor'&&!hasContext)$('answer-context-summary').textContent=tr('Grok Build не передал замер контекстного окна.');
     const spent=$('answer-task-total');
     spent.hidden=!task.usage;
     spent.textContent=spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.usage.input_tokens+task.usage.output_tokens));
@@ -8043,7 +8051,7 @@
     $('agent-setup-title').textContent=tr('Настройки: ')+names[provider];
     $('agent-setup-note').hidden=provider!=='cursor';
     $('agent-profile-description').textContent=provider==='cursor'
-      ?tr('Новые задачи Kotel получат отдельную историю. Вход в Cursor остаётся общим.')
+      ?tr('Новые задачи Kotel получат отдельную историю. Вход в Grok Build остаётся общим.')
       :tr('Новые задачи Kotel получат отдельную историю. Войдите в аккаунт в новом профиле.');
     $('agent-cli').value=a?.cli||found?.cli||'';$('agent-profile').value=a?.environment||found?.environment||'';
     $('agent-models-open').disabled=!view;

@@ -229,7 +229,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	}
 	if task.Provider == "cursor" {
 		if err := ensureCursorTaskServer(exe, task.Environment); err != nil {
-			s.runNotStarted(runID, task.ID, "Cursor MCP settings: "+err.Error())
+			s.runNotStarted(runID, task.ID, "Grok Build MCP settings: "+err.Error())
 			return
 		}
 	}
