@@ -953,6 +953,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept #task-draft-status { margin:var(--am-gap-control) 0 0; }
 #am-concept #task-draft-status:empty { display:none; }
 #am-concept #task-draft:has(#task-draft-sending:not(:empty)) #task-draft-status { visibility:hidden; }
+#am-concept #task-draft:has(#task-draft-sending:not(:empty)) .am-composer-attachments { display:none; }
 #am-concept :is(#answer-status,#task-stop-status,#shared-note-status) { margin:0 var(--am-space-4) var(--am-gap-control); font-size:var(--am-text-s); line-height:1.45; }
 #am-concept :is(#answer-status,#task-stop-status):empty { display:none; }
 #am-concept #task-stop-status { margin-block:var(--am-space-2); }

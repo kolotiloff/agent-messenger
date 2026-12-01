@@ -1450,6 +1450,7 @@
   const collapsedFolders=new Set();
   const sidebarSnapshots=new Map(),collapsedComputers=new Set();
   let sidebarProject='',sidebarRequest=null,draftOpen=false,draftSending=false,draftAttempt=null,submittedTask='';
+  let draftOutgoing=null;
   let composerDictation=null,conversationAudio=null;
   function sidebarProjects(){
     return sidebarProject?[sidebarProject]:(view?.projects||[]).map(entry=>entry.name);
@@ -4074,19 +4075,27 @@
     if(files.length)payload.attachments=files;
     const key=JSON.stringify(payload);
     if(draftAttempt?.key!==key)draftAttempt={key,op:'window-'+crypto.randomUUID()};
-    draftSending=true;renderTaskDraft();
+    const at=new Date().toISOString();
+    const message={kind:'task',author:'owner',text:payload.text,at,verified:true,
+      attachments:files.map(({path,dir})=>({path,dir}))};
+    const body=el('div',undefined,'am-message-body');
+    appendOutgoingBody(body,message);
+    const bubble=el('div',undefined,'am-message am-outgoing');
+    bubble.append(body);
+    draftOutgoing=el('article',undefined,'am-message-group');
+    draftOutgoing.append(bubble);
+    draftSending=true;renderThread();
     try{
       const {result:id}=await postAPI('/api/task-start',{...payload,op_id:draftAttempt.op},10000);
       if(typeof id!=='string'||!id)throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
-      const at=new Date().toISOString();
+      const composerFocused=$('task-draft').contains(document.activeElement);
       const firstLine=Array.from(payload.text.split('\n',1)[0].trim());
       const title=firstLine.length>120?firstLine.slice(0,119).join('')+'…':firstLine.join('');
       const peer=server?.peers?.find(peer=>peer.id===payload.computer);
       const task={id,title,project:payload.project,agent:payload.agent,model:payload.model,
         state:'running',created_at:at,pending_launch:true};
       if(peer)task.remote={id:peer.id,name:peer.name,unaccepted:true};
-      const initialFeed={task,provisional:true,items:[{kind:'task',author:'owner',text:payload.text,at,verified:true,
-        attachments:files.map(({path,dir})=>({path,dir}))}]};
+      const initialFeed={task,provisional:true,items:[message]};
       draftAttempt=null;
       $('task-draft-access').value='';
       const input=$('task-draft-text');input.value='';updateComposerAttachments(input,[]);sizeComposer(input);
@@ -4106,11 +4115,13 @@
         selectProject(payload.project,id,'',null,title,initialFeed);
         if(tab!=='tasks')show('tasks');
       }else await refresh();
+      if(composerFocused&&feed?.task.id===id&&!$('compose').hidden)$('answer-text').focus({preventScroll:true});
     }catch(error){
       if(draftAttempt)draftAttempt.error=error.message;
     }finally{
       draftSending=false;
-      if(draftOpen)renderTaskDraft();
+      draftOutgoing=null;
+      if(draftOpen)renderThread();
     }
   }
   function renderThread(prependHistory=false){
@@ -4134,6 +4145,10 @@
         feedShown='';feedSignature='';feedNeedsPosition=false;
       }
       renderTaskDraft();
+      if(thread.firstElementChild!==draftOutgoing){
+        thread.replaceChildren(...(draftOutgoing?[draftOutgoing]:[]));
+        if(draftOutgoing)followFeedEnd(thread);
+      }
       return;
     }
     if(thread.dataset.draft==='true'){delete thread.dataset.draft;head.replaceChildren();}
@@ -5340,6 +5355,15 @@
         paths.every(path=>names.delete(path)))return separator<0?'':text.slice(0,separator);
     return text;
   }
+  function appendOutgoingBody(body,item,reportFiles){
+    if(item.attachments?.length)body.append(sentAttachments(item.attachments));
+    const message=sentMessageText(item);
+    if(message||!item.attachments?.length){
+      const content=el('div',undefined,'am-message-content');
+      content.append(richText(message,undefined,reportFiles));
+      body.append(content);
+    }
+  }
   // T-172: a run of this computer whose worker went quiet, or wrote its
   // final message while its process kept running. Only described: the run
   // ends on an observed exit, never on this (D-021, Q-030).
@@ -6121,11 +6145,7 @@
         }
         body.append(meta);
       }
-      const message=sentMessageText(it);
-      if(it.attachments?.length)body.append(sentAttachments(it.attachments));
-      if(message||!it.attachments?.length){
-        const content=el('div',undefined,'am-message-content');content.append(richText(message,undefined,reportFiles));body.append(content);
-      }
+      appendOutgoingBody(body,it,reportFiles);
       row.append(body);g.append(row);
       const identity=JSON.stringify([it.kind,it.at,it.author]);
       const occurrence=outgoingOccurrences.get(identity)||0;
@@ -6919,7 +6939,10 @@
       if(settings)continuationSettings.delete(task.id);
       if(attachments.length)attachedReplyAttempt=null;
       else if(!question){try{localStorage.removeItem(storageKey);}catch(_){}}
-      if(selectedTask===task.id){showError(null);$('answer-status').textContent='';box.value='';updateComposerAttachments(box,[]);sizeAnswer();}
+      if(selectedTask===task.id){
+        showError(null);$('answer-status').textContent='';box.value='';updateComposerAttachments(box,[]);sizeAnswer();
+        await loadFeed();
+      }
       await refresh();
     }
     catch(error){

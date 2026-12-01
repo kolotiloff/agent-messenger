@@ -1024,7 +1024,7 @@ if (require.main === module) (async()=>{
       await pendingUpdate.locator('#settings-dialog [data-tab=server]').click();
       assert.equal(await pendingUpdate.locator('#network-roster').count(),0);
     }finally{await pendingUpdate.close();}
-    let toolArchiveState='',toolArchiveVersion=0,pendingPick,pendingFirstFeed,toolsAntigravity=false;
+    let toolArchiveState='',toolArchiveVersion=0,pendingPick,pendingStart,pendingFirstFeed,toolsAntigravity=false;
     const archiveChanges=[];
     const editableProjects=projects.map(project=>({...project}));
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
@@ -1069,6 +1069,7 @@ if (require.main === module) (async()=>{
       if(url.pathname==='/api/task-start'){
         const {text}=JSON.parse(seen.at(-1).body);
         if(text==='Вложения\nbrief.dat')return {status:503,json:{ok:false,detail:'Тест: отправка временно недоступна'}};
+        await pendingStart;
         return {json:{ok:true,result:directTask.id}};
       }
       if(url.pathname==='/api/task-note')return {json:{ok:true}};
@@ -1828,7 +1829,8 @@ if (require.main === module) (async()=>{
       await form.locator('#task-draft-status').getByText('Тест: отправка временно недоступна').waitFor();
       assert.equal(await form.getByRole('button',{name:'Убрать вложение brief.dat'}).isVisible(),true);
       await form.locator('textarea').fill(directTask.title);
-      let showFirstFeed;
+      let confirmStart,showFirstFeed;
+      pendingStart=new Promise(resolve=>{confirmStart=resolve;});
       pendingFirstFeed=new Promise(resolve=>{showFirstFeed=resolve;});
       const start=draftPage.waitForRequest(req=>new URL(req.url()).pathname==='/api/task-start');
       await form.locator('textarea').press('Enter');
@@ -1839,7 +1841,16 @@ if (require.main === module) (async()=>{
       const conversation=draftPage.locator('#thread');
       await ownerBubble.waitFor();
       assert.equal(await ownerBubble.getByText('brief.dat',{exact:true}).count(),1);
+      await form.locator('textarea').waitFor();
+      const opening=draftPage.locator('#thread + .am-pane-loading');
+      await opening.waitFor({state:'hidden'});
+      confirmStart();
+      const input=draftPage.locator('#answer-text');
+      await input.waitFor();
+      assert.equal(await input.evaluate(node=>node===document.activeElement),true);
+      await opening.waitFor({state:'hidden'});
       assert.equal(await conversation.getAttribute('aria-busy'),'false');
+      assert.equal(await ownerBubble.count(),1);
       showFirstFeed();
       await conversation.getByText('Настройки сохранены',{exact:true}).waitFor();
       assert.equal(await ownerBubble.count(),1);

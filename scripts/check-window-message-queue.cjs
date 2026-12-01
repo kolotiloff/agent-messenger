@@ -30,11 +30,12 @@ async function review(browser, colorScheme, output) {
     {kind:'command_start',title:'npm test -- settings',at:time(2000),run:1},
   ];
   let sequence = 0;
+  let feedRevision = 0, wakeFeedWatch;
   const notes = [];
   const fixtures = {
     '/api/window':{
       projects:[{name:task.project,folder:task.folder}], project:task.project, folder:task.folder,
-      computer_name:'Этот Mac', tasks_enabled:true, tasks:[task,siblingTask], shared:[],
+      computer_name:'Этот Mac', tasks_enabled:true, tasks:[task,siblingTask], shared:[], change_watch:true,
       agents:[{agent:'codex',cli:'/fictional/codex',models:[task.model]}],
     },
     '/api/server':{host:{running:false,enabled:false,addresses:[]}, member:{connected:false},peers:[],updates:[],accept:true},
@@ -59,6 +60,13 @@ async function review(browser, colorScheme, output) {
       else Object.assign(notes[i],{state:'steered',deletable_note:'',steerable_note:false});
     }else if(endpoint==='/api/task'){
       return route.fulfill({json:{task,items:[...thread,...notes]}});
+    }else if(endpoint==='/api/window-changes'){
+      // Sending a reply must show its queue entry even while the background
+      // watch is waiting and the task list revision stays the same.
+      if(url.searchParams.get('feed')===String(feedRevision)){
+        await new Promise(resolve=>{wakeFeedWatch=resolve;});
+      }
+      return route.fulfill({json:{window:'unchanged',feed:String(feedRevision)}});
     }
     if(endpoint.startsWith('/api/'))return route.fulfill({json:fixtures[endpoint]||{ok:true}});
     const file = endpoint==='/'?'index.html':endpoint.slice(1);
@@ -267,6 +275,8 @@ async function review(browser, colorScheme, output) {
     assert.equal(await rows.getByText(first,{exact:true}).count(),0);
     await pause(800);
     Object.assign(notes.at(-1),{state:'delivered',deletable_note:'',steerable_note:false});
+    feedRevision++;
+    wakeFeedWatch?.();
     await history.getByText('Проверь фокус после закрытия окна по Escape.',{exact:true}).waitFor();
     await queue.waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
@@ -276,6 +286,7 @@ async function review(browser, colorScheme, output) {
     throw error;
   }finally{
     const video=page.video();
+    wakeFeedWatch?.();
     await context.close();
     if(video){
       await video.saveAs(path.join(output,'queue-demo.webm'));

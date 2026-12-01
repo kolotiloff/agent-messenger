@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-372 — Show the new chat at submission
+
+Codex kept the composer on screen and displayed the outgoing message before the start reply. A refusal removes the pending bubble and displays the original draft and attachments. A later Codex spot check recorded two queued notes on one follow-up run from the installed 1.0.20 client with no explicit send-now delivery. The notes had been pending for almost nine and three seconds. The window now reads the conversation immediately after a reply is acknowledged. The queue fixture holds the background watch open while the first three submissions complete.
+
 ## 2026-12-01 — T-372 T-417 — Show the first message, advance the queue one turn at a time, and distinguish tabs from splits
 
 Codex used the acknowledged task to render the first message while fetching the transcript. A new tab takes over the focused slot in a split and alongside adds a column. The menu hides both actions for open tasks. Automatic continuations take one pending note per run and report its delivery to the paired origin.
