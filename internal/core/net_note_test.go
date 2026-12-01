@@ -107,6 +107,9 @@ func TestOwnerNoteWaitsForRemoteRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := p.a.st.AddOwnerNote(id, "owner-note-2", "And bigger cells"); err != nil {
+		t.Fatal(err)
+	}
 	feed, err := p.a.st.TaskFeed(id)
 	if err != nil {
 		t.Fatal(err)
@@ -117,14 +120,14 @@ func TestOwnerNoteWaitsForRemoteRun(t *testing.T) {
 			notes++
 		}
 	}
-	if notes != 1 {
+	if notes != 2 {
 		t.Fatalf("queued owner notes: %d", notes)
 	}
-	if got := strings.Count(kinds(p.a.events(t, AudienceCoordinator, 0)), "owner_note"); got != 1 {
+	if got := strings.Count(kinds(p.a.events(t, AudienceCoordinator, 0)), "owner_note"); got != 2 {
 		t.Fatalf("owner note events: %d", got)
 	}
 	p.carry(t, true)
-	if got := noteStates(t, p.b.st, m.ID); got != "pending" {
+	if got := noteStates(t, p.b.st, m.ID); got != "pending,pending" {
 		t.Fatalf("worker notes %s", got)
 	}
 	p.b.dispose(t, run, DispositionReport, "Work complete")
@@ -135,6 +138,26 @@ func TestOwnerNoteWaitsForRemoteRun(t *testing.T) {
 	brief, err := p.b.st.ReadTask(next.ID, next.Receipt, false)
 	if err != nil || next.Kind != "note" || brief.OwnerNotes != "Use blue" || brief.HeldReport != "Work complete" {
 		t.Fatalf("continuation: %+v, %+v, %v", next, brief, err)
+	}
+	p.carry(t, false)
+	for op, want := range map[string]string{"owner-note": "delivered", "owner-note-2": "queued_remote"} {
+		var state string
+		if err := p.a.st.db.QueryRow(`SELECT state FROM task_owner_notes WHERE task_id=? AND op_id=?`, id, op).Scan(&state); err != nil || state != want {
+			t.Fatalf("origin note %s: %q, %v", op, state, err)
+		}
+	}
+	p.b.dispose(t, next, DispositionReport, "Blue")
+	if _, err := p.b.st.FinishTaskRun(next.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	last := p.b.launch(t, m.ID, session)
+	brief, err = p.b.st.ReadTask(last.ID, last.Receipt, false)
+	if err != nil || last.Kind != "note" || brief.OwnerNotes != "And bigger cells" {
+		t.Fatalf("continuation: %+v, %+v, %v", last, brief, err)
+	}
+	p.carry(t, false)
+	if got := noteStates(t, p.a.st, id); got != "delivered,delivered" {
+		t.Fatalf("origin notes %s", got)
 	}
 }
 

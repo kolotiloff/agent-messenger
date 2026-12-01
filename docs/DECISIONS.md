@@ -1445,3 +1445,13 @@ For Antigravity, launch the CLI's dedicated terminal sign-in and recheck the acc
 ## D-344 — Search the model catalog without adding search text (T-423)
 
 Show a compact empty search result. Keep existing saved IDs available in settings so the owner can remove them by turning them off and saving. The adapters still accept explicit model selections through their existing interfaces. Order known Antigravity families from lighter to stronger and order effort levels within each family.
+
+## D-345 — Show a new chat after task creation is confirmed (T-372)
+
+Use the acknowledged task ID and the first outgoing message to show the chat while reading the transcript. Replace that initial view with the authoritative transcript. Keep the draft if the start fails or remains unconfirmed.
+
+Open in tab puts the chosen task in the focused pane and keeps the previous task in the tab bar. Open alongside adds a column to the right of the focused task within the current window. Keep surrounding splits in place. Omit both commands for an already open tab.
+
+## D-346 — Deliver one queued message per automatic continuation (T-085, T-417)
+
+After a verified report and run exit, the next automatic note run takes the oldest pending message. The following messages stay in the queue and get their own turns in the same session. Paired task origins receive delivery updates for the message selected for that run. Explicit send-now and the existing context handoff on question answers and explicit continuations retain their rules.

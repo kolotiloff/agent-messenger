@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-372 shows the first outgoing message after task creation is confirmed while the window reads the full transcript. Open in tab reuses the focused conversation's slot. Open alongside adds a split in the current window. Both menu actions are hidden for an already open task. T-417 delivers one queued message per automatic continuation after the previous run ends, including on a paired executor. Explicit send-now, question answers and explicit continuations retain their delivery rules.
+
 T-387 separates a found CLI from background registration in the Agents roster and refreshes discovery on window focus. The Antigravity account action uses the CLI's terminal sign-in and checks account state through its model listing without sending a prompt. The 1.0.20 background client refuses Antigravity registration. Use the local 1.0.21 app with the normal background upgrade path for worker acceptance. T-423 limits model search to catalog entries and existing selections. Turn off a previously saved custom ID and save to remove it. Installed acceptance of the updated sequence is pending.
 
 T-416 gives each sidebar and archive task one tooltip containing its full title. T-422 opens Projects first from the program settings menu. The local review also includes the closed composer folder from PR #327.

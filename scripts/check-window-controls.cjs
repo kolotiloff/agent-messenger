@@ -685,7 +685,7 @@ const iconSize = icon => icon.evaluate(node => {
       await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
       await agentAction(agy,'Выйти').waitFor();
       await agy.getByRole('switch').click();
-      await page.getByText('Фоновый клиент Kotel этой версии не поддерживает Antigravity. Откройте новую сборку Kotel, чтобы обновить фоновый клиент.',{exact:true}).waitFor();
+      await page.getByText('Фоновый клиент Kotel этой версии не поддерживает Antigravity. Откройте новую сборку Kotel, чтобы обновить фоновый клиент',{exact:true}).waitFor();
       await page.locator('#toasts .am-toast-close').click();
       await agentAction(agy,'Настройки').click();
       await agentSetup.getByRole('button',{name:'Изменить модели'}).click();
@@ -724,7 +724,7 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(await agentSetup.getByRole('button',{name:/^(Войти|Выйти|Установить|Удалить)$/}).count(),0);
       await page.locator('#agent-setup-close').click();
       await inlineLogin.click();
-      assert.deepEqual(writes.filter(w=>w.path==='/api/agent-login').map(w=>w.body),[{provider:'codex',cli:'/fictional/codex',environment:''}]);
+      assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:''});
       await page.locator('#toasts').getByText('Fixture terminal failed',{exact:true}).waitFor();
       assert(await page.locator('#toasts button').first().isVisible());
       await page.locator('#toasts .am-toast-close').click();

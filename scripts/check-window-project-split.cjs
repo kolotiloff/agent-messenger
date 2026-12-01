@@ -1024,7 +1024,7 @@ if (require.main === module) (async()=>{
       await pendingUpdate.locator('#settings-dialog [data-tab=server]').click();
       assert.equal(await pendingUpdate.locator('#network-roster').count(),0);
     }finally{await pendingUpdate.close();}
-    let toolArchiveState='',toolArchiveVersion=0,pendingPick,toolsAntigravity=false;
+    let toolArchiveState='',toolArchiveVersion=0,pendingPick,pendingFirstFeed,toolsAntigravity=false;
     const archiveChanges=[];
     const editableProjects=projects.map(project=>({...project}));
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
@@ -1078,6 +1078,7 @@ if (require.main === module) (async()=>{
         return {json:{ok:true,path:'/fictional/project/notes.txt',attachments:[{path:'notes.txt',data:'AAH/'}]}};
       }
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===directTask.id){
+        await pendingFirstFeed;
         const at=iso(24*60+5);
         return {json:{task:directTask,items:[{kind:'task',author:'owner',text:directTask.title,at},
           {kind:'text',run:1,text:'Проверяю настройки',at},{kind:'text',run:1,text:directReply,at},
@@ -1827,6 +1828,8 @@ if (require.main === module) (async()=>{
       await form.locator('#task-draft-status').getByText('Тест: отправка временно недоступна').waitFor();
       assert.equal(await form.getByRole('button',{name:'Убрать вложение brief.dat'}).isVisible(),true);
       await form.locator('textarea').fill(directTask.title);
+      let showFirstFeed;
+      pendingFirstFeed=new Promise(resolve=>{showFirstFeed=resolve;});
       const start=draftPage.waitForRequest(req=>new URL(req.url()).pathname==='/api/task-start');
       await form.locator('textarea').press('Enter');
       const {op_id,...payload}=(await start).postDataJSON();
@@ -1834,7 +1837,12 @@ if (require.main === module) (async()=>{
       assert.deepEqual(payload,{project:'tools',computer:'pc1',agent:'codex',model:'gpt-6.2-astra[effort=high]',text:directTask.title,attachments:[{path:'brief.dat',data:'AAH/'}]});
       const ownerBubble=draftPage.locator('#thread .am-outgoing').filter({hasText:directTask.title});
       const conversation=draftPage.locator('#thread');
+      await ownerBubble.waitFor();
+      assert.equal(await ownerBubble.getByText('brief.dat',{exact:true}).count(),1);
+      assert.equal(await conversation.getAttribute('aria-busy'),'false');
+      showFirstFeed();
       await conversation.getByText('Настройки сохранены',{exact:true}).waitFor();
+      assert.equal(await ownerBubble.count(),1);
       assert.equal(await conversation.getByText('Настройки сохранены',{exact:true}).count(),1);
       assert.equal(await conversation.getByText('Проверяю настройки',{exact:true}).isVisible(),false);
       await conversation.getByText('Ищу последнюю запись',{exact:true}).waitFor();

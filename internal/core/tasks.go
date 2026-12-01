@@ -1126,18 +1126,25 @@ func insertTaskRun(tx *sql.Tx, task string, ordinal int, kind, input string, sen
 	if _, err = tx.Exec(`INSERT INTO task_runs(id,task_id,ordinal,kind,input,receipt,state,created_at,sender_agent,sender_model) VALUES (?,?,?,?,?,?,'intent',?,?,?)`, run, task, ordinal, kind, input, receipt, now(), sender.Agent, sender.Model); err != nil {
 		return err
 	}
-	// T-085: what the owner wrote while the task worked goes with the next
-	// run of the same conversation, whatever started it.
+	// An automatic continuation takes one message from the queue. Answers
+	// and explicit continuations still take the pending context with them.
 	if ordinal > 1 {
 		if _, err := tx.Exec(`UPDATE task_owner_notes SET state='pending',run_id=NULL WHERE task_id=? AND state='steer_requested'`, task); err != nil {
 			return err
 		}
-		if err := notifyPendingOwnerNotes(tx, task, "delivered"); err != nil {
+		var note string
+		if kind == "note" {
+			if err := tx.QueryRow(`SELECT id FROM task_owner_notes
+ WHERE task_id=? AND state='pending' ORDER BY rowid LIMIT 1`, task).Scan(&note); err != nil {
+				return err
+			}
+		}
+		if err := notifyPendingOwnerNotes(tx, task, "delivered", note); err != nil {
 			return err
 		}
 		notes, err := tx.Exec(`UPDATE task_owner_notes SET run_id=?, state=CASE
  WHEN EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id) THEN 'sent'
- ELSE 'delivered' END WHERE task_id=? AND state='pending'`, run, task)
+ ELSE 'delivered' END WHERE task_id=? AND state='pending' AND (?='' OR id=?)`, run, task, note, note)
 		if err != nil {
 			return err
 		}
@@ -1374,7 +1381,7 @@ func setTaskState(tx *sql.Tx, task, state, detail string) error {
 	// nothing sends them again by itself (T-085).
 	switch state {
 	case "done", "failed", "cancelled", "blocked", "interrupted":
-		if err := notifyPendingOwnerNotes(tx, task, "undelivered"); err != nil {
+		if err := notifyPendingOwnerNotes(tx, task, "undelivered", ""); err != nil {
 			return err
 		}
 		if err := updateSharedNotes(tx, task, "", "undelivered"); err != nil {

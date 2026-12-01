@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-372 T-417 — Show the first message, advance the queue one turn at a time, and distinguish tabs from splits
+
+Codex used the acknowledged task to render the first message while fetching the transcript. A new tab takes over the focused slot in a split and alongside adds a column. The menu hides both actions for open tasks. Automatic continuations take one pending note per run and report its delivery to the paired origin.
+
 ## 2026-12-01 — T-387 T-423 — Clarify agent setup and model search
 
 Codex separated terminal installation evidence from background registration. A missing registration reply no longer hides a validated executable and its controls. The agent settings explain how to find a CLI after interruption. Antigravity uses dedicated terminal sign-in and account recognition by listing models without a prompt. The installed CLI returned a model listing with the owner's existing sign-in and an explicit sign-in requirement in an isolated profile. Model search offers known IDs and previously enabled selections, with a compact empty state. The running background process reported version 1.0.20.

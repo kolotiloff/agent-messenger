@@ -918,9 +918,17 @@
     syncPaneExpansion();
   }
   function activatePane(pane){
-    // A regular tab can already be visible beside a split pane. Keep it
-    // in that split when focus moves to another visible tab.
-    if(paneActive&&paneActive!==pane&&!paneActive.cell.hidden&&!pane.cell.hidden)paneActive.placement='alongside';
+    if(paneActive&&paneActive!==pane&&!paneActive.cell.hidden){
+      if(!pane.cell.hidden)paneActive.placement='alongside';
+      else if(pane.placement==='tab'&&paneActive.placement!=='parked'){
+        // A background tab takes over the focused slot in an existing split.
+        paneActive.placement='tab';
+        if(paneTree){
+          paneTree=mapPaneTree(paneTree,paneActive.id,pane.id);
+          savePaneTree();
+        }
+      }
+    }
     if(selectedShared){selectedShared=null;closeSharedChat();setChatOpening();}
     paneActive=pane;
     window.taskFiles.showChat(pane.tab);
@@ -1262,7 +1270,9 @@
     }
     const target=taskEditTarget(t,p,name);
     const entries=[];
-    if(taskSidebarPreview&&!p){
+    const pane=taskPanes.get(t.id);
+    const taskOpen=(pane&&pane.placement!=='parked')||(!paneBoard&&!draftOpen&&selectedTask===t.id);
+    if(taskSidebarPreview&&!p&&!taskOpen){
       entries.push({text:tr('Открыть во вкладке'),pick:()=>openTaskPane(t,name)},
         {text:tr('Открыть рядом'),pick:()=>openTaskPane(t,name,'alongside')});
     }
@@ -4068,6 +4078,15 @@
     try{
       const {result:id}=await postAPI('/api/task-start',{...payload,op_id:draftAttempt.op},10000);
       if(typeof id!=='string'||!id)throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
+      const at=new Date().toISOString();
+      const firstLine=Array.from(payload.text.split('\n',1)[0].trim());
+      const title=firstLine.length>120?firstLine.slice(0,119).join('')+'…':firstLine.join('');
+      const peer=server?.peers?.find(peer=>peer.id===payload.computer);
+      const task={id,title,project:payload.project,agent:payload.agent,model:payload.model,
+        state:'running',created_at:at,pending_launch:true};
+      if(peer)task.remote={id:peer.id,name:peer.name,unaccepted:true};
+      const initialFeed={task,provisional:true,items:[{kind:'task',author:'owner',text:payload.text,at,verified:true,
+        attachments:files.map(({path,dir})=>({path,dir}))}]};
       draftAttempt=null;
       $('task-draft-access').value='';
       const input=$('task-draft-text');input.value='';updateComposerAttachments(input,[]);sizeComposer(input);
@@ -4076,15 +4095,15 @@
         if(active===originPane&&draftOpen){
           submittedTask=id;
           closeTaskDraft();
-          selectedTask=id;selectedShared=null;feed=null;feedSignature='';
+          selectedTask=id;selectedShared=null;feed=initialFeed;feedSignature='';
         }
-        replacePaneTask(originPane,{id,title:payload.text.split('\n',1)[0].slice(0,160)},payload.project);
-        if(active===originPane)selectProject(payload.project,id,'');
+        replacePaneTask(originPane,task,payload.project);
+        if(active===originPane)selectProject(payload.project,id,'',null,title,initialFeed);
         else activatePane(active);
       }else if(!originPane&&draftOpen){
         submittedTask=id;
         if(sidebarProject)sidebarProject=payload.project;
-        selectProject(payload.project,id,'');
+        selectProject(payload.project,id,'',null,title,initialFeed);
         if(tab!=='tasks')show('tasks');
       }else await refresh();
     }catch(error){
@@ -4119,10 +4138,10 @@
     }
     if(thread.dataset.draft==='true'){delete thread.dataset.draft;head.replaceChildren();}
     const sameProject=view?.project===project;
-    const selected=sameProject&&selectedTask?selectedTaskRow():null;
+    const selected=selectedTask?selectedTaskRow():null;
     const task=feed?.task.id===selectedTask?selected:null;
     const shared=sameProject?sharedSelection():null;
-    const pending=!sameProject||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
+    const pending=(!sameProject&&!task)||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
     const failed=chatOpenFailure?.scope===windowWatchScope()?chatOpenFailure:null;
     thread.setAttribute('aria-busy',String(pending&&!failed));
     $('compose').inert=pending;$('lost-bar').inert=pending;
@@ -4201,9 +4220,9 @@
   // The feed and the window list can observe different commits. Use the
   // newer task for composer actions, keeping the list on a timestamp tie.
   function selectedTaskRow(){
-    if(view?.project!==project)return;
-    const row=view.tasks?.find(t=>t.id===selectedTask)||currentTaskHistory(view)?.rows.get(selectedTask);
     const current=feed?.task.id===selectedTask?feed.task:null;
+    if(view?.project!==project)return current;
+    const row=view.tasks?.find(t=>t.id===selectedTask)||currentTaskHistory(view)?.rows.get(selectedTask);
     // Server timestamps are UTC and may carry sub-millisecond precision.
     const feedAt=current?.updated_at?.replace(/Z$/,'')||'';
     const rowAt=row?.updated_at?.replace(/Z$/,'')||'';
@@ -7405,11 +7424,11 @@
     const id=selectedTask,name=project;
     const cached=recentTaskFeeds.get(id);
     const shown=feed?.task.id===id?feed:cached?.snapshot||null;
-    const previous=full?null:shown;
+    const previous=full||shown?.provisional?null:shown;
     const q=new URLSearchParams({id});
     // A complete live transcript stays complete when its run finishes.
     // Page the archive when opening it, or when refreshing an existing page.
-    const completeLiveFeed=shown?.items?.length&&!shown.history_version&&!shown.history_before;
+    const completeLiveFeed=!shown?.provisional&&shown?.items?.length&&!shown.history_version&&!shown.history_before;
     const row=selectedTaskRow();
     if(!completeLiveFeed&&(!row||finishedStates.includes(row.state))){
       q.set('history','1');
@@ -7569,7 +7588,7 @@
       if(tab==='tasks'&&selectedTask){
         const row=view?.tasks?.find(t=>t.id===selectedTask),current=feed?.task;
         const reading=feedInFlight?.request===feedRequest&&feedInFlight.project===project&&feedInFlight.id===selectedTask;
-        if(!reading&&(current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
+        if(!reading&&(feed?.provisional||current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
       }
       if(!paneHost&&!setupLoaded)loadWindowSetup();
       startWindowWatch();
@@ -9193,14 +9212,14 @@
       openTaskDraft();loadServer();
     });
   }
-  function selectProject(name,task='',computer,shared=null,title=''){
+  function selectProject(name,task='',computer,shared=null,title='',initialFeed=null){
     saveFeedPosition();
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
     if(!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();
     setProject(name,computer);remember('messenger-project',name);
     paneActive=shared?null:taskPanes.get(task)||null;
-    selectedTask=task;selectedShared=shared;feed=null;feedSignature='';viewSignature='';topTaskScope='';
+    selectedTask=task;selectedShared=shared;feed=initialFeed;feedSignature='';viewSignature='';topTaskScope='';
     openingChat=title?{project,task,shared,title}:null;
     if($('device-menu')?.matches(':popover-open'))$('device-menu').hidePopover();
     renderProjects();renderMachines();if(tab==='agents')renderAgents();renderTaskList();renderThread();loadProjectActivity();refresh();
