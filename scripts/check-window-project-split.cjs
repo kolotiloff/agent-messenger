@@ -1024,17 +1024,23 @@ if (require.main === module) (async()=>{
       await pendingUpdate.locator('#settings-dialog [data-tab=server]').click();
       assert.equal(await pendingUpdate.locator('#network-roster').count(),0);
     }finally{await pendingUpdate.close();}
-    let toolArchiveState='',toolArchiveVersion=0,pendingPick;
+    let toolArchiveState='',toolArchiveVersion=0,pendingPick,toolsAntigravity=false;
     const archiveChanges=[];
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
       if(p==='game'&&url.pathname==='/api/window'){
         const window=reply(url,p,projects);
-        return {json:{...window,history_paged:true,history_next:!url.searchParams.get('agent')?'game-page':'',tasks:window.tasks.map(t=>({...t,full_access:!t.remote,started_at:t.id==='game-1'?justStarted:t.started_at}))}};
+        return {json:{...window,folder:projects[0].folder,history_paged:true,history_next:!url.searchParams.get('agent')?'game-page':'',tasks:window.tasks.map(t=>({...t,full_access:!t.remote,started_at:t.id==='game-1'?justStarted:t.started_at}))}};
       }
       if(p==='tools'&&['/api/window','/api/project-activity'].includes(url.pathname)){
         const showCodex=!url.searchParams.get('agent')||url.searchParams.get('agent')==='codex';
         const report={...toolDone,archived:toolArchiveState==='archived',archive_version:toolArchiveVersion};
-        return {json:{...reply(url,p,projects),tasks:[...tasks.tools,queued,...(showCodex&&toolArchiveState!=='removed'?[report]:[])],shared:[toolShared],history_paged:true,history_next:showCodex?toolDone.id:''}};
+        return {json:{...reply(url,p,projects),folder:projects[1].folder,worker_rules:'Указания для Инструментов',antigravity_link:{state:toolsAntigravity?'connected':'missing'},tasks:[...tasks.tools,queued,...(showCodex&&toolArchiveState!=='removed'?[report]:[])],shared:[toolShared],history_paged:true,history_next:showCodex?toolDone.id:''}};
+      }
+      if(url.pathname==='/api/coordinator-connect'||url.pathname==='/api/coordinator-remove'){
+        const input=JSON.parse(seen.at(-1).body);
+        assert.deepEqual(input,{project:'tools',agent:'antigravity'});
+        toolsAntigravity=url.pathname==='/api/coordinator-connect';
+        return {json:{ok:true,result:{state:toolsAntigravity?'connected':'missing'}}};
       }
       if(url.pathname==='/api/task-archive'){
         const change=JSON.parse(seen.at(-1).body);
@@ -1407,7 +1413,7 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',agents:'#agents-settings-title'}[section];
-        const firstControl={server:'#computer-name',project:'#project-page-name'}[section];
+        const firstControl={server:'#computer-name'}[section];
         assert.deepEqual(await topLeft(screen.locator(firstHeading)),generalTitle,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
         if(firstControl)assert.deepEqual(await topLeft(screen.locator(firstControl)),generalField,section);
@@ -1427,7 +1433,14 @@ if (require.main === module) (async()=>{
           await expectCentered(row.locator('span'),name);
         }
         if(section==='project'){
-          for(const selector of ['#project-page-name','#project-page-folder','#project-page-pick']){
+          const selector=screen.locator('#project-settings-select + button');
+          const heading=screen.locator('#project-page-title');
+          const [pickerBox,headingBox]=await Promise.all([selector.boundingBox(),heading.boundingBox()]);
+          assert.equal(pickerBox.y,headingBox.y);
+          assert.equal(pickerBox.width,settingsControlWidth);
+          assert(pickerBox.x>=headingBox.x+headingBox.width);
+          assert.equal(await selector.textContent(),'Игра');
+          for(const selector of ['#project-settings-select + button','#project-page-name','#project-page-folder','#project-page-pick']){
             assert.equal(await height(selector),28,selector);
           }
           await expectCentered(screen.locator('[for=project-page-name]'),screen.locator('#project-page-name'));
@@ -1439,6 +1452,22 @@ if (require.main === module) (async()=>{
           const plugins=screen.getByRole('region',{name:'MCP-плагины',exact:true});
           assert.equal(await plugins.getByRole('heading',{name:'MCP-плагины',exact:true}).count(),1);
           assert.equal(await plugins.locator('summary').count(),0);
+          const sidebarFilter=await draftPage.locator('#project-select').inputValue();
+          await select(draftPage,'project-settings-select','Инструменты');
+          await draftPage.waitForFunction(folder=>document.getElementById('project-page-folder').value===folder,projects[1].folder);
+          assert.equal(await screen.locator('#project-page-rules').inputValue(),'Указания для Инструментов');
+          const antigravity=plugins.locator('[data-provider=antigravity]');
+          await antigravity.getByRole('button',{name:'Установить',exact:true}).click();
+          await antigravity.getByRole('button',{name:'Удалить',exact:true}).click();
+          const confirm=draftPage.locator('#confirm-dialog');
+          assert.match(await confirm.textContent(),/Google Antigravity · Инструменты/);
+          await confirm.locator('#confirm-go').click();
+          await antigravity.getByRole('button',{name:'Установить',exact:true}).waitFor();
+          assert(await settingsDialog.isVisible());
+          assert.equal(await draftPage.locator('#project-select').inputValue(),sidebarFilter);
+          assert.equal(await draftPage.locator('#answer-project').textContent(),'Игра');
+          await select(draftPage,'project-settings-select','Игра');
+          assert.equal(await screen.locator('#project-page-folder').inputValue(),projects[0].folder);
         }
       }
       await draftPage.keyboard.press('Escape');

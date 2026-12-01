@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-422 — Choose a project from its settings page
+
+Codex added a project selector to the right of the Project heading. Chromium and WebKit fixtures cover the initial project, switching its settings, and routing Antigravity install and removal to the selected project while keeping the sidebar filter and open conversation. The change is on `codex/t422-project-settings-picker` for separate review. Installed-window acceptance is pending.
+
 ## 2026-12-01 — T-336 T-420 T-421 — Prepare the approved release
 
 Codex matched the inline network and project name fields to the shared settings control width and updated the Project fixture for the MCP roster without manual setup. The owner reviewed the resulting screenshots and approved publication. Integration PR #320 combines #316–319. The window fixture scopes the agent icon to its visible roster, reads the computed SVG fill through CSSOM, and checks reply resize at an earlier reading position outside the end-following threshold in both composer heights. The complete Go race checks passed on the integrated source. The installed build 227 window opened after closing the local build 249, which shares its desktop lock. Ten older local review outputs were moved to Trash and the newest review archive was kept.

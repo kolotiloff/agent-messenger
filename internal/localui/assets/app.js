@@ -3254,25 +3254,24 @@
   }
   // Coordinator connection (T-039): the client runs Claude's own
   // `claude mcp add` in the project folder; the owner never opens a terminal.
-  let linkBusy='',linkRemoving=false,linkFailure=null;
-  async function connectCoordinator(agent){
-    const name=view?.project;if(!name||linkBusy)return;
-    linkBusy=agent;
+  let linkBusy='',linkBusyProject='',linkRemoving=false,linkFailure=null;
+  async function connectCoordinator(agent,name=view?.project){
+    if(!name||linkBusy)return;
+    linkBusy=agent;linkBusyProject=name;
     if(linkFailure?.project===name&&linkFailure?.agent===agent)linkFailure=null;
     renderThread();renderCoordinatorRow();
     try{
       const r=await postAPI('/api/coordinator-connect',{project:name,agent},40000);
       if(r.result?.state==='failed')linkFailure={project:name,agent,detail:r.result.detail||''};
     }catch(error){linkFailure={project:name,agent,detail:error.message};}
-    finally{linkBusy='';viewSignature='';await refresh();}
+    finally{linkBusy='';linkBusyProject='';await refreshProjectSettings(name);}
   }
-  function askRemoveCoordinator(agent){
-    const name=view?.project;
+  function askRemoveCoordinator(agent,name){
     if(!name||linkBusy)return;
     const title=agent==='antigravity'?antigravityName:names[agent];
-    askConfirm(tr('Удалить MCP-плагин?'),title+' · '+(view.project_title||projectTitle(name))+'\n'+tr('Kotel удалит свою запись MCP для этого проекта.'),tr('Удалить'),async()=>{
-      if(linkBusy||view?.project!==name)throw new Error(tr('Откройте настройки нужного проекта.'));
-      linkBusy=agent;linkRemoving=true;
+    askConfirm(tr('Удалить MCP-плагин?'),title+' · '+projectTitle(name)+'\n'+tr('Kotel удалит свою запись MCP для этого проекта.'),tr('Удалить'),async()=>{
+      if(linkBusy||projectSettingsView()?.project!==name)throw new Error(tr('Откройте настройки нужного проекта.'));
+      linkBusy=agent;linkBusyProject=name;linkRemoving=true;
       if(linkFailure?.project===name&&linkFailure?.agent===agent)linkFailure=null;
       renderCoordinatorRow();
       try{
@@ -3280,7 +3279,7 @@
         if(!['missing','no_claude','no_codex','no_cursor'].includes(r.result?.state)){
           throw new Error(r.result?.detail||tr('Не удалось подтвердить удаление записи MCP.'));
         }
-      }finally{linkBusy='';linkRemoving=false;viewSignature='';await refresh();}
+      }finally{linkBusy='';linkBusyProject='';linkRemoving=false;await refreshProjectSettings(name);}
     });
   }
   async function connectReadyCoordinators(){
@@ -3295,25 +3294,26 @@
   }
   // The coordinator registrations on the Project page are scoped to its folder.
   function renderCoordinatorRow(){
-    const box=$('coord-box');if(!box||!view?.project)return;
+    const box=$('coord-box'),settings=projectSettingsView();if(!box||!settings)return;
     const heading=el('h3',tr('MCP-плагины'),'am-settings-card-title');
     heading.id='coord-title';
     const roster=el('div',undefined,'am-agent-roster am-settings-roster');
     roster.append(heading);
     for(const agent of ['claude','codex','cursor','antigravity']){
-      const link=coordinatorLink(agent);
-      if(agent!=='antigravity'||link)roster.append(coordinatorAgentRow(agent,link||{state:'unknown'}));
+      const link=coordinatorLink(agent,settings);
+      if(agent!=='antigravity'||link)roster.append(coordinatorAgentRow(agent,link||{state:'unknown'},settings.project));
     }
-    const body=el('section');body.id='coord-box';body.setAttribute('aria-labelledby',heading.id);body.append(roster);
-    if(box.innerHTML!==body.innerHTML)box.replaceWith(body);
+    const body=el('section');body.id='coord-box';body.dataset.project=settings.project;
+    body.setAttribute('aria-labelledby',heading.id);body.append(roster);
+    if(box.dataset.project!==settings.project||box.innerHTML!==body.innerHTML)box.replaceWith(body);
   }
   const coordinatorLinkKeys={claude:'coordinator_link',codex:'codex_link',cursor:'cursor_link',antigravity:'antigravity_link'};
-  function coordinatorLink(agent){return view?.[coordinatorLinkKeys[agent]];}
+  function coordinatorLink(agent,snapshot=view){return snapshot?.[coordinatorLinkKeys[agent]];}
   function coordinatorAgentOn(agent){
     const link=coordinatorLink(agent);
     return link?.state==='connected';
   }
-  function coordinatorAgentRow(agent,link){
+  function coordinatorAgentRow(agent,link,projectName){
     const title=agent==='antigravity'?antigravityName:names[agent];
     const row=el('div',undefined,'am-card am-agent-card am-coord-row');
     row.dataset.provider=agent;
@@ -3325,11 +3325,11 @@
     text.append(name,status);
     head.append(text);
     row.append(head);
-    const connect=[tr('Установить'),()=>connectCoordinator(agent)];
-    const remove=[tr('Удалить'),()=>askRemoveCoordinator(agent)];
+    const connect=[tr('Установить'),()=>connectCoordinator(agent,projectName)];
+    const remove=[tr('Удалить'),()=>askRemoveCoordinator(agent,projectName)];
     let action=connect,extraAction=null;
-    const failure=linkFailure?.project===view.project&&linkFailure?.agent===agent?linkFailure:null;
-    if(linkBusy===agent){
+    const failure=linkFailure?.project===projectName&&linkFailure?.agent===agent?linkFailure:null;
+    if(linkBusy===agent&&linkBusyProject===projectName){
       row.setAttribute('aria-busy','true');
       status.textContent=linkRemoving?tr('Удаляем…'):tr('Устанавливаем…');
       action=null;
@@ -3363,6 +3363,7 @@
       for(const [label,run] of [extraAction,action].filter(Boolean)){
         const button=el('button',label);
         button.type='button';
+        button.disabled=!!linkBusy;
         button.addEventListener('click',run);
         controls.append(button);
       }
@@ -7556,6 +7557,8 @@
   function show(next){
     if(next!=='tasks')sharedChat?.pending?.abort();
     if(next!=='tasks'||tab==='voice')composerDictation?.cancel();
+    if(tab==='project'&&next!==tab)flushProjectRules();
+    if(next==='tasks'&&tab!=='tasks')resetProjectSettings();
     tab=next;root.querySelectorAll('[data-screen]').forEach(n=>n.hidden=n.dataset.screen!==tab&&!(taskSidebarPreview&&n.dataset.screen==='tasks'));renderToasts();
     composerDictation?.sync();
     syncTaskPanes();
@@ -8157,6 +8160,42 @@
   // failed or unanswered save is shown and not repeated; a good one shows
   // nothing (T-064).
   let projectPageFor='',projectSaving=Promise.resolve(),rulesTimer=0;
+  let settingsProject='',settingsSnapshot=null,settingsProjectError='',settingsProjectRead=0;
+  function resetProjectSettings(){
+    settingsProject='';settingsSnapshot=null;settingsProjectError='';settingsProjectRead++;
+  }
+  function projectSettingsView(){
+    const name=settingsProject||project;
+    if(!name)return null;
+    return view?.project===name?view:settingsSnapshot?.project===name?settingsSnapshot:null;
+  }
+  async function readProjectSettings(name){
+    const request=++settingsProjectRead;
+    settingsProjectError='';
+    renderProjectPage();
+    try{
+      const snapshot=await api('/api/window?'+new URLSearchParams({project:name}));
+      if(request!==settingsProjectRead)return;
+      if(snapshot.project!==name)throw Error(tr('Не удалось открыть настройки проекта.'));
+      settingsSnapshot=snapshot;
+    }catch(error){
+      if(request!==settingsProjectRead)return;
+      settingsProjectError=error.message||tr('Не удалось открыть настройки проекта.');
+    }
+    renderProjectPage();
+  }
+  async function refreshProjectSettings(name){
+    if(settingsProject===name&&view?.project!==name)await readProjectSettings(name);
+    viewSignature='';await refresh();renderProjectPage();
+  }
+  function selectSettingsProject(name){
+    if(!view?.projects.some(project=>project.name===name))return;
+    flushProjectRules();
+    resetProjectSettings();
+    settingsProject=name;
+    renderProjectPage();
+    if(!projectSettingsView())readProjectSettings(name);
+  }
   // One row of a step list: a mark (✓, ✕, a number or a ring), a title with
   // an optional «?» tip, a subtitle and an optional button.
   function stepRow(mark,title,sub,action,tip){
@@ -8176,45 +8215,58 @@
     return row;
   }
   function renderProjectPage(){
-    const name=view?.project===project?project:'';
-    $('project-none').hidden=!!name;$('project-page').hidden=!name;
+    const projects=view?.projects||[];
+    if(settingsProject&&view&&!projects.some(p=>p.name===settingsProject))resetProjectSettings();
+    const settings=projectSettingsView(),name=settings?.project||'';
+    const selection=settingsProject||project;
+    const options=projects.map(p=>[p.name,p.title||p.name]);
+    projectOptions($('project-settings-select'),options,selection,options.length===0);
+    syncSelects();
+    const status=$('project-settings-load');
+    status.hidden=!selection||!!name&&!settingsProjectError;
+    status.textContent=settingsProjectError||(name?'':tr('Загружаем настройки проекта…'));
+    $('project-settings-retry').hidden=!settingsProjectError;
+    $('project-none').hidden=!!selection;
+    $('project-page').hidden=!name;
     if(!name){projectPageFor='';return;}
-    if(projectPageFor!==name){$('project-page-status').textContent='';$('project-rules-status').textContent='';clearTimeout(rulesTimer);}
-    const fresh=projectPageFor!==name;projectPageFor=name;
-    if(fresh||document.activeElement!==$('project-page-name'))$('project-page-name').value=view.project_title||name;
-    // Other computers and the coordinator chat know the project by the name it
-    // was created with; a rename shows it so the owner can match them (T-065).
-    // Tasks reach another computer's project only by this exact name.
-    const renamed=!!view.project_title&&view.project_title!==name;$('project-page-key').hidden=false;
+    const fresh=projectPageFor!==name;
+    if(fresh){$('project-page-status').textContent='';$('project-rules-status').textContent='';clearTimeout(rulesTimer);rulesTimer=0;}
+    projectPageFor=name;
+    if(fresh||document.activeElement!==$('project-page-name'))$('project-page-name').value=settings.project_title||name;
+    // Other computers and the coordinator know the project by its original key.
+    const renamed=!!settings.project_title&&settings.project_title!==name;
+    $('project-page-key').hidden=false;
     $('project-page-key').textContent=(renamed?tr('Для других компьютеров и координатора проект по-прежнему называется «')+name+'». ':'')+tr('На других компьютерах сети у проекта должно быть точно такое же название «')+name+tr('»: задачу принимает проект с тем же названием.');
-    if(fresh||document.activeElement!==$('project-page-folder'))$('project-page-folder').value=view.folder||'';
-    if(fresh||(document.activeElement!==$('project-page-rules')&&!rulesTimer))$('project-page-rules').value=view.worker_rules||'';
+    if(fresh||document.activeElement!==$('project-page-folder'))$('project-page-folder').value=settings.folder||'';
+    if(fresh||(document.activeElement!==$('project-page-rules')&&!rulesTimer))$('project-page-rules').value=settings.worker_rules||'';
     renderCoordinatorRow();
   }
   function saveProjectField(field){
-    const name=view?.project;if(!name||name!==project)return;
+    const settings=projectSettingsView();if(!settings)return;
+    const name=settings.project;
+    const inputId={title:'project-page-name',folder:'project-page-folder',rules:'project-page-rules'}[field];
+    const input=$(inputId).value.trim();
     const status=$(field==='rules'?'project-rules-status':'project-page-status');
     projectSaving=projectSaving.then(async()=>{
-      if(view?.project!==name||project!==name)return;
+      const shown=()=>projectSettingsView()?.project===name;
+      const current=shown()?projectSettingsView():settings;
+      const previous={title:current.project_title||name,folder:current.folder||'',rules:current.worker_rules||''}[field];
+      if(!input&&field!=='rules'){
+        if(shown())status.textContent=field==='title'?tr('Укажите название.'):tr('Укажите папку.');
+        return;
+      }
+      if(input===previous)return;
       try{
-        if(field==='title'){
-          const title=$('project-page-name').value.trim();
-          if(!title){status.textContent=tr('Укажите название.');return;}
-          if(title===(view.project_title||name))return;
-          status.textContent='';await postAPI('/api/project-title',{name,title});
-        }else if(field==='folder'){
-          const folder=$('project-page-folder').value.trim();
-          if(!folder){status.textContent=tr('Укажите папку.');return;}
-          if(folder===(view.folder||''))return;
-          status.textContent='';await postAPI('/api/project-folder',{name,folder});
-        }else{
-          const rules=$('project-page-rules').value.trim();
-          if(rules===(view.worker_rules||''))return;
-          status.textContent='';await postAPI('/api/project-rules',{name,rules});
-        }
-        viewSignature='';await refresh();
-      }catch(error){status.textContent=error.message;}
+        if(shown())status.textContent='';
+        await postAPI('/api/project-'+field,{name,[field]:input});
+        await refreshProjectSettings(name);
+      }catch(error){if(shown())status.textContent=error.message;}
     });
+  }
+  function flushProjectRules(){
+    if(!rulesTimer)return;
+    clearTimeout(rulesTimer);rulesTimer=0;
+    saveProjectField('rules');
   }
   // Removing a project asks in a popup first. Its tasks stay in the database;
   // creating the project again brings them back.
@@ -8226,6 +8278,7 @@
         setProject('');remember('messenger-project','');selectedTask='';selectedShared=null;feed=null;feedSignature='';projectPageFor='';
       }
       if(sidebarProject===name)sidebarProject='';
+      if(settingsProject===name)resetProjectSettings();
       viewSignature='';await refresh();
     });
   }
@@ -8593,17 +8646,23 @@
   }
   async function requestPath(kind,current){return (await choosePath(kind,current)).path;}
   function pickerError(error){return error.name==='TimeoutError'?tr('Окно выбора не ответило. Вставьте путь вручную.'):error.message;}
-  async function pick(field,kind,status){
+  async function pick(field,kind,status,stillCurrent=()=>true){
     const input=$(field);$(status).textContent='';
     try{
       const path=await requestPath(kind,input.value.trim());
+      if(!stillCurrent())return;
       if(path&&path!==input.value){input.value=path;input.dispatchEvent(new Event('change'));}
       $(status).textContent='';
-    }catch(error){$(status).textContent=pickerError(error);}
+    }catch(error){if(stillCurrent())$(status).textContent=pickerError(error);}
   }
   // The Mac shell's folder picker answers here, into the field that asked.
-  let folderTarget='project-folder';
-  window.messengerFolderPicked=path=>{if(typeof path==='string'&&path){$(folderTarget).value=path;$(folderTarget).dispatchEvent(new Event('input'));}};
+  let folderTarget='project-folder',folderTargetProject='';
+  window.messengerFolderPicked=path=>{
+    if(typeof path!=='string'||!path)return;
+    if(folderTarget==='project-page-folder'&&projectSettingsView()?.project!==folderTargetProject)return;
+    $(folderTarget).value=path;
+    $(folderTarget).dispatchEvent(new Event(folderTarget==='project-page-folder'?'change':'input'));
+  };
   // The window names a build the short way, «v0.41» for 0.0.0-preview.41
   // (owner); the release tag stays as it is because updates compare it. The
   // Mac app already reports the short form (0.58).
@@ -9336,18 +9395,25 @@
   }
   $('invite-dialog').addEventListener('close',()=>{invitation=null;clearInterval(inviteTimer);});
   $('project-save').addEventListener('click',createProject);
-  $('project-page-rules').addEventListener('input',()=>{clearTimeout(rulesTimer);rulesTimer=setTimeout(()=>{rulesTimer=0;saveProjectField('rules');},800);});
-  $('project-page-rules').addEventListener('blur',()=>{if(rulesTimer){clearTimeout(rulesTimer);rulesTimer=0;saveProjectField('rules');}});
+  $('project-page-rules').addEventListener('input',()=>{clearTimeout(rulesTimer);rulesTimer=setTimeout(flushProjectRules,800);});
+  $('project-page-rules').addEventListener('blur',flushProjectRules);
   $('project-page-name').addEventListener('change',()=>saveProjectField('title'));
   $('project-page-name').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();saveProjectField('title');}});
   $('project-page-folder').addEventListener('change',()=>saveProjectField('folder'));
   $('project-page-folder').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();saveProjectField('folder');}});
-  $('project-page-remove').addEventListener('click',()=>askRemoveProject());
+  $('project-settings-select').addEventListener('change',event=>selectSettingsProject(event.target.value));
+  $('project-settings-retry').addEventListener('click',()=>{if(settingsProject)readProjectSettings(settingsProject);});
+  $('project-page-remove').addEventListener('click',()=>{const name=projectSettingsView()?.project;if(name)askRemoveProject(name);});
   $('confirm-go').addEventListener('click',runConfirm);
   $('confirm-cancel').addEventListener('click',()=>$('confirm-dialog').close());
   $('access-toggle').addEventListener('click',toggleAllAccess);
   $('project-pick').addEventListener('click',()=>{folderTarget='project-folder';if(window.webkit?.messageHandlers?.folder)window.webkit.messageHandlers.folder.postMessage('pick');else pick('project-folder','folder','project-status');});
-  $('project-page-pick').addEventListener('click',()=>{folderTarget='project-page-folder';if(window.webkit?.messageHandlers?.folder)window.webkit.messageHandlers.folder.postMessage('pick');else pick('project-page-folder','folder','project-page-status');});
+  $('project-page-pick').addEventListener('click',()=>{
+    const name=projectSettingsView()?.project;if(!name)return;
+    folderTarget='project-page-folder';folderTargetProject=name;
+    if(window.webkit?.messageHandlers?.folder)window.webkit.messageHandlers.folder.postMessage('pick');
+    else pick('project-page-folder','folder','project-page-status',()=>projectSettingsView()?.project===name);
+  });
   framelessWindow();
   macTitlebar();
   $('agent-cli-find').addEventListener('click',()=>installAgent(setupProvider,'find'));
@@ -9429,7 +9495,7 @@
     enhanceSelect(groupSelect,false,['M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5']);
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
-  $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
+  $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('project-settings-select'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
   if(taskSidebarPreview){
     enhanceSelect($('stats-computer'));
     enhanceSelect($('answer-model'),true);

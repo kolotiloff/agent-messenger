@@ -1411,3 +1411,7 @@ The Project page uses the agent roster styling for MCP and keeps manual instruct
 The MCP section uses the same bordered roster, caption and row layout as Available agents. Installed and uninstalled entries use the shared muted caption color. The Install action adds the MCP entry to the project configuration. Use the Antigravity provider mark in the roster and in task messages from its coordinator. The agent setup project-trust warning uses the standard error notice icon centered beside both lines of text.
 
 The MCP roster offers Remove for the current project’s installed or outdated registration. Confirm the agent and project before removal, verify the entry is gone, and preserve unrelated settings and ambiguous or foreign entries. On macOS, when a separate copy recorded its executable for the standard data directory, use the regular Applications bundle for the MCP executable when available. This keeps the installed and legacy alias paths recognized without rewriting provider settings.
+
+## D-340 — Select a project inside Project settings (T-422)
+
+Place the shared settings dropdown at the right of the Project heading. Show the current project on open and use the project's display title in the menu. Changing the dropdown updates the folder, worker instructions, and MCP roster in the open settings window. Writes, installation and removal use the settings selection's project key. Keep project settings selection independent of the task filter and the open conversation.

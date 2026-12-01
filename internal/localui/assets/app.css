@@ -1588,6 +1588,8 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-coord-detail { overflow-wrap:anywhere; }
 #am-concept .am-coord-row .am-agent-roster-actions > button { min-height:var(--am-control-compact); white-space:nowrap; }
 /* T-270: the project page is a column of cards, like the server page. */
+#am-concept .am-project-settings-head { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--am-gap-control); }
+#am-concept .am-project-settings-head > .am-select-trigger { inline-size:min(var(--am-settings-select-width),60%); }
 #am-concept .am-settings-group { display:flex; flex-direction:column; gap:var(--am-gap-section); }
 #am-concept .am-card > .am-setting-row:first-child { padding-top:0; border-top:0; }
 #am-concept .am-voice-model-details { overflow-wrap:anywhere; }
