@@ -1754,6 +1754,10 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   cursor:pointer;
   list-style:none;
 }
+#am-concept .am-answer-queue[open] summary {
+  min-block-size:0;
+  padding-block:var(--am-space-2) var(--am-space-1);
+}
 #am-concept .am-answer-queue summary::-webkit-details-marker { display:none; }
 #am-concept .am-answer-queue-disclosure {
   display:grid;
@@ -1777,8 +1781,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   display:flex;
   align-items:center;
   gap:var(--am-space-1);
-  min-block-size:var(--am-control);
-  padding-block:2px;
+  padding-block:var(--am-space-1);
 }
 #am-concept :is(.am-answer-queue-text,.am-answer-queue-flight) {
   display:-webkit-box;
@@ -1790,7 +1793,8 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   overflow-wrap:anywhere;
 }
 #am-concept .am-answer-queue-text { flex:1; }
-#am-concept .am-answer-queue-actions { display:flex; flex:none; align-items:center; gap:var(--am-icon-button-gap); }
+/* Let the text set the row height while keeping the full icon hit area. */
+#am-concept .am-answer-queue-actions { display:flex; flex:none; align-items:center; gap:var(--am-icon-button-gap); max-block-size:1lh; }
 #am-concept .am-answer-queue-flight {
   position:fixed;
   z-index:5;

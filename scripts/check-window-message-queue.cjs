@@ -175,6 +175,14 @@ async function review(browser, colorScheme, output) {
       ['0px','0px','0px'],'queued messages share an uninterrupted panel');
     const heights=await rows.locator('.am-answer-queue-text').evaluateAll(items=>items.map(item=>item.getBoundingClientRect().height));
     assert.equal(heights[1],2*heights[0],'a long message wraps to two visible lines');
+    const queueTextSpacing = await queue.evaluate(panel=>{
+      const text=panel.querySelectorAll('summary > span:first-child, .am-answer-queue-text');
+      const boxes=[...text].map(item=>item.getBoundingClientRect());
+      const gaps=boxes.slice(1).map((box,index)=>box.top-boxes[index].bottom);
+      const bottom=panel.getBoundingClientRect().bottom-parseFloat(getComputedStyle(panel).borderBottomWidth);
+      return [...gaps,bottom-boxes.at(-1).bottom];
+    });
+    assert.deepEqual(queueTextSpacing,[8,8,8,8],'the heading, message previews and panel bottom use the same spacing');
     const panels = await queue.evaluate(panel=>{
       const field=panel.nextElementSibling;
       const queueBox=panel.getBoundingClientRect(),fieldBox=field.getBoundingClientRect();
