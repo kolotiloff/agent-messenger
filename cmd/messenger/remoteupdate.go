@@ -248,16 +248,16 @@ func autoUpdateFinder() supervisor.UpdateFinder {
 	if running <= 0 {
 		return nil
 	}
-	return func(ctx context.Context) (string, error) {
+	return func(ctx context.Context) (updatefeed.SyncResult, error) {
 		// A release already downloaded here counts without asking GitHub,
 		// which would answer "current" for it.
 		if m, err := channel.Load(); err == nil && m.Build > running {
-			return m.Version, nil
+			return updatefeed.SyncResult{State: "downloaded", Version: m.Version, Build: m.Build}, nil
 		}
 		r, err := channel.FindGitHub(ctx, running)
 		if err != nil || (r.State != "found" && r.State != "current") {
-			return "", err
+			return updatefeed.SyncResult{}, err
 		}
-		return r.Version, nil
+		return r, nil
 	}
 }

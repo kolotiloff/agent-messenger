@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-421 is stacked on PR #316. Kotel 1.0.20 uses tag `v1.0.20` and build 249. The local review app retains its separate bundle identifier. The published 227 updater accepts only legacy tags and manifests, so prepare the compatibility build 248 first. See [UPDATES.md](UPDATES.md) for the two private draft runs. Public release remains 1.0.19-preview.227.
+T-421 is stacked on PR #316. Kotel 1.0.20 uses tag `v1.0.20` and build 249. The local review app retains its separate bundle identifier. The published 227 updater accepts only legacy tags and manifests, so prepare the compatibility build 248 first. See [UPDATES.md](UPDATES.md) for the two private draft runs. A local native Mac run verified both signed feeds, queue preservation and coordinator identity with staged bundle replacement. An isolated Linux ARM64 VM installed both packages with the release key and observed the following stable version in the signed discovery fixture. The Windows CI acceptance uses a test key for the new packages and verifies the original 227 package with the release key. Public release remains 1.0.19-preview.227.
 
 Local archive panes open at their latest message, including when a hidden pane is shown again. The window keeps previously loaded pages and stays at the end when an automatic earlier-page read fills a short viewport. Settings labels the managed agent profile action Create and explains the sign-in requirement under the row title.
 

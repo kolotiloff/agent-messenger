@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-01 — T-421 — Separate Kotel release and build numbers
 
-Prepared the stable version and two-stage signed transition from public build 227 on top of PR #316. Kept the review app's separate bundle identifier. No release was published.
+Prepared the stable version and two-stage signed transition from public build 227 on top of PR #316. Kept the review app's separate bundle identifier. Verified the production signatures for all five targets, both staged native Mac updates, and both installations on Linux ARM64. Added Windows CI coverage for both installation legs with signed test packages. No release was published.
 
 ## 2026-12-01 — T-387 — Agent account icons
 
