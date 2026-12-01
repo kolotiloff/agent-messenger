@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+The follow-up to local preview 236 aligns the painted height of the send arrow, microphone and attachment plus inside their 18 px slots. General Settings groups the installed version and network updates and separates Sleep from the update group. The voice sample speaker sits beside its selector. Notification selectors share the same closed width. Agent and recognition-model rosters use the approved tinted header, and the network copy names the current server explicitly.
+
 Local Mac preview 235 includes the outgoing attachment and archive fixes and uses the installed background client. The follow-up uses 18 px send, microphone and Attach icons, adds the outlined Whisper roster and makes short archived chats recheck their available scroll space after layout. Archived chat opening shows the mark immediately. Value menus make room only for visible scrollbars. The speech sample is aligned below the voice selector, and recognition, agent and project cards use the regular setting-label type for their titles.
 
 The next preview keeps the microphone artwork and matches the send arrow to its visible height. Transient transcription errors clear automatically. Queued notes return to the composer immediately, with confirmation still required before resending. Archive activity belongs to the transcript and a short page automatically loads earlier history. Preview windows can render attachments saved by an older background client from the active read-only database. The reasoning caption can begin from streamed reasoning activity as well as its item start.

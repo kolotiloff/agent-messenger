@@ -1137,7 +1137,7 @@ if (require.main === module) (async()=>{
         const style=getComputedStyle(button);
         const icon=button.querySelector('svg');
         return [style.borderRadius,style.backgroundColor,getComputedStyle(icon).width,icon.querySelector('path').getAttribute('d')];
-      }),['12px','rgba(0, 0, 0, 0)','18px','M12 22V3M5 11l7-8 7 8']);
+      }),['12px','rgba(0, 0, 0, 0)','18px','M12 22.5v-21M4.5 10L12 1.5l7.5 8.5']);
       await replyInput.fill('');
       assert.equal(await replySend.isVisible(),false);
       assert.deepEqual(await replyStop.boundingBox(),stopBounds);
@@ -1498,6 +1498,10 @@ if (require.main === module) (async()=>{
         cards.map(card=>card.dataset.provider)),['claude','codex']);
       assert.deepEqual(await installed.locator(':scope > *').evaluateAll(nodes=>
         nodes.map(node=>getComputedStyle(node).borderTopWidth)),['0px','0px','1px']);
+      assert.deepEqual(await installed.locator('.am-settings-card-title').evaluate(title=>[
+        title.parentElement.classList.contains('am-settings-roster'),getComputedStyle(title).borderBottomWidth,
+        Math.round(title.getBoundingClientRect().height),
+      ]),[true,'1px',44]);
       if(output)await installed.screenshot({path:path.join(output,'settings-agents.png')});
       await settingsDialog.locator('[data-agent-group=available] .am-agent-card[data-provider=cursor]')
         .getByRole('button',{name:'Установить',exact:true}).waitFor();

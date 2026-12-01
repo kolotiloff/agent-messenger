@@ -60,6 +60,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         '/api/self-update':{installed_version:'1.0.1-preview.104',...(releaseChecked?{state:'available',version:'1.0.1-preview.104'}:{})},
         '/api/update-check':{ok:true,installed_version:'1.0.1-preview.104',version:published},
         '/api/update-progress':downloadProgress,
+        '/api/sleep-mode':{ok:true,mode:'always',active:true},
         '/api/server':server,
         '/api/task':{task,items:[]},
       };
@@ -304,6 +305,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert(await networkCheck.isVisible());
     assert.equal(await networkCheck.textContent(),await page.locator('#settings-update-check').textContent());
     assert.equal(await page.locator('.am-program-version + #settings-network-update-row').count(),1);
+    const general=page.locator('#settings-dialog .am-prefs');
+    const topRule=selector=>general.locator(selector).evaluate(row=>getComputedStyle(row).borderTopWidth);
+    assert.equal(await topRule('.am-program-version:not(#settings-network-update-row)'),'1px');
+    assert.equal(await topRule('#settings-network-update-row'),'0px');
+    const sleep=general.locator('.am-theme-setting:has(#sleep-setting)');
+    await sleep.waitFor();
+    assert.equal(await sleep.evaluate(row=>getComputedStyle(row).borderTopWidth),'1px');
+    if(process.env.SCREENSHOT_DIR)await general.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'general-update-and-sleep.png')});
     const localCheckBox=await page.locator('#settings-update-check').boundingBox();
     const networkCheckBox=await networkCheck.boundingBox();
     assert.equal(localCheckBox.x+localCheckBox.width,networkCheckBox.x+networkCheckBox.width);

@@ -7035,7 +7035,7 @@
     for(const [key,[title,providers]] of groups){
       let section=live.querySelector('[data-agent-group="'+key+'"]');
       if(!section){
-        section=el('section',undefined,'am-agent-roster');
+        section=el('section',undefined,'am-agent-roster am-settings-roster');
         section.dataset.agentGroup=key;
         const heading=el('h3',title,'am-settings-card-title');
         heading.id='agents-'+key+'-title';
@@ -9145,7 +9145,7 @@
   settingsDialog.addEventListener('close',()=>{if(tab==='voice')composerDictation?.cancel();});
   settingsDialog.addEventListener('close',()=>{if(settingsPointerDismissal)settingsTrigger.blur();});
   const microphonePaths=['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z','M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M9 21h6'];
-  const composerMicrophonePaths=['M12 3a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0v-5A3.5 3.5 0 0 0 12 3Z','M5 11v1a7 7 0 0 0 14 0v-1M12 19v3'];
+  const composerMicrophonePaths=['M12 1.5a3.75 3.75 0 0 0-3.75 3.75v6.5a3.75 3.75 0 0 0 7.5 0v-6.5A3.75 3.75 0 0 0 12 1.5Z','M4.5 10.5v1a7.5 7.5 0 0 0 15 0v-1M12 19v3.5'];
   const speechPaths=['M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14'];
   const pauseSpeechPaths=['M9 5H6v14h3zM18 5h-3v14h3z'];
   const resumeSpeechPaths=['M8 5v14l11-7z'];
@@ -9862,8 +9862,15 @@
     const paintPlayback=()=>{
       root.querySelectorAll('[data-read-message]').forEach(readLabel);
       if(!paneHost){
-        speechCaption('speech-sample',playing?tr('Остановить озвучку'):tr('Прослушать пример'));
-        $('speech-sample').disabled=!playing&&!$('speech-voice').value;
+        const sample=$('speech-sample'),mode=playing?'stop':'play';
+        if(sample.dataset.playback!==mode){
+          const label=playing?tr('Остановить озвучку'):tr('Прослушать пример');
+          sample.dataset.playback=mode;
+          sample.replaceChildren(svgIcon(playing?['M6 6h12v12H6z']:speechPaths));
+          sample.title=label;
+          sample.setAttribute('aria-label',label);
+        }
+        sample.disabled=!playing&&!$('speech-voice').value;
       }
     };
     const state=payload=>{
@@ -9963,6 +9970,7 @@
       if(!nativeAudio)$('speech-auto').closest('.am-setting-row').hidden=true;
       const voice=$('speech-voice');
       enhanceSelect(voice);
+      paintPlayback();
       voice.addEventListener('change',()=>{
         pendingVoice={id:voice.value,request:crypto.randomUUID()};
         playing='';

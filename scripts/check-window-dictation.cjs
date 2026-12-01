@@ -11,7 +11,7 @@ const shots = process.env.SCREENSHOT_DIR;
   const engine = process.env.BROWSER_ENGINE || 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    const page = await browser.newPage({viewport:{width:1200,height:800},colorScheme:'dark'});
+    const page = await browser.newPage({viewport:{width:1200,height:800},colorScheme:'dark',deviceScaleFactor:shots?2:1});
     const writes = [];
     await page.addInitScript(() => {
       window.amDesktop = 'mac';
@@ -65,6 +65,10 @@ const shots = process.env.SCREENSHOT_DIR;
     });
     const voiceRowType=await settingType('#voice-enabled-label');
     assert.deepEqual(await settingType('#voice-models-title'),voiceRowType);
+    assert.deepEqual(await page.locator('#voice-models-title').evaluate(title=>[
+      title.parentElement.classList.contains('am-settings-roster'),getComputedStyle(title).borderBottomWidth,
+      Math.round(title.getBoundingClientRect().height),
+    ]),[true,'1px',44]);
     assert.deepEqual(await settingType('#voice-microphone-title'),voiceRowType);
     assert.deepEqual(await page.locator('#voice-models > .am-setting-row').evaluateAll(
       rows=>rows.map(row=>getComputedStyle(row).borderTopWidth)),['0px','1px']);
@@ -181,30 +185,39 @@ const shots = process.env.SCREENSHOT_DIR;
     const field = page.locator('#compose .am-compose-field');
     const fieldAtRest = await field.boundingBox();
     const micPath = mic.locator('svg');
-    const iconStyle = svg => svg.evaluate(icon=>{
+    const inkBounds = svg => svg.evaluate(async icon=>{
       const css=getComputedStyle(icon);
-      return [css.width,css.height,css.strokeWidth];
+      const canvas=document.createElement('canvas');
+      canvas.width=parseFloat(css.width)*8;
+      canvas.height=parseFloat(css.height)*8;
+      const drawing=icon.cloneNode(true);
+      for(const [key,value] of Object.entries({
+        width:canvas.width,height:canvas.height,fill:css.fill,stroke:'#000','stroke-width':css.strokeWidth,
+        'stroke-linecap':css.strokeLinecap,'stroke-linejoin':css.strokeLinejoin,
+      }))drawing.setAttribute(key,value);
+      const image=new Image();
+      image.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(drawing));
+      await image.decode();
+      const context=canvas.getContext('2d');
+      context.drawImage(image,0,0);
+      const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+      const rows=[];
+      for(let y=0;y<canvas.height;y++){
+        for(let x=0;x<canvas.width;x++){
+          if(pixels[(y*canvas.width+x)*4+3]>96){rows.push(y);break;}
+        }
+      }
+      return [css.width,css.height,rows[0],rows.at(-1)];
     });
-    assert.deepEqual(await iconStyle(micPath),['18px','18px','1.8px']);
-    assert.deepEqual((await iconStyle(page.locator('#answer-add svg'))).slice(0,2),['18px','18px']);
-    assert.deepEqual(await iconStyle(page.locator('#task-draft .am-dictation-button svg')),await iconStyle(micPath));
-    const drawnHeight=svg=>svg.evaluate(icon=>{
-      const box=icon.getBBox();
-      return [box.y,box.height];
-    });
-    for(const id of ['#answer-send','#task-draft-send','#shared-note-send']){
-      const arrow=page.locator(id+' svg');
-      assert.deepEqual(await iconStyle(arrow),await iconStyle(micPath));
-      assert.deepEqual(await arrow.evaluate(icon=>icon.querySelector('path').getAttribute('d').match(/^M12 (\d+)V(\d+)/).slice(1).map(Number).reverse()),[3,22]);
+    assert.deepEqual(await inkBounds(micPath),['18px','18px',3,140]);
+    for(const selector of ['#answer-add','#task-draft-add','#answer-send','#task-draft-send',
+      '#shared-note-send','#task-draft .am-dictation-button']){
+      assert.deepEqual(await inkBounds(page.locator(selector+' svg')),['18px','18px',3,140],selector);
     }
-    assert.deepEqual(await drawnHeight(micPath),[3,19]);
     if(shots){
       const original=await answer.inputValue();
       await answer.fill('Проверяю значки поля ввода');
-      await field.screenshot({path:path.join(shots,'composer-18.png')});
-      const oldSize=await page.addStyleTag({content:'#am-concept { --am-composer-icon-size:20px; } #am-concept :is(#answer-add,#task-draft-add) > svg { width:16px; height:16px; }'});
-      await field.screenshot({path:path.join(shots,'composer-20.png')});
-      await oldSize.evaluate(node=>node.remove());
+      await field.screenshot({path:path.join(shots,'composer-aligned.png')});
       await answer.fill(original);
     }
     const idleIcon = await micPath.innerHTML();

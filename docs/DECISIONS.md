@@ -1351,3 +1351,7 @@ Use the conversation date inset above the earlier-page loading mark and outgoing
 Use the existing send and microphone shapes in an 18 px box shared with Attach. Keep their buttons and the stop square at their established sizes. Value dropdowns account for visible scrollbars in the open menu. Settings screens have one prominent title. Use standard setting type for card labels, keep the recognition model rows inside an outlined roster, and place any secondary action for a selector in the same row under the selector.
 
 Archive opening shows the in-chat mark immediately. Recheck short pages after the chat lays out or becomes visible, and request a fresh shared boundary when a saved tail lacks one.
+
+Match the painted top and bottom of the composer glyphs within their 18 px boxes. In General, group the version and network update controls and keep the separator before Sleep. The voice sample uses the existing speaker beside the voice selector. Notification selectors share one resting width and retain content-sized open menus.
+
+Use a tinted caption-height header with one bottom divider inside both the agent and recognition-model rosters.

@@ -293,7 +293,7 @@
   ' установлена. ':' is installed. ',
   'Ждём окончания задач':'Waiting for the tasks to finish',
   'Обновление ждёт окончания задач':'Update waiting for tasks to finish',
-  'Этот компьютер подключён к другому серверу. Чтобы запустить свой, сначала отключитесь от него.':'This computer is connected to another server. To start its own, disconnect from it first.',
+  'Этот компьютер подключён к другому серверу. Чтобы запустить свой сервер, сначала отключитесь от текущего.':'This computer is connected to another server. To start your own server, first disconnect from the current one.',
   'На этом компьютере запущен свой сервер. Чтобы подключиться к другому, сначала остановите его.':'This computer runs its own server. To connect to another one, stop it first.',
   'Запущен свой сервер и есть подключение к другому. Задачи идут только через свой сервер. Остановите сервер или отключитесь от другого.':'This computer runs its own server and is also connected to another one. Tasks go only through its own server. Stop the server or disconnect from the other one.',
   'Kotel перезапустится сам, когда они закончатся. Если выйти из приложения, следующая проверка будет при запуске.':'Kotel restarts by itself when they finish. If you quit the app, the next check runs at startup.',

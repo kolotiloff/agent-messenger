@@ -4,6 +4,10 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-11-30 — T-412 and T-413 — Composer sizes, Settings layout and short archive pages
 
+The preview 236 follow-up redraws the arrow, microphone and attachment plus to fill the same vertical span, including their stroke. General Settings shows the version and network updates as one group and keeps the divider before Sleep. The speech sample uses the chat speaker beside the selected voice. Notification selectors have a common closed width.
+
+The owner chose the tinted roster header for both Agents and the recognition model list. The network message identifies the current server that needs to be disconnected.
+
 Use 18 px for send, microphone and Attach, and retain the established control sizes. Put the Whisper rows in an outlined roster. Keep dropdowns compact without a visible scrollbar, align the sample below the voice selector and use normal-size card titles. Show the archive spinner immediately, recheck short pages after layout and request a fresh shared boundary when a saved tail is incomplete. The preceding local build 235 opened on macOS.
 
 ## 2026-11-30 — T-344, T-389, T-397, T-412 and T-413 — Preview acceptance follow-ups

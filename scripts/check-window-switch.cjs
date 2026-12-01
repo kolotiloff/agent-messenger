@@ -967,10 +967,22 @@ const shots = process.env.SCREENSHOT_DIR;
       const voiceRow=speech.locator('.am-speech-voice-row');
       const voiceSelect=voiceRow.locator('.am-select-trigger');
       const sample=voiceRow.locator('#speech-sample');
-      const [voiceBounds,sampleBounds]=await Promise.all([voiceSelect.boundingBox(),sample.boundingBox()]);
-      assert(Math.abs(voiceBounds.x+voiceBounds.width-sampleBounds.x-sampleBounds.width)<1);
-      assert.equal(sampleBounds.y-voiceBounds.y-voiceBounds.height,8);
       if(shots&&scheme==='dark')await speech.locator('.am-card').first().screenshot({path:path.join(shots,'settings-voice.png')});
+      assert.equal(await sample.getAttribute('aria-label'),'Прослушать пример');
+      assert.equal(await sample.locator('path').getAttribute('d'),await own.locator('[data-read-message] svg path').first().getAttribute('d'));
+      await sample.click();
+      assert.equal(await page.evaluate(()=>window.audioActions.at(-1).id),'sample');
+      await page.evaluate(()=>window.kotelConversationAudio({playing:'sample',voices:[
+        {id:'installed',name:'Denis',language:'ru',installed:true},
+        {id:'downloadable',name:'Dmitri',language:'ru',size:21129441},
+      ]}));
+      assert.equal(await sample.getAttribute('aria-label'),'Остановить озвучку');
+      await sample.click();
+      assert.deepEqual(await page.evaluate(()=>window.audioActions.at(-1)),{action:'stop'});
+      await page.evaluate(()=>window.kotelConversationAudio({voices:[
+        {id:'installed',name:'Denis',language:'ru',installed:true},
+        {id:'downloadable',name:'Dmitri',language:'ru',size:21129441},
+      ]}));
       const buttons = speech.locator('#speech-models button');
       assert.deepEqual(await buttons.allTextContents(), ['Удалить', 'Скачать']);
       const layout = button => button.evaluate(node => {
@@ -984,6 +996,9 @@ const shots = process.env.SCREENSHOT_DIR;
       });
       for (const width of [1100, 600]) {
         await page.setViewportSize({width, height: 700});
+        const [voiceBounds,sampleBounds]=await Promise.all([voiceSelect.boundingBox(),sample.boundingBox()]);
+        assert(Math.abs(voiceBounds.x-sampleBounds.x-sampleBounds.width-8)<1);
+        assert(Math.abs(voiceBounds.y+voiceBounds.height/2-sampleBounds.y-sampleBounds.height/2)<1);
         for (const button of await buttons.all()) {
           const {right, rowRight, width, padded} = await layout(button);
           assert(Math.abs(right - rowRight) < 1 && Math.abs(width - padded) < 1, 'voice action fits its label and aligns right');
@@ -1052,6 +1067,10 @@ const shots = process.env.SCREENSHOT_DIR;
       }), {questions: 'all', finished: 'coordinator'});
       for (const width of [390, 600, 1100]) {
         await page.setViewportSize({width, height: 700});
+        const widths=await notifications.locator('.am-inline-setting .am-select-trigger').evaluateAll(
+          controls=>controls.map(node=>node.getBoundingClientRect().width));
+        assert.equal(widths.length,4);
+        assert(widths.every(value=>Math.abs(value-widths[0])<1),'notification selectors have a common width');
         assert(await finishedSelector.locator('.am-select-value').evaluate(node => node.scrollWidth <= node.clientWidth),
           'the coordinator option remains readable');
         if (shots) await notifications.screenshot({path: path.join(shots, `notifications-${scheme}-${width}.png`)});
