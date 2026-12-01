@@ -1405,10 +1405,10 @@ if (require.main === module) (async()=>{
             assert.equal(await height(selector),28,selector);
           }
           await expectCentered(screen.locator('[for=project-page-name]'),screen.locator('#project-page-name'));
-          const rows=screen.locator('#coord-box .am-step:has(> button)');
+          const rows=screen.locator('#coord-box .am-coord-row:has(> button)');
           assert.equal(await rows.count(),3);
           for(const row of await rows.all()){
-            await expectCentered(row.locator('.am-step-text'),row.locator(':scope > button'));
+            await expectCentered(row.locator(':scope > div'),row.locator(':scope > button'));
           }
           assert.equal(await screen.locator('#coord-box summary').evaluate(node=>getComputedStyle(node,'::after').content),'""');
         }
@@ -2539,11 +2539,11 @@ if (require.main === module) (async()=>{
       await expectCentered(nameLabel,name);
       assert((await name.boundingBox()).x>(await nameLabel.boundingBox()).x);
       await modal.locator('[data-tab=project]').click();
-      const plugin=modal.locator('#coord-box .am-step').first();
-      const subtitle=plugin.locator('.am-step-sub');
+      const plugin=modal.locator('#coord-box .am-coord-row').first();
+      const subtitle=plugin.locator('.am-coord-detail');
       await subtitle.waitFor();
       assert(await subtitle.evaluate(node=>node.clientHeight>parseFloat(getComputedStyle(node).lineHeight)));
-      await expectCentered(plugin.locator('.am-step-text'),plugin.locator(':scope > button'));
+      await expectCentered(plugin.locator(':scope > div'),plugin.locator(':scope > button'));
       await modal.locator('#settings-close').click();
       await compactPreview.locator('#stats-open').click();
       const statisticsDialog=compactPreview.locator('#stats-dialog');

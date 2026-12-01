@@ -21,7 +21,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       let created = false, registered = false, connected = false, trusted = false;
       let windowReadFails = true;
       let coordinatorActive = false, hostRunning = false;
-      let cursorServerName = 'kotel', antigravityConnected = false;
+      let cursorServerName = 'kotel', antigravityConnected = false, screenshotStates = false;
       let machineOrder = null, machinePeers = undefined, peerLasting = true;
       let setupStates = [], installed = false;
       let codexProfile = '';
@@ -106,6 +106,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
               {agent: 'codex', cli: '/fictional/codex', models: ['gpt-6.2-sol[effort=medium]']},
             ] : []), ...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted'}}] : [])], tasks: [],
             coordinator: {connected, client: 'cursor-vscode', active: coordinatorActive},
+            ...(screenshotStates ? {coordinator_link:{state:'connected'}, codex_link:{state:'missing'}} : {}),
             antigravity_link: {state: antigravityConnected ? 'connected' : created ? 'missing' : 'no_folder'},
             cursor_link: {state: connected ? 'connected' : created ? 'missing' : 'no_folder', ...(connected ? {server_name: cursorServerName} : {})},
             computer_name: 'Theme test', tasks_enabled: true},
@@ -379,15 +380,24 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.setViewportSize({width:1100,height:850});
       await page.locator('[data-tab=project]').click();
       const coordinator = page.locator('#coord-box');
-      await coordinator.getByText('Записано. Откройте новый чат Grok Build в этой папке и разрешите подключение Kotel', {exact: true}).waitFor();
-      const antigravity = coordinator.locator('.am-step').filter({hasText:'Google Antigravity'});
+      await coordinator.locator('[data-provider=cursor]').getByText('Настроено',{exact:true}).waitFor();
+      const antigravity = coordinator.locator('[data-provider=antigravity]');
       await antigravity.getByRole('button',{name:'Подключить',exact:true}).click();
-      await antigravity.getByText('Записано. Откройте папку в Google Antigravity и проверьте Kotel в списке MCP.',{exact:true}).waitFor();
+      await antigravity.getByText('Настроено',{exact:true}).waitFor();
       assert.deepEqual(writes.filter(write => write.path === '/api/coordinator-connect').at(-1),
         {path:'/api/coordinator-connect',body:{project:'Welcome test',agent:'antigravity'}});
       cursorServerName = 'messenger';
       await page.evaluate(() => window.messengerRefresh());
-      await coordinator.getByText('В проекте сохранено подключение «messenger». Для существующего чата оставьте это имя.', {exact: true}).waitFor();
+      await coordinator.locator('[data-provider=cursor] [title*=messenger]').waitFor();
+      if(process.env.MCP_SCREENSHOT && !native){
+        screenshotStates = true;
+        await page.evaluate(() => window.messengerRefresh());
+        await coordinator.locator('[data-provider=claude]').getByText('Настроено',{exact:true}).waitFor();
+        await page.emulateMedia({colorScheme:'dark'});
+        await page.evaluate(()=>{document.getElementById('am-concept').dataset.theme='dark';});
+        await coordinator.locator('.am-agent-roster').screenshot({path:process.env.MCP_SCREENSHOT,animations:'disabled'});
+        screenshotStates = false;
+      }
       await page.locator('[data-tab=tasks]').click();
       const projects = page.locator('[aria-controls="project-select-menu"]');
       await projects.click();

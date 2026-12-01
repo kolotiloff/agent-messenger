@@ -78,47 +78,85 @@ func (s *agentSetup) uninstall(w http.ResponseWriter, dec *json.Decoder) {
 // uninstallScript is fixed code; nothing in it comes from the request but
 // the provider, which is checked against the known three.
 func uninstallScript(goos, provider, dir string) (string, []string) {
-	names := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent agent"}[provider]
+	name := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent"}[provider]
 	// The versions folders of the native installers, under the home folder.
 	folders := map[string]string{"claude": ".local/share/claude", "codex": "", "cursor": ".local/share/cursor-agent"}[provider]
 	pkg := uninstallPackages[provider]
 	if goos == "windows" {
 		q := func(v string) string { return "'" + strings.ReplaceAll(v, "'", "''") + "'" }
-		winFolders := map[string]string{"claude": `$env:USERPROFILE\.local\share\claude`, "codex": "", "cursor": `$env:LOCALAPPDATA\cursor-agent`}[provider]
 		script := `$ErrorActionPreference='Stop'
 try {
  $env:PATH=$env:PATH+';'+[Environment]::GetEnvironmentVariable('PATH','User')+';'+[Environment]::GetEnvironmentVariable('PATH','Machine')
+ $name=` + q(name) + `
  $amCLI=''
- foreach ($name in ` + q(strings.ReplaceAll(names, " ", ",")) + `.Split(',')) {
-  $c=Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($c -and [IO.Path]::IsPathRooted($c.Source)) {$amCLI=$c.Source; break}
+ $c=Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+ if ($c -and [IO.Path]::IsPathRooted($c.Source)) {$amCLI=$c.Source}
+ if (!$amCLI) {
+  $bases=@((Join-Path $env:USERPROFILE '.local\bin'))
+  if ($name -eq 'cursor-agent') {$bases+=(Join-Path $env:LOCALAPPDATA 'cursor-agent')}
+  if ($name -eq 'codex') {$bases+=@($env:CODEX_INSTALL_DIR,(Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'))}
+  foreach ($base in $bases) {
+   if (!$base) {continue}
+   $candidate=Join-Path $base ($name+'.exe')
+   if (Test-Path -LiteralPath $candidate -PathType Leaf) {$amCLI=$candidate; break}
+  }
  }
  if (!$amCLI) {Write-Host 'CLI не найден: удалять нечего.'; return}
  Write-Host ('Найден: '+$amCLI)
  $npm=` + q(pkg.npm) + `
- $folder="` + winFolders + `"
+ $folder=''
+ $launcher=$amCLI
+ $junction=$false
+ $bin=Split-Path -Parent $amCLI
+ if ($name -eq 'claude' -and $amCLI -eq (Join-Path $env:USERPROFILE '.local\bin\claude.exe')) {
+  $folder=Join-Path $env:USERPROFILE '.local\share\claude'
+ }
+ if ($name -eq 'cursor-agent' -and $bin -eq (Join-Path $env:LOCALAPPDATA 'cursor-agent')) {
+  $launcher=''
+  $folder=$bin
+ }
+ if ($name -eq 'codex') {
+  $codexHome=$env:CODEX_HOME
+  if (!$codexHome) {$codexHome=Join-Path $env:USERPROFILE '.codex'}
+  $standalone=Join-Path $codexHome 'packages\standalone'
+  $entry=Get-Item -LiteralPath $bin
+  $target=@($entry.Target)[0]
+  if ($entry.LinkType -eq 'Junction' -and $target -and
+      ($target -eq (Join-Path $standalone 'current') -or $target -eq (Join-Path $standalone 'current\bin'))) {
+   $launcher=$bin
+   $junction=$true
+   $folder=$standalone
+  }
+ }
  if ($amCLI -match '\\npm\\|node_modules' -and $npm) {Write-Host ('Будет выполнено: npm uninstall -g '+$npm)}
- else {Write-Host ('Будет удалён файл: '+$amCLI); if ($folder -and (Test-Path -LiteralPath $folder)) {Write-Host ('и папка версий: '+$folder)}}
+ else {
+  if ($launcher) {Write-Host ('Будет удалено: '+$launcher)}
+  if ($folder -and (Test-Path -LiteralPath $folder)) {Write-Host ('Будет удалена папка установки: '+$folder)}
+ }
  Write-Host 'Вход в агент, его настройки и настройки Kotel останутся.'
  $a=Read-Host 'Удалить? (y/N)'
  if ($a -ne 'y' -and $a -ne 'Y' -and $a -ne 'д' -and $a -ne 'Д') {Write-Host 'Отменено, ничего не удалено.'; return}
  if ($amCLI -match '\\npm\\|node_modules' -and $npm) {& npm uninstall -g $npm; if ($LASTEXITCODE -ne 0) {throw 'npm uninstall failed'}}
  else {
-  Remove-Item -LiteralPath $amCLI -Force
+  if ($junction) {[IO.Directory]::Delete($launcher)}
+  elseif ($launcher) {Remove-Item -LiteralPath $launcher -Force}
   if ($folder -and (Test-Path -LiteralPath $folder)) {Remove-Item -LiteralPath $folder -Recurse -Force}
  }
  Write-Host 'Готово: CLI удалён. Вернитесь в Kotel.'
 } catch { Write-Host ('Не удалось удалить: '+$_) }
 `
-		_ = dir
 		return script, []string{filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-ExecutionPolicy", "Bypass", "-File", filepath.Join(dir, "uninstall.ps1")}
 	}
 	q := func(v string) string { return shellLine([]string{v}, nil) }
 	script := `#!/bin/sh
 find_agent() {
- for am_name in ` + names + `; do
+ for am_name in ` + name + `; do
   am_path=$(command -v "$am_name" 2>/dev/null) || am_path=''
   case "$am_path" in /*) if [ -f "$am_path" ]; then printf '%s' "$am_path"; return; fi;; esac
+  if [ "$am_name" = codex ] && [ -n "$CODEX_INSTALL_DIR" ]; then
+   am_path="$CODEX_INSTALL_DIR/codex"
+   if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi
+  fi
   for am_base in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
    am_path="$am_base/$am_name"
    if [ -f "$am_path" ]; then printf '%s' "$am_path"; return; fi
@@ -141,7 +179,25 @@ am_real=$(real_path "$am_cli")
 am_npm=` + q(pkg.npm) + `
 am_brew=` + q(pkg.brew) + `
 am_folder=''
-if [ -n ` + q(folders) + ` ]; then am_folder="$HOME/"` + q(folders) + `; fi
+am_extra=''
+am_native_folder="$HOME/"` + q(folders) + `
+case "$am_real" in
+ "$am_native_folder"/versions/*)
+  if [ -n ` + q(folders) + ` ]; then am_folder=$am_native_folder; fi ;;
+esac
+case ` + q(provider) + ` in
+ cursor)
+  am_alias="$HOME/.local/bin/agent"
+  if [ -L "$am_alias" ] && [ -n "$am_folder" ] && [ "$(real_path "$am_alias")" = "$am_real" ]; then am_extra=$am_alias; fi ;;
+ codex)
+  am_standalone="${CODEX_HOME:-$HOME/.codex}/packages/standalone"
+  case "$am_real" in
+   "$am_standalone"/current/*)
+    am_folder=$am_standalone
+    am_host="$(dirname "$am_cli")/codex-code-mode-host"
+    if [ -L "$am_host" ] && [ "$(real_path "$am_host")" = "$am_standalone/current/bin/codex-code-mode-host" ]; then am_extra=$am_host; fi ;;
+  esac ;;
+esac
 case "$am_real" in
  */node_modules/*) am_how=npm ;;
  */Cellar/*|*/Caskroom/*|/opt/homebrew/*) am_how=brew ;;
@@ -151,9 +207,11 @@ if [ "$am_how" = npm ] && [ -z "$am_npm" ]; then am_how=files; fi
 printf 'Найден: %s\n' "$am_cli"
 case "$am_how" in
  npm) printf 'Будет выполнено: npm uninstall -g %s\n' "$am_npm" ;;
- brew) printf 'Будет выполнено: brew uninstall %s\n' "$am_brew" ;;
+ brew)
+  case "$am_real" in */Caskroom/claude-code@latest/*) am_brew=claude-code@latest;; esac
+  printf 'Будет выполнено: brew uninstall %s\n' "$am_brew" ;;
  files) printf 'Будет удалён файл: %s\n' "$am_cli"
-  if [ "$am_real" != "$am_cli" ]; then printf 'и файл, на который он ссылается: %s\n' "$am_real"; fi
+  if [ -n "$am_extra" ]; then printf 'и файл: %s\n' "$am_extra"; fi
   if [ -n "$am_folder" ] && [ -d "$am_folder" ]; then printf 'и папка версий: %s\n' "$am_folder"; fi ;;
 esac
 printf 'Вход в агент, его настройки и настройки Kotel останутся.\n'
@@ -165,8 +223,8 @@ case "$am_how" in
  brew) brew uninstall "$am_brew" || { printf 'Не удалось удалить через Homebrew.\n'; exit 1; } ;;
  files)
   rm -f "$am_cli" || { printf 'Не удалось удалить %s.\n' "$am_cli"; exit 1; }
-  case "$am_real" in "$HOME"/*) if [ "$am_real" != "$am_cli" ]; then rm -f "$am_real"; fi;; esac
-  if [ -n "$am_folder" ] && [ -d "$am_folder" ]; then rm -rf "$am_folder"; fi ;;
+  if [ -n "$am_extra" ]; then rm -f "$am_extra" || exit 1; fi
+  if [ -n "$am_folder" ] && [ -d "$am_folder" ]; then rm -rf "$am_folder" || exit 1; fi ;;
 esac
 printf '\nГотово: CLI удалён. Вернитесь в Kotel.\n'
 `

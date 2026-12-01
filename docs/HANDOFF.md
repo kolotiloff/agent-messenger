@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-420 updates the Kotel documentation and labels the existing agent Grok Build. Google Antigravity can register the project coordinator in `.agents/mcp_config.json` from Project settings. The registered worker IDs and launch arguments are unchanged. Chromium and WebKit fixtures cover the project connection and the Grok Build model picker. The installed compatibility command still reports a legacy build. Live acceptance of the new provider builds is pending.
+T-420 updates the Kotel documentation and labels the existing agent Grok Build. Google Antigravity can register the project coordinator in `.agents/mcp_config.json` from Project settings. The registered worker IDs and launch arguments are unchanged. Chromium and WebKit fixtures cover the project connection and the Grok Build model picker. Project settings show a compact MCP roster with inline actions and expandable manual setup. Native CLI removal recognizes the Grok Build companion launcher and Codex standalone layout. The installed compatibility command still reports a legacy build. Live acceptance of the new provider builds is pending.
 
 T-062 removes the native Windows caption style and applies the same top inset in both forms of the frame calculation. Maximized windows derive the top inset from the native bottom border. The shared caption measures 44 CSS px in Chromium and WebKit fixtures at 640 and 1280 px widths. Windows x64, Windows arm64 and Linux x64 compile. The Windows Server 2025 WebView2 preview measured zero native top inset in both regular and maximized windows. Native Windows and Ubuntu GTK screenshots show the same 44 px title row.
 

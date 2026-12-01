@@ -3279,14 +3279,14 @@
   // command under it. Agents are set up once; the link is per folder.
   function renderCoordinatorRow(){
     const box=$('coord-box');if(!box||!view?.project)return;
-    const heading=el('div',undefined,'am-coord-head');
-    heading.append(el('h3',tr('MCP-плагин')));
-    heading.append(el('p',tr('Подключение координатора к Kotel'),'am-small am-muted'));
-    const steps=el('div',undefined,'am-steps');
-    steps.append(coordinatorAgentRow('claude',view.coordinator_link||{state:'unknown'}));
-    steps.append(coordinatorAgentRow('codex',view.codex_link||{state:'unknown'}));
-    steps.append(coordinatorAgentRow('cursor',view.cursor_link||{state:'unknown'}));
-    if(view.antigravity_link)steps.append(coordinatorAgentRow('antigravity',view.antigravity_link));
+    const heading=el('h3',tr('MCP-плагины'),'am-coord-title');
+    heading.id='coord-title';
+    const roster=el('div',undefined,'am-agent-roster');
+    roster.append(heading);
+    for(const agent of ['claude','codex','cursor','antigravity']){
+      const link=coordinatorLink(agent);
+      if(agent!=='antigravity'||link)roster.append(coordinatorAgentRow(agent,link||{state:'unknown'}));
+    }
     const manual=el('details',undefined,'am-tool');manual.append(el('summary',tr('Подключить вручную')));
     const claudeCmd='cd '+shellQuote(view.folder)+' && claude mcp add --scope local kotel -- '+shellQuote(view.messenger)+' --root '+shellQuote(view.data_root)+' coordinator --project '+shellQuote(view.project);
     const codexToml='[mcp_servers.kotel]\ncommand = '+JSON.stringify(view.messenger)+'\nargs = ["--root", '+JSON.stringify(view.data_root)+', "coordinator", "--project", '+JSON.stringify(view.project)+']\ndefault_tools_approval_mode = "approve"\ntool_timeout_sec = 180\n';
@@ -3307,7 +3307,7 @@
       if(state==='missing'||state==='no_'+agent)manual.append(block(title,example));
     }
     manual.hidden=!view.folder||manual.childElementCount===1;
-    const body=el('section',undefined,'am-card am-coord-box');body.id='coord-box';body.append(heading,steps,manual);
+    const body=el('section',undefined,'am-coord-box');body.id='coord-box';body.setAttribute('aria-labelledby',heading.id);body.append(roster,manual);
     if(box.querySelector('details')?.open)manual.open=true;
     if(box.innerHTML!==body.innerHTML)box.replaceWith(body);
   }
@@ -3318,27 +3318,57 @@
     return link?.state==='connected';
   }
   function coordinatorAgentRow(agent,link){
-    const title=agent==='antigravity'?antigravityName:names[agent]||agent;
+    const title=agent==='antigravity'?antigravityName:names[agent];
+    const row=el('div',undefined,'am-coord-row');
+    row.dataset.provider=agent;
+    const name=el('p',title,'am-coord-name');
+    const status=el('p',tr('Не подключён'),'am-small am-muted am-coord-status');
+    const text=el('div');
+    text.append(name,status);
+    row.append(providerIcon(agent),text);
     const connect=[tr('Подключить'),()=>connectCoordinator(agent)];
+    let action=connect;
     const failure=linkFailure?.project===view.project&&linkFailure?.agent===agent?linkFailure:null;
-    const missing='no_'+agent;
-    if(linkBusy===agent)return stepRow(1,title,tr('Подключаем…'),null);
-    if(link.state==='connected'){
-      let sub=agent==='cursor'?tr('Записано. Откройте новый чат Grok Build в этой папке и разрешите подключение Kotel'):tr('Подключён. Откройте папку проекта в новом чате');
-      if(agent==='antigravity')sub=tr('Записано. Откройте папку в Google Antigravity и проверьте Kotel в списке MCP.');
-      if(agent==='claude')sub=tr('Откройте эту папку в локальном сеансе Claude Code. Проверьте Kotel в списке MCP.');
-      if(link.server_name==='messenger')sub=tr('В проекте сохранено подключение «messenger». Для существующего чата оставьте это имя.');
-      if(agent==='codex'&&(view.agents||[]).some(a=>a.agent==='codex'&&a.trust?.state==='not_trusted'))sub=tr('Записано. Подтвердите доверие папке кнопкой «Доверять» на карточке Codex во вкладке «Агенты».');
-      return stepRow('ok',title,sub,null);
+    if(linkBusy===agent){
+      row.setAttribute('aria-busy','true');
+      status.textContent=tr('Подключаем…');
+      action=null;
+    }else if(link.state==='connected'){
+      status.textContent=tr('Настроено');
+      status.classList.add('am-coord-ready');
+      action=null;
+      if(link.server_name==='messenger')status.title=tr('В проекте сохранено подключение «messenger». Для существующего чата оставьте это имя.');
+      if(agent==='codex'&&(view.agents||[]).some(a=>a.agent==='codex'&&a.trust?.state==='not_trusted')){
+        status.textContent=tr('Нужно доверие папке');
+        status.classList.remove('am-coord-ready');
+        action=[tr('Агенты'),()=>show('agents')];
+      }
+    }else if(failure){
+      status.textContent=tr('Ошибка подключения');
+      if(failure.detail)text.append(el('p',failure.detail,'am-small am-muted am-coord-detail'));
+      action=[tr('Повторить'),connect[1]];
+    }else if(link.state==='no_'+agent){
+      status.textContent=tr('Настройте агента');
+      action=[tr('Агенты'),()=>show('agents')];
+    }else if(link.state==='no_folder'){
+      status.textContent=tr('Нет папки проекта');
+      action=null;
+    }else if(link.state==='other'||link.state==='off'){
+      status.textContent=link.state==='other'?tr('Конфликт настроек MCP'):tr('Выключено в настройках агента');
+      action=null;
+    }else if(link.state==='unknown'){
+      status.textContent=tr('Настройки недоступны');
+      if(link.detail)text.append(el('p',link.detail,'am-small am-muted am-coord-detail'));
+    }else if(link.state==='stale'){
+      status.textContent=tr('Нужно обновить подключение');
     }
-    if(failure)return stepRow('no',title,tr('Не получилось: ')+failure.detail,[tr('Повторить'),()=>connectCoordinator(agent)]);
-    if(link.state===missing)return stepRow(1,title,tr('Сначала настройте его во вкладке «Агенты»'),[tr('Агенты'),()=>show('agents')]);
-    if(link.state==='no_folder')return stepRow(1,title,tr('Сначала укажите папку проекта'),null);
-    if(link.state==='other')return stepRow('no',title,tr('Запись MCP относится к другому подключению. Проверьте настройки агента.'),null);
-    if(link.state==='off')return stepRow('no',title,tr('Подключение MCP выключено в настройках агента'),null);
-    if(link.state==='unknown')return stepRow('no',title,(agent==='cursor'?tr('Не удалось прочитать настройки Grok Build'):agent==='codex'?tr('Не удалось прочитать настройки Codex'):agent==='antigravity'?tr('Не удалось прочитать настройки Google Antigravity'):tr('Не удалось прочитать настройки Claude'))+(link.detail?': '+link.detail:''),connect);
-    if(agent==='claude'&&link.state==='missing')return stepRow(1,title,tr('MCP не подключён для этой папки в Claude Code'),connect);
-    return stepRow(1,title,tr('Не подключён'),connect);
+    if(action){
+      const button=el('button',action[0]);
+      button.type='button';
+      button.addEventListener('click',action[1]);
+      row.append(button);
+    }
+    return row;
   }
   // Whether this computer's Claude Code is the project's coordinator. Other
   // computers are not shown: any computer may have its own (owner, T-152).

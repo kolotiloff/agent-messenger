@@ -217,7 +217,7 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 // The URLs and shell code are fixed here, never accepted from HTTP requests.
 // Download first: a failed curl must not look like a successful empty script.
 func setupScript(goos, provider, action, dir string) (string, []string) {
-	names := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent agent"}[provider]
+	names := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent"}[provider]
 	urls := map[string]string{"claude": "https://claude.ai/install.sh", "codex": "https://chatgpt.com/codex/install.sh", "cursor": "https://cursor.com/install"}
 	if goos == "windows" {
 		urls = map[string]string{"claude": "https://claude.ai/install.ps1", "codex": "https://chatgpt.com/codex/install.ps1", "cursor": "https://cursor.com/install?win32=true"}
@@ -233,7 +233,11 @@ function Find-Agent {
  foreach ($name in ` + q(strings.ReplaceAll(names, " ", ",")) + `.Split(',')) {
   $c=Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($c -and [IO.Path]::IsPathRooted($c.Source)) {return $c.Source}
-  foreach ($base in @((Join-Path $env:USERPROFILE '.local\bin'),(Join-Path $env:LOCALAPPDATA 'cursor-agent'))) {
+  $bases=@((Join-Path $env:USERPROFILE '.local\bin'))
+  if ($name -eq 'cursor-agent') {$bases+=(Join-Path $env:LOCALAPPDATA 'cursor-agent')}
+  if ($name -eq 'codex') {$bases+=@($env:CODEX_INSTALL_DIR,(Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'))}
+  foreach ($base in $bases) {
+   if (!$base) {continue}
    foreach ($ext in @('.exe','.cmd','.ps1')) { $p=Join-Path $base ($name+$ext); if (Test-Path -LiteralPath $p -PathType Leaf) {return $p} }
   }
  }
@@ -274,6 +278,10 @@ find_agent() {
  for am_name in ` + names + `; do
   am_path=$(command -v "$am_name" 2>/dev/null) || am_path=''
   case "$am_path" in /*) if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi;; esac
+  if [ "$am_name" = codex ] && [ -n "$CODEX_INSTALL_DIR" ]; then
+   am_path="$CODEX_INSTALL_DIR/codex"
+   if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi
+  fi
   for am_base in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
    am_path="$am_base/$am_name"
    if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-01 — T-420 — Compact MCP settings and CLI maintenance
+
+Codex reused the agent roster styling for project MCP settings, and aligned native removal with the Grok Build companion commands and Codex standalone layouts. The POSIX fixture tests cover all three CLI removals, cancellation and retained settings. Windows native fixtures are included in the required Windows job. Live provider acceptance remains open. [PR 319](https://github.com/kolotiloff/kotel/pull/319).
+
 ## 2026-12-01 — T-420 — Align names and connect Antigravity
 
 Codex updated Kotel documentation and repository links, changed the existing provider label to Grok Build, and added external Antigravity coordinator setup to the Project page. The worker provider ID and commands are unchanged. Focused Go race tests and Chromium and WebKit fixtures passed. The installed `agent --version` still returns the legacy date-based version. Live provider acceptance is pending.

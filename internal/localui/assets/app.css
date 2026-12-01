@@ -1545,8 +1545,18 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-welcome-steps .am-step:last-child { padding-block-end:0; }
 #am-concept .am-welcome-steps .am-step-title { color:var(--am-text); }
 #am-concept .am-welcome-steps .am-step-sub { white-space:normal; overflow-wrap:anywhere; }
-#am-concept .am-coord-box { display:flex; flex-direction:column; gap:var(--am-space-1); }
-#am-concept .am-coord-box .am-step-sub { white-space:normal; overflow-wrap:anywhere; }
+#am-concept .am-coord-box { display:flex; flex-direction:column; gap:var(--am-gap-content); }
+#am-concept .am-coord-title { margin:0; padding:var(--am-gap-content) var(--am-space-4); background:var(--am-soft); }
+#am-concept .am-coord-row {
+  display:grid; grid-template-columns:var(--am-action-icon-size) minmax(0,1fr) auto; align-items:center;
+  gap:var(--am-gap-control); padding:var(--am-space-2) var(--am-space-4); border-block-start:1px solid var(--am-line);
+}
+#am-concept .am-coord-row > .am-provider-icon { inline-size:100%; block-size:var(--am-action-icon-size); }
+#am-concept .am-coord-row p { margin:0; overflow-wrap:anywhere; }
+#am-concept .am-coord-row .am-coord-status, #am-concept .am-coord-row .am-coord-detail { margin-block-start:var(--am-gap-line); }
+#am-concept .am-coord-row .am-coord-ready { color:var(--am-good); }
+#am-concept .am-coord-row > button { min-height:var(--am-control-compact); white-space:nowrap; }
+#am-concept .am-coord-box > details { margin-inline:var(--am-space-4); }
 /* T-270: the project page is a column of cards, like the server page. */
 #am-concept .am-settings-group { display:flex; flex-direction:column; gap:var(--am-gap-section); }
 #am-concept .am-card > .am-setting-row:first-child { padding-top:0; border-top:0; }
@@ -1571,7 +1581,6 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
   #am-concept #voice-page .am-inline-setting > :last-child { width:100%; }
 }
 #am-concept .am-voice-model-details .am-status-bad { color:var(--am-bad); }
-#am-concept .am-coord-head { display:flex; flex-direction:column; gap:var(--am-gap-line); margin-bottom:var(--am-space-1); }
 #am-concept .am-coord-box details button { margin-top:var(--am-space-2); }
 #am-concept .am-connect-body { display:flex; flex-direction:column; align-items:flex-start; gap:var(--am-space-2); }
 #am-concept .am-connect-body p { margin:0; }
