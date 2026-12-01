@@ -71,9 +71,10 @@ func Run(ctx context.Context, cli, dir string, env, args []string) Output {
 const cliSemver = `[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(?:-(?:alpha|beta|rc|dev)(?:\.[0-9]{1,9})?)?`
 
 var versionPatterns = map[string]*regexp.Regexp{
-	"claude": regexp.MustCompile(`^(` + cliSemver + `) \(Claude Code\)$`),
-	"codex":  regexp.MustCompile(`^codex-cli (` + cliSemver + `)$`),
-	"cursor": regexp.MustCompile(`^([0-9]{4}\.[0-9]{2}\.[0-9]{2}-[a-f0-9]{7,40})$`),
+	"antigravity": regexp.MustCompile(`^(?:(?:agy|Antigravity(?: CLI)?) (?:version )?)?v?(` + cliSemver + `)$`),
+	"claude":      regexp.MustCompile(`^(` + cliSemver + `) \(Claude Code\)$`),
+	"codex":       regexp.MustCompile(`^codex-cli (` + cliSemver + `)$`),
+	"cursor":      regexp.MustCompile(`^([0-9]{4}\.[0-9]{2}\.[0-9]{2}-[a-f0-9]{7,40})$`),
 }
 
 // Version reads the normalized version reported by a successful --version call.

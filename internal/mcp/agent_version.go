@@ -17,7 +17,7 @@ func (c *coordinator) agentVersion(ctx context.Context, computer, agent, request
 		return c.store.AgentVersion(requestID)
 	}
 	if !core.TaskProviders[agent] {
-		return nil, fmt.Errorf("%w: agent must be claude, codex or cursor", core.ErrRejected)
+		return nil, fmt.Errorf("%w: agent must be claude, codex, cursor or antigravity", core.ErrRejected)
 	}
 	self, err := c.store.ComputerID()
 	if err != nil {

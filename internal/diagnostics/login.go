@@ -15,9 +15,10 @@ import (
 // loginArgs is each agent's own sign-in command. It opens the browser and
 // stores the sign-in in the agent's profile.
 var loginArgs = map[string][]string{
-	"claude": {"auth", "login"},
-	"codex":  {"login"},
-	"cursor": {"login"},
+	"claude":      {"auth", "login"},
+	"codex":       {"login"},
+	"cursor":      {"login"},
+	"antigravity": {},
 }
 
 // DefaultProfile is the agent's standard profile folder (T-056).
@@ -34,9 +35,10 @@ var logoutArgs = map[string][]string{
 
 // InstallPages are the agents' official installation pages.
 var InstallPages = map[string]string{
-	"claude": "https://code.claude.com/docs/en/setup",
-	"codex":  "https://developers.openai.com/codex/cli",
-	"cursor": "https://cursor.com/cli",
+	"claude":      "https://code.claude.com/docs/en/setup",
+	"codex":       "https://developers.openai.com/codex/cli",
+	"cursor":      "https://cursor.com/cli",
+	"antigravity": "https://antigravity.google/docs/cli-getting-started",
 }
 
 // LoginCommand is the agent's sign-in for the selected program and profile:
@@ -95,5 +97,5 @@ func agentCommand(table map[string][]string, provider, cli, environment string) 
 // InteractiveCommand opens a new CLI at its own trust prompt, with no task or
 // model prompt. The owner confirms in that terminal; Messenger does not reply.
 func InteractiveCommand(provider, cli, environment string) ([]string, []string, error) {
-	return agentCommand(map[string][]string{"claude": {}, "codex": {}, "cursor": {}}, provider, cli, environment)
+	return agentCommand(map[string][]string{"claude": {}, "codex": {}, "cursor": {}, "antigravity": {}}, provider, cli, environment)
 }

@@ -78,7 +78,7 @@ func (s *agentSetup) uninstall(w http.ResponseWriter, dec *json.Decoder) {
 // uninstallScript is fixed code; nothing in it comes from the request but
 // the provider, which is checked against the known three.
 func uninstallScript(goos, provider, dir string) (string, []string) {
-	name := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent"}[provider]
+	name := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy"}[provider]
 	// The versions folders of the native installers, under the home folder.
 	folders := map[string]string{"claude": ".local/share/claude", "codex": "", "cursor": ".local/share/cursor-agent"}[provider]
 	pkg := uninstallPackages[provider]

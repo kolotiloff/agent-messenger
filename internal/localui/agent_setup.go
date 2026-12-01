@@ -100,7 +100,7 @@ func (s *agentSetup) list() []setupState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []setupState{}
-	for _, p := range []string{"claude", "codex", "cursor"} {
+	for _, p := range []string{"claude", "codex", "cursor", "antigravity"} {
 		for _, a := range []string{"install", "find"} {
 			out = append(out, s.status(p, a))
 		}
@@ -208,6 +208,7 @@ const windowsFindAgent = `function Find-Agent($name) {
   $bases=@((Join-Path $env:USERPROFILE '.local\bin'))
   if ($name -eq 'cursor-agent') {$bases+=(Join-Path $env:LOCALAPPDATA 'cursor-agent')}
   if ($name -eq 'codex') {$bases+=@($env:CODEX_INSTALL_DIR,(Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'))}
+  if ($name -eq 'agy') {$bases+=(Join-Path $env:LOCALAPPDATA 'agy\bin')}
   foreach ($base in $bases) {
    if (!$base) {continue}
    foreach ($ext in @('.exe','.cmd','.ps1')) { $p=Join-Path $base ($name+$ext); if (Test-Path -LiteralPath $p -PathType Leaf) {return $p} }
@@ -224,10 +225,10 @@ const windowsFindAgent = `function Find-Agent($name) {
 // The URLs and shell code are fixed here, never accepted from HTTP requests.
 // Download first: a failed curl must not look like a successful empty script.
 func setupScript(goos, provider, action, dir string) (string, []string) {
-	names := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent"}[provider]
-	urls := map[string]string{"claude": "https://claude.ai/install.sh", "codex": "https://chatgpt.com/codex/install.sh", "cursor": "https://cursor.com/install"}
+	names := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy"}[provider]
+	urls := map[string]string{"claude": "https://claude.ai/install.sh", "codex": "https://chatgpt.com/codex/install.sh", "cursor": "https://cursor.com/install", "antigravity": "https://antigravity.google/cli/install.sh"}
 	if goos == "windows" {
-		urls = map[string]string{"claude": "https://claude.ai/install.ps1", "codex": "https://chatgpt.com/codex/install.ps1", "cursor": "https://cursor.com/install?win32=true"}
+		urls = map[string]string{"claude": "https://claude.ai/install.ps1", "codex": "https://chatgpt.com/codex/install.ps1", "cursor": "https://cursor.com/install?win32=true", "antigravity": "https://antigravity.google/cli/install.ps1"}
 		// Single quoted PowerShell literals, including paths with apostrophes.
 		q := func(v string) string { return "'" + strings.ReplaceAll(v, "'", "''") + "'" }
 		script := `$ErrorActionPreference='Stop'

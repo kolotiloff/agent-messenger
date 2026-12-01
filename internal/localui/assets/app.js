@@ -361,9 +361,9 @@
   // talks to the coordinator in the Claude app. Its only actions are creating
   // a project, changing the project folder, connecting an agent program and
   // answering a worker's question to the owner.
-  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build'};
+  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity'};
   const antigravityName='Google Antigravity';
-  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:antigravityName};
+  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity'};
   function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
   function providerIcon(provider){
     const wrap=el('span',undefined,'am-provider-icon');wrap.setAttribute('aria-hidden','true');
@@ -7071,7 +7071,7 @@
       live.dataset.localGroups='';
     }
     roster.firstElementChild.textContent=tr('Доступные агенты');
-    for(const provider of ['claude','codex','cursor']){
+    for(const provider of Object.keys(names)){
       const a=(view?.agents||[]).find(x=>x.agent===provider);
       const found=discovery.find(d=>d.provider===provider);
       const {cli,environment}=agentPaths(provider);
@@ -7541,10 +7541,10 @@
   let discovering=false;
   async function loadDiscovery(){
     if(discovering)return;discovering=true;
-    const previous=new Map(['claude','codex','cursor'].map(provider=>[provider,JSON.stringify(agentPaths(provider))]));
+    const previous=new Map(Object.keys(names).map(provider=>[provider,JSON.stringify(agentPaths(provider))]));
     try{
       const d=await api('/api/discovery',8000);discovery=d.agents||[];discoveryLoaded=true;
-      for(const provider of ['claude','codex','cursor']){
+      for(const provider of Object.keys(names)){
         const selection=agentPaths(provider);
         if(autoChecked&&selection.cli&&previous.get(provider)!==JSON.stringify(selection)){
           agentChecks.delete(provider);checkCard(provider,true);
@@ -7586,7 +7586,7 @@
   let statsSort=recall('messenger-stats-sort');
   if(!statsOrders.includes(statsSort))statsSort='recent';
   // T-201: one agent and one of its models; the model is not remembered.
-  let statsAgent=['claude','codex','cursor'].includes(recall('messenger-stats-agent'))?recall('messenger-stats-agent'):'',statsModel='';
+  let statsAgent=Object.hasOwn(names,recall('messenger-stats-agent'))?recall('messenger-stats-agent'):'',statsModel='';
   const periodWords={day:tr('сегодня'),week:tr('за 7 дней'),month:tr('за 30 дней')};
   function tasksWord(n){const a=n%10,b=n%100;if(amLang==='en')return n+(n===1?' task':' tasks');return n+' '+(a===1&&b!==11?'задача':a>=2&&a<=4&&(b<12||b>14)?'задачи':'задач');}
   function tokensWord(n){const a=n%10,b=n%100;if(amLang==='en')return n===1?'token':'tokens';return a===1&&b!==11?'токен':a>=2&&a<=4&&(b<12||b>14)?'токена':'токенов';}
@@ -8290,10 +8290,10 @@
   });
 
   let setupProvider='',setupProfileChanged=false;
-  const preferredTaskModels={codex:'gpt-6.2-sol[effort=medium]',claude:'claude-sonnet-5-5[effort=medium]',cursor:'cursor-grok-4.6-medium'};
+  const preferredTaskModels={codex:'gpt-6.2-sol[effort=medium]',claude:'claude-sonnet-5-5[effort=medium]',cursor:'cursor-grok-4.6-medium',antigravity:'gemini-4-carbon-medium'};
   // Starting lists, the same as the store's (T-061, T-098); shown for an
   // agent whose list is still empty and saved with the dialog.
-  const defaultModels={claude:['claude-haiku-5-5[effort=low]','claude-sonnet-5-5[effort=medium]','claude-opus-5-5[effort=medium]','claude-fable-5-2[effort=high]'],codex:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=low]','gpt-6.2-sol[effort=medium]','gpt-6.2-sol[effort=high]','gpt-6.2-astra[effort=medium]','gpt-6.2-astra[effort=high]'],cursor:['composer-2.5','cursor-grok-4.6-medium','grok-4.7-medium','grok-4.7-high']};
+  const defaultModels={claude:['claude-haiku-5-5[effort=low]','claude-sonnet-5-5[effort=medium]','claude-opus-5-5[effort=medium]','claude-fable-5-2[effort=high]'],codex:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=low]','gpt-6.2-sol[effort=medium]','gpt-6.2-sol[effort=high]','gpt-6.2-astra[effort=medium]','gpt-6.2-astra[effort=high]'],cursor:['composer-2.5','cursor-grok-4.6-medium','grok-4.7-medium','grok-4.7-high'],antigravity:['gemini-4-hydrogen-medium','gemini-4-carbon-medium','gemini-4-neon-high']};
   function configuredModels(provider){
     const agent=(view?.agents||[]).find(a=>a.agent===provider);
     return view?.coordinator_models?.[provider]??(agent?agent.models||[]:defaultModels[provider]||[]);
@@ -8331,6 +8331,7 @@
     const {cli,environment}=agentPaths(provider);
     $('agent-setup-title').textContent=tr('Настройки: ')+agentCLIName(provider);
     $('agent-setup-note').hidden=provider!=='cursor';
+    for(const id of ['agent-profile','agent-profile-managed'])$(id).closest('.am-setting-row').hidden=provider==='antigravity';
     $('agent-profile-description').textContent=provider==='cursor'
       ?tr('Новые задачи Kotel получат отдельную историю. Вход в Grok Build остаётся общим.')
       :tr('Для новых задач Kotel будет использоваться отдельная история. После создания войдите в аккаунт в новом профиле.');
@@ -8378,7 +8379,7 @@
   // show the version and login without a click.
   function autoCheck(){
     if(autoChecked||!view||!discoveryLoaded)return;autoChecked=true;
-    for(const provider of ['claude','codex','cursor']){const s=agentPaths(provider);if(s.cli&&!agentChecks.has(provider))checkCard(provider,true);}
+    for(const provider of Object.keys(names)){const s=agentPaths(provider);if(s.cli&&!agentChecks.has(provider))checkCard(provider,true);}
   }
   // «Подключить» on a card: the found program and profile, then a check.
   async function connectAgent(provider){

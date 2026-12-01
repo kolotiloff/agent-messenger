@@ -628,7 +628,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			}
 			// One agent and one model (T-201).
 			req.Provider = r.URL.Query().Get("agent")
-			if req.Provider != "" && req.Provider != "claude" && req.Provider != "codex" && req.Provider != "cursor" {
+			if req.Provider != "" && !core.TaskProviders[req.Provider] {
 				http.Error(w, "invalid agent", 400)
 				return
 			}

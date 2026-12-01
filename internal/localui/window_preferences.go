@@ -62,7 +62,7 @@ func serveWindowPreference(w http.ResponseWriter, r *http.Request, root string, 
 			writeJSON(w, map[string]bool{"ok": true})
 		case "default-model":
 			provider, model, valid := strings.Cut(payload.Model, ":")
-			if !valid || (provider != "claude" && provider != "codex" && provider != "cursor") ||
+			if !valid || !core.TaskProviders[provider] ||
 				!core.ValidTaskModel(model) {
 				http.Error(w, "invalid default model", http.StatusBadRequest)
 				return
