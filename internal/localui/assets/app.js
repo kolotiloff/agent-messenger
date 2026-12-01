@@ -3160,6 +3160,7 @@
       row.addEventListener('click',()=>{
         if(paneBoard){switchActivePane(t,name);return;}
         if(name!==project){selectProject(name,t.id,'');return;}
+        saveFeedPosition();
         if(draftOpen)closeTaskDraft();
         taskWorkspaceCleared=false;
         selectedTask=t.id;selectedShared=null;feedSignature='';renderTaskList();renderThread();loadFeed();if(taskSidebarPreview)renderMachines();
@@ -3174,6 +3175,7 @@
       row.addEventListener('click',()=>{
         const selection={peer:p.peer,id:t.id};
         if(name!==project){selectProject(name,'','',selection);return;}
+        saveFeedPosition();
         if(draftOpen)closeTaskDraft();
         taskWorkspaceCleared=false;
         selectedShared=selection;selectedTask='';feed=null;feedSignature='';renderTaskList();renderThread();startWindowWatch();if(taskSidebarPreview)renderMachines();
@@ -9001,6 +9003,7 @@
     });
   }
   function selectProject(name,task='',computer,shared=null){
+    saveFeedPosition();
     cancelPaneSwitch();
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
@@ -10095,6 +10098,13 @@
     }
   });});
   root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-thread,.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports').forEach(element=>gutterObserver.observe(element));
+  function saveFeedPosition(){
+    const recent=recentTaskFeeds.get(feedShown);
+    if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&
+       !localHistory?.matches(feed)&&!taskThread.querySelector(':scope > .am-archive-switch-loading')){
+      recent.top=nearBottom(taskThread)?null:taskThread.scrollTop;
+    }
+  }
   taskThread.addEventListener('scroll',()=>{
     restoreReplyEnd();
     const chat=sharedChat;
@@ -10105,11 +10115,7 @@
         chat.scrollTop=top;
       }
     }
-    const recent=recentTaskFeeds.get(feedShown);
-    if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&
-       !localHistory&&!taskThread.querySelector(':scope > .am-archive-switch-loading')){
-      recent.top=nearBottom(taskThread)?null:taskThread.scrollTop;
-    }
+    saveFeedPosition();
     toBottomState();
   },{passive:true});
   let historyPull=0,historyRoute='',historyGestureAt=0,historyTouchY=0,historyGestureUsed=false;
