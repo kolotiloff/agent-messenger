@@ -6997,20 +6997,9 @@
       catch(error){showError(error);}
     });
   }
-  function openAgentMenu(provider,trigger){
-    const {cli,environment}=agentPaths(provider);
-    const auth=agentChecks.get(provider)?.authentication?.state;
-    const entries=[];
-    const add=(text,action)=>entries.push({text,pick:()=>{trigger.focus({preventScroll:true});action();}});
-    add(tr('Настройки'),()=>openAgentSetup(provider));
-    if(cli&&!rowNote.has(provider+':auth')&&!checking.has(provider)){
-      if(auth==='authenticated')add(tr('Выйти'),()=>logoutFromCard(provider,cli,environment));
-      else add(tr('Войти'),()=>loginFromCard(provider,cli,environment));
-    }
-    if(!cli&&!rowNote.has(provider+':program')&&!rowNote.has(provider+':find'))add(tr('Установить'),()=>installAgent(provider));
-    const {left,bottom}=trigger.getBoundingClientRect();
-    popMenu(left,bottom,entries,null,'',trigger);
-  }
+  const agentAccountDoorPath='M9.5 8V5a2.3 2.3 0 0 1 2.3-2.3H19a2.3 2.3 0 0 1 2.3 2.3v14a2.3 2.3 0 0 1-2.3 2.3h-7.2a2.3 2.3 0 0 1-2.3-2.3v-3';
+  const agentLoginIconPaths=[agentAccountDoorPath,'M2.7 12H15.8M12.3 8.5l3.5 3.5-3.5 3.5'];
+  const agentLogoutIconPaths=[agentAccountDoorPath,'M17 12H2.7m4-4-4 4 4 4'];
   function renderAgents(){
     if($('window-setup-dialog')?.open)renderSetupAgent();
     if($('agent-setup').open)renderAgentSetupDetails(setupProvider);
@@ -7064,11 +7053,13 @@
           const note=el('span',authNote,'am-access-note');
           note.setAttribute('role','status');
           controls.append(note);
-        }else if(cli&&check?.authentication?.state==='not_authenticated'){
-          const login=el('button',tr('Войти'));
-          login.type='button';login.disabled=busy;
-          login.addEventListener('click',()=>loginFromCard(provider,cli,environment));
-          controls.append(el('span',tr('Требуется вход'),'am-access-note'),login);
+        }else if(cli){
+          const signedIn=check?.authentication?.state==='authenticated';
+          const account=signedIn
+            ?iconButton(tr('Выйти'),agentLogoutIconPaths,false,()=>logoutFromCard(provider,cli,environment))
+            :iconButton(tr('Войти'),agentLoginIconPaths,false,()=>loginFromCard(provider,cli,environment));
+          account.disabled=busy;
+          controls.append(account);
         }
         if(cli&&!programNote){
           const remove=iconButton(tr('Удалить'),[],false,()=>uninstallAgent(provider));
@@ -7083,24 +7074,15 @@
       }else if(missing&&!programNote){
         controls.append(iconButton(tr('Установить'),downloadIconPaths,false,()=>installAgent(provider)));
       }
-      const settings=iconButton(tr('Настройки'),[],false,event=>openAgentMenu(provider,event.currentTarget));
-      const menu=$('device-menu');
-      settings.setAttribute('aria-haspopup','menu');
-      settings.setAttribute('aria-controls','device-menu');
-      settings.setAttribute('aria-expanded',String(!!menu?.matches(':popover-open')&&menu.returnFocus?.closest('article')?.dataset.provider===provider));
+      const settings=iconButton(tr('Настройки'),[],false,()=>openAgentSetup(provider));
+      settings.setAttribute('aria-haspopup','dialog');
       settings.replaceChildren($('settings-open').querySelector('svg').cloneNode(true));
       controls.append(settings);
       head.append(controls);
       card.append(head);
       const old=roster.querySelector('.am-agent-card[data-provider="'+provider+'"]');
       if(!old)roster.append(card);
-      else if(old.outerHTML!==card.outerHTML){
-        if(menu?.matches(':popover-open')&&old.contains(menu.returnFocus)){
-          menu.hidePopover();
-          settings.setAttribute('aria-expanded','false');
-        }
-        old.replaceWith(card);
-      }
+      else if(old.outerHTML!==card.outerHTML)old.replaceWith(card);
     }
     renderAccessBar();
   }

@@ -978,8 +978,6 @@ const shots = process.env.SCREENSHOT_DIR;
       await page.locator('#confirm-cancel').click();
       const codexGear=codexRow.getByRole('button',{name:'Настройки',exact:true});
       await codexGear.click();
-      await settings.getByRole('menuitem',{name:'Войти',exact:true}).waitFor();
-      await settings.getByRole('menuitem',{name:'Настройки',exact:true}).click();
       const agentSettings=page.locator('#agent-setup');
       await agentSettings.waitFor();
       assert.equal(await agentSettings.getByRole('button',{name:/^(Войти|Выйти|Установить|Удалить)$/}).count(),0);

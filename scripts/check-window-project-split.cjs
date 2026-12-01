@@ -1519,7 +1519,6 @@ if (require.main === module) (async()=>{
       }),[16,16]);
       const agentSettings=draftPage.locator('#agent-setup');
       await settingsDialog.locator('.am-agent-card[data-provider=codex]').getByRole('button',{name:'Настройки',exact:true}).click();
-      await settingsDialog.getByRole('menuitem',{name:'Настройки',exact:true}).click();
       await agentSettings.waitFor();
       assert.equal(await headerHeight('#agent-setup .am-dialog-header'),dialogHeaderHeight);
       assert(await agentSettings.locator('.am-agent-settings-rows > .am-setting-row').evaluateAll(rows=>

@@ -23,7 +23,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       let coordinatorActive = false, hostRunning = false;
       let cursorServerName = 'kotel';
       let machineOrder = null, machinePeers = undefined, peerLasting = true;
-      let setupStates = [], installed = false;
+      let setupStates = [], installed = false, codexSignedIn = false;
       let codexProfile = '';
       let updates = [];
       let setupFeature = false, setupPending = false, setupModel = '', setupAgents = false, personalChat = false;
@@ -59,7 +59,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if (pathname === '/api/check-cli' && setupAgents) return route.fulfill({json: {ok: true, check: {authentication: {state: 'authenticated'}}}});
           if (pathname === '/api/check-cli' && installed && route.request().postDataJSON().provider === 'codex') {
             return route.fulfill({json: {ok: true, check: {
-              version: {state: 'reported', value: '0.155.1'}, authentication: {state: 'not_authenticated'},
+              version: {state: 'reported', value: '0.155.1'}, authentication: {state: codexSignedIn ? 'authenticated' : 'not_authenticated'},
             }}});
           }
           if (pathname === '/api/machine-order') {
@@ -537,10 +537,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('[data-tab=agents]').click();
       const codex=page.locator('article[data-provider=codex]');
       const agentSetup=page.locator('#agent-setup');
-      const chooseAgentAction=async (card,name)=>{
-        await card.getByRole('button',{name:'Настройки',exact:true}).click();
-        await page.getByRole('menuitem',{name,exact:true}).click();
-      };
+      const agentAction=(card,name)=>card.getByRole('button',{name,exact:true});
       await agentSetup.evaluate(dialog=>{
         const showModal=dialog.showModal;
         dialog.showModal=function(){
@@ -549,7 +546,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           delete this.showModal;
         };
       });
-      await chooseAgentAction(codex,'Настройки');
+      await agentAction(codex,'Настройки').click();
       assert.equal(await agentSetup.getByRole('button',{name:'Установить',exact:true}).count(),0);
       const executablePicker=agentSetup.getByRole('button',{name:'Выбрать программу CLI',exact:true});
       assert.equal(await executablePicker.textContent(),'Выбрать');
@@ -566,7 +563,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-install').map(w=>w.body),[{provider:'codex',action:'install'}]);
       assert.equal(writes.filter(w=>w.path==='/api/agent-page').length,0);
       // Recover a missing install receipt through an explicit search, never reinstall.
-      await chooseAgentAction(codex,'Настройки');
+      await agentAction(codex,'Настройки').click();
       await agentSetup.locator('#agent-cli-find').click();
       await agentSetup.getByText('Поиск не подтверждён. Проверьте терминал или выберите файл CLI в настройках.',{exact:true}).waitFor();
       assert.equal(writes.filter(w=>w.path==='/api/agent-install').length,1);
@@ -579,15 +576,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('article[data-provider=codex]:has([role=switch])').waitFor({timeout:10000});
       await codex.getByRole('heading',{name:'Codex CLI',exact:true}).waitFor();
       await codex.getByText('Установлена версия 0.155.1',{exact:true}).waitFor();
-      await codex.getByText('Требуется вход',{exact:true}).waitFor();
+      assert.equal(await codex.getByText('Требуется вход',{exact:true}).count(),0);
       const inlineLogin=codex.getByRole('button',{name:'Войти',exact:true});
-      assert(await inlineLogin.isVisible());
+      await inlineLogin.waitFor();
+      assert.equal(await inlineLogin.getAttribute('title'),'Войти');
+      assert.equal(await inlineLogin.textContent(),'');
+      assert.deepEqual(await inlineLogin.locator('svg').evaluate(svg=>[svg.clientWidth,svg.clientHeight]),[16,16]);
+      assert.equal(await inlineLogin.evaluate(button=>getComputedStyle(button).color),
+        await agentAction(codex,'Удалить').evaluate(button=>getComputedStyle(button).color));
+      const accountDoor=await inlineLogin.locator('svg path').first().getAttribute('d');
       if(process.env.SCREENSHOT_DIR&&!native) await page.locator('[data-agent-group=local]').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'settings-agents-roster.png')});
       assert(await codex.getByRole('switch').isVisible());
       await codex.getByRole('button',{name:'Удалить',exact:true}).click();
       assert.equal(await page.locator('#confirm-title').textContent(),'Удалить Codex CLI?');
       await page.locator('#confirm-cancel').click();
-      await chooseAgentAction(codex,'Настройки');
+      await agentAction(codex,'Настройки').click();
       assert.equal(await agentSetup.getByText('Вход в аккаунт',{exact:true}).count(),0);
       assert.equal(await agentSetup.getByRole('button',{name:/^(Войти|Выйти|Установить|Удалить)$/}).count(),0);
       await page.locator('#agent-setup-close').click();
@@ -596,11 +599,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#toasts').getByText('Fixture terminal failed',{exact:true}).waitFor();
       assert(await page.locator('#toasts button').first().isVisible());
       await page.locator('#toasts .am-toast-close').click();
-      await chooseAgentAction(page.locator('article[data-provider=cursor]'),'Войти');
+      await agentAction(page.locator('article[data-provider=cursor]'),'Войти').click();
       await page.locator('#toasts').getByText('Каталог профиля агента недоступен: /fictional/missing-profile. Проверьте путь к профилю в настройках агента',{exact:true}).waitFor();
       assert.equal(await page.locator('#toasts').getByText('Проверьте введённые данные.',{exact:true}).count(),0);
       await page.locator('#toasts .am-toast-close').click();
-      await chooseAgentAction(codex,'Настройки');
+      await agentAction(codex,'Настройки').click();
       const trustHelp=agentSetup.locator('#agent-setup-trust .am-q');
       assert.deepEqual(await trustHelp.evaluate(node=>{
         const {width,height}=node.getBoundingClientRect();
@@ -651,10 +654,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await createProfile.click();
       await page.waitForFunction(value=>document.querySelector('#agent-profile').value===value,managedProfile);
       await page.locator('#agent-setup-close').click();
-      await chooseAgentAction(codex,'Войти');
+      await agentAction(codex,'Войти').click();
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-set').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
       await page.locator('#toasts .am-toast-close').click();
+      codexSignedIn=true;
+      await page.reload();
+      await page.locator('[data-tab=agents]').click();
+      const inlineLogout=agentAction(codex,'Выйти');
+      await inlineLogout.waitFor();
+      assert.equal(await inlineLogout.getAttribute('title'),'Выйти');
+      assert.equal(await inlineLogout.locator('svg path').first().getAttribute('d'),accountDoor);
+      await inlineLogout.click();
+      await page.locator('#confirm-title').getByText('Выйти из Codex?',{exact:true}).waitFor();
+      assert.equal(writes.filter(w=>w.path==='/api/agent-logout').length,0);
+      await page.locator('#confirm-cancel').click();
       // T-182: the internet scope asks for the external address and sends it.
       await page.locator('[data-tab=server]').click();
       await page.locator('#host-tab').click();

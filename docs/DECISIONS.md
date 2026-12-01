@@ -1381,3 +1381,7 @@ Label the managed agent profile row Separate profile and give it a Create action
 ## D-335 — Put CLI installation and removal on the roster (T-387)
 
 Show compact install and remove icon buttons with accessible labels and existing terminal confirmations. Keep sign-in beside the roster status when required. The gear menu offers Settings and the applicable account action. The agent dialog keeps executable and profile controls, model selection and project trust. This refines D-332 for the agent roster.
+
+## D-336 — Show sign-in and sign-out icons on the roster (T-387)
+
+Use the shared neutral 16 px action icon style with one door outline and opposite arrows. Keep the installed version as the roster caption. The gear opens the agent settings directly.

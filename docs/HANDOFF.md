@@ -12,7 +12,7 @@ Local archive panes open at their latest message, including when a hidden pane i
 
 Settings uses a labeled notification test row and the network update dialog only draws separators between computers.
 
-The local Agents roster shows the actual CLI name and the version reported by its executable. Install and Remove use icon buttons on the roster and keep the existing terminal flows. The gear menu offers Settings and the applicable account action, and a confirmed missing login also gives the row a sign-in button. The agent dialog keeps paths, profile, models and any project trust action. The trust help mark is round. Downloadable voices use the same roster header. Each send glyph has a slightly shorter stem within its 18 px box.
+The local Agents roster shows the actual CLI name and the version reported by its executable. Install and Remove use icon buttons on the roster and keep the existing terminal flows. The roster has a neutral sign-in or sign-out icon beside the other CLI actions. Both icons share the same door outline. The gear opens the agent dialog directly. The agent dialog keeps paths, profile, models and any project trust action. The trust help mark is round. Downloadable voices use the same roster header. Each send glyph has a slightly shorter stem within its 18 px box.
 
 The chat omits routine remote acceptance and delivery receipts. The message queue actions, actionable failures, and live reasoning indication remain available. Complete live transcripts stay loaded when the turn ends. Returning to a recent local transcript reuses its pages. Live chats keep their reading position. At the top of a partial transcript, the first upward wheel input shows loading and starts pagination.
 
