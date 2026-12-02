@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — T-413 — Continue past invisible archive pages
+
+Codex reproduced a short local archive that flashed the history mark and stayed fixed because earlier pages contained only events hidden by the transcript renderer. The same upward gesture now reads until the viewport has earlier content to scroll into, preserving the visible reply. The focused fixture failed with the old window assets and passed in Chromium and WebKit with the fix. Installed-window acceptance is pending.
+
 ## 2026-12-01 — T-421 — Release Kotel 1.0.21
 
 The owner accepted the local build and authorized publication. Codex merged [PR #328](https://github.com/kolotiloff/kotel/pull/328), verified its source tree against the reviewed package and started the [signed release workflow](https://github.com/kolotiloff/kotel/actions/runs/46733367978) for version 1.0.21, build 250. The Windows native Codex uninstall fixture reported the same directory-retention failure on the PR, on retry, and on the already published 1.0.20 source. The retry also failed the Windows concurrent file replacement test. The Codex uninstall and platform file replacement code are unchanged. GitHub cancelled the first signing and macOS signed update jobs before hosted runners acquired them, citing macOS arm64 capacity. Codex retried those jobs on the same revision and reused the signed draft. The release workflow passed all five signed updates from 1.0.20 and published the same assets as [stable Kotel 1.0.21](https://github.com/kolotiloff/kotel/releases/tag/v1.0.21), then verified the public updater channel on all five targets.

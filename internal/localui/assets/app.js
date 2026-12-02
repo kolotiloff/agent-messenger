@@ -7463,22 +7463,35 @@
   }
   let feedRequest=0,feedInFlight=null,localHistory=null,chatOpenFailure=null,openingChat=null;
   async function loadOlderLocalFeed(){
-    const previous=feed;
+    let previous=feed;
     if(!previous?.history_before||localHistory?.matches(previous))return;
     const matches=current=>current?.task.id===previous.task.id&&
       current.history_before===previous.history_before&&current.history_version===previous.history_version;
     const stopLoading=showHistoryLoading(),request={matches};
+    const boundaries=new Set();
     localHistory=request;
-    const q=new URLSearchParams({id:previous.task.id,history:'1',version:previous.history_version,before:previous.history_before});
     try{
-      const page=await api('/api/task?'+q);
-      if(selectedTask!==previous.task.id||!matches(feed))return;
-      if(page.history_state==='changed'||page.history_version!==previous.history_version){await loadFeed(true);return;}
-      if(page.history_before===previous.history_before)return;
-      feed={...page,items:[...page.items,...feed.items]};
-      renderThread(true);
+      while(previous.history_before){
+        const before=previous.history_before;
+        boundaries.add(before);
+        const q=new URLSearchParams({id:previous.task.id,history:'1',version:previous.history_version,before});
+        const page=await api('/api/task?'+q);
+        if(localHistory!==request||historyScrollRoute()!==previous.task.id||!matches(feed)||
+           (paneHost&&!embeddedChatVisible))return;
+        if(page.history_state==='changed'||page.history_version!==previous.history_version){await loadFeed(true);return;}
+        if(page.task?.id!==previous.task.id||!Array.isArray(page.items)||boundaries.has(page.history_before)){
+          throw Error(tr('Предыдущие сообщения пока недоступны'));
+        }
+        const top=taskThread.scrollTop;
+        feed={...page,items:[...page.items,...feed.items]};
+        renderThread(true);
+        // Plans, filtered events and work folded into an existing disclosure
+        // can fill a page without giving the reader anything to scroll into.
+        if(taskThread.scrollTop>top||top>historyLead)return;
+        previous=feed;
+      }
     }catch(error){
-      if(matches(feed))showError(error);
+      if(localHistory===request&&historyScrollRoute()===previous.task.id&&matches(feed))showError(error);
     }finally{
       if(localHistory===request)localHistory=null;
       stopLoading();

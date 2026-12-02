@@ -1380,6 +1380,8 @@ An already loaded live transcript stays complete across the transition to a fini
 
 Reuse already loaded pages when reopening a local archive. Position the transcript at the latest message once the pane is visible. An upward gesture requests an earlier page and preserves the reading location. This refines D-333 for archived pages.
 
+If a local archive page adds no space above the reading position, continue the same request sequence while the reader stays near the top. Keep the existing activity mark and stop when the reader can scroll into earlier content, the beginning is reached, or a read fails.
+
 Label the managed agent profile row Separate profile and give it a Create action. Explain its effect on future tasks and the sign-in requirement under the title.
 
 ## D-335 — Put CLI installation and removal on the roster (T-387)
