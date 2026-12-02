@@ -11,8 +11,16 @@ function mountTeamPreview(html) {
 
 const tabs = `
 <style>
+#am-concept .team-demo-list { list-style:none; margin:0; padding:0; }
+#am-concept .team-demo-computer {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:var(--am-gap-control);
+  padding-block:var(--am-row-pad-block);
+}
+#am-concept #team-shared .am-inline-setting > :last-child { width:min(13rem,58%); }
 #am-concept #team-policy {
-  width:min(100%,var(--am-settings-select-width));
   min-height:var(--am-control-compact);
   padding-inline:var(--am-space-3);
   border:1px solid var(--am-line);
@@ -27,23 +35,45 @@ const tabs = `
   <button id="team-tab-shared" type="button" role="tab" aria-controls="team-shared" aria-selected="false" tabindex="-1">Команда</button>
 </div>
 <div id="team-local" class="am-sub" role="tabpanel" aria-labelledby="team-tab-local">
-  <h3 class="am-label" id="team-local-list-title">Компьютеры моей сети</h3>
-  <section class="am-card" aria-labelledby="team-local-list-title">
-    <label class="am-field">Название сети
-      <input id="team-local-name" maxlength="80" value="Мультиплеер" aria-describedby="team-name-help">
-    </label>
-    <p class="am-small am-muted" id="team-name-help">Коллеги увидят это название рядом с вашими компьютерами.</p>
-    <dl class="am-check-result">
-      <dt>Мак · этот компьютер</dt><dd class="am-network-status am-good">В сети</dd>
-      <dt>Windows · Студия</dt><dd class="am-network-status am-good">В сети</dd>
-      <dt>Ноутбук Linux</dt><dd class="am-muted">Не в сети</dd>
-    </dl>
-  </section>
 `;
 
+const computerPaths = {
+  online: 'M4 3h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2ZM6 7h1M6 18h1',
+  offline: 'M6 3h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-6M9 11H4a2 2 0 0 1-2-2V5M19 14h1a2 2 0 0 1 2 2v2M18 22H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h6M6 18h1M2 2l20 20'
+};
+
+function computerRow(name, online) {
+  return `<li class="team-demo-computer">
+    <span class="am-machine-presence" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${computerPaths[online ? 'online' : 'offline']}"/></svg></span>
+    <span>${name}</span>
+    <span class="am-small am-network-status ${online ? 'am-good' : 'am-muted'}">${online ? 'В сети' : 'Не в сети'}</span>
+  </li>`;
+}
+
 const panel = String.raw`
+  <section class="am-card" aria-label="Компьютеры моей сети">
+    <ul class="team-demo-list">
+      ${computerRow('Мак', true)}
+      ${computerRow('Windows · Студия', true)}
+      ${computerRow('Ноутбук Linux', false)}
+    </ul>
+  </section>
 </div>
 <div id="team-shared" class="am-sub" role="tabpanel" aria-labelledby="team-tab-shared" hidden>
+  <section class="am-card" aria-label="Настройки моей сети в команде">
+    <label class="am-field am-inline-setting" for="team-local-name">
+      <span class="am-access-title">Название сети</span>
+      <input id="team-local-name" type="text" maxlength="64" autocomplete="off" value="Мультиплеер">
+    </label>
+    <label class="am-field am-inline-setting" for="team-policy">
+      <span class="am-access-title">Задачи от команды</span>
+      <select id="team-policy">
+        <option value="deny">Не разрешать</option>
+        <option value="ask">Спрашивать каждый раз</option>
+        <option value="allow">Всегда разрешать</option>
+      </select>
+    </label>
+  </section>
   <section class="am-card" id="team-demo" aria-label="Подключение команды">
     <div class="am-sub" data-team-view="setup">
       <div class="am-network-mode">
@@ -75,7 +105,6 @@ const panel = String.raw`
     <div class="am-sub" data-team-view="connected" hidden>
       <div class="am-network-mode"><strong data-team-name></strong><span class="am-network-status am-good">Подключено</span></div>
       <dl class="am-check-result">
-        <dt>Моя сеть</dt><dd data-team-local></dd>
         <dt>Шлюз команды</dt><dd data-team-gateway></dd>
       </dl>
       <div class="am-actions">
@@ -104,30 +133,27 @@ const panel = String.raw`
   </section>
 
   <div id="team-connected-settings" class="am-sub" hidden>
-    <h3 class="am-label" id="team-roster-title">Компьютеры команды</h3>
     <section class="am-card" aria-labelledby="team-roster-title">
-      <div id="team-roster">
-        <strong data-team-peer></strong>
-        <dl class="am-check-result">
-          <dt>Windows · 4090</dt><dd class="am-network-status am-good">В сети</dd>
-          <dt>Windows · Сборки</dt><dd class="am-muted">Не в сети</dd>
-        </dl>
+      <h3 class="am-label" id="team-roster-title">Компьютеры команды</h3>
+      <div class="am-sub" id="team-roster">
+        <section aria-labelledby="team-peer-title">
+          <strong id="team-peer-title" data-team-peer></strong>
+          <ul class="team-demo-list">
+            ${computerRow('Windows · 4090', true)}
+            ${computerRow('Windows · Сборки', false)}
+          </ul>
+        </section>
+        <section aria-labelledby="team-peer-qa-title">
+          <strong id="team-peer-qa-title">Тестирование</strong>
+          <ul class="team-demo-list">
+            ${computerRow('Ноутбук QA', true)}
+          </ul>
+        </section>
       </div>
       <p class="am-small am-muted" id="team-roster-empty">Компьютеры появятся, когда другая сеть подключится и откроет к ним доступ.</p>
     </section>
-    <h3 class="am-label" id="team-permission-title">Доступ к этому компьютеру</h3>
-    <section class="am-card" aria-labelledby="team-permission-title">
-      <label class="am-field am-inline-setting">Задачи от команды
-        <select id="team-policy">
-          <option value="deny">Не разрешать</option>
-          <option value="ask">Спрашивать каждый раз</option>
-          <option value="allow">Всегда разрешать</option>
-        </select>
-      </label>
-      <p class="am-small am-muted" id="team-policy-note">Коллеги не смогут запускать задачи на этом компьютере.</p>
-      <div class="am-actions"><button type="button" id="team-test-request">Показать пример запроса</button></div>
-      <p class="am-small am-muted" id="team-request-result" role="status" hidden></p>
-    </section>
+    <div class="am-actions"><button type="button" id="team-test-request">Показать пример запроса</button></div>
+    <p class="am-small am-muted" id="team-request-result" role="status" hidden></p>
   </div>
   <p class="am-small am-muted">Демонстрация · настройки сети не меняются</p>
   <dialog id="team-request" class="am-alert" aria-labelledby="team-request-title">
@@ -181,7 +207,6 @@ const panel = String.raw`
   function refreshTeam() {
     shared.querySelector('[data-team-name]').textContent = team.name;
     shared.querySelector('[data-team-gateway]').textContent = team.gateway;
-    shared.querySelector('[data-team-local]').textContent = localName.value.trim() || 'Моя сеть';
     shared.querySelector('[data-team-peer]').textContent = team.peer;
     shared.querySelector('[data-team-request-source]').textContent = team.peer || 'Сеть коллеги';
     shared.querySelector('#team-roster').hidden = !team.peer;
@@ -201,7 +226,6 @@ const panel = String.raw`
     const view = views.find(item => item.dataset.teamView === name);
     view.querySelector('input, button')?.focus({preventScroll:true});
   }
-  localName.addEventListener('input', () => { if (team) refreshTeam(); });
   shared.querySelectorAll('[data-team-open]').forEach(button => {
     button.onclick = () => show(button.dataset.teamOpen);
   });
@@ -248,15 +272,7 @@ const panel = String.raw`
     share.value = '';
     show('setup');
   };
-  const policyNotes = {
-    deny:'Коллеги не смогут запускать задачи на этом компьютере.',
-    ask:'Перед запуском каждой задачи вы получите запрос.',
-    allow:'Задачи разрешённых проектов запускаются без отдельного запроса.'
-  };
-  policy.onchange = () => {
-    shared.querySelector('#team-policy-note').textContent = policyNotes[policy.value];
-    requestResult.hidden = true;
-  };
+  policy.onchange = () => { requestResult.hidden = true; };
   function outcome(allowed) {
     requestResult.textContent = allowed ? 'Демо · запуск разрешён' : 'Демо · задача отклонена';
     requestResult.hidden = false;
