@@ -57,8 +57,10 @@ const panel = String.raw`
     <h3 id="team-local-roster-title" class="am-access-title team-demo-card-title">Компьютеры в сети</h3>
     <ul class="team-demo-list">
       ${computerRow('Мак', true)}
-      ${computerRow('Windows · Студия', true)}
-      ${computerRow('Ноутбук Linux', false)}
+      ${computerRow('ПК-1', true)}
+      ${computerRow('Ноут-Linux', true)}
+      ${computerRow('ПК-2', true)}
+      ${computerRow('Ноут-Windows', false)}
     </ul>
   </section>
 </div>
@@ -91,11 +93,13 @@ const panel = String.raw`
           <label class="am-field">Код приглашения
             <textarea name="invitation" rows="3" required autocomplete="off" spellcheck="false" placeholder="https://team.example.com/…"></textarea>
           </label>
+          <p class="am-access-title team-demo-card-title" data-team-invite-preview aria-live="polite" hidden></p>
           <p class="am-small am-bad-text" role="alert" hidden></p>
           <div class="am-actions"><button class="am-primary" type="submit">Подключить</button></div>
         </form>
         <div id="team-joined" class="am-member-joined" hidden>
           <dl class="am-check-result">
+            <dt>Команда</dt><dd data-team-connected-name></dd>
             <dt>Шлюз</dt><dd data-team-gateway></dd>
             <dt class="am-network-status am-good">Подключено</dt><dd><time data-team-since></time></dd>
           </dl>
@@ -105,27 +109,26 @@ const panel = String.raw`
       <div id="team-create" class="am-sub" role="tabpanel" aria-labelledby="team-tab-create" tabindex="-1" hidden>
         <form id="team-create-form" class="am-sub">
           <label class="am-field am-inline-setting">Название команды<input name="team" required maxlength="80" placeholder="Kolotilov Games"></label>
-          <label class="am-field am-inline-setting">Адрес шлюза<input name="gateway" type="url" required placeholder="https://team.example.com"></label>
-          <p class="am-small am-muted">Укажите адрес уже запущенного шлюза команды.</p>
+          <label class="am-field am-inline-setting">Адрес сервера команды<input name="gateway" type="url" required placeholder="https://team.example.com"></label>
+          <p class="am-small am-muted">Этот адрес будет в ссылке для вступления в команду.</p>
           <div class="am-actions"><button class="am-primary" type="submit">Создать команду</button></div>
         </form>
         <div id="team-gateway-ready" class="am-sub" hidden>
-          <div class="am-network-mode">
-            <span data-team-name></span>
-            <button type="button" data-team-open="invite">Пригласить сеть</button>
+          <div id="team-join-link" hidden>
+            <p class="am-access-title team-demo-card-title">Ссылка для вступления в команду</p>
+            <div class="am-code-wrap">
+              <code id="team-share" class="am-code-block"></code>
+              <button class="am-icon-btn am-copy-btn" type="button" data-team-copy aria-label="Скопировать ссылку" title="Скопировать ссылку">
+                <svg class="am-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
+                <svg class="am-done-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              </button>
+            </div>
+            <p class="am-small am-muted">Отправьте эту ссылку тем, кого хотите пригласить в команду.</p>
+            <p class="am-small am-muted am-form-status" role="status" data-team-copy-status></p>
           </div>
+          <p class="am-small am-muted" id="team-gateway-member">Команда уже подключена через <span data-team-member-gateway></span>.</p>
         </div>
       </div>
-    </div>
-    <div class="am-sub" data-team-view="invite" hidden>
-      <strong>Пригласить сеть</strong>
-      <p class="am-small am-muted">Передайте ссылку администратору другой сети Kotel.</p>
-      <label class="am-field">Приглашение<input name="share" readonly></label>
-      <div class="am-actions">
-        <button class="am-primary" type="button" data-team-copy>Скопировать ссылку</button>
-        <button type="button" data-team-open="setup">Готово</button>
-      </div>
-      <p class="am-small am-muted" role="status" data-team-copy-status></p>
     </div>
     <div class="am-sub" data-team-view="leave" hidden>
       <strong>Отключить сеть от команды?</strong>
@@ -155,19 +158,17 @@ const panel = String.raw`
           </ul>
         </section>
       </div>
-      <p class="am-small am-muted" id="team-roster-empty">Компьютеры появятся, когда другая сеть подключится и откроет к ним доступ.</p>
+      <p class="am-small am-muted" id="team-roster-empty">Компьютеры других сетей появятся здесь, когда эти сети присоединятся к команде.</p>
     </section>
-    <div class="am-actions"><button type="button" id="team-test-request">Показать пример запроса</button></div>
     <p class="am-small am-muted" id="team-request-result" role="status" hidden></p>
   </div>
-  <p class="am-small am-muted">Демонстрация · настройки сети не меняются</p>
   <dialog id="team-request" class="am-alert" aria-labelledby="team-request-title">
     <h3 id="team-request-title">Разрешить задачу от команды?</h3>
-    <p class="am-muted"><span data-team-request-source></span> хочет запустить задачу на компьютере «Мак».</p>
+    <p class="am-muted">Сеть «<span data-team-request-source></span>» хочет запустить задачу на вашем компьютере «Мак».</p>
     <p>Прогнать тесты проекта Unity</p>
     <form class="am-actions am-alert-actions" method="dialog">
       <button value="deny" autofocus>Отклонить</button>
-      <button class="am-primary" value="allow">Разрешить один раз</button>
+      <button class="am-primary" value="allow">Разрешить</button>
     </form>
   </dialog>
 </div>
@@ -177,7 +178,8 @@ const panel = String.raw`
   const views = [...shared.querySelectorAll('[data-team-view]')];
   const create = shared.querySelector('#team-create form');
   const join = shared.querySelector('#team-join form');
-  const share = shared.querySelector('[name=share]');
+  const share = shared.querySelector('#team-share');
+  const copy = shared.querySelector('[data-team-copy]');
   const copyStatus = shared.querySelector('[data-team-copy-status]');
   const error = join.querySelector('[role=alert]');
   const localName = document.querySelector('#team-local-name');
@@ -213,9 +215,13 @@ const panel = String.raw`
   }
   document.querySelectorAll('[data-team-tabs]').forEach(tabset);
   function refreshTeam() {
-    shared.querySelector('[data-team-name]').textContent = team.name;
+    shared.querySelector('[data-team-connected-name]').textContent = team.name;
     shared.querySelector('[data-team-gateway]').textContent = new URL(team.gateway).host;
     const since = shared.querySelector('[data-team-since]');
+    shared.querySelector('[data-team-member-gateway]').textContent = new URL(team.gateway).host;
+    shared.querySelector('#team-join-link').hidden = !team.invitation;
+    shared.querySelector('#team-gateway-member').hidden = !!team.invitation;
+    share.textContent = team.invitation || '';
     const date = team.since;
     since.dateTime = date.toISOString();
     since.textContent = date.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}) +
@@ -232,13 +238,6 @@ const panel = String.raw`
     joined.hidden = !team;
     create.hidden = !!team;
     gatewayReady.hidden = !team;
-    if (name === 'invite') {
-      const invite = new URL('/invite/demo', team.gateway);
-      invite.searchParams.set('team', team.name);
-      invite.searchParams.set('network', localName.value.trim() || 'Моя сеть');
-      share.value = invite.href;
-      copyStatus.textContent = '';
-    }
     if (name === 'setup') {
       if (team) refreshTeam();
       joinTab.click();
@@ -259,30 +258,60 @@ const panel = String.raw`
       create.elements.gateway.reportValidity();
       return;
     }
-    team = {name:create.elements.team.value.trim(), gateway:gateway.origin, peer:'', since:new Date()};
+    const name = create.elements.team.value.trim();
+    const payload = JSON.stringify([name, localName.value.trim() || 'Моя сеть']);
+    const token = btoa(String.fromCharCode(...new TextEncoder().encode(payload)))
+      .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+    const invite = new URL('/invite/' + token, gateway);
+    team = {name, gateway:gateway.origin, peer:'', since:new Date(), invitation:invite.href};
+    copy.removeAttribute('data-copied');
+    copyStatus.textContent = '';
     show('setup');
   };
   create.oninput = () => create.elements.gateway.setCustomValidity('');
-  join.oninput = () => { error.hidden = true; };
+  function readInvitation() {
+    try {
+      const url = new URL(join.elements.invitation.value.trim());
+      if (!['https:', 'http:'].includes(url.protocol)) return null;
+      const token = url.pathname.split('/');
+      if (token.length !== 3 || token[1] !== 'invite') return null;
+      const bytes = Uint8Array.from(atob(token[2].replaceAll('-','+').replaceAll('_','/')), char => char.charCodeAt(0));
+      const [name, network] = JSON.parse(new TextDecoder().decode(bytes));
+      if (typeof name === 'string' && name.trim() && typeof network === 'string') {
+        return {name, network, gateway:url.origin};
+      }
+    } catch {}
+    return null;
+  }
+  const invitationPreview = join.querySelector('[data-team-invite-preview]');
+  join.oninput = () => {
+    error.hidden = true;
+    const invite = readInvitation();
+    invitationPreview.hidden = !invite;
+    invitationPreview.textContent = invite ? 'Подключиться к команде «' + invite.name + '»?' : '';
+  };
   join.onsubmit = event => {
     event.preventDefault();
-    let invite;
-    try { invite = new URL(join.elements.invitation.value.trim()); } catch {}
-    if (!invite || !['https:', 'http:'].includes(invite.protocol) ||
-        invite.pathname !== '/invite/demo' || !invite.searchParams.get('team')) {
+    const invite = readInvitation();
+    if (!invite) {
       error.textContent = 'Вставьте полную ссылку из шага «Пригласить сеть».';
       error.hidden = false;
       return;
     }
-    team = {name:invite.searchParams.get('team'), gateway:invite.origin, peer:invite.searchParams.get('network') || '', since:new Date()};
+    team = {name:invite.name, gateway:invite.gateway, peer:invite.network, since:new Date()};
     show('setup');
   };
-  shared.querySelector('[data-team-copy]').onclick = async () => {
+  copy.onclick = async () => {
     try {
-      await navigator.clipboard.writeText(share.value);
+      await navigator.clipboard.writeText(share.textContent);
+      copy.setAttribute('data-copied','');
       copyStatus.textContent = 'Ссылка скопирована';
     } catch {
-      share.select();
+      const range = document.createRange();
+      range.selectNodeContents(share);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
       copyStatus.textContent = 'Выделенная ссылка готова для копирования';
     }
   };
@@ -290,20 +319,21 @@ const panel = String.raw`
     team = undefined;
     create.reset();
     join.reset();
+    invitationPreview.hidden = true;
     error.hidden = true;
-    share.value = '';
+    share.textContent = '';
     show('setup');
   };
   policy.onchange = () => { requestResult.hidden = true; };
   function outcome(allowed) {
-    requestResult.textContent = allowed ? 'Демо · запуск разрешён' : 'Демо · задача отклонена';
+    requestResult.textContent = allowed ? 'Запуск разрешён' : 'Задача отклонена';
     requestResult.hidden = false;
   }
-  shared.querySelector('#team-test-request').onclick = () => {
+  shared.addEventListener('team-preview-request', () => {
     if (policy.value !== 'ask') { outcome(policy.value === 'allow'); return; }
     request.returnValue = 'deny';
     request.showModal();
-  };
+  });
   request.onclose = () => outcome(request.returnValue === 'allow');
 })();
 </script>`;
