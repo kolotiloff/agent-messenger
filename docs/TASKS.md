@@ -231,6 +231,8 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 ## Next
 
+Issue #323 — WIP in draft PR #330. Team settings preview and the grouped composer mockup are available for review. Production enrollment and task routing remain pending.
+
 - Settings follow-up in PR 316 (T-412). The notification check has a row label and a Run action. The network update list draws dividers between entries only. General keeps the version and network update rows grouped without a visible Update heading.
 
 - Agents and speech in PR 316 (T-387, T-412). The local roster labels CLI executables, shows their reported versions, and uses neutral icon buttons for account, install, and remove actions on the roster. The gear opens the agent dialog directly. The agent dialog keeps the project trust action with a round help mark. Downloadable voices use the shared roster. T-397 removes routine acceptance and delivery receipts from the transcript while preserving live reasoning and actionable failures. T-413 keeps complete live chats when a run finishes, restores recently read local pages and their scroll position, and starts history loading on the first upward wheel input at the top.

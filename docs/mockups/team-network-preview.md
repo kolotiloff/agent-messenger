@@ -12,3 +12,5 @@ Issue #323. Run `node scripts/preview-window.cjs`, open the given address with `
 Chromium verified the settings prototype, invitation copy interaction and stability, join and disconnect, and permission outcomes with intercepted requests. Composer and sidebar screenshots are visual mockups rendered with the application assets. Team settings state is simulated. The repository check script could not run because Go was unavailable on PATH.
 
 Chromium measured the invitation hint at 13 CSS pixels, matching the existing device invitation. The link-to-hint gap is 12 CSS pixels and the bottom card inset is 16 CSS pixels. In the composer screenshot the gap below Team is 11.55 CSS pixels, compared with 12 between adjacent computer labels.
+
+The team section in the composer mockup shows each network name on its own row and its computers beneath it. The computer rows use the same 24 px nesting inset as the sidebar. Chromium verified the group order and measured the inset.
