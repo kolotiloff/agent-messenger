@@ -114,14 +114,16 @@ const panel = String.raw`
           <div class="am-actions"><button class="am-primary" type="submit">Создать команду</button></div>
         </form>
         <div id="team-gateway-ready" class="am-sub" hidden>
-          <div id="team-join-link" hidden>
-            <p class="am-access-title team-demo-card-title">Ссылка для вступления в команду</p>
-            <div class="am-code-wrap">
-              <code id="team-share" class="am-code-block"></code>
-              <button class="am-icon-btn am-copy-btn" type="button" data-team-copy aria-label="Скопировать ссылку" title="Скопировать ссылку">
-                <svg class="am-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
-                <svg class="am-done-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-              </button>
+          <div id="team-join-link" class="am-sub" hidden>
+            <div>
+              <p class="am-access-title team-demo-card-title">Ссылка для вступления в команду</p>
+              <div class="am-code-wrap">
+                <code id="team-share" class="am-code-block"></code>
+                <button class="am-icon-btn am-copy-btn" type="button" data-team-copy aria-label="Скопировать ссылку" title="Скопировать ссылку">
+                  <svg class="am-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
+                  <svg class="am-done-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                </button>
+              </div>
             </div>
             <p class="am-small am-muted">Отправьте эту ссылку тем, кого хотите пригласить в команду.</p>
             <p class="am-small am-muted am-form-status" role="status" data-team-copy-status></p>
