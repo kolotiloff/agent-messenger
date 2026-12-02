@@ -1032,7 +1032,17 @@ async function assertOpening(loader) {
       const noticeValue = noticeDismissal.locator('.am-select-value');
       for (const width of [390, 1100]) {
         await page.setViewportSize({width, height: 700});
-        assert(await noticeValue.evaluate(node => node.scrollWidth <= node.clientWidth), 'the full popup mode must be readable');
+        // A wider system font must still show the whole mode on one line.
+        for(const spacing of ['', '1px']){
+          const geometry=await noticeValue.evaluate((node,spacing)=>{
+            node.style.letterSpacing=spacing;
+            const trigger=node.closest('button'),row=trigger.parentElement.getBoundingClientRect();
+            const box=trigger.getBoundingClientRect();
+            return {text:node.scrollWidth,available:node.clientWidth,fits:box.left>=row.left-1&&box.right<=row.right+1};
+          },spacing);
+          assert(geometry.text<=geometry.available&&geometry.fits,'popup mode at '+width+' px: '+JSON.stringify(geometry));
+        }
+        await noticeValue.evaluate(node=>node.style.removeProperty('letter-spacing'));
       }
       await noticeDismissal.click();
       await settings.getByRole('option', {name: 'Закрывать вручную', exact: true}).click();
