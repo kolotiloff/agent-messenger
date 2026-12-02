@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — Issue #323 — Transfer the team gateway on departure
+
+Codex separated Leave team from Disband team in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Three independent hosts verified a durable mailbox handoff, two-way assignments with the original gateway stopped, and a finished task in each participant's local project history. The project-first sidebar now groups team tasks with local tasks. [Verification and limits](reports/2026-12-02-team-networks.md).
+
 ## 2026-12-02 — Issue #323 — Run a task between two department networks
 
 Codex connected the approved settings and computer pickers to a TLS gateway and destination-owned permissions in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Two department servers with a fake executor verified approval, role restrictions, checkout contention, question and answer, confirmed cancellation and recovery of the original report after a gateway restart. Both storage layouts and the live window were exercised. [Results and remaining acceptance](reports/2026-12-02-team-networks.md).

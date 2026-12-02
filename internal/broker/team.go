@@ -22,6 +22,7 @@ import (
 
 var teamMemberID = regexp.MustCompile("^team-[0-9a-f]{32}$")
 var teamTaskID = regexp.MustCompile("^task-[0-9a-f]{16}$")
+var errTeamFormat = errors.New("шлюз не поддерживает формат запроса")
 var errTeam = errors.New("шлюз отклонил командный запрос")
 
 // ValidTeamName uses the same printable alias rules for the local grant and the gateway.
@@ -103,6 +104,8 @@ func (f TeamFrame) Valid() bool {
 }
 
 type TeamCall struct {
+	Host    *teamHost  `json:"host,omitempty"`
+	MoveID  string     `json:"move_id,omitempty"`
 	Version int        `json:"version"`
 	Action  string     `json:"action"`
 	KeyHash string     `json:"key_hash,omitempty"`
@@ -113,22 +116,34 @@ type TeamCall struct {
 	Frame   *TeamFrame `json:"frame,omitempty"`
 }
 type TeamReply struct {
-	Name     string     `json:"name,omitempty"`
-	Peers    []TeamPeer `json:"peers,omitempty"`
-	Messages []Message  `json:"messages,omitempty"`
-	Recorded bool       `json:"recorded,omitempty"`
+	Move      *teamMove     `json:"move,omitempty"`
+	Install   bool          `json:"install,omitempty"`
+	Page      *transferPage `json:"page,omitempty"`
+	Dissolved bool          `json:"dissolved,omitempty"`
+	Name      string        `json:"name,omitempty"`
+	Peers     []TeamPeer    `json:"peers,omitempty"`
+	Messages  []Message     `json:"messages,omitempty"`
+	Recorded  bool          `json:"recorded,omitempty"`
 }
 type TeamConnection struct {
 	Invitation
-	Name  string
-	Owner bool
-	Key   string
-	Since string
+	Name        string
+	Owner       bool
+	Key         string
+	StableRoute string     `json:",omitempty"`
+	Leaving     bool       `json:",omitempty"`
+	Ready       *teamReady `json:",omitempty"`
+	Since       string
 }
 
-func (c TeamConnection) Route() string { return "team:" + c.BrokerID + ":" + hash(c.Secret)[:16] }
-func teamID(keyHash string) string     { return "team-" + keyHash[:32] }
-func (c TeamConnection) ID() string    { return teamID(hash(c.Key)) }
+func (c TeamConnection) Route() string {
+	if c.StableRoute != "" {
+		return c.StableRoute
+	}
+	return "team:" + c.BrokerID + ":" + hash(c.Secret)[:16]
+}
+func teamID(keyHash string) string  { return "team-" + keyHash[:32] }
+func (c TeamConnection) ID() string { return teamID(hash(c.Key)) }
 func (c TeamConnection) Link() string {
 	raw, _ := json.Marshal([]string{c.BrokerID, c.Fingerprint, c.Secret, c.Name})
 	return "https://" + c.Address + "/invite#" + base64.RawURLEncoding.EncodeToString(raw)
@@ -151,6 +166,9 @@ func parseTeamLink(link string) (TeamConnection, error) {
 func (b *Broker) initTeam() error {
 	_, err := b.db.Exec(`CREATE TABLE IF NOT EXISTS team_members(id TEXT PRIMARY KEY,key_hash TEXT UNIQUE NOT NULL,offer TEXT NOT NULL DEFAULT '{}',seen INTEGER NOT NULL DEFAULT 0,revoked INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS team_mail(seq INTEGER PRIMARY KEY,src TEXT NOT NULL,dst TEXT NOT NULL,op TEXT NOT NULL,task TEXT NOT NULL,kind TEXT NOT NULL,digest TEXT NOT NULL,body TEXT,UNIQUE(src,op));
+ CREATE TABLE IF NOT EXISTS team_hosts(member TEXT PRIMARY KEY, host TEXT NOT NULL, ready INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS team_closed(key_hash TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS team_installed(move TEXT PRIMARY KEY, key_hash TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS team_inbox ON team_mail(dst,seq);
  CREATE UNIQUE INDEX IF NOT EXISTS team_assignment ON team_mail(src,task) WHERE kind='start';`)
 	return err
@@ -194,6 +212,9 @@ func (b *Broker) teamHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, reply)
 }
 func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply, err error) {
+	if handled, reply, e := transferExchange(tx, key, q); handled || e != nil {
+		return reply, e
+	}
 	if q.Action == "join" {
 		var invite string
 		if err = tx.QueryRow("SELECT value FROM meta WHERE key='team_invite_hash'").Scan(&invite); err != nil {
@@ -234,6 +255,15 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 	}
 	switch q.Action {
 	case "sync":
+		if q.Host != nil {
+			if !brokerID.MatchString(q.Host.BrokerID) || !hexKey.MatchString(q.Host.Fingerprint) || (q.Host.Address != "" && validAddress(q.Host.Address) != nil) {
+				return out, errTeam
+			}
+			raw, _ := json.Marshal(q.Host)
+			if _, err = tx.Exec("INSERT INTO team_hosts(member,host) VALUES(?,?) ON CONFLICT(member) DO UPDATE SET host=excluded.host", from, string(raw)); err != nil {
+				return
+			}
+		}
 		p := q.Offer
 		if !validDeviceName(p.Name) || !validDeviceName(p.Network) || len(p.Models) > 128 || (p.Source != "" && (!teamMemberID.MatchString(p.Source) || !validDeviceName(p.Project))) {
 			return out, errTeam
@@ -359,6 +389,9 @@ func (c TeamConnection) Call(ctx context.Context, q TeamCall) (TeamReply, error)
 		q.KeyHash = hash(c.Key)
 	}
 	status, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/team", key, q, &result)
+	if err == nil && status == http.StatusBadRequest {
+		return result, errTeamFormat
+	}
 	if err == nil && status != 200 {
 		err = fmt.Errorf("%w (%d)", errTeam, status)
 	}
@@ -439,7 +472,7 @@ func (s *Service) EnrollTeam(ctx context.Context, address, name, link string) er
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec("INSERT INTO meta(key,value) VALUES('team_name',?),('team_invite_hash',?)", c.Name, hash(c.Secret)); err != nil {
+		if err = initializeGateway(tx, c.Name, c.Secret); err != nil {
 			return err
 		}
 	}
@@ -465,36 +498,6 @@ func (s *Service) EnrollTeam(ctx context.Context, address, name, link string) er
 	c.Since = time.Now().UTC().Format(time.RFC3339)
 	raw, _ := json.Marshal(c)
 	if _, err = tx.Exec("INSERT INTO meta(key,value) VALUES('team_connection',?)", string(raw)); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-func (s *Service) LeaveTeam(ctx context.Context) error {
-	s.op.Lock()
-	defer s.op.Unlock()
-	c, err := s.TeamConnection()
-	if err != nil || c.Key == "" {
-		return err
-	}
-	s.mu.Lock()
-	b := s.broker
-	s.mu.Unlock()
-	if !c.Owner {
-		if _, err = c.Call(ctx, TeamCall{Action: "leave"}); err != nil {
-			return err
-		}
-	}
-	tx, err := b.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if c.Owner {
-		if _, err = tx.Exec("UPDATE team_members SET revoked=1; DELETE FROM meta WHERE key IN ('team_name','team_invite_hash')"); err != nil {
-			return err
-		}
-	}
-	if _, err = tx.Exec("DELETE FROM meta WHERE key IN ('team_connection','team_identity')"); err != nil {
 		return err
 	}
 	return tx.Commit()

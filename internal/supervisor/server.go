@@ -51,7 +51,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if _, err := s.store.CancelObservedUpdate(in.Device, in.Broker, in.RequestID); err != nil {
 			return nil, err
 		}
-	case "team-create", "team-join", "team-policy", "team-decide", "team-leave":
+	case "team-create", "team-join", "team-policy", "team-decide", "team-leave", "team-dissolve":
 		if err := s.teamAction(ctx, action, in.Name, in.Address, in.Code, in.Scope, in.Device, in.Project, in.RequestID, in.On); err != nil {
 			return nil, err
 		}

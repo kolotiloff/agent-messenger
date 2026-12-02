@@ -295,3 +295,209 @@ func TestTeamAssignment(t *testing.T) {
 		})
 	}
 }
+
+// The creator's server is stopped before either of the two new assignments.
+// One earlier start crosses the gateway change with its acknowledgement lost.
+func TestTeamCreatorLeaves(t *testing.T) {
+	isolateUser(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	log := filepath.Join(t.TempDir(), "launches")
+	t.Setenv("MESSENGER_TASK_FIXTURE", "team-report")
+	t.Setenv("MESSENGER_TASK_LOG", log)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	exe, err := os.Executable()
+	check(err)
+	network := func(name string) *Supervisor {
+		t.Helper()
+		s, checkout := netComputer(t, ctx, name)
+		check(s.store.SetComputerAgent("claude", exe, "", "worker"))
+		check(s.store.SetAgentModels("claude", []string{"sonnet"}))
+		check(os.WriteFile(filepath.Join(checkout, "REVISION"), []byte(name), 0600))
+		check(s.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+		s.networkRound(ctx)
+		return s
+	}
+	a, b, c := network("A"), network("B"), network("C")
+	conn := func(s *Supervisor) broker.TeamConnection {
+		t.Helper()
+		v, err := s.server.TeamConnection()
+		check(err)
+		return v
+	}
+	action := func(s *Supervisor, kind string, data map[string]any) error {
+		t.Helper()
+		raw, err := json.Marshal(data)
+		check(err)
+		_, err = s.Server(ctx, kind, raw)
+		return err
+	}
+	syncTeam := func(s *Supervisor) { t.Helper(); check(s.teamRound(ctx, conn(s))) }
+	check(action(a, "team-create", map[string]any{"name": "Session", "address": "https://" + a.server.Status().Host.Addresses[0]}))
+	old := conn(a)
+	for _, s := range []*Supervisor{b, c} {
+		check(action(s, "team-join", map[string]any{"code": old.Link()}))
+		syncTeam(s)
+	}
+	bc, cc := conn(b), conn(c)
+	syncTeam(b)
+	grant := func(s *Supervisor, name, source string) {
+		check(action(s, "team-policy", map[string]any{"scope": "allow", "name": name, "device": source, "project": "Game"}))
+		syncTeam(s)
+	}
+	grant(b, "Beta", cc.ID())
+	grant(c, "Gamma", bc.ID())
+	syncTeam(b)
+	if action(b, "team-dissolve", nil) == nil {
+		t.Fatal("regular member could dissolve")
+	}
+	bCoordinator, cCoordinator := coordinatorFixture(t, b.store), coordinatorFixture(t, c.store)
+	start := func(call func(string, map[string]any) map[string]any, op, target string) string {
+		t.Helper()
+		return call("start_task", map[string]any{"op_id": op, "agent": "claude", "model": "sonnet", "computer": target, "text": "Check revision"})["task_id"].(string)
+	}
+	first := start(bCoordinator, "before-leave", cc.ID())
+	pending, err := b.store.NetPending(bc.Route(), 32)
+	check(err)
+	if len(pending) != 1 {
+		t.Fatal("missing original start")
+	}
+	frame, ok := core.TeamOutgoing(pending[0])
+	if !ok {
+		t.Fatal("invalid queued start")
+	}
+	q := broker.TeamCall{Action: "send", To: cc.ID(), OpID: pending[0].OpID, Frame: &frame}
+	_, err = bc.Call(ctx, q)
+	check(err)
+	check(action(a, "team-leave", nil))
+	if !conn(a).Leaving {
+		t.Fatal("departure not persisted")
+	}
+	// Restart the departing gateway while the transfer is still frozen.
+	a.server.Close()
+	a.server.Start()
+	plan, err := bc.Call(ctx, broker.TeamCall{Action: "sync"})
+	check(err)
+	if plan.Move == nil {
+		t.Fatal("missing durable handoff plan")
+	}
+	other := bc
+	if plan.Move.Successor == bc.ID() {
+		other = cc
+	}
+	for _, forbidden := range []broker.TeamCall{
+		{Action: "transfer-page", MoveID: plan.Move.ID}, {Action: "finish", MoveID: plan.Move.ID},
+		{Action: "ready", MoveID: "an-earlier-transfer"}, q,
+	} {
+		if _, err := other.Call(ctx, forbidden); err == nil {
+			t.Fatalf("gateway accepted %s during handoff", forbidden.Action)
+		}
+	}
+	for i := 0; i < 8 && conn(a).Key != ""; i++ {
+		syncTeam(a)
+		for _, s := range []*Supervisor{b, c} {
+			member := conn(s)
+			// A follower has already saved its new address while the new gateway
+			// may still be installing. Its next sync at that address can be refused.
+			err := s.teamRound(ctx, member)
+			if err != nil && !(member.BrokerID != old.BrokerID && !member.Owner && strings.Contains(err.Error(), "(403)")) {
+				t.Fatal(err)
+			}
+		}
+	}
+	if conn(a).Key != "" {
+		t.Fatal("creator still enrolled")
+	}
+	a.server.Close()
+	owner, follower := b, c
+	if conn(c).Owner {
+		owner, follower = c, b
+	}
+	if !conn(owner).Owner || conn(follower).Owner || conn(b).Address != conn(c).Address || conn(b).Address == old.Address {
+		t.Fatal("incorrect successor")
+	}
+	for _, s := range []*Supervisor{b, c} {
+		s.server.Close()
+		s.server.Start()
+		syncTeam(s)
+	}
+	if conn(b).ID() != bc.ID() || conn(c).ID() != cc.ID() || conn(b).Route() != bc.Route() || conn(c).Route() != cc.Route() {
+		t.Fatal("membership or assignment route changed")
+	}
+	q.Action = "lookup"
+	reply, err := conn(b).Call(ctx, q)
+	check(err)
+	if !reply.Recorded {
+		t.Fatal("old mailbox lost committed start")
+	}
+	foreign := old
+	foreign.Address, foreign.Fingerprint, foreign.BrokerID = conn(b).Address, conn(b).Fingerprint, conn(b).BrokerID
+	if _, err = foreign.Call(ctx, broker.TeamCall{Action: "sync", Offer: broker.TeamOffer{Name: "A", Network: "A"}}); err == nil {
+		t.Fatal("departed network still authorized")
+	}
+	if _, err = foreign.Call(ctx, broker.TeamCall{Action: "join"}); err == nil {
+		t.Fatal("old invitation accepted")
+	}
+	finish := func(from, to *Supervisor, id, revision string, call func(string, map[string]any) map[string]any) {
+		t.Helper()
+		syncTeam(from)
+		syncTeam(to)
+		runs, err := to.store.NextTaskRunIntents(10)
+		check(err)
+		if len(runs) != 1 {
+			t.Fatalf("expected one reservation, got %d", len(runs))
+		}
+		to.runTask(ctx, runs[0])
+		syncTeam(to)
+		syncTeam(from)
+		task, err := from.store.TaskByID(id)
+		check(err)
+		if task.State != "done" {
+			t.Fatalf("origin state %s: %s", task.State, task.Detail)
+		}
+		report := call("wait", map[string]any{"after": 0, "timeout_seconds": 1})
+		reports := 0
+		for _, item := range report["events"].([]any) {
+			e := item.(map[string]any)
+			if e["task_id"] == id && e["kind"] == "report" && e["text"] == "verified "+revision+"; coordinator operation denied" {
+				reports++
+			}
+		}
+		if reports != 1 {
+			t.Fatalf("expected one originating report, got %d", reports)
+		}
+		run, err := to.store.TaskRun(runs[0])
+		check(err)
+		for store, taskID := range map[*core.Store]string{from.store: id, to.store: run.TaskID} {
+			history, err := store.WindowTaskHistory("Game", "", "", "")
+			check(err)
+			found := false
+			for _, task := range history.Tasks {
+				if task.ID == taskID && task.State == "done" {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal("completed coordinator assignment missing from local project history")
+			}
+		}
+	}
+	finish(b, c, first, "C", bCoordinator)
+	finish(b, c, start(bCoordinator, "after-forward", cc.ID()), "C", bCoordinator)
+	finish(c, b, start(cCoordinator, "after-reverse", bc.ID()), "B", cCoordinator)
+	launches, err := os.ReadFile(log)
+	check(err)
+	if strings.Count(string(launches), "\n") != 3 {
+		t.Fatal("duplicate or missing worker launch")
+	}
+	check(action(owner, "team-dissolve", nil))
+	syncTeam(follower)
+	if conn(follower).Key != "" || conn(owner).Key != "" {
+		t.Fatal("dissolved team still enrolled")
+	}
+}

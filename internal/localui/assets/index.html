@@ -226,7 +226,11 @@
             <dt>Шлюз</dt><dd data-team-gateway></dd>
             <dt class="am-network-status am-good" id="team-link-status">Подключено</dt><dd><time data-team-since></time></dd>
           </dl>
-          <button type="button" data-team-open="leave">Отключить</button>
+          <div class="am-actions">
+            <button type="button" data-team-open="leave">Выйти из команды</button>
+            <button type="button" data-team-open="dissolve" hidden>Распустить команду</button>
+          </div>
+          <p id="team-transfer-status" class="am-small am-muted" role="status" hidden>Передаём шлюз. Оставьте сервер включённым до завершения выхода.</p>
         </div>
       </div>
       <div id="team-create" class="am-sub" role="tabpanel" aria-labelledby="team-tab-create" tabindex="-1" hidden>

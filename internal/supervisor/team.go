@@ -11,6 +11,7 @@ import (
 )
 
 type teamView struct {
+	Leaving    bool               `json:"leaving,omitempty"`
 	Name       string             `json:"name,omitempty"`
 	Gateway    string             `json:"gateway,omitempty"`
 	Invitation string             `json:"invitation,omitempty"`
@@ -35,7 +36,8 @@ func (s *Supervisor) teamView() (v teamView, err error) {
 		return
 	}
 	v.Name, v.Gateway, v.Since = c.Name, c.Address, c.Since
-	if c.Owner {
+	v.Leaving = c.Leaving
+	if c.Owner && !c.Leaving {
 		v.Invitation = c.Link()
 	}
 	s.teamState.RLock()
@@ -64,6 +66,9 @@ func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code
 	if err != nil {
 		return err
 	}
+	if c.Leaving && (action == "team-policy" || action == "team-decide") {
+		return errors.New("идёт передача шлюза другой сети")
+	}
 	switch action {
 	case "team-create", "team-join":
 		if action == "team-join" && strings.TrimSpace(code) == "" {
@@ -73,16 +78,19 @@ func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code
 			code = ""
 		}
 		return s.server.EnrollTeam(ctx, strings.TrimSpace(address), strings.TrimSpace(name), strings.TrimSpace(code))
-	case "team-leave":
-		// Close admission before disconnecting. Existing workers retain ownership.
+	case "team-leave", "team-dissolve":
+		if action == "team-dissolve" && !c.Owner {
+			return errors.New("распустить команду может только сеть со шлюзом")
+		}
+		// The team loop shares teamOp. Preserve the current grant if departure fails.
+		if err = s.server.EndTeam(ctx, action == "team-dissolve"); err != nil {
+			return err
+		}
 		g, err := s.store.TeamGrant()
 		if err != nil {
 			return err
 		}
 		if err = s.store.SetTeamGrant(core.TeamGrant{Network: g.Network, Policy: "deny"}); err != nil {
-			return err
-		}
-		if err = s.server.LeaveTeam(ctx); err != nil {
 			return err
 		}
 		return s.store.SetTeamRoster(core.TeamRoster{})
@@ -147,9 +155,18 @@ func (s *Supervisor) teamRound(ctx context.Context, c broker.TeamConnection) err
 	if err != nil {
 		return err
 	}
-	reply, err := c.Call(ctx, broker.TeamCall{Action: "sync", Offer: offer, After: cursor})
+	reply, transition, err := s.server.TeamSync(ctx, c, broker.TeamCall{Action: "sync", Offer: offer, After: cursor})
 	if err != nil {
 		return err
+	}
+	if transition {
+		if reply.Dissolved {
+			if err = s.store.SetTeamGrant(core.TeamGrant{Network: g.Network, Policy: "deny"}); err != nil {
+				return err
+			}
+			return s.store.SetTeamRoster(core.TeamRoster{})
+		}
+		return nil
 	}
 	if err = s.store.SetTeamRoster(core.TeamRoster{Route: route, Peers: reply.Peers}); err != nil {
 		return err

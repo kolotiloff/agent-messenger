@@ -1471,3 +1471,9 @@ Show the choices reported by the installed Antigravity CLI in the settings picke
 For the two-department pilot, each department enrolls its server separately. One server also hosts the gateway. The destination may offer its own host to one source network for one project and local checkout. A new grant is private. Approving one assignment or changing the standing grant takes effect on the destination. Recheck the grant immediately before dispatch and reserve the checkout through local task admission.
 
 The gateway accepts a versioned set of assignment messages with separate team credentials. The receiver selects the restricted Claude task profile and issues a worker receipt. Keep the project path and ordinary device permissions local. Keep the original assignment and delivery IDs across a disconnect, including while a cancellation awaits confirmation.
+
+## D-350 — Transfer the team gateway when its host leaves (issue #323)
+
+Leave ends one network's membership. When the gateway host leaves a populated team, it chooses a recently seen member with a reachable pinned server. It freezes the mailbox, and each other remaining member saves the successor's identity and address before acknowledging the move. The successor imports the active membership and the sequenced mailbox in one local transaction. The departing host checks the installation receipt before clearing its team. A lone member can leave immediately.
+
+The local queue route, peer identities, project grants and assignment IDs survive the transfer. New invitations use a fresh secret. Disband is a separate confirmed action available to the current gateway host. A former member can learn that its team dissolved on its next authenticated sync. Each participating host keeps its own project history. This protocol covers an explicit departure. Sudden gateway loss before a handoff still requires recovery of that gateway.

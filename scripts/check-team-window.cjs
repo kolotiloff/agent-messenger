@@ -1,4 +1,4 @@
-// Exercise the embedded window against two isolated loopback supervisors.
+// Exercise the embedded window against three isolated loopback supervisors.
 // KOTEL_TEST_BINARY is cmd/messenger; KOTEL_TEAM_WORKER is the compiled
 // internal/supervisor test binary. Both must be built from the same checkout.
 const {strict: assert} = require('node:assert');
@@ -108,9 +108,87 @@ async function freePort() {
     await a.page.locator('#task-draft-text').fill('You are the coordinator. Check this revision.');
     await a.page.locator('#task-draft-send').click();
     await b.page.locator('#team-request[open]').waitFor({timeout:40000});
+    const grouping=a.page.locator('#sidebar-group');
+    const task=a.page.locator('#machines button.am-sidebar-task');
+    for(const width of [1040,840]){
+      await a.page.setViewportSize({width,height:960});
+      const geometry=new Map();
+      for(const mode of ['computer','project','nested','project-computer','project','computer','project-computer','nested']){
+        const option=await grouping.locator('option[value="'+mode+'"]').textContent();
+        await a.page.locator('[aria-controls=sidebar-group-menu]').click();
+        await a.page.locator('#sidebar-group-menu').getByRole('option',{name:option,exact:true}).click();
+        await task.first().waitFor({state:'attached'});
+        assert.equal(await task.count(),1,mode);
+        const tree=await task.evaluate(el=>({
+          folder:el.closest('.am-sidebar-folder')?.querySelector('.am-folder-heading > span')?.textContent,
+          machine:el.closest('.am-machine-card')?.querySelector('.am-machine-label')?.textContent,
+          top:!!el.closest('#machines > .am-sidebar-folder'),
+          team:!!document.querySelector('#machines .am-team-sidebar-title')
+        }));
+        assert.equal(tree.folder,mode==='computer'?undefined:'Game',mode);
+        assert.equal(tree.top,mode.startsWith('project'),mode);
+        assert.equal(tree.team,!tree.top,mode);
+        const positions=await task.evaluate(el=>{
+          const list=document.querySelector('#machines');
+          const rect=node=>node.getBoundingClientRect();
+          const top=list.firstElementChild.querySelector('.am-machine-presence,.am-folder-heading svg');
+          const parent=el.closest('.am-sidebar-task-rows').parentElement;
+          const title=parent.matches('.am-sidebar-folder')?parent.querySelector('.am-folder-heading > span'):parent.parentElement.querySelector('.am-machine-label');
+          return {panel:rect(list).x,width:rect(list).width,firstIcon:rect(top).x,firstY:rect(top).y,
+            title:rect(title).x,task:rect(el.querySelector('.am-sidebar-task-title')).x};
+        });
+        assert.equal(positions.task,positions.title,mode+' task and parent label must align');
+        if(geometry.has(mode))assert.deepEqual(positions,geometry.get(mode),mode+' moved on returning');
+        geometry.set(mode,positions);
+        assert.equal(tree.machine,mode==='project'?undefined:mode==='project-computer'?'Destination / Destination':'Destination',mode);
+      }
+      for(const axes of geometry.values()){
+        assert.equal(axes.firstIcon,geometry.get('computer').firstIcon,'first icon column');
+        assert.equal(axes.firstY,geometry.get('computer').firstY,'first icon height');
+        assert.equal(axes.panel,geometry.get('computer').panel,'panel left edge');
+        assert.equal(axes.width,geometry.get('computer').width,'panel width');
+      }
+      assert.equal(geometry.get('project').task,geometry.get('computer').task);
+      assert.equal(geometry.get('nested').task,geometry.get('project-computer').task);
+      assert.equal(geometry.get('nested').task-geometry.get('computer').task,24);
+      const folder=a.page.locator('#machines .am-sidebar-folder .am-folder-heading').first();
+      await folder.click();assert.equal(await task.isVisible(),false);
+      await folder.click();assert.equal(await task.isVisible(),true);
+      assert.equal(await task.locator('.am-sidebar-task-title').evaluate(el=>el.getBoundingClientRect().x),geometry.get('nested').task);
+      console.log('Sidebar at '+width+' px: aligned headings, repeatable positions, 24 px per level.');
+    }
     await b.page.locator('#team-request button[value=allow]').click();
     await a.page.getByText('verified fixture-r17; coordinator operation denied',{exact:true}).first().waitFor({timeout:60000});
     assert.equal((await fs.readFile(path.join(b.home,'launches'),'utf8')).trimEnd().split('\n').length,1);
+    async function openTeam(page){
+      await page.locator('#settings-open').click();
+      await page.locator('#settings-menu-open').click();
+      await page.getByRole('button',{name:'Сеть',exact:true}).click();
+      await page.locator('#team-tab-shared').click();
+      await page.locator('#team-tab-join').click();
+    }
+    await openTeam(a.page);await openTeam(b.page);
+    const c=await network('Third');
+    await c.page.locator('[name=invitation]').fill(invitation);
+    await c.page.locator('#team-join-form button').click();
+    await a.page.locator('#team-roster').getByText('Third',{exact:true}).first().waitFor();
+    assert.equal(await b.page.locator('[data-team-open=dissolve]').isVisible(),false);
+    await a.page.locator('[data-team-open=dissolve]').click();
+    await a.page.locator('[data-team-view=leave] [data-team-open=setup]').click();
+    await a.page.locator('[data-team-open=leave]').click();
+    assert.equal(await a.page.locator('#team-leave-title').textContent(),'Выйти из команды?');
+    await a.page.locator('[data-team-disconnect]').click();
+    await a.page.locator('#team-join-form').waitFor({timeout:45000});
+    await Promise.all([b,c].map(({page})=>page.waitForFunction(()=>document.querySelectorAll('#team-roster section').length===1)));
+    const next=await Promise.any([b,c].map(async network=>{
+      await network.page.locator('[data-team-open=dissolve]').waitFor();
+      return network;
+    }));
+    await next.page.locator('[data-team-open=dissolve]').click();
+    assert.equal(await next.page.locator('#team-leave-title').textContent(),'Распустить команду?');
+    await next.page.locator('[data-team-disconnect]').click();
+    await Promise.all([b,c].map(({page})=>page.locator('#team-join-form').waitFor()));
+    console.log('Verified three-network leave and dissolution through the window.');
     console.log('Team window: invitation, scoped approval, grouped picker (24 px), one worker and originating conversation verified.');
   }finally{
     await browser.close();

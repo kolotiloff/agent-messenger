@@ -1,4 +1,4 @@
-# Issue #323 — Two-network assignment acceptance
+# Issue #323 — Team assignment and gateway departure acceptance
 
 The pilot ran on macOS arm64 with two independent department servers on loopback. Each had its own database, broker, enrollment, checkout and local settings. Department A hosted the TLS gateway and department B offered its server computer. All runs used a fake executable. No model service was called.
 
@@ -16,6 +16,16 @@ The pilot ran on macOS arm64 with two independent department servers on loopback
 | Questions and cancellation | The fake worker asked a question, A's coordinator answered it, and the resumed worker returned the answer in its report. A cancellation requested while disconnected stayed pending until B confirmed it before admission. |
 
 The backend scenario passed in both the single-database and per-project layouts. The full `scripts/check.sh` run passed on macOS arm64 with Go 1.22.2, including vet and the race suite. `scripts/check-builds.sh` compiled the binaries and tests for macOS arm64, macOS amd64, Linux amd64 and Windows amd64. The UI walkthrough used the approved [settings and sidebar screenshots](../mockups/team-walkthrough) for comparison. The new source and project fields capture the actual receiving grant.
+
+## Creator departure on three networks
+
+A created the team, and B and C joined over pinned loopback TLS. Each network had its own broker, project database and checkout. B allowed C to use its Game project and C independently allowed B. A regular member's disband request was refused.
+
+- A chose Leave with a B-to-C assignment already in the gateway and its acknowledgement missing at B. The test restarted A mid-transfer, checked that an ordinary member could neither download the mailbox nor complete the transfer, and let the handoff finish. The new gateway recognized the previously recorded operation.
+- The test stopped A's server, reopened both remaining servers from disk, and submitted a new task in each direction. Each source coordinator received one report for its original task ID. The three assignments, including the earlier pending one, launched three restricted fake workers. Both the source record and execution record appeared in their respective local project histories. The old invitation and departed member credential were refused by the successor.
+- Chromium and WebKit exercised Leave and Disband as separate window actions. The remaining networks stayed joined after Leave and both cleared membership after an explicit Disband. On an active assignment, the window test switched through all four sidebar groups, returned to each and collapsed and reopened the project folder. At 1040 and 840 CSS pixels wide, the list edge, width and first icon column stayed fixed. Task titles aligned with their parent labels, with a 24 px indent for the additional level.
+
+The gateway must remain reachable until the remaining members learn the successor's address and the successor has committed the mailbox. A temporarily offline member delays this planned transfer. The pinned address of the successor must be reachable from the other networks. Abrupt loss of the sole gateway before transfer is outside this scenario.
 
 ## Reproduce with fixtures
 

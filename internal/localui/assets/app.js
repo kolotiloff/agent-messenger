@@ -2750,8 +2750,9 @@
           heading.removeAttribute('tabindex');
           if(!original){
             const {t,peer}=items[0];
-            const label=(peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name)||computer;
-            heading.append(machinePresence(false,false,t.remote?.last_seen),el('span',label,'am-machine-label'));
+            const member=teamPeers().find(p=>p.id===computer);
+            const label=member?member.network+' / '+member.name:(peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name)||computer;
+            heading.append(machinePresence(member&&teamOnline(member),false,member?.seen?member.seen*1000:t.remote?.last_seen),el('span',label,'am-machine-label'));
           }
           const body=el('div',undefined,'am-sidebar-tasks');
           sidebarTaskRows(body,heading,card,computer,items,name);
@@ -2774,7 +2775,7 @@
           rows.append(card);
         }
       }:appendSidebarRows;
-      appendProjectFolders(box,[...sidebarTasks].filter(([id])=>!teamPeers().some(p=>p.id===id)).flatMap(([,items])=>items),'',appendRows,sidebarProjects());
+      appendProjectFolders(box,[...sidebarTasks.values()].flat(),'',appendRows,sidebarProjects());
       if(!box.childElementCount)box.append(el('p',tr('Нет текущих задач'),'am-small am-muted'));
     }else if(taskSidebarPreview){
       for(const card of box.children){
@@ -2788,7 +2789,7 @@
       }
     }
     const members=teamPeers();
-    if(members.length){
+    if(members.length&&!(taskSidebarPreview&&projectFirst)){
       box.append(el('div',tr('Команда'),'am-team-sidebar-label am-team-sidebar-title'));
       for(const peer of members){
         box.append(el('div',peer.network,'am-team-sidebar-label am-muted'));
@@ -8026,13 +8027,16 @@
     const shared=$('team-shared'),connected=!!team.name;
     $('team-join-form').hidden=connected;$('team-create-form').hidden=connected;
     $('team-joined').hidden=!connected;$('team-gateway-ready').hidden=!connected;
-    $('team-connected-settings').hidden=!connected;
+    $('team-connected-settings').hidden=!connected||team.leaving;
     shared.querySelector('[data-team-connected-name]').textContent=team.name||'';
     shared.querySelector('[data-team-gateway]').textContent=team.gateway||'';
     shared.querySelector('[data-team-member-gateway]').textContent=team.gateway||'';
     $('team-link-status').textContent=team.reachable?tr('Подключено'):tr('Нет связи');
     $('team-link-status').classList.toggle('am-good',!!team.reachable);
     $('team-link-status').title=team.problem||'';
+    shared.querySelector('[data-team-open=leave]').hidden=!!team.leaving;
+    shared.querySelector('[data-team-open=dissolve]').hidden=!team.invitation;
+    $('team-transfer-status').hidden=!team.leaving;
     const since=shared.querySelector('[data-team-since]');
     since.dateTime=team.since||'';since.textContent=team.since?connectionTimestamp(team.since):'';
     $('team-share').textContent=team.invitation||'';
@@ -8121,14 +8125,18 @@
     try{await navigator.clipboard.writeText($('team-share').textContent);teamCopy.dataset.copied='';}
     catch{const range=document.createRange();range.selectNodeContents($('team-share'));const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);}
   };
+  let teamEndAction='team-leave';
   function teamSetup(name){
-    $('team-leave-title').textContent=server?.team?.invitation?tr('Распустить команду?'):tr('Отключить сеть от команды?');
-    $('team-leave-detail').textContent=server?.team?.invitation?tr('Все сети потеряют связь через этот шлюз. Сначала дождитесь результатов активных задач.'):tr('Компьютеры останутся в вашей сети.');
-    for(const panel of root.querySelectorAll('[data-team-view]'))panel.hidden=panel.dataset.teamView!==name;
+    const dissolve=name==='dissolve';
+    teamEndAction=dissolve?'team-dissolve':'team-leave';
+    $('team-leave-title').textContent=dissolve?tr('Распустить команду?'):tr('Выйти из команды?');
+    $('team-leave-detail').textContent=dissolve?tr('Все сети потеряют связь через этот шлюз. Сначала дождитесь результатов активных задач.'):tr('Остальные сети смогут продолжить работу. Перед выходом дождитесь результатов своих активных командных задач.');
+    root.querySelector('[data-team-disconnect]').textContent=dissolve?tr('Распустить команду'):tr('Выйти из команды');
+    for(const panel of root.querySelectorAll('[data-team-view]'))panel.hidden=panel.dataset.teamView!==(dissolve?'leave':name);
   }
   for(const b of root.querySelectorAll('[data-team-open]'))b.onclick=()=>teamSetup(b.dataset.teamOpen);
   root.querySelector('[data-team-disconnect]').onclick=async()=>{
-    if(await teamAction({action:'team-leave'})){teamSetup('setup');delete teamCopy.dataset.copied;}
+    if(await teamAction({action:teamEndAction})){teamSetup('setup');delete teamCopy.dataset.copied;}
   };
   root.append($('team-request'));
   $('team-request').onclose=async()=>{
