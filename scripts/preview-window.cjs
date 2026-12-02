@@ -340,6 +340,7 @@ const server = http.createServer(async (request, response) => {
       }
       if (url.pathname === '/api/window') fixture.coordinator_models = coordinatorModels;
       if (url.pathname === '/api/server') {
+        if (new URL(request.headers.referer || '/', url).searchParams.get('team-preview') === '1') fixture.member = {connected:true, reachable:true, address:'192.0.2.10:7777'};
         for (const peer of fixture.peers) peer.version += '-preview.108';
         fixture.peers.push({id:'offline',name:'Ноут-Windows',age:600,last_seen:new Date(Date.now()-600000).toISOString(),
           ready:{projects:[]},agents:[]});
