@@ -42,6 +42,11 @@ async function freePort() {
       children.push(child);return child;
     }
     await cli('project-add','--name','Game','--folder',checkout);
+    if(label==='Source'){
+      const studio=path.join(home,'studio');
+      await fs.mkdir(studio);
+      await cli('project-add','--name','Studio','--folder',studio);
+    }
     await cli('agent-set','--provider','claude','--cli',worker,'--profile','messenger-only');
     const supervisor=start('serve','--allow-tasks');
     let up=false;
@@ -123,11 +128,17 @@ async function freePort() {
           folder:el.closest('.am-sidebar-folder')?.querySelector('.am-folder-heading > span')?.textContent,
           machine:el.closest('.am-machine-card')?.querySelector('.am-machine-label')?.textContent,
           top:!!el.closest('#machines > .am-sidebar-folder'),
-          team:!!document.querySelector('#machines .am-team-sidebar-title')
+          team:document.querySelector('#machines .am-team-sidebar-title')?.textContent,
+          local:document.querySelector('#machines > [aria-current=true] .am-machine-label')?.textContent,
+          linked:[...document.querySelectorAll('#machines > .am-team-sidebar-label + .am-machine-card .am-machine-label')].map(label=>label.textContent),
+          projects:[...document.querySelectorAll('#machines > .am-sidebar-folder .am-folder-heading > span:first-of-type')].map(label=>label.textContent)
         }));
         assert.equal(tree.folder,mode==='computer'?undefined:'Game',mode);
         assert.equal(tree.top,mode.startsWith('project'),mode);
-        assert.equal(tree.team,!tree.top,mode);
+        assert.equal(tree.team,'Команда',mode);
+        assert.equal(tree.local,'Source',mode);
+        assert.deepEqual(tree.linked,['Destination'],mode);
+        assert.deepEqual(tree.projects.sort(),tree.top?['Game','Studio']:[],mode);
         const positions=await task.evaluate(el=>{
           const list=document.querySelector('#machines');
           const rect=node=>node.getBoundingClientRect();
@@ -157,6 +168,21 @@ async function freePort() {
       assert.equal(await task.locator('.am-sidebar-task-title').evaluate(el=>el.getBoundingClientRect().x),geometry.get('nested').task);
       console.log('Sidebar at '+width+' px: aligned headings, repeatable positions, 24 px per level.');
     }
+    await a.page.locator('[aria-controls=sidebar-group-menu]').click();
+    await a.page.locator('#sidebar-group-menu').getByRole('option',{name:'По проекту',exact:true}).click();
+    async function filter(name){
+      await a.page.locator('[aria-controls=project-select-menu]').click();
+      await a.page.locator('#project-select-menu').getByRole('option',{name,exact:true}).click();
+    }
+    const folders=a.page.locator('#machines > .am-sidebar-folder > .am-folder-row .am-folder-heading > span:first-of-type');
+    await filter('Studio');
+    assert.deepEqual(await folders.allTextContents(),['Studio']);
+    assert.equal(await task.count(),0);
+    await a.page.locator('#machines .am-team-sidebar-title').waitFor();
+    await filter('Все проекты');
+    await task.first().waitFor();
+    assert.deepEqual((await folders.allTextContents()).sort(),['Game','Studio']);
+    await task.click();
     await b.page.locator('#team-request button[value=allow]').click();
     await a.page.getByText('verified fixture-r17; coordinator operation denied',{exact:true}).first().waitFor({timeout:60000});
     assert.equal((await fs.readFile(path.join(b.home,'launches'),'utf8')).trimEnd().split('\n').length,1);

@@ -2777,6 +2777,8 @@
       }:appendSidebarRows;
       appendProjectFolders(box,[...sidebarTasks.values()].flat(),'',appendRows,sidebarProjects());
       if(!box.childElementCount)box.append(el('p',tr('Нет текущих задач'),'am-small am-muted'));
+      // Keep the computer roster visible while the project folders own the task rows.
+      box.append(el('div',tr('Компьютеры'),'am-computer-sidebar-title am-muted'),...cards);
     }else if(taskSidebarPreview){
       for(const card of box.children){
         const head=card.querySelector('.am-machine-name');
@@ -2789,14 +2791,14 @@
       }
     }
     const members=teamPeers();
-    if(members.length&&!(taskSidebarPreview&&projectFirst)){
+    if(members.length){
       box.append(el('div',tr('Команда'),'am-team-sidebar-label am-team-sidebar-title'));
       for(const peer of members){
         box.append(el('div',peer.network,'am-team-sidebar-label am-muted'));
         const card=el('div',undefined,'am-machine-card'),head=el('div',undefined,'am-machine-name');
         head.append(machinePresence(teamOnline(peer)),el('span',peer.name,'am-machine-label'));
         const body=el('div',undefined,'am-sidebar-tasks');
-        if(sidebarTasks)sidebarTaskRows(body,head,card,peer.id,sidebarTasks.get(peer.id));
+        if(sidebarTasks&&!projectFirst)sidebarTaskRows(body,head,card,peer.id,sidebarTasks.get(peer.id));
         card.append(head,body);box.append(card);
       }
     }

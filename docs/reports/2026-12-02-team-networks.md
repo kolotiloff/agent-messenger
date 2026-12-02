@@ -25,6 +25,8 @@ A created the team, and B and C joined over pinned loopback TLS. Each network ha
 - The test stopped A's server, reopened both remaining servers from disk, and submitted a new task in each direction. Each source coordinator received one report for its original task ID. The three assignments, including the earlier pending one, launched three restricted fake workers. Both the source record and execution record appeared in their respective local project histories. The old invitation and departed member credential were refused by the successor.
 - Chromium and WebKit exercised Leave and Disband as separate window actions. The remaining networks stayed joined after Leave and both cleared membership after an explicit Disband. On an active assignment, the window test switched through all four sidebar groups, returned to each and collapsed and reopened the project folder. At 1040 and 840 CSS pixels wide, the list edge, width and first icon column stayed fixed. Task titles aligned with their parent labels, with a 24 px indent for the additional level.
 
+The project-first sidebar also keeps the local and team computer roster visible below the folders. The window fixture has two projects at the source. The grouping check covers both folders under All projects, a single folder under an explicit project filter, and one copy of the pending team task under its assigned project.
+
 The gateway must remain reachable until the remaining members learn the successor's address and the successor has committed the mailbox. A temporarily offline member delays this planned transfer. The pinned address of the successor must be reachable from the other networks. Abrupt loss of the sole gateway before transfer is outside this scenario.
 
 ## Reproduce with fixtures
