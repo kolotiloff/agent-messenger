@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — T-413 — Open the archive-scroll preview on macOS
+
+Codex built the arm64 Kotel 1.0.21 local preview at build 250 from [PR #331](https://github.com/kolotiloff/kotel/pull/331), source `be02ced4fd227263b03eae8071e70728aad0d49c`. The archive checksum, ad hoc app signature and embedded source revision passed verification. The preview opened alongside the installed app, connected to its background client, and served the checked app.js to the local window. Archive scrolling in the native window remains for the owner to accept.
+
 ## 2026-12-02 — T-413 — Continue past invisible archive pages
 
 Codex reproduced a short local archive that flashed the history mark and stayed fixed because earlier pages contained only events hidden by the transcript renderer. The same upward gesture now reads until the viewport has earlier content to scroll into, preserving the visible reply. The focused fixture failed with the old window assets and passed in Chromium and WebKit with the fix. Installed-window acceptance is pending.
