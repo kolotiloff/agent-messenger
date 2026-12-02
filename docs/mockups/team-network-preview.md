@@ -1,9 +1,11 @@
 # Team network settings preview
 
-Issue #323. Run `node scripts/preview-window.cjs`, open the printed address with `?team-preview=1`, then open Settings → Network and scroll to Team.
+Issue #323. Run `node scripts/preview-window.cjs`, open the printed address with `?team-preview=1`, then open Settings → Network.
 
-Create a team with a name and the address of an existing gateway. Generate an invitation and copy it. In a separate preview window, choose Join team and paste the invitation. Team actions use local demonstration state. The existing network connection is represented by a fixture.
+- **My network** shows the editable network display name, all known local computers with online and offline status, and the existing connection controls.
+- **Team** groups joining and creating a team into segmented tabs. Create a team with the address of an existing gateway, generate an invitation, and paste it into the join form in another preview window. Give that window a different local network name to see both names on the connected screen.
+- **Access to this computer** offers deny, ask every time, and allow. The demonstration request shows the source network and task, with explicit allow-once and deny actions. Access applies to team tasks on the current computer. Project authorization is assumed by the demonstration.
 
-[Five screenshots](team-network-preview.jpg)
+[Six screenshots](team-network-preview.jpg)
 
-Chromium verified the opt-in gate, creation, invitation, invalid-link handling, joining and disconnecting, with no network settings writes. The preview was exercised using intercepted browser requests. WebKit launch and loopback binding were blocked in the local sandbox. The repository check script could not run because Go was unavailable on PATH.
+Chromium verified keyboard tab navigation, network-name display, offline roster entries, team creation, invitation generation, invalid-link validation, joining, disconnecting, all permission modes, both approval outcomes and zero network settings writes. Browser requests were intercepted. The repository check script could not run because Go was unavailable on PATH. All team data is simulated and page-local.

@@ -410,9 +410,7 @@ const server = http.createServer(async (request, response) => {
     let body = await fs.readFile(path.join(assets, file), 'utf8');
     if (file === 'index.html') body = body.replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview" data-preview-token="preview-only"');
     if (file === 'index.html' && url.searchParams.get('team-preview') === '1') {
-      const anchor = '</div></section>\n<dialog id="stats-dialog"';
-      if (!body.includes(anchor)) throw new Error('Network settings insertion point is missing');
-      body = body.replace(anchor, require('./preview-team-network.cjs') + anchor);
+      body = require('./preview-team-network.cjs').mountTeamPreview(body);
     }
     response.writeHead(200, { 'Content-Type': contentType }).end(body);
   } catch (error) {
