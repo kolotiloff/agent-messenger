@@ -1465,3 +1465,9 @@ Open in tab uses the focused pane. Open alongside adds a column beside that pane
 ## D-348 — Separate Antigravity catalog entries from the enabled-model limit (T-423)
 
 Show the choices reported by the installed Antigravity CLI in the settings picker, including optional reasoning levels. The four starter choices remain the default enabled set. Label the maximum enabled count as a limit. Account access depends on the local CLI account.
+
+## D-349 — Admit team work on the receiving department host (issue #323)
+
+For the two-department pilot, each department enrolls its server separately. One server also hosts the gateway. The destination may offer its own host to one source network for one project and local checkout. A new grant is private. Approving one assignment or changing the standing grant takes effect on the destination. Recheck the grant immediately before dispatch and reserve the checkout through local task admission.
+
+The gateway accepts a versioned set of assignment messages with separate team credentials. The receiver selects the restricted Claude task profile and issues a worker receipt. Keep the project path and ordinary device permissions local. Keep the original assignment and delivery IDs across a disconnect, including while a cancellation awaits confirmation.

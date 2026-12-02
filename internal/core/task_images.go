@@ -189,9 +189,13 @@ func imagesNote(tx *sql.Tx, run, text string) (string, error) {
 	return text + fmt.Sprintf("\n[%d picture(s) attached: read them with task_images]", n), nil
 }
 
-// RunFolder is the folder a run works in, for reading the files it names.
-func (s *Store) RunFolder(run string) (string, error) {
+// RunImageFolder returns the checkout for worker-supplied image paths.
+func (s *Store) RunImageFolder(run string) (string, error) {
 	var folder sql.NullString
-	err := s.db.QueryRow(`SELECT t.folder FROM tasks t JOIN task_runs r ON r.task_id=t.id WHERE r.id=?`, run).Scan(&folder)
+	var team bool
+	err := s.db.QueryRow(`SELECT t.folder,COALESCE(t.origin_broker,'') LIKE 'team:%' FROM tasks t JOIN task_runs r ON r.task_id=t.id WHERE r.id=?`, run).Scan(&folder, &team)
+	if err == nil && team {
+		return "", fmt.Errorf("%w: team tasks accept text reports only", ErrRejected)
+	}
 	return folder.String, err
 }

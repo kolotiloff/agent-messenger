@@ -160,6 +160,9 @@ CREATE TABLE IF NOT EXISTS invitations(secret_hash TEXT PRIMARY KEY, created_at 
 	if err := b.initPresence(); err != nil {
 		return err
 	}
+	if err := b.initTeam(); err != nil {
+		return err
+	}
 	if err := b.initMailbox(); err != nil {
 		return err
 	}
@@ -806,6 +809,7 @@ func (b *Broker) Handler() http.Handler {
 	})
 	mux.HandleFunc("/v1/pair/start", b.handlePairStart)
 	mux.HandleFunc("/v1/pair/finish", b.handlePairFinish)
+	mux.HandleFunc("/v1/team", b.teamHTTP)
 	mux.HandleFunc("/v1/presence", b.handlePresence)
 	mux.HandleFunc("/v1/tasks", b.handleSharedTasks)
 	mux.HandleFunc("/v1/send", b.handleSend)

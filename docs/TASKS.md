@@ -231,7 +231,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 ## Next
 
-Issue #323 — WIP in draft PR #330. Team settings preview and the grouped composer mockup are available for review. Production enrollment and task routing remain pending.
+Issue #323 — First two-network assignment implemented in [draft PR #330](https://github.com/kolotiloff/kotel/pull/330). Settings, team enrollment, scoped admission, checkout reservation and report recovery are connected. A fake worker verified the coordinator and window paths. Physical-network and real-provider acceptance, additional executors and multiple grants remain open. [Verification](reports/2026-12-02-team-networks.md).
 
 - Settings follow-up in PR 316 (T-412). The notification check has a row label and a Run action. The network update list draws dividers between entries only. General keeps the version and network update rows grouped without a visible Update heading.
 

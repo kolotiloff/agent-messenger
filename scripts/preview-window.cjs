@@ -8,7 +8,6 @@ const { projects, reply } = require('./check-window-project-split.cjs');
 const modelCatalog = require('../internal/modelcatalog/catalog.json');
 
 const host = '127.0.0.1';
-const previewTeamConnectedAt = new Date().toISOString();
 const assets = path.resolve(__dirname, '../internal/localui/assets');
 const previewExamples = process.argv[3] ? fs.readFile(process.argv[3], 'utf8').then(JSON.parse) : Promise.resolve({});
 const files = new Map([
@@ -341,7 +340,6 @@ const server = http.createServer(async (request, response) => {
       }
       if (url.pathname === '/api/window') fixture.coordinator_models = coordinatorModels;
       if (url.pathname === '/api/server') {
-        if (new URL(request.headers.referer || '/', url).searchParams.get('team-preview') === '1') fixture.member = {connected:true, reachable:true, address:'192.0.2.10:7777', connected_at:previewTeamConnectedAt};
         for (const peer of fixture.peers) peer.version += '-preview.108';
         fixture.peers.push({id:'offline',name:'Ноут-Windows',age:600,last_seen:new Date(Date.now()-600000).toISOString(),
           ready:{projects:[]},agents:[]});
@@ -410,9 +408,6 @@ const server = http.createServer(async (request, response) => {
     const [file, contentType] = asset;
     let body = await fs.readFile(path.join(assets, file), 'utf8');
     if (file === 'index.html') body = body.replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview" data-preview-token="preview-only"');
-    if (file === 'index.html' && url.searchParams.get('team-preview') === '1') {
-      body = require('./preview-team-network.cjs').mountTeamPreview(body);
-    }
     response.writeHead(200, { 'Content-Type': contentType }).end(body);
   } catch (error) {
     console.error(error.message);

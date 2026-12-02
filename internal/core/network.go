@@ -279,6 +279,15 @@ func enqueueNet(tx *sql.Tx, broker, to, opID, task string, b netBody) error {
 }
 
 func enqueueNetFrom(tx *sql.Tx, self, broker, to, opID, task string, b netBody) error {
+	if strings.HasPrefix(broker, "team:") {
+		switch b.Kind {
+		case "progress", "image", "ran_model", "output":
+			return nil
+		}
+		if _, ok := teamFrame(b); !ok {
+			return fmt.Errorf("%w: эта операция недоступна для командной задачи", ErrRejected)
+		}
+	}
 	opID = safeNetOp(opID)
 	b.Computer = self
 	raw, err := json.Marshal(b)
@@ -618,6 +627,13 @@ func currentBroker(q interface {
 // gets no id and no name here: after the server moved, its old «host» is
 // another computer now (owner, 2026-11-24).
 func linkComputer(machine *sql.Tx, link netLink) (id, name string, err error) {
+	if strings.HasPrefix(link.broker, "team:") {
+		peer, err := teamContact(machine, link)
+		if peer == nil {
+			return link.peer, link.peer, err
+		}
+		return link.peer, peer.Network + " / " + peer.Name, nil
+	}
 	broker, err := currentBroker(machine)
 	if err != nil || broker == "" || broker != link.broker {
 		return "", "", err
@@ -718,6 +734,9 @@ type remoteTaskConfig struct {
 
 func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error) {
 	var cfg remoteTaskConfig
+	if strings.HasPrefix(r.Computer, "team-") {
+		return teamTarget(tx, r)
+	}
 	broker, err := metaValue(tx, "net_broker")
 	if err != nil {
 		return cfg, err
@@ -799,7 +818,7 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	if len(r.Attachments) > 0 {
 		kind = "start_with_attachments"
 	}
-	if r.ByOwner && isChatCoordinatorRequest(r.Text) {
+	if !strings.HasPrefix(cfg.broker, "team:") && r.ByOwner && isChatCoordinatorRequest(r.Text) {
 		kind = chatCoordinatorStartKind
 		if err := enableChatCoordinator(tx, r.Project, id, r.Text); err != nil {
 			return "", err
@@ -852,6 +871,15 @@ func cancelRemoteTask(machine, tx *sql.Tx, t Task, remote netLink) (string, erro
 	case "running", "waiting_coordinator", "waiting_owner", "blocked", "interrupted":
 	default:
 		return t.State, fmt.Errorf("%w: task is %s", ErrRejected, t.State)
+	}
+	if strings.HasPrefix(remote.broker, "team:") {
+		if t.CancelRequested {
+			return "cancelling", nil
+		}
+		if _, err := tx.Exec("UPDATE tasks SET cancel_requested=1,updated_at=?,version=version+1 WHERE id=?", now(), t.ID); err != nil {
+			return "", err
+		}
+		return "cancelling", enqueueNet(tx, remote.broker, remote.peer, "cancel."+t.ID, t.ID, netBody{Kind: "cancel", Task: t.ID})
 	}
 	res, err := tx.Exec(`DELETE FROM net_outbox WHERE op_id=?`, "start."+t.ID)
 	if err != nil {
@@ -1516,7 +1544,7 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 	if err != nil {
 		return r, err
 	}
-	if accept == "0" {
+	if accept == "0" && !strings.HasPrefix(from.broker, "team:") {
 		return r, fmt.Errorf("%w: this computer does not run tasks of other computers; its owner can turn this on in the Server tab", ErrRejected)
 	}
 	if pending, err := hasPendingUpdate(tx); err != nil {
@@ -1528,6 +1556,23 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 		return r, fmt.Errorf("%w: invalid task access", ErrRejected)
 	}
 	r = StartTaskRequest{Access: b.Access, Project: b.Project, OpID: mirrorOp(from), Provider: b.Agent, Title: b.Title, Text: strings.TrimSpace(b.Text), Model: strings.TrimSpace(b.Model), Rules: strings.TrimSpace(b.Rules), SenderAgent: b.SenderAgent, SenderModel: b.SenderModel, ByOwner: b.ByOwner}
+	if strings.HasPrefix(from.broker, "team:") {
+		g, err := checkTeamGrant(tx, from, b.Project)
+		if err != nil {
+			return r, err
+		}
+		if b.Agent != "claude" || b.Access != "standard" || b.ByOwner || b.Kind != "start" {
+			return r, ErrRejected
+		}
+		models, err := teamModels(tx, g)
+		if err != nil {
+			return r, err
+		}
+		if r.Model, err = offeredTeamModel(models, r.Model); err != nil {
+			return r, err
+		}
+		r.teamCheckout = g.Folder
+	}
 	if b.Kind == chatCoordinatorStartKind {
 		if !b.ByOwner || b.SenderAgent != AudienceOwner || !isChatCoordinatorRequest(r.Text) {
 			return r, fmt.Errorf("%w: a coordinator chat requires an explicit owner request", ErrRejected)

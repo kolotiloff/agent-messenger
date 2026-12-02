@@ -330,7 +330,10 @@ func taskImageArgs(store *core.Store, run string, args map[string]any) ([]core.T
 	if !ok || len(list) > core.MaxTaskImages {
 		return nil, fmt.Errorf("images is a list of at most %d paths", core.MaxTaskImages)
 	}
-	folder, err := store.RunFolder(run)
+	if len(list) == 0 {
+		return nil, nil
+	}
+	folder, err := store.RunImageFolder(run)
 	if err != nil {
 		return nil, err
 	}

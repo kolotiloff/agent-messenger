@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -64,6 +65,10 @@ func (s *Store) NoteUnaccepted(at time.Time) (int, error) {
 		for _, w := range list {
 			created, err := time.Parse(time.RFC3339Nano, w.created)
 			if err != nil || at.Sub(created) < unacceptedAfter {
+				continue
+			}
+			// A team route retains its ID until the destination replies.
+			if strings.HasPrefix(w.broker, "team:") {
 				continue
 			}
 			why, err := unacceptedReason(machine, tx, w.id, w.broker, w.peer, w.provider)

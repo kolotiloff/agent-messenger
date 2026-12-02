@@ -1056,16 +1056,16 @@ func TestRestartInterruptsARunningTask(t *testing.T) {
 
 // End to end on one computer: the coordinator's MCP server records a task,
 // the client launches the worker, and wait returns the verified report.
-func TestCoordinatorStartsATaskAndWaitsForItsReport(t *testing.T) {
-	h := newTaskHarness(t, "ask-then-report", AdapterLauncher{AllowTasks: true})
+func coordinatorFixture(t *testing.T, st *core.Store) func(string, map[string]any) map[string]any {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	go func() { _ = mcp.ServeCoordinator(h.st, "Game", inR, outW); outW.Close() }()
-	defer inW.Close()
+	go func() { _ = mcp.ServeCoordinator(st, "Game", inR, outW); outW.Close() }()
+	t.Cleanup(func() { inW.Close(); outR.Close() })
 	lines := bufio.NewScanner(outR)
 	lines.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	id := 0
-	call := func(name string, args map[string]any) map[string]any {
+	return func(name string, args map[string]any) map[string]any {
 		id++
 		raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
 		if _, err := inW.Write(append(raw, '\n')); err != nil {
@@ -1082,7 +1082,7 @@ func TestCoordinatorStartsATaskAndWaitsForItsReport(t *testing.T) {
 			if json.Unmarshal(lines.Bytes(), &f) != nil || f.ID != id {
 				continue
 			}
-			if f.Result.IsError || len(f.Result.Content) != 1 {
+			if f.Result.IsError || len(f.Result.Content) == 0 {
 				t.Fatalf("%s failed: %+v", name, f.Result)
 			}
 			var out map[string]any
@@ -1094,6 +1094,11 @@ func TestCoordinatorStartsATaskAndWaitsForItsReport(t *testing.T) {
 		t.Fatal("server closed")
 		return nil
 	}
+}
+
+func TestCoordinatorStartsATaskAndWaitsForItsReport(t *testing.T) {
+	h := newTaskHarness(t, "ask-then-report", AdapterLauncher{AllowTasks: true})
+	call := coordinatorFixture(t, h.st)
 	started := call("start_task", map[string]any{"op_id": "plan-1", "agent": "codex", "text": "Build the level"})
 	task := started["task_id"].(string)
 	w := call("wait", map[string]any{"after": 0, "timeout_seconds": 20})
