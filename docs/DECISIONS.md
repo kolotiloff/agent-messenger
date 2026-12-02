@@ -1465,3 +1465,7 @@ Open in tab uses the focused pane. Open alongside adds a column beside that pane
 ## D-348 — Separate Antigravity catalog entries from the enabled-model limit (T-423)
 
 Show the choices reported by the installed Antigravity CLI in the settings picker, including optional reasoning levels. The four starter choices remain the default enabled set. Label the maximum enabled count as a limit. Account access depends on the local CLI account.
+
+## D-349 — Add archive pages without replacing the visible rows (T-395)
+
+Keep the archive rows and reading position during a page read. Center the conversation activity mark in the paging footer with the same balanced spacing as Show More. Project history cursors page independently of completion order. Keep the initial archive ordered by completion time, then append each returned batch in completion order below the previously loaded rows. Reveal the first new row if the reader stayed at the footer.

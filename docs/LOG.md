@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — T-395 — Keep archive task rows mounted during paging
+
+Codex reproduced full row replacement and confirmed that a successful page could insert every returned row above the viewport. Show More now preserves the existing rows, gives the chat activity mark balanced footer spacing, and appends the next batch under the current rows. Chromium and WebKit verified footer geometry, stable row spacing, reading position, equal completion times, explicit retry, and paging after a filter with identical results. A read-only WebKit check against the local desktop binary received ten tasks per project and verified that the first new row was visible. The owner accepted the signed arm64 preview `b6c6ce067caa084c898e596ced29d0e86c814daf` with T-413.
+
 ## 2026-12-01 — T-421 — Release Kotel 1.0.21
 
 The owner accepted the local build and authorized publication. Codex merged [PR #328](https://github.com/kolotiloff/kotel/pull/328), verified its source tree against the reviewed package and started the [signed release workflow](https://github.com/kolotiloff/kotel/actions/runs/46733367978) for version 1.0.21, build 250. The Windows native Codex uninstall fixture reported the same directory-retention failure on the PR, on retry, and on the already published 1.0.20 source. The retry also failed the Windows concurrent file replacement test. The Codex uninstall and platform file replacement code are unchanged. GitHub cancelled the first signing and macOS signed update jobs before hosted runners acquired them, citing macOS arm64 capacity. Codex retried those jobs on the same revision and reused the signed draft. The release workflow passed all five signed updates from 1.0.20 and published the same assets as [stable Kotel 1.0.21](https://github.com/kolotiloff/kotel/releases/tag/v1.0.21), then verified the public updater channel on all five targets.

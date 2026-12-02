@@ -2922,6 +2922,7 @@
     return [['local',computerName('local')],...(server?.peers||[]).map(peer=>[peer.id,peer.name||peer.id])];
   }
   const taskHistories=new Map();
+  let archivePageOrder=0;
   let windowHistoryScope='';
   function taskWindowQuery(name=project){return new URLSearchParams({project:name,agent:$('agent-filter').value,computer:computerFilter}).toString();}
   function combinedTasks(){return splitProjects.length===2&&!computerFilter;}
@@ -2947,8 +2948,8 @@
   function taskRows(snapshot=view){
     const recent=snapshot?.tasks||[],history=currentTaskHistory(snapshot);
     if(!history?.rows.size)return recent;
-    const visible=new Map(history.rows);
-    for(const t of recent)visible.set(t.id,t);
+    const visible=new Map(recent.map(t=>[t.id,t]));
+    for(const [id,{task}] of history.rows)if(!visible.has(id))visible.set(id,task);
     return [...visible.values()];
   }
   async function loadOlderTasks(name){
@@ -2961,15 +2962,30 @@
       taskHistories.set(name,history);
     }
     if(history.loading||!history.next)return;
-    history.loading=true;renderTaskList();
+    history.loading=true;
     try{
       const q=new URLSearchParams(scope);q.set('before',history.next);
       const page=await api('/api/task-history?'+q);
-      if(currentTaskHistory(taskListView(name))!==history)return;
-      for(const t of page.tasks||[])history.rows.set(t.id,t);
-      history.next=page.next||'';
-    }catch(error){if(currentTaskHistory(taskListView(name))===history)showError(error);}
-    finally{history.loading=false;if(currentTaskHistory(taskListView(name))===history)renderTaskList();}
+      return {name,history,page};
+    }catch(error){return {name,history,error};}
+  }
+  async function loadOlderTaskPages(names){
+    const pending=names.map(loadOlderTasks);
+    renderTaskList('loading');
+    const results=await Promise.all(pending);
+    const batch=++archivePageOrder;
+    for(const {name,history,page,error} of results.filter(Boolean)){
+      history.loading=false;
+      if(currentTaskHistory(taskListView(name))!==history)continue;
+      try{
+        if(error)throw error;
+        for(const task of page.tasks||[]){
+          history.rows.set(task.id,{task,batch:history.rows.get(task.id)?.batch??batch});
+        }
+        history.next=page.next||'';
+      }catch(error){showError(error);}
+    }
+    renderTaskList('loaded');
   }
   // The task list's groups, newest first: own tasks and other computers'
   // tasks of the project together (T-047, T-110).
@@ -3119,7 +3135,7 @@
     row.classList.add('am-archive-task');
     row.append(title,meta);
   }
-  function renderTaskList(){
+  function renderTaskList(paging=''){
     if(view?.project===project)conversationAudio?.observe(view);
     const live=$('task-list'),box=live.cloneNode(false);
     // While another project loads, its rows stay in place but cannot be
@@ -3227,11 +3243,17 @@
     function appendHistoryButton(target,pages){
       const loading=pages.some(page=>page.loading);
       const label=pages.length===1?tr('Показать ещё 10'):tr('Показать ещё');
-      const older=el('button',loading?tr('Загружаем…'):label,'am-task-section-action');
+      const older=el('button',loading&&!taskSidebarPreview?tr('Загружаем…'):label,'am-task-section-action');
       const names=pages.map(page=>page.name);
       older.type='button';older.disabled=loading;older.dataset.projects=JSON.stringify(names);
-      older.addEventListener('click',()=>Promise.all(names.map(loadOlderTasks)));
-      const more=el('div',undefined,'am-label am-task-section');more.append(older);target.append(more);
+      older.addEventListener('click',()=>loadOlderTaskPages(names));
+      const more=el('div',undefined,'am-label am-task-section');
+      more.append(older);
+      if(taskSidebarPreview){
+        more.classList.add('am-archive-more');
+        if(loading)more.append(activityLoader('am-archive-loading',tr('Загружаем…')));
+      }
+      target.append(more);
     }
     for(const name of projects){
       const snapshot=taskListView(name);
@@ -3250,6 +3272,7 @@
         continue;
       }
       const groups=taskGroups(snapshot),before=target.children.length;
+      const history=currentTaskHistory(snapshot);
       const actions=(items,label,pick)=>{
         if(!items.length)return null;
         const button=el('button',label,'am-task-section-action');button.type='button';
@@ -3259,9 +3282,11 @@
         const done=groups.done.filter(({t})=>finishedStates.includes(t.state));
         const clearable=done.filter(({t})=>!t.archived);
         if(clearable.length)archiveBatches.push({items:clearable,snapshot});
+        const recent=new Set((snapshot.tasks||[]).map(t=>t.id));
         for(const it of done){
-          const {t}=it;
-          archiveItems.push({...it,name,ended:Date.parse(t.finished_at||t.updated_at||t.created_at)||0});
+          const {t,peer}=it;
+          const batch=peer||recent.has(t.id)?0:history?.rows.get(t.id)?.batch??0;
+          archiveItems.push({...it,name,batch,ended:Date.parse(t.finished_at||t.updated_at||t.created_at)||0});
         }
       }else{
         section(target,name,tr('Активные'),groups.active);
@@ -3271,7 +3296,6 @@
         const clearable=groups.done.filter(({t})=>!t.archived);
         section(target,name,tr('Завершённые'),groups.done,actions(clearable.length>1?clearable:[],tr('Убрать все'),()=>askClearDone([{items:clearable,snapshot}])));
       }
-      const history=currentTaskHistory(snapshot);
       if(snapshot.history_paged&&(name!==project||windowHistoryScope===taskWindowQuery())&&(history?history.next:snapshot.history_next)){
         if(taskSidebarPreview)archivePages.push({name,loading:!!history?.loading});
         else appendHistoryButton(target,[{name,loading:!!history?.loading}]);
@@ -3279,7 +3303,8 @@
       if(!taskSidebarPreview&&target.children.length===before)target.append(el('p',name?(combined||computerFilter||$('agent-filter').value?tr('Здесь задач нет'):tr('Задач пока нет. Когда координатор раздаст первые, они появятся здесь.')):'','am-small am-muted'));
     }
     if(taskSidebarPreview){
-      archiveItems.sort((a,b)=>b.ended-a.ended);
+      // Project cursors are independent. Add each fetched batch below the rows already shown.
+      archiveItems.sort((a,b)=>a.batch-b.batch||b.ended-a.ended);
       for(const {t,peer,name} of archiveItems)box.append(peer?sharedRow(t,peer,name):ownRow(t,name));
       box.append(...archivePending);
       if(archivePages.length)appendHistoryButton(box,archivePages);
@@ -3290,7 +3315,24 @@
       clear.disabled=!archiveBatches.length;
       clear.onclick=archiveBatches.length?()=>askClearDone(archiveBatches):null;
     }
-    if(live.innerHTML!==box.innerHTML)replaceTaskRows(live,box,JSON.stringify([projects,agentChosen,computerFilter]));
+    const scope=JSON.stringify([projects,agentChosen,computerFilter]);
+    if(live.innerHTML===box.innerHTML){taskListScopes.set(live,scope);return;}
+    if(taskSidebarPreview&&taskListScopes.get(live)===scope&&(paging||archivePages.some(page=>page.loading))){
+      const {top,bottom}=live.getBoundingClientRect();
+      const footer=live.lastElementChild;
+      const rows=[...live.children];
+      const reveal=paging==='loaded'&&footer?.classList.contains('am-archive-more')&&footer.getBoundingClientRect().top<bottom;
+      const oldKeys=reveal?new Set(rows.map(row=>row.dataset.motionTask)):null;
+      const anchor=rows.find(row=>row.dataset.motionTask&&row.getBoundingClientRect().bottom>top);
+      const anchorTop=anchor?.getBoundingClientRect().top;
+      const scrollTop=live.scrollTop;
+      updateFeedChildren(live,[...box.children],null,row=>row.dataset.motionTask);
+      live.scrollTop=anchor?.isConnected?live.scrollTop+anchor.getBoundingClientRect().top-anchorTop:scrollTop;
+      if(oldKeys){
+        const added=[...live.children].find(row=>!oldKeys.has(row.dataset.motionTask)&&row.dataset.motionTask);
+        if(added)live.scrollTop+=Math.max(0,added.getBoundingClientRect().bottom-bottom);
+      }
+    }else replaceTaskRows(live,box,scope);
   }
   // Coordinator connection (T-039): the client runs Claude's own
   // `claude mcp add` in the project folder; the owner never opens a terminal.
@@ -5734,10 +5776,9 @@
     },0);
   }
   for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,releaseFilePress);
-  // Keep live chat elements mounted when new output is added around them.
-  function updateFeedChildren(host,next,keep){
+  // Keep unchanged elements mounted when new rows are added around them.
+  function updateFeedChildren(host,next,keep,keyOf=child=>child.dataset.feedKey||child.dataset.key){
     const old=[...host.children];
-    const keyOf=child=>child.dataset.feedKey||child.dataset.key;
     const keyed=new Map(old.filter(keyOf).map(child=>[keyOf(child),child]));
     const ordered=next.map((child,index)=>{
       const key=keyOf(child);
@@ -7628,7 +7669,7 @@
       const previousScope=windowHistoryScope;
       windowHistoryScope=taskWindowQuery();
       const signature=JSON.stringify(v);
-      if(signature!==viewSignature){
+      if(signature!==viewSignature||(v.history_paged&&previousScope!==windowHistoryScope)){
         syncTaskHistory(v);
         if(splitProjects.length&&view?.project===passiveProject()&&auxActivity?.project!==view.project){
           auxActivity=view;
