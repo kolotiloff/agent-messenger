@@ -329,6 +329,7 @@
   'Тема':'Theme',
   'Шрифт':'Font',
   'Системный':'System',
+  'Контрастный':'High contrast',
   'Системный контрастный':'System high contrast',
   'Всплывающие уведомления':'Pop-up notifications',
   'Уведомления о работе программы над чатом.':'App notifications above the conversation.',

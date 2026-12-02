@@ -1390,7 +1390,13 @@ if (require.main === module) (async()=>{
       await select(draftPage,'chat-font-select','Системный контрастный');
       const readable=await fontMetrics();
       const fontLabel=general.locator('#chat-font-select + .am-select-trigger .am-select-value');
-      assert.equal(await fontLabel.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+      assert.equal(await fontLabel.textContent(),'Контрастный');
+      const fontBounds=await fontLabel.evaluate(node=>{
+        const text=document.createRange();
+        text.selectNodeContents(node);
+        return {text:text.getBoundingClientRect().width, available:node.getBoundingClientRect().width};
+      });
+      assert(fontBounds.text<=fontBounds.available,'font selection fits its field: '+JSON.stringify(fontBounds));
       await general.locator('#chat-font-select + .am-select-trigger').click();
       const readableOption=draftPage.getByRole('option',{name:'Системный контрастный',exact:true});
       assert.equal(await readableOption.locator('span').first().evaluate(node=>{

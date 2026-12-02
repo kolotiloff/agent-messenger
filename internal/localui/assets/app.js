@@ -207,6 +207,13 @@
       const currentValue=option?.value,currentLabel=option?.textContent||tr('Нет данных');
       if(displayedValue!==currentValue||displayedLabel!==currentLabel){
         displayedValue=currentValue;displayedLabel=currentLabel;
+        if(option?.dataset.caption){
+          value.title=currentLabel;
+          trigger.setAttribute('aria-description',currentLabel);
+        }else{
+          value.removeAttribute('title');
+          trigger.removeAttribute('aria-description');
+        }
         const provider=grouped&&names[currentValue?.split(':',1)[0]];
         if(provider&&currentLabel.startsWith(provider+' ')){
           value.replaceChildren(el('span',provider,'am-model-trigger-provider'),
