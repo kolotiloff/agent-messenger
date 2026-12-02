@@ -1821,17 +1821,6 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   gap:var(--am-gap-control);
   padding-block:var(--am-row-pad-block);
 }
-#am-concept #team-shared .am-inline-setting > :last-child { width:min(15rem,58%); }
-#am-concept #team-policy {
-  min-height:var(--am-control-compact);
-  padding-inline:var(--am-space-3);
-  border:1px solid var(--am-line);
-  border-radius:var(--am-radius-s);
-  background:var(--am-soft);
-  color:var(--am-text);
-  font:inherit;
-}
-
 #am-concept :is(.am-team-menu-title,.am-team-menu-network,.am-team-sidebar-label) {
   padding:var(--am-row-pad-block) var(--am-space-3);
 }

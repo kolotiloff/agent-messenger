@@ -9,13 +9,10 @@
   const EN={
   'В сети':'Online',
   'Сеть недоступна':'Network unavailable',
-  'Распустить команду':'Disband team',
   'Выйти из команды':'Leave team',
   'Выйти из команды?':'Leave this team?',
   'Остальные сети смогут продолжить работу. Перед выходом дождитесь результатов своих активных командных задач.':'The other networks can keep working together. Wait for your active team assignments to finish before leaving.',
   'Передаём шлюз. Оставьте сервер включённым до завершения выхода.':'Transferring the gateway. Keep the server running until your network has left.',
-  'Распустить команду?':'Disband this team?',
-  'Все сети потеряют связь через этот шлюз. Сначала дождитесь результатов активных задач.':'All networks will disconnect from this gateway. Wait for active tasks to return their results first.',
   'Моя сеть':'My network',
   'Компьютеры в сети':'Network computers',
   'Название сети':'Network name',

@@ -81,10 +81,6 @@ func transferExchange(tx *sql.Tx, key string, q TeamCall) (bool, TeamReply, erro
 	var raw string
 	err := tx.QueryRow("SELECT value FROM meta WHERE key='team_move'").Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		if q.Action == "sync" {
-			err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM team_closed WHERE key_hash=?)", digest).Scan(&out.Dissolved)
-			return out.Dissolved, out, err
-		}
 		return false, out, nil
 	}
 	if err != nil {
@@ -166,7 +162,7 @@ func readTransferPage(tx *sql.Tx, owner string, after int64) (*transferPage, err
 	return p, rows.Err()
 }
 
-func (s *Service) EndTeam(ctx context.Context, dissolve bool) error {
+func (s *Service) LeaveTeam(ctx context.Context) error {
 	s.op.Lock()
 	defer s.op.Unlock()
 	c, err := s.TeamConnection()
@@ -179,9 +175,6 @@ func (s *Service) EndTeam(ctx context.Context, dissolve bool) error {
 	if c.Leaving {
 		return errors.New("передача шлюза уже началась")
 	}
-	if dissolve && !c.Owner {
-		return errors.New("распустить команду может только сеть со шлюзом")
-	}
 	if !c.Owner {
 		if _, err = c.Call(ctx, TeamCall{Action: "leave"}); err != nil {
 			return err
@@ -192,16 +185,10 @@ func (s *Service) EndTeam(ctx context.Context, dissolve bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	switch {
-	case !c.Owner:
-		err = forgetTeam(tx)
-	case dissolve:
-		_, err = tx.Exec("INSERT OR IGNORE INTO team_closed SELECT key_hash FROM team_members WHERE revoked=0")
-		if err == nil {
-			err = closeGateway(tx)
-		}
-	default:
+	if c.Owner {
 		err = beginHandoff(ctx, tx, c)
+	} else {
+		err = forgetTeam(tx)
 	}
 	if err != nil {
 		return err
@@ -348,7 +335,7 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 	if err != nil {
 		return reply, false, err
 	}
-	if !reply.Dissolved && reply.Move == nil {
+	if reply.Move == nil {
 		return reply, false, nil
 	}
 	tx, err := b.db.BeginTx(ctx, nil)
@@ -356,11 +343,7 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 		return reply, true, err
 	}
 	defer tx.Rollback()
-	if reply.Dissolved {
-		err = forgetTeam(tx)
-	} else {
-		err = applyHandoff(ctx, tx, b, c, *reply.Move, reply.Install)
-	}
+	err = applyHandoff(ctx, tx, b, c, *reply.Move, reply.Install)
 	if err != nil {
 		return reply, true, err
 	}

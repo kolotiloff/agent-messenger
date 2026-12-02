@@ -116,14 +116,13 @@ type TeamCall struct {
 	Frame   *TeamFrame `json:"frame,omitempty"`
 }
 type TeamReply struct {
-	Move      *teamMove     `json:"move,omitempty"`
-	Install   bool          `json:"install,omitempty"`
-	Page      *transferPage `json:"page,omitempty"`
-	Dissolved bool          `json:"dissolved,omitempty"`
-	Name      string        `json:"name,omitempty"`
-	Peers     []TeamPeer    `json:"peers,omitempty"`
-	Messages  []Message     `json:"messages,omitempty"`
-	Recorded  bool          `json:"recorded,omitempty"`
+	Move     *teamMove     `json:"move,omitempty"`
+	Install  bool          `json:"install,omitempty"`
+	Page     *transferPage `json:"page,omitempty"`
+	Name     string        `json:"name,omitempty"`
+	Peers    []TeamPeer    `json:"peers,omitempty"`
+	Messages []Message     `json:"messages,omitempty"`
+	Recorded bool          `json:"recorded,omitempty"`
 }
 type TeamConnection struct {
 	Invitation
@@ -167,7 +166,6 @@ func (b *Broker) initTeam() error {
 	_, err := b.db.Exec(`CREATE TABLE IF NOT EXISTS team_members(id TEXT PRIMARY KEY,key_hash TEXT UNIQUE NOT NULL,offer TEXT NOT NULL DEFAULT '{}',seen INTEGER NOT NULL DEFAULT 0,revoked INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS team_mail(seq INTEGER PRIMARY KEY,src TEXT NOT NULL,dst TEXT NOT NULL,op TEXT NOT NULL,task TEXT NOT NULL,kind TEXT NOT NULL,digest TEXT NOT NULL,body TEXT,UNIQUE(src,op));
  CREATE TABLE IF NOT EXISTS team_hosts(member TEXT PRIMARY KEY, host TEXT NOT NULL, ready INTEGER NOT NULL DEFAULT 0);
- CREATE TABLE IF NOT EXISTS team_closed(key_hash TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS team_installed(move TEXT PRIMARY KEY, key_hash TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS team_inbox ON team_mail(dst,seq);
  CREATE UNIQUE INDEX IF NOT EXISTS team_assignment ON team_mail(src,task) WHERE kind='start';`)

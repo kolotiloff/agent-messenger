@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — Issue #323 — Standardize team settings and keep a single Leave action
+
+Codex reused the standard settings select for team policy, source network and project in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Network names match the muted sidebar labels. The UI and server expose Leave as the only way to end membership. The gateway handoff keeps the other networks enrolled.
+
 ## 2026-12-02 — Issue #323 — Group projects inside each team network
 
 Codex kept the Team and network headings in every sidebar grouping in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Project-first modes put team folders below their network heading, and local folders remain separate. A tracked team assignment keeps its network section even if its executor is missing from the current roster.

@@ -826,7 +826,7 @@ func writeJSON(w http.ResponseWriter, value any) {
 }
 
 // serverActions are the window's server settings actions.
-var serverActions = map[string]bool{"team-create": true, "team-join": true, "team-policy": true, "team-decide": true, "team-leave": true, "team-dissolve": true, "enable": true, "disable": true, "invite": true, "revoke": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "net_full_access": true, "rename": true, "update": true, "update-watch": true, "cancel-update": true}
+var serverActions = map[string]bool{"team-create": true, "team-join": true, "team-policy": true, "team-decide": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "net_full_access": true, "rename": true, "update": true, "update-watch": true, "cancel-update": true}
 
 func taskMutation(path string) bool {
 	switch path {

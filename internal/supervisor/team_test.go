@@ -353,8 +353,10 @@ func TestTeamCreatorLeaves(t *testing.T) {
 	grant(b, "Beta", cc.ID())
 	grant(c, "Gamma", bc.ID())
 	syncTeam(b)
-	if action(b, "team-dissolve", nil) == nil {
-		t.Fatal("regular member could dissolve")
+	for _, s := range []*Supervisor{a, b} {
+		if action(s, "team-dissolve", nil) == nil {
+			t.Fatal("server accepted removed disband action")
+		}
 	}
 	bCoordinator, cCoordinator := coordinatorFixture(t, b.store), coordinatorFixture(t, c.store)
 	start := func(call func(string, map[string]any) map[string]any, op, target string) string {
@@ -495,9 +497,13 @@ func TestTeamCreatorLeaves(t *testing.T) {
 	if strings.Count(string(launches), "\n") != 3 {
 		t.Fatal("duplicate or missing worker launch")
 	}
-	check(action(owner, "team-dissolve", nil))
-	syncTeam(follower)
+	check(action(follower, "team-leave", nil))
+	syncTeam(owner)
+	if conn(owner).Key == "" {
+		t.Fatal("one member leaving closed the team")
+	}
+	check(action(owner, "team-leave", nil))
 	if conn(follower).Key != "" || conn(owner).Key != "" {
-		t.Fatal("dissolved team still enrolled")
+		t.Fatal("departed networks still enrolled")
 	}
 }

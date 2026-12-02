@@ -70,6 +70,10 @@ async function freePort() {
     await page.locator('#team-tab-shared').click();
     return {page,port,home};
   }
+  async function choose(page,id,name){
+    await page.locator('[aria-controls="'+id+'-menu"]').click();
+    await page.locator('#'+id+'-menu').getByRole('option',{name,exact:true}).click();
+  }
   async function nameNetwork(page,name){
     const field=page.locator('#team-local-name');
     await field.fill(name);
@@ -91,9 +95,10 @@ async function freePort() {
     await b.page.locator('#team-join-form button').click();
     await b.page.locator('#team-joined').waitFor();
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();
-    await b.page.locator('#team-policy').selectOption('ask');
+    await choose(b.page,'team-policy','Спрашивать каждый раз');
     await b.page.locator('#team-local-name').fill('Art');
-    await b.page.locator('#team-project').selectOption('Game');
+    await choose(b.page,'team-source','Design / Workstation');
+    await choose(b.page,'team-project','Game');
     await Promise.all([b.page.waitForResponse(r=>r.url().endsWith('/api/server-action') && r.request().method()==='POST'),b.page.locator('#team-grant-save').click()]);
     const c=await network('Third','Build PC');
     await c.page.locator('[name=invitation]').fill(invitation);
@@ -101,11 +106,16 @@ async function freePort() {
     await c.page.locator('#team-joined').waitFor();
     await nameNetwork(c.page,'Build');
     await a.page.locator('#team-roster').getByText('Build',{exact:true}).first().waitFor();
+    const rosterName=a.page.locator('#team-roster section > .am-muted').filter({hasText:/^Art$/});
+    const nameStyle=node=>{const style=getComputedStyle(node);return [style.color,style.fontWeight];};
+    const rosterStyle=await rosterName.evaluate(nameStyle);
     await c.page.locator('#settings-close').click();
     await b.page.locator('#settings-close').click();
     await a.page.locator('#settings-close').click();
     const heading=a.page.locator('#machines .am-team-sidebar-label').filter({hasText:/^Art$/});
     await heading.waitFor();
+    assert.deepEqual(await heading.evaluate(nameStyle),rosterStyle);
+    assert.equal(rosterStyle[1],'400');
     assert.equal(await heading.locator('button,svg,[aria-expanded]').count(),0);
     const sidebarInset=await heading.evaluate(el=>{
       const range=document.createRange();
@@ -148,7 +158,8 @@ async function freePort() {
         const option=await grouping.locator('option[value="'+mode+'"]').textContent();
         await a.page.locator('[aria-controls=sidebar-group-menu]').click();
         await a.page.locator('#sidebar-group-menu').getByRole('option',{name:option,exact:true}).click();
-        await task.first().waitFor({state:'attached'});
+        await task.waitFor();
+        await a.page.waitForFunction(row=>row.querySelector('.am-sidebar-task-title').getBoundingClientRect().width>0,await task.elementHandle());
         assert.deepEqual(await taskIDs(),originalIDs,mode);
         assert.equal(await task.count(),1,mode);
         const tree=await task.evaluate(el=>({
@@ -238,23 +249,17 @@ async function freePort() {
     }
     await openTeam(a.page);await openTeam(b.page);
     await openTeam(c.page);
-    assert.equal(await b.page.locator('[data-team-open=dissolve]').isVisible(),false);
-    await a.page.locator('[data-team-open=dissolve]').click();
-    await a.page.locator('[data-team-view=leave] [data-team-open=setup]').click();
+    for(const {page} of [a,b,c]){
+      assert.equal(await page.locator('#team-joined [data-team-open]').count(),1);
+      assert.equal(await page.getByRole('button',{name:'Распустить команду',exact:true}).count(),0);
+    }
     await a.page.locator('[data-team-open=leave]').click();
     assert.equal(await a.page.locator('#team-leave-title').textContent(),'Выйти из команды?');
     await a.page.locator('[data-team-disconnect]').click();
     await a.page.locator('#team-join-form').waitFor({timeout:45000});
     await Promise.all([b,c].map(({page})=>page.waitForFunction(()=>document.querySelectorAll('#team-roster section').length===1)));
-    const next=await Promise.any([b,c].map(async network=>{
-      await network.page.locator('[data-team-open=dissolve]').waitFor();
-      return network;
-    }));
-    await next.page.locator('[data-team-open=dissolve]').click();
-    assert.equal(await next.page.locator('#team-leave-title').textContent(),'Распустить команду?');
-    await next.page.locator('[data-team-disconnect]').click();
-    await Promise.all([b,c].map(({page})=>page.locator('#team-join-form').waitFor()));
-    console.log('Verified three-network leave and dissolution through the window.');
+    for(const {page} of [b,c])await page.locator('#team-joined').waitFor();
+    console.log('Verified shared settings menus, matching network labels, and creator departure on three networks.');
     console.log('Team window: invitation, scoped approval, grouped picker (24 px), one worker and originating conversation verified.');
   }finally{
     await browser.close();

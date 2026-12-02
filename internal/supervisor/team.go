@@ -78,12 +78,9 @@ func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code
 			code = ""
 		}
 		return s.server.EnrollTeam(ctx, strings.TrimSpace(address), strings.TrimSpace(name), strings.TrimSpace(code))
-	case "team-leave", "team-dissolve":
-		if action == "team-dissolve" && !c.Owner {
-			return errors.New("распустить команду может только сеть со шлюзом")
-		}
+	case "team-leave":
 		// The team loop shares teamOp. Preserve the current grant if departure fails.
-		if err = s.server.EndTeam(ctx, action == "team-dissolve"); err != nil {
+		if err = s.server.LeaveTeam(ctx); err != nil {
 			return err
 		}
 		g, err := s.store.TeamGrant()
@@ -160,12 +157,6 @@ func (s *Supervisor) teamRound(ctx context.Context, c broker.TeamConnection) err
 		return err
 	}
 	if transition {
-		if reply.Dissolved {
-			if err = s.store.SetTeamGrant(core.TeamGrant{Network: g.Network, Policy: "deny"}); err != nil {
-				return err
-			}
-			return s.store.SetTeamRoster(core.TeamRoster{})
-		}
 		return nil
 	}
 	if err = s.store.SetTeamRoster(core.TeamRoster{Route: route, Peers: reply.Peers}); err != nil {

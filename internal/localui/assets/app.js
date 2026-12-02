@@ -8055,7 +8055,6 @@
     $('team-link-status').classList.toggle('am-good',!!team.reachable);
     $('team-link-status').title=team.problem||'';
     shared.querySelector('[data-team-open=leave]').hidden=!!team.leaving;
-    shared.querySelector('[data-team-open=dissolve]').hidden=!team.invitation;
     $('team-transfer-status').hidden=!team.leaving;
     const since=shared.querySelector('[data-team-since]');
     since.dateTime=team.since||'';since.textContent=team.since?connectionTimestamp(team.since):'';
@@ -8065,7 +8064,7 @@
     for(const peer of peers){
       const section=el('section'),list=el('ul',undefined,'am-team-list');
       list.append(teamRow(peer.name,teamOnline(peer)));
-      section.append(el('strong',peer.network),list);groups.push(section);
+      section.append(el('div',peer.network,'am-muted'),list);groups.push(section);
     }
     $('team-roster').replaceChildren(...groups);$('team-roster-empty').hidden=!!groups.length;
     const r=team.requests?.[0],dialog=$('team-request');
@@ -8145,18 +8144,12 @@
     try{await navigator.clipboard.writeText($('team-share').textContent);teamCopy.dataset.copied='';}
     catch{const range=document.createRange();range.selectNodeContents($('team-share'));const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);}
   };
-  let teamEndAction='team-leave';
   function teamSetup(name){
-    const dissolve=name==='dissolve';
-    teamEndAction=dissolve?'team-dissolve':'team-leave';
-    $('team-leave-title').textContent=dissolve?tr('Распустить команду?'):tr('Выйти из команды?');
-    $('team-leave-detail').textContent=dissolve?tr('Все сети потеряют связь через этот шлюз. Сначала дождитесь результатов активных задач.'):tr('Остальные сети смогут продолжить работу. Перед выходом дождитесь результатов своих активных командных задач.');
-    root.querySelector('[data-team-disconnect]').textContent=dissolve?tr('Распустить команду'):tr('Выйти из команды');
-    for(const panel of root.querySelectorAll('[data-team-view]'))panel.hidden=panel.dataset.teamView!==(dissolve?'leave':name);
+    for(const panel of root.querySelectorAll('[data-team-view]'))panel.hidden=panel.dataset.teamView!==name;
   }
   for(const b of root.querySelectorAll('[data-team-open]'))b.onclick=()=>teamSetup(b.dataset.teamOpen);
   root.querySelector('[data-team-disconnect]').onclick=async()=>{
-    if(await teamAction({action:teamEndAction})){teamSetup('setup');delete teamCopy.dataset.copied;}
+    if(await teamAction({action:'team-leave'})){teamSetup('setup');delete teamCopy.dataset.copied;}
   };
   root.append($('team-request'));
   $('team-request').onclose=async()=>{
@@ -9856,6 +9849,7 @@
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
+  for(const id of ['team-policy','team-source','team-project'])enhanceSelect($(id));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){
     enhanceSelect($('stats-computer'));

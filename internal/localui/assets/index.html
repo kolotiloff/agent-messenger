@@ -186,17 +186,17 @@
       <span class="am-access-title">Название сети</span>
       <input id="team-local-name" type="text" maxlength="64" autocomplete="off">
     </label>
-    <label class="am-field am-inline-setting" for="team-policy">
-      <span class="am-access-title">Задачи от команды</span>
+    <div class="am-field am-inline-setting">
+      <label class="am-access-title" for="team-policy">Задачи от команды</label>
       <select id="team-policy">
         <option value="deny">Не разрешать</option>
         <option value="ask">Спрашивать каждый раз</option>
         <option value="allow">Всегда разрешать</option>
       </select>
-    </label>
+    </div>
     <div id="team-grant-fields" class="am-sub" hidden>
-      <label class="am-field am-inline-setting">Сеть координатора<select id="team-source"></select></label>
-      <label class="am-field am-inline-setting">Разрешённый проект<select id="team-project"></select></label>
+      <div class="am-field am-inline-setting"><label for="team-source">Сеть координатора</label><select id="team-source"></select></div>
+      <div class="am-field am-inline-setting"><label for="team-project">Разрешённый проект</label><select id="team-project"></select></div>
       <p class="am-small am-muted">Исполнитель работает в локальной копии выбранного проекта. В пилоте доступны только инструменты задачи Claude.</p>
       <div class="am-actions"><button type="button" id="team-grant-save">Сохранить разрешение</button></div>
     </div>
@@ -228,7 +228,6 @@
           </dl>
           <div class="am-actions">
             <button type="button" data-team-open="leave">Выйти из команды</button>
-            <button type="button" data-team-open="dissolve" hidden>Распустить команду</button>
           </div>
           <p id="team-transfer-status" class="am-small am-muted" role="status" hidden>Передаём шлюз. Оставьте сервер включённым до завершения выхода.</p>
         </div>
@@ -260,10 +259,10 @@
       </div>
     </div>
     <div class="am-sub" data-team-view="leave" hidden>
-      <strong id="team-leave-title">Отключить сеть от команды?</strong>
-      <p class="am-small am-muted" id="team-leave-detail">Компьютеры останутся в вашей сети.</p>
+      <strong id="team-leave-title">Выйти из команды?</strong>
+      <p class="am-small am-muted" id="team-leave-detail">Остальные сети смогут продолжить работу. Перед выходом дождитесь результатов своих активных командных задач.</p>
       <div class="am-actions">
-        <button class="am-danger" type="button" data-team-disconnect>Отключить</button>
+        <button class="am-danger" type="button" data-team-disconnect>Выйти из команды</button>
         <button type="button" data-team-open="setup">Отмена</button>
       </div>
     </div>
