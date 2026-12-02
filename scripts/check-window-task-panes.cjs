@@ -282,8 +282,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await row.getByRole('button').count(),0);
       const missingPath=row.locator('.am-file-path');
       assert.equal(await missingPath.getAttribute('title'),path);
-      await note.scrollIntoViewIfNeeded();
-      const measure=note=>{
+      const measure=([note])=>{
+        if(!note)return null;
         const row=note.closest('.am-file-change-row');
         const path=row.querySelector('.am-file-path');
         const nameBox=path.getBoundingClientRect(),noteBox=note.getBoundingClientRect();
@@ -307,7 +307,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const deadline=Date.now()+5000;
       while(!geometry&&Date.now()<deadline){
         await note.waitFor();
-        geometry=await note.evaluate(measure);
+        geometry=await note.evaluateAll(measure);
       }
       assert(geometry,'missing file row must have a visible layout');
       assert(geometry.aligned&&geometry.fits&&(withCounts?geometry.counts:geometry.right),JSON.stringify(geometry));
