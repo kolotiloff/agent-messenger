@@ -186,10 +186,12 @@ func TestWindowsUninstallNative(t *testing.T) {
 				cmd := exec.Command(argv[0], append([]string{"-NoProfile"}, argv[1:]...)...)
 				cmd.Env = append(os.Environ(), "PATH="+filepath.Join(home, "empty-path"))
 				cmd.Stdin = strings.NewReader(answer + "\r\n")
-				if out, err := cmd.CombinedOutput(); err != nil {
+				out, err := cmd.CombinedOutput()
+				if err != nil {
 					t.Fatalf("%v: %s", err, out)
 				}
-				_, err := os.Lstat(filepath.Join(bin, name+extension))
+				t.Logf("answer %s: %s", answer, out)
+				_, err = os.Lstat(filepath.Join(bin, name+extension))
 				if answer == "n" && err != nil || answer == "y" && !os.IsNotExist(err) {
 					t.Fatalf("after %s: %v", answer, err)
 				}

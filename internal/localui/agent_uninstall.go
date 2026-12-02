@@ -108,13 +108,33 @@ try {
   $codexHome=$env:CODEX_HOME
   if (!$codexHome) {$codexHome=Join-Path $env:USERPROFILE '.codex'}
   $standalone=Join-Path $codexHome 'packages\standalone'
-  $entry=Get-Item -LiteralPath $bin
-  $target=@($entry.Target)[0]
-  if ($entry.LinkType -eq 'Junction' -and $target -and
-      ($target -eq (Join-Path $standalone 'current') -or $target -eq (Join-Path $standalone 'current\bin'))) {
-   $launcher=$bin
-   $junction=$true
-   $folder=$standalone
+  $entry=Get-Item -LiteralPath $bin -Force
+  if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+   # Windows PowerShell can return an empty or short Target for a junction.
+   # Compare the resolved launchers while both paths still exist.
+   Add-Type -Name NativePath -Namespace Kotel -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, SetLastError=true)]
+public static extern uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, System.Text.StringBuilder path, uint size, uint flags);
+'@
+   function Final-LauncherPath($path) {
+    $file=[IO.File]::Open($path,'Open','Read','ReadWrite, Delete')
+    try {
+     $buffer=New-Object Text.StringBuilder 32768
+     $length=[Kotel.NativePath]::GetFinalPathNameByHandle($file.SafeFileHandle,$buffer,$buffer.Capacity,0)
+     if (!$length -or $length -ge $buffer.Capacity) {throw 'Cannot resolve the launcher path'}
+     return $buffer.ToString()
+    } finally {$file.Dispose()}
+   }
+   $resolved=Final-LauncherPath $amCLI
+   foreach ($relative in @('current\bin\codex.exe','current\codex.exe')) {
+    $expected=Join-Path $standalone $relative
+    if ((Test-Path -LiteralPath $expected -PathType Leaf) -and $resolved -eq (Final-LauncherPath $expected)) {
+     $launcher=$bin
+     $junction=$true
+     $folder=$standalone
+     break
+    }
+   }
   }
  }
  if ($amCLI -match '\\npm\\|node_modules' -and $npm) {Write-Host ('Будет выполнено: npm uninstall -g '+$npm)}

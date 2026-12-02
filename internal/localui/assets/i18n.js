@@ -881,6 +881,12 @@
   'Выберите задачу в списке справа.':'Choose a task in the list on the right.',
   'Задач пока нет. Их создаёт чат-координатор.':'No tasks yet. The coordinator chat creates them.',
   'Команда':'Command',
+  'team|Команда':'Team',
+  'Исполнитель команды может прочитать задачу, задать вопрос и отправить отчёт.':'The team worker can read the task, ask a question and submit a report.',
+  'Выбранный компьютер команды недоступен. Выберите другой компьютер или дождитесь подключения.':'The selected team computer is unavailable. Choose another computer or wait for it to reconnect.',
+  'Для задачи команды уберите вложения.':'Remove the attachments to send this team task.',
+  'Задачи команды отправляются без вложений.':'Team tasks do not support attachments.',
+  'Ссылка выделена. Скопируйте её вручную.':'The link is selected. Copy it manually.',
   'Чтение':'Read',
   'Правка':'Edit',
   'Запись':'Write',
@@ -1309,14 +1315,14 @@
   };
   window.amLang=lang;
   window.amLocale=lang==='en'?'en-US':'ru-RU';
-  window.tr=s=>lang==='en'&&Object.prototype.hasOwnProperty.call(EN,s)?EN[s]:s;
+  window.tr=(s,context)=>{const key=context?context+'|'+s:s;return lang==='en'&&Object.hasOwn(EN,key)?EN[key]:s;};
   document.documentElement.lang=lang;
   if(lang!=='en')return;
   // index.html: text nodes and the attributes people read, matched whole
   // (surrounding spaces kept).
-  const swap=text=>{const t=text.trim();return t&&Object.prototype.hasOwnProperty.call(EN,t)?text.replace(t,EN[t]):text;};
+  const swap=(text,context)=>{const t=text.trim();return t?text.replace(t,()=>window.tr(t,context)):text;};
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-  for(let n=walker.nextNode();n;n=walker.nextNode())n.data=swap(n.data);
+  for(let n=walker.nextNode();n;n=walker.nextNode())n.data=swap(n.data,n.parentElement?.dataset.i18nContext);
   for(const node of document.body.querySelectorAll('[title],[aria-label],[placeholder]'))
     for(const name of ['title','aria-label','placeholder'])if(node.hasAttribute(name))node.setAttribute(name,swap(node.getAttribute(name)));
 })();

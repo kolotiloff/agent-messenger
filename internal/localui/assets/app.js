@@ -242,7 +242,7 @@
         const provider=grouped?option.value.split(':',1)[0]:'';
         let section=list;
         if(select.id==='task-draft-computer'&&option.dataset.network){
-          if(!teamMenuStarted){list.append(el('div',tr('Команда'),'am-team-menu-title am-muted'));teamMenuStarted=true;}
+          if(!teamMenuStarted){list.append(el('div',tr('Команда','team'),'am-team-menu-title am-muted'));teamMenuStarted=true;}
           list.append(el('div',option.dataset.network,'am-team-menu-network am-muted'));
           row.classList.add('am-team-target');
           row.setAttribute('aria-label',option.dataset.network+' / '+option.textContent);
@@ -2520,11 +2520,15 @@
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const identity=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
       const from=taskStart(t);
-      const [status,color,,timer]=peer?sharedStatus(t,peer):taskStatus(t);
+      const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       if(color==='am-status-run'){
         details.append(el('span',identity,color));
         if(timer&&Number.isFinite(Date.parse(from)))details.append(elapsedLabel(from,', '));
-      }else details.append(identity+', ',el('span',status,color));
+      }else{
+        const label=el('span',status,color);
+        if(detail)label.title=detail;
+        details.append(identity+', ',label);
+      }
       meta.append(providerIcon(t.agent),details);
       if(isCoordinatorChat(t)){
         const coordinating=online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
@@ -2789,7 +2793,7 @@
       const localTasks=[...sidebarTasks].filter(([id])=>!teamIDs.has(id)).flatMap(([,tasks])=>tasks);
       appendProjectFolders(box,localTasks,'',appendRows,sidebarProjects());
       if(members.length){
-        box.append(el('div',tr('Команда'),'am-team-sidebar-label am-team-sidebar-title'));
+        box.append(el('div',tr('Команда','team'),'am-team-sidebar-label am-team-sidebar-title'));
         for(const member of members){
           const network=el('section',undefined,'am-team-sidebar-projects');
           network.append(el('div',member.network,'am-team-sidebar-label am-muted'));
@@ -2810,7 +2814,7 @@
       }
     }
     if(members.length&&!(taskSidebarPreview&&projectFirst)){
-      box.append(el('div',tr('Команда'),'am-team-sidebar-label am-team-sidebar-title'));
+      box.append(el('div',tr('Команда','team'),'am-team-sidebar-label am-team-sidebar-title'));
       for(const peer of members){
         box.append(el('div',peer.network,'am-team-sidebar-label am-muted'));
         const card=el('div',undefined,'am-machine-card'),head=el('div',undefined,'am-machine-name');
@@ -3577,14 +3581,20 @@
     projectSelect.dataset.selectedProject=name;
     projectOptions(projectSelect,[...projects,['__new',tr('Открыть папку…')]],name,draftSending||!online);
     const computers=taskDraftComputers(name);
-    const current=preferredComputer!==undefined?computers.find(p=>p.id===preferredComputer):
-      computerSelect.selectedIndex<0?null:computers.find(p=>p.id===computerSelect.value);
-    const computer=current||computers.find(p=>taskDraftModels(p).length)||computers[0];
-    projectOptions(computerSelect,computers.map(p=>[p.id,p.name]),computer?.id||'',draftSending||!computer);
+    const selected=computerSelect.selectedOptions[0];
+    const target=preferredComputer??selected?.value;
+    const teamRoute=target?.startsWith('team-');
+    const current=computers.find(p=>p.id===target);
+    const missing=teamRoute&&!current;
+    const computer=missing?null:current||computers.find(p=>taskDraftModels(p).length)||computers[0];
+    const options=computers.map(p=>[p.id,p.name]);
+    if(missing)options.push([target,selected?.value===target?selected.textContent:target]);
+    projectOptions(computerSelect,options,missing?target:computer?.id||'',draftSending||!options.length);
     for(const [index,p] of computers.entries()){
       if(p.network)computerSelect.options[index].dataset.network=p.network;
       else delete computerSelect.options[index].dataset.network;
     }
+    if(missing&&selected?.dataset.network)computerSelect.selectedOptions[0].dataset.network=selected.dataset.network;
     const models=taskDraftModels(computer);
     const providerName=models[0]?.[0].split(':')[0];
     const choices=models.map(([key])=>key).filter(key=>key.startsWith(providerName+':'));
@@ -3600,16 +3610,19 @@
     const route=JSON.stringify([name,computer?.id,provider]);
     if(access.dataset.route!==route){access.dataset.route=route;access.value='';}
     if(access.value==='full'&&!computer?.id&&!agent?.full_access)access.value='';
-    access.disabled=draftSending;
+    const restricted=teamDraftSelected();
+    if(restricted)access.value='standard';
+    access.disabled=draftSending||restricted;
     showComposerAccess(access,access.value?access.value==='full':agent&&!computer.id?!!agent.full_access:null,
       !access.value&&agent&&computer.id?(computer.name||tr('компьютере исполнителя')):'',false,provider,
       access.value==='full'&&!!computer?.id);
+    if(restricted)access.title=tr('Исполнитель команды может прочитать задачу, задать вопрос и отправить отчёт.');
     const input=$('task-draft-text');
     if(input.readOnly!==draftSending){
       input.readOnly=draftSending;
       sizeComposer(input,!draftSending);
     }
-    $('task-draft-add').disabled=draftSending;
+    $('task-draft-add').disabled=draftSending||restricted;
     const attachmentProblem=composerAttachmentProblem(input);
     draftCanSend=!draftSending&&online&&!!name&&!!computer&&!!model;
     renderDraftAction();
@@ -3617,7 +3630,7 @@
     if(sending.textContent!==sendingText)sending.textContent=sendingText;
     const status=$('task-draft-status');
     if(!draftSending){
-      const caption=draftAttempt?.error||attachmentProblem||(!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):!online?tr('Клиент недоступен'):'');
+      const caption=draftAttempt?.error||attachmentProblem||(missing?tr('Выбранный компьютер команды недоступен. Выберите другой компьютер или дождитесь подключения.'):!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):!online?tr('Клиент недоступен'):'');
       status.textContent=statusCaption(caption);
       status.classList.toggle('am-status-bad',!!(draftAttempt?.error||attachmentProblem));
     }
@@ -3675,8 +3688,10 @@
   function composerMessage(input){
     return [input.value.trim(),...(composerAttachments.get(input)||[]).map(item=>item.text)].filter(Boolean).join('\n\n');
   }
+  function teamDraftSelected(){return $('task-draft-computer').value.startsWith('team-');}
   function composerAttachmentProblem(input){
     const attachments=composerAttachments.get(input)||[];
+    if(input.id==='task-draft-text'&&teamDraftSelected()&&attachments.length)return tr('Для задачи команды уберите вложения.');
     const files=attachments.flatMap(item=>item.files||[]);
     const bytes=files.reduce((sum,file)=>sum+(file.data?atob(file.data).length:0),0);
     if(files.length>64||bytes>composerAttachmentBytes)return composerAttachmentLimit;
@@ -3748,6 +3763,7 @@
     return card;
   }
   function addComposerReferences(input,items){
+    if(input.id==='task-draft-text'&&teamDraftSelected())return tr('Задачи команды отправляются без вложений.');
     const current=composerAttachments.get(input)||[];
     const next=[...current];
     for(const item of items){
@@ -3843,7 +3859,7 @@
     const reset=()=>{dropLabel.hidden=true;};
     const dropTarget=()=>{
       if(tab!=='tasks'||root.querySelector('dialog:modal'))return null;
-      if(draftOpen&&!draftSending)return $('task-draft-text');
+      if(draftOpen)return !draftSending&&!teamDraftSelected()?$('task-draft-text'):null;
       if(!$('compose').hidden&&!$('answer-text').disabled&&!answering)return $('answer-text');
       return null;
     };
@@ -4052,7 +4068,7 @@
           ...(draft&&supported.some(option=>option.value!==modelSelect.value)?[
             ['/reasoning',tr('Выбрать уровень рассуждений Codex'),()=>selectViews.get(modelSelect.id)?.open(false,reasoning)]
           ]:[]),
-          ['/attach',tr('Добавить файл или папку'),()=>$(draft?'task-draft-add':'answer-add').click()],
+          ...(!draft||!teamDraftSelected()?[['/attach',tr('Добавить файл или папку'),()=>$(draft?'task-draft-add':'answer-add').click()]]:[]),
           ...(draft?[
             ...($('task-draft-model').disabled?[]:[['/model',tr('Выбрать модель'),()=>selectViews.get('task-draft-model')?.trigger.click()]])
           ]:[
@@ -4177,12 +4193,13 @@
       const composerFocused=$('task-draft').contains(document.activeElement);
       const firstLine=Array.from(payload.text.split('\n',1)[0].trim());
       const title=firstLine.length>120?firstLine.slice(0,119).join('')+'…':firstLine.join('');
-      const peer=server?.peers?.find(peer=>peer.id===payload.computer);
+      const peer=[...(server?.peers||[]),...teamPeers()].find(peer=>peer.id===payload.computer);
       const task={id,title,project:payload.project,agent:payload.agent,model:payload.model,
         state:'running',created_at:at,pending_launch:true};
       if(peer)task.remote={id:peer.id,name:peer.name,unaccepted:true};
       const initialFeed={task,provisional:true,items:[message]};
       draftAttempt=null;
+      if(teamDraftSelected())$('task-draft-computer').selectedIndex=-1;
       $('task-draft-access').value='';
       const input=$('task-draft-text');input.value='';updateComposerAttachments(input,[]);sizeComposer(input);
       if(originPane&&taskPanes.get(originPane.id)===originPane&&!originPane.cell.hidden){
@@ -8058,7 +8075,12 @@
     $('team-transfer-status').hidden=!team.leaving;
     const since=shared.querySelector('[data-team-since]');
     since.dateTime=team.since||'';since.textContent=team.since?connectionTimestamp(team.since):'';
-    $('team-share').textContent=team.invitation||'';
+    const link=$('team-share'),invitation=team.invitation||'';
+    if(link.textContent!==invitation){
+      link.textContent=invitation;
+      delete teamCopy.dataset.copied;
+      teamCopyStatus.textContent='';
+    }
     $('team-join-link').hidden=!team.invitation;$('team-gateway-member').hidden=!!team.invitation;
     const groups=[];
     for(const peer of peers){
@@ -8140,9 +8162,20 @@
     if(await teamAction({action:'team-join',code:teamJoin.elements.invitation.value})){teamJoin.reset();teamJoin.oninput();}
   };
   const teamCopy=root.querySelector('[data-team-copy]');
+  const teamCopyStatus=root.querySelector('[data-team-copy-status]');
   teamCopy.onclick=async()=>{
-    try{await navigator.clipboard.writeText($('team-share').textContent);teamCopy.dataset.copied='';}
-    catch{const range=document.createRange();range.selectNodeContents($('team-share'));const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);}
+    const link=$('team-share'),invitation=link.textContent;
+    try{
+      await navigator.clipboard.writeText(invitation);
+      if(link.textContent!==invitation)return;
+      teamCopy.dataset.copied='';teamCopyStatus.textContent='';
+    }catch{
+      if(link.textContent!==invitation)return;
+      const range=document.createRange();range.selectNodeContents(link);
+      const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+      delete teamCopy.dataset.copied;
+      teamCopyStatus.textContent=tr('Ссылка выделена. Скопируйте её вручную.');
+    }
   };
   function teamSetup(name){
     for(const panel of root.querySelectorAll('[data-team-view]'))panel.hidden=panel.dataset.teamView!==name;

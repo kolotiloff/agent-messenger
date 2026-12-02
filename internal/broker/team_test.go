@@ -34,6 +34,12 @@ func TestTeamProtocolScope(t *testing.T) {
 	if got := send("/v1/team", invite, TeamCall{Version: 1, Action: "join", KeyHash: hash(key)}); got != http.StatusOK {
 		t.Fatalf("join: %d", got)
 	}
+	for _, size := range []int{64, 65, 80, 81} {
+		q := TeamCall{Version: 1, Action: "sync", Offer: TeamOffer{Name: "Host", Network: "Local", Models: []string{strings.Repeat("m", size)}}}
+		if code := send("/v1/team", key, q); (code == 200) != (size <= 80) {
+			t.Fatalf("model length %d: %d", size, code)
+		}
+	}
 	for _, path := range []string{"/v1/presence", "/v1/inbox", "/v1/tasks"} {
 		if code := send(path, key, map[string]any{}); code == 200 {
 			t.Fatalf("team key accepted by %s", path)

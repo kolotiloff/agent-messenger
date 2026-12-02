@@ -298,7 +298,10 @@ func TestTeamAssignment(t *testing.T) {
 
 // The creator's server is stopped before either of the two new assignments.
 // One earlier start crosses the gateway change with its acknowledgement lost.
-func TestTeamCreatorLeaves(t *testing.T) {
+func TestTeamCreatorLeaves(t *testing.T)   { testTeamDeparture(t, true) }
+func TestTeamRecipientLeaves(t *testing.T) { testTeamDeparture(t, false) }
+
+func testTeamDeparture(t *testing.T, creator bool) {
 	isolateUser(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -362,6 +365,37 @@ func TestTeamCreatorLeaves(t *testing.T) {
 	start := func(call func(string, map[string]any) map[string]any, op, target string) string {
 		t.Helper()
 		return call("start_task", map[string]any{"op_id": op, "agent": "claude", "model": "sonnet", "computer": target, "text": "Check revision"})["task_id"].(string)
+	}
+	if !creator {
+		syncTeam(a)
+		grant(a, "Alpha", bc.ID())
+		syncTeam(b)
+		start(bCoordinator, "to-departing", cc.ID())
+		start(bCoordinator, "to-owner", old.ID())
+		before, err := b.store.NetPending(bc.Route(), 32)
+		check(err)
+		if len(before) != 2 {
+			t.Fatalf("queued %d starts", len(before))
+		}
+		check(action(c, "team-leave", nil))
+		for i := 0; i < 2; i++ {
+			syncTeam(b)
+		}
+		after, err := b.store.NetPending(bc.Route(), 32)
+		check(err)
+		if len(after) != 1 || after[0].OpID != before[0].OpID {
+			t.Fatal("expected only the original start for the departed recipient")
+		}
+		frame, ok := core.TeamOutgoing(before[1])
+		if !ok {
+			t.Fatal("invalid outgoing frame")
+		}
+		ack, err := bc.Call(ctx, broker.TeamCall{Action: "lookup", To: old.ID(), OpID: before[1].OpID, Frame: &frame})
+		check(err)
+		if !ack.Recorded {
+			t.Fatal("active recipient's start was not delivered")
+		}
+		return
 	}
 	first := start(bCoordinator, "before-leave", cc.ID())
 	pending, err := b.store.NetPending(bc.Route(), 32)

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — Issue #323 — Repair team delivery and settings after release audit
+
+Codex fixed destination retention, delivery past a departed recipient, team access and attachment controls, model/name validation, English team labels and manual invitation copying in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Browser checks cover permission withdrawal and restoration during composition, shared tooltip behavior and tabbed settings alignment. The Windows standalone removal script compares resolved launchers before removing the installation. Live independent-network and signed-update acceptance remain open.
+
 ## 2026-12-02 — Issue #323 — Standardize team settings and keep a single Leave action
 
 Codex reused the standard settings select for team policy, source network and project in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Network names match the muted sidebar labels. The UI and server expose Leave as the only way to end membership. The gateway handoff keeps the other networks enrolled.

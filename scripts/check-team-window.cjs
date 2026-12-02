@@ -91,6 +91,12 @@ async function freePort() {
     await a.page.locator('#team-tab-create').click();
     await nameNetwork(a.page,'Design');
     const invitation=await a.page.locator('#team-share').textContent();
+    await a.page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new DOMException('disabled','NotAllowedError');}}}));
+    await a.page.locator('[data-team-copy]').click();
+    await a.page.locator('[data-team-copy-status]').getByText('Ссылка выделена. Скопируйте её вручную.').waitFor();
+    const share=a.page.locator('#team-share');
+    await a.page.waitForResponse(r=>r.url().endsWith('/api/server'));
+    assert(await share.evaluate(link=>getSelection().toString()===link.textContent),'manual copy selection survives polling');
     await b.page.locator('[name=invitation]').fill(invitation);
     await b.page.locator('#team-join-form button').click();
     await b.page.locator('#team-joined').waitFor();
@@ -137,6 +143,28 @@ async function freePort() {
     assert.equal(inset,24);
     await menu.getByRole('option',{name:'Art / Render Mac'}).click();
     await a.page.locator('#task-draft-text').fill('You are the coordinator. Check this revision.');
+    const recipient=await select.inputValue();
+    assert(await a.page.locator('#task-draft-access').isDisabled());
+    assert.equal(await a.page.locator('#task-draft-access').evaluate(button=>button.value),'standard');
+    assert(await a.page.locator('#task-draft-add').isDisabled());
+    await b.page.locator('#settings-open').click();
+    await b.page.locator('#settings-menu-open').click();
+    await b.page.getByRole('button',{name:'Сеть',exact:true}).click();
+    await b.page.locator('#team-tab-shared').click();
+    await choose(b.page,'team-policy','Не разрешать');
+    await a.page.locator('#task-draft-status').getByText(/Выбранный компьютер команды недоступен/).waitFor({timeout:40000});
+    assert.equal(await select.inputValue(),recipient);
+    assert.equal(await a.page.locator('#task-draft-text').inputValue(),'You are the coordinator. Check this revision.');
+    assert(await a.page.locator('#task-draft-send').isDisabled());
+    await choose(b.page,'team-policy','Спрашивать каждый раз');
+    await choose(b.page,'team-source','Design / Workstation');
+    await choose(b.page,'team-project','Game');
+    const saved=b.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-policy');
+    await b.page.locator('#team-grant-save').click();
+    assert((await saved).ok());
+    await b.page.locator('#settings-close').click();
+    await a.page.waitForFunction(()=>!document.querySelector('#task-draft-send').disabled,null,{timeout:40000});
+    assert.equal(await select.inputValue(),recipient);
     await a.page.locator('#task-draft-send').click();
     await b.page.locator('#team-request[open]').waitFor({timeout:40000});
     const grouping=a.page.locator('#sidebar-group');
@@ -159,10 +187,10 @@ async function freePort() {
         await a.page.locator('[aria-controls=sidebar-group-menu]').click();
         await a.page.locator('#sidebar-group-menu').getByRole('option',{name:option,exact:true}).click();
         await task.waitFor();
-        await a.page.waitForFunction(row=>row.querySelector('.am-sidebar-task-title').getBoundingClientRect().width>0,await task.elementHandle());
         assert.deepEqual(await taskIDs(),originalIDs,mode);
         assert.equal(await task.count(),1,mode);
-        const tree=await task.evaluate(el=>({
+        // Resolve the row and its parents in the same browser turn as the roster.
+        const tree=await task.evaluateAll(([el])=>({
           folder:el.closest('.am-sidebar-folder')?.querySelector('.am-folder-heading > span')?.textContent,
           machine:el.closest('.am-machine-card')?.querySelector('.am-machine-label')?.textContent,
           localFolder:!!el.closest('#machines > .am-sidebar-folder'),
@@ -184,22 +212,28 @@ async function freePort() {
         assert.deepEqual(tree.linked,projectFirst?[]:['Render Mac','Build PC'],mode);
         assert.equal(projectFirst?tree.networkFolder:tree.computerNetwork,'Art',mode);
         if(mode==='project')assert(tree.label.startsWith('Render Mac, '),mode);
-        const localParent=await localTask.evaluate(el=>({
+        const localParent=await localTask.evaluateAll(([el])=>({
           folder:el.closest('.am-sidebar-folder')?.querySelector('.am-folder-heading > span')?.textContent,
           computer:el.closest('.am-machine-card')?.querySelector('.am-machine-label')?.textContent
         }));
         assert.equal(localParent.folder,mode==='computer'?undefined:'Studio',mode);
         assert.equal(localParent.computer,mode==='project'?undefined:'Workstation',mode);
         assert.deepEqual(tree.projects.sort(),projectFirst?['Game','Studio']:[],mode);
-        const positions=await task.evaluate(el=>{
+        const rowID=await task.getAttribute('data-motion-task');
+        const snapshot=await a.page.waitForFunction(id=>{
+          const el=[...document.querySelectorAll('#machines [data-motion-task]')].find(row=>row.dataset.motionTask===id);
+          if(!el)return false;
           const list=document.querySelector('#machines');
           const rect=node=>node.getBoundingClientRect();
           const top=list.firstElementChild.querySelector('.am-machine-presence,.am-folder-heading svg');
           const parent=el.closest('.am-sidebar-task-rows').parentElement;
           const title=parent.matches('.am-sidebar-folder')?parent.querySelector('.am-folder-heading > span'):parent.parentElement.querySelector('.am-machine-label');
+          if(!top||!title||[top,title,el.querySelector('.am-sidebar-task-title')].some(node=>!rect(node).width))return false;
           return {panel:rect(list).x,width:rect(list).width,firstIcon:rect(top).x,firstY:rect(top).y,
             title:rect(title).x,task:rect(el.querySelector('.am-sidebar-task-title')).x};
-        });
+        },rowID);
+        const positions=await snapshot.jsonValue();
+        await snapshot.dispose();
         assert.equal(positions.task,positions.title,mode+' task and parent label must align');
         if(geometry.has(mode))assert.deepEqual(positions,geometry.get(mode),mode+' moved on returning');
         geometry.set(mode,positions);
@@ -217,7 +251,7 @@ async function freePort() {
       const folder=a.page.locator('#machines .am-sidebar-folder .am-folder-heading').filter({hasText:'Game'});
       await folder.click();assert.equal(await task.isVisible(),false);
       await folder.click();assert.equal(await task.isVisible(),true);
-      assert.equal(await task.locator('.am-sidebar-task-title').evaluate(el=>el.getBoundingClientRect().x),geometry.get('nested').task);
+      assert.equal(await task.locator('.am-sidebar-task-title').evaluateAll(([el])=>el.getBoundingClientRect().x),geometry.get('nested').task);
       console.log('Sidebar at '+width+' px: aligned headings, repeatable positions, 24 px per level.');
     }
     await a.page.locator('[aria-controls=sidebar-group-menu]').click();
@@ -259,6 +293,11 @@ async function freePort() {
     await a.page.locator('#team-join-form').waitFor({timeout:45000});
     await Promise.all([b,c].map(({page})=>page.waitForFunction(()=>document.querySelectorAll('#team-roster section').length===1)));
     for(const {page} of [b,c])await page.locator('#team-joined').waitFor();
+    await b.page.evaluate(()=>localStorage.setItem('messenger-lang','en'));
+    await b.page.reload();
+    assert.equal(await b.page.locator('#team-tab-shared').textContent(),'Team');
+    assert.equal(await b.page.locator('#team-joined dt[data-i18n-context]').textContent(),'Team');
+    assert.equal(await b.page.evaluate(()=>window.tr('Команда')),'Command');
     console.log('Verified shared settings menus, matching network labels, and creator departure on three networks.');
     console.log('Team window: invitation, scoped approval, grouped picker (24 px), one worker and originating conversation verified.');
   }finally{

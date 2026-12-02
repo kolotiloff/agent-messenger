@@ -143,6 +143,7 @@ async function assertOpening(loader) {
             return route.fulfill({json:{task:tasks.Frame[0],items:[]}});
           }
           const row = Object.values(tasks).flat().find(t => t.id === id);
+          if(!row)return route.fulfill({status:404,json:{error:'task not found'}});
           if(id==='archive-short'&&url.searchParams.has('history')){
             shortArchiveReads.push(url.searchParams.get('before'));
             if(url.searchParams.has('before')){
@@ -431,7 +432,7 @@ async function assertOpening(loader) {
       if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-stats-${scheme}.png`)});
       await page.mouse.move(1,1);
       const taskRow = page.locator('#machines .am-sidebar-task').filter({hasText:'Текущий чат'});
-      assert.equal(await taskRow.getAttribute('title'),'Текущий чат');
+      assert.equal(await taskRow.getAttribute('data-tooltip'),'Текущий чат');
       assert.equal(await taskRow.locator('[title]').count(),0);
       for(const line of ['.am-sidebar-task-title','.am-sidebar-task-meta']){
         await taskRow.locator(line).evaluate(node=>node.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true})));
@@ -440,12 +441,12 @@ async function assertOpening(loader) {
       }
       assert.deepEqual(await tooltipSurface(),statsTooltip);
       if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-task-${scheme}.png`)});
-      assert.equal(await taskRow.getAttribute('title'),'');
+      assert.equal(await taskRow.getAttribute('title'),null);
       await taskRow.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerout',{
         pointerType:'mouse',bubbles:true,relatedTarget:document.body,
       })));
       assert.equal(await tooltip.count(),0);
-      assert.equal(await taskRow.getAttribute('title'),'Текущий чат');
+      assert.equal(await taskRow.getAttribute('data-tooltip'),'Текущий чат');
       const idleWidths = await chatWidths();
       await current.hover();
       assert.equal(await opacity(outgoingActions), '1');

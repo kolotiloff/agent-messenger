@@ -47,6 +47,8 @@ Buttons that belong together go in one container: `.am-actions` (a row) or `.am-
 
 Value dropdowns expand from their minimum width to accommodate the longest option on one line. Make room for a scrollbar only when the list actually needs it. Clamp the expanded menu to the edges of its window and show the full option in a tooltip when it exceeds that width.
 
+On a Settings page with scope tabs, keep the heading and the field column aligned with General. Place the selected panel one section gap (16 px) below the segmented control.
+
 General Settings shows the local version and network updates in a dedicated Update card, with a divider between its two rows.
 
 In Settings navigation, show Projects, Agents and Network above a single divider inset 8 px from the tab edges. Show General, Dictation, Speech and Notifications below it, with Dictation and Speech available on supported clients. At narrow widths the divider occupies its own row.

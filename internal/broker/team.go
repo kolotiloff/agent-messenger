@@ -196,7 +196,11 @@ func (b *Broker) teamHTTP(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	reply, err := teamExchange(tx, key, q, b.now().Unix())
 	if err != nil {
-		if errors.Is(err, errTeam) || errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, ErrRecipient) {
+			w.WriteHeader(http.StatusGone)
+		} else if errors.Is(err, ErrMailboxFull) {
+			w.WriteHeader(http.StatusTooManyRequests)
+		} else if errors.Is(err, errTeam) || errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(403)
 		} else {
 			w.WriteHeader(503)
@@ -267,7 +271,7 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 			return out, errTeam
 		}
 		for _, model := range p.Models {
-			if !validDeviceName(model) {
+			if !validModelSelection(model) {
 				return out, errTeam
 			}
 		}
@@ -346,7 +350,7 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 			return
 		}
 		if !active {
-			return out, errTeam
+			return out, ErrRecipient
 		}
 		var queued int
 		if err = tx.QueryRow("SELECT COUNT(*) FROM team_mail WHERE src=? AND dst=? AND body IS NOT NULL", from, q.To).Scan(&queued); err != nil {
@@ -389,6 +393,12 @@ func (c TeamConnection) Call(ctx context.Context, q TeamCall) (TeamReply, error)
 	status, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/team", key, q, &result)
 	if err == nil && status == http.StatusBadRequest {
 		return result, errTeamFormat
+	}
+	if err == nil && status == http.StatusGone {
+		return result, ErrRecipient
+	}
+	if err == nil && status == http.StatusTooManyRequests {
+		return result, ErrMailboxFull
 	}
 	if err == nil && status != 200 {
 		err = fmt.Errorf("%w (%d)", errTeam, status)

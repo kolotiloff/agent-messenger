@@ -1431,11 +1431,13 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',agents:'#agents-settings-title'}[section];
-        const firstControl={server:'#computer-name'}[section];
         assert.deepEqual(await topLeft(screen.locator(firstHeading)),generalTitle,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
-        if(firstControl)assert.deepEqual(await topLeft(screen.locator(firstControl)),generalField,section);
         if(section==='server'){
+          const scope=await screen.locator('[data-team-tabs=scope]').boundingBox();
+          assert.deepEqual(await topLeft(screen.locator('#computer-name')),[generalField[0],generalField[1]+scope.height+16],section);
+          const card=await screen.locator('#team-local > .am-card').first().boundingBox();
+          assert.equal(card.y-scope.y-scope.height,16,'space below network tabs');
           assert.equal(await screen.locator('#network-roster').count(),0);
           await screen.getByRole('tab',{name:'Свой сервер'}).click();
           assert.equal(await screen.locator('#member-panel').isVisible(),false);

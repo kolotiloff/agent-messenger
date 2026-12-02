@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -180,29 +181,50 @@ func (s *Supervisor) teamRound(ctx context.Context, c broker.TeamConnection) err
 		s.wakeTaskDispatch()
 		s.notifyWindowChanges()
 	}
-	pending, err := s.store.NetPending(route, 32)
-	if err != nil {
-		return err
+	// Keep the original operation queued for an absent or full recipient. A
+	// lookup can still confirm a delivery made before that recipient left.
+	present := make(map[string]bool, len(reply.Peers))
+	for _, peer := range reply.Peers {
+		present[peer.ID] = true
 	}
-	for _, m := range pending {
-		frame, send := core.TeamOutgoing(m)
-		if !send {
-			return errors.New("неверная запись в очереди команды")
-		}
-		q := broker.TeamCall{Action: "lookup", To: m.To, OpID: m.OpID, Frame: &frame}
-		// Query by the original ID before sending, including after a lost ACK.
-		known, err := c.Call(ctx, q)
-		if err != nil {
+	var waiting []string
+	for remaining := 32; remaining > 0; {
+		pending, err := s.store.NetPendingExcept(route, remaining, waiting)
+		if err != nil || len(pending) == 0 {
 			return err
 		}
-		if !known.Recorded {
-			q.Action = "send"
-			if _, err = c.Call(ctx, q); err != nil {
+		for _, m := range pending {
+			if slices.Contains(waiting, m.To) {
+				continue
+			}
+			frame, ok := core.TeamOutgoing(m)
+			if !ok {
+				return errors.New("неверная запись в очереди команды")
+			}
+			q := broker.TeamCall{Action: "lookup", To: m.To, OpID: m.OpID, Frame: &frame}
+			known, err := c.Call(ctx, q)
+			if err != nil {
 				return err
 			}
-		}
-		if err = s.store.NetDeliverySent(m); err != nil {
-			return err
+			if !known.Recorded {
+				if !present[m.To] {
+					waiting = append(waiting, m.To)
+					continue
+				}
+				q.Action = "send"
+				_, err = c.Call(ctx, q)
+				if errors.Is(err, broker.ErrRecipient) || errors.Is(err, broker.ErrMailboxFull) {
+					waiting = append(waiting, m.To)
+					continue
+				}
+				if err != nil {
+					return err
+				}
+			}
+			if err = s.store.NetDeliverySent(m); err != nil {
+				return err
+			}
+			remaining--
 		}
 	}
 	return nil
