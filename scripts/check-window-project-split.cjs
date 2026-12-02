@@ -34,6 +34,8 @@ const orderedCodex=['gpt-6-luna[effort=high]','gpt-6.1-terra[effort=medium]','gp
   'gpt-6.2-sol[effort=high]','gpt-6.2-astra[effort=medium]','gpt-6.2-astra[effort=high]'];
 const agents = [{agent:'codex',models:[orderedCodex[2],orderedCodex[5],orderedCodex[0],orderedCodex[4],orderedCodex[3],orderedCodex[1]]},{agent:'claude',models:['claude-opus-4-8']}];
 const coordinator = p=>({connected:true,active:p==='tools',client:'codex'});
+// A stored worker message keeps its timestamp when the window polls again.
+const sampleReplyAt=iso(5);
 function reply(url,p,available){
   if(url.pathname==='/api/window')return {project:p,projects:available,computer_name:'Мак',agents,tasks:tasks[p],shared:[],tasks_enabled:true,history_paged:true,coordinator:coordinator(p)};
   if(url.pathname==='/api/project-activity')return {project:p,tasks:tasks[p],shared:[],coordinator:coordinator(p)};
@@ -41,7 +43,7 @@ function reply(url,p,available){
     const task=Object.values(tasks).flat().find(t=>t.id===url.searchParams.get('id'));
     return {task,items:[
       {kind:'task',author:'coordinator',sender_agent:'codex',at:task.created_at,text:task.title},
-      {kind:'text',author:task.agent,at:iso(5),text:'Сообщение из '+task.project},
+      {kind:'text',author:task.agent,at:sampleReplyAt,text:'Сообщение из '+task.project},
     ]};
   }
   if(url.pathname==='/api/server')return {host:{addresses:[],devices:[]},member:{},peers:[
@@ -1611,7 +1613,10 @@ if (require.main === module) (async()=>{
       assert.equal(await modelPicker.locator('.am-model-options').evaluate(node=>getComputedStyle(node).paddingInlineEnd),'8px');
       const modelRows=modelPicker.locator('.am-model-option');
       assert.deepEqual(await modelRows.locator('[role=switch][aria-checked=true]').evaluateAll(nodes=>nodes.map(n=>n.dataset.model)),orderedCodex);
-      assert(await modelRows.evaluateAll(rows=>rows.every(row=>getComputedStyle(row).borderBlockStartWidth==='0px')));
+      const borders=await modelPicker.locator('.am-model-options').evaluate(list=>
+        Array.from(list.querySelectorAll('.am-model-option'),row=>getComputedStyle(row).borderBlockStartWidth)
+      );
+      assert(borders.length&&borders.every(width=>width==='0px'),JSON.stringify(borders));
       await search.fill('учебная-модель');
       const noModels=modelPicker.getByText('Модели не найдены',{exact:true});
       await noModels.waitFor();
