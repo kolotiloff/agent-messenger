@@ -211,6 +211,8 @@
         if(provider&&currentLabel.startsWith(provider+' ')){
           value.replaceChildren(el('span',provider,'am-model-trigger-provider'),
             el('span',currentLabel.slice(provider.length),'am-muted'));
+        }else if(option?.dataset.caption){
+          value.textContent=option.dataset.caption;
         }else renderLabel(value,option);
       }
       if(iconPaths){

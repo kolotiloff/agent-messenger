@@ -75,7 +75,7 @@
   <div class="am-settings">
     <h2>Озвучка</h2>
     <div class="am-card">
-      <div class="am-setting-row am-field am-inline-setting"><label for="speech-auto">Автоозвучка ответов</label><select id="speech-auto"><option value="off">Выключена</option><option value="coordinator">Только от координаторов</option><option value="all">От всех агентов</option></select></div>
+      <div class="am-setting-row am-field am-inline-setting"><label for="speech-auto">Автоозвучка ответов</label><select id="speech-auto"><option value="off">Выключена</option><option value="coordinator" data-caption="От координаторов">Только от координаторов</option><option value="all">От всех агентов</option></select></div>
       <div class="am-setting-row am-field am-inline-setting am-speech-voice-row">
         <label for="speech-voice">Голос</label>
         <div class="am-speech-voice-controls">
@@ -98,13 +98,13 @@
     <div class="am-card">
       <div class="am-setting-row am-field am-inline-setting">
         <div class="am-access-text"><label for="notice-dismissal">Всплывающие уведомления</label><p class="am-access-note">Уведомления о работе программы над чатом.</p></div>
-        <select id="notice-dismissal"><option value="manual">Закрывать вручную</option><option value="automatic">Закрывать автоматически</option><option value="off">Выключены</option></select>
+        <select id="notice-dismissal"><option value="manual">Закрывать вручную</option><option value="automatic" data-caption="Автозакрытие">Закрывать автоматически</option><option value="off">Выключены</option></select>
       </div>
     </div>
     <div id="system-notification-options" class="am-card" hidden>
-      <div class="am-setting-row am-field am-inline-setting"><label for="notify-questions">Ждёт моего ответа</label><select id="notify-questions"><option value="off">Выключено</option><option value="all">От всех агентов</option><option value="coordinator">Только от координаторов</option></select></div>
-      <div class="am-setting-row am-field am-inline-setting"><label for="notify-finished">Задача завершена</label><select id="notify-finished"><option value="off">Выключено</option><option value="all">От всех агентов</option><option value="coordinator">Только от координаторов</option></select></div>
-      <div class="am-setting-row am-field am-inline-setting"><label for="notify-when">Когда показывать</label><select id="notify-when"><option value="background">Когда Kotel свёрнут или в фоне</option><option value="always">Всегда</option></select></div>
+      <div class="am-setting-row am-field am-inline-setting"><label for="notify-questions">Ждёт моего ответа</label><select id="notify-questions"><option value="off">Выключено</option><option value="all">От всех агентов</option><option value="coordinator" data-caption="От координаторов">Только от координаторов</option></select></div>
+      <div class="am-setting-row am-field am-inline-setting"><label for="notify-finished">Задача завершена</label><select id="notify-finished"><option value="off">Выключено</option><option value="all">От всех агентов</option><option value="coordinator" data-caption="От координаторов">Только от координаторов</option></select></div>
+      <div class="am-setting-row am-field am-inline-setting"><label for="notify-when">Когда показывать</label><select id="notify-when"><option value="background" data-caption="Когда Kotel в фоне">Когда Kotel свёрнут или в фоне</option><option value="always">Всегда</option></select></div>
       <div id="notification-test-row" class="am-setting-row" hidden><div class="am-access-text"><span>Проверка уведомлений</span><p id="notification-test-status" class="am-access-note" role="status"></p></div><button id="notification-test" type="button">Запустить</button></div>
     </div>
   </div>

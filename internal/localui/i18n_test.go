@@ -61,7 +61,7 @@ func TestWindowTextsTranslated(t *testing.T) {
 	for _, m := range regexp.MustCompile(`>([^<>]+)<`).FindAllStringSubmatch(html, -1) {
 		texts = append(texts, strings.TrimSpace(m[1]))
 	}
-	for _, m := range regexp.MustCompile(`(?:aria-label|title|placeholder)="([^"]+)"`).FindAllStringSubmatch(html, -1) {
+	for _, m := range regexp.MustCompile(`(?:aria-label|title|placeholder|data-caption)="([^"]+)"`).FindAllStringSubmatch(html, -1) {
 		texts = append(texts, m[1])
 	}
 	for _, text := range texts {

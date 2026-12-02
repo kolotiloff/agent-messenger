@@ -49,6 +49,9 @@
   'Выключено':'Off',
   'От всех агентов':'From all agents',
   'Только от координаторов':'From coordinators only',
+  'От координаторов':'Coordinators only',
+  'Автозакрытие':'Auto-dismiss',
+  'Когда Kotel в фоне':'In the background',
   'Когда показывать':'Show notifications',
   'Когда Kotel свёрнут или в фоне':'When Kotel is minimized or in the background',
   'Всегда':'Always',
@@ -1323,6 +1326,6 @@
   const swap=(text,context)=>{const t=text.trim();return t?text.replace(t,()=>window.tr(t,context)):text;};
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   for(let n=walker.nextNode();n;n=walker.nextNode())n.data=swap(n.data,n.parentElement?.dataset.i18nContext);
-  for(const node of document.body.querySelectorAll('[title],[aria-label],[placeholder]'))
-    for(const name of ['title','aria-label','placeholder'])if(node.hasAttribute(name))node.setAttribute(name,swap(node.getAttribute(name)));
+  for(const node of document.body.querySelectorAll('[title],[aria-label],[placeholder],[data-caption]'))
+    for(const name of ['title','aria-label','placeholder','data-caption'])if(node.hasAttribute(name))node.setAttribute(name,swap(node.getAttribute(name)));
 })();

@@ -1030,6 +1030,7 @@ async function assertOpening(loader) {
       assert.equal(await notifications.locator('#notice-dismissal').inputValue(), 'automatic');
       assert.equal(await page.evaluate(() => localStorage.getItem('messenger-notice-dismissal')), 'automatic');
       const noticeValue = noticeDismissal.locator('.am-select-value');
+      assert.equal(await noticeValue.textContent(),'Автозакрытие');
       for (const width of [390, 1100]) {
         await page.setViewportSize({width, height: 700});
         // A wider system font must still show the whole mode on one line.
@@ -1081,6 +1082,7 @@ async function assertOpening(loader) {
           assert.equal(widths.length,count);
           assert(widths.every(value=>value===224),`${tab} selectors share a 224px resting width at ${width}px`);
         }
+        assert.equal(await finishedSelector.locator('.am-select-value').textContent(),'От координаторов');
         assert(await finishedSelector.locator('.am-select-value').evaluate(node => node.scrollWidth <= node.clientWidth),
           'the coordinator option remains readable');
         if (shots) await notifications.screenshot({path: path.join(shots, `notifications-${scheme}-${width}.png`)});
