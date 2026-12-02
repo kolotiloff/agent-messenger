@@ -34,6 +34,8 @@ const orderedCodex=['gpt-6-luna[effort=high]','gpt-6.1-terra[effort=medium]','gp
   'gpt-6.2-sol[effort=high]','gpt-6.2-astra[effort=medium]','gpt-6.2-astra[effort=high]'];
 const agents = [{agent:'codex',models:[orderedCodex[2],orderedCodex[5],orderedCodex[0],orderedCodex[4],orderedCodex[3],orderedCodex[1]]},{agent:'claude',models:['claude-opus-4-8']}];
 const coordinator = p=>({connected:true,active:p==='tools',client:'codex'});
+// A stored worker message keeps its timestamp when the window polls again.
+const sampleReplyAt=iso(5);
 function reply(url,p,available){
   if(url.pathname==='/api/window')return {project:p,projects:available,computer_name:'Мак',agents,tasks:tasks[p],shared:[],tasks_enabled:true,history_paged:true,coordinator:coordinator(p)};
   if(url.pathname==='/api/project-activity')return {project:p,tasks:tasks[p],shared:[],coordinator:coordinator(p)};
@@ -41,7 +43,7 @@ function reply(url,p,available){
     const task=Object.values(tasks).flat().find(t=>t.id===url.searchParams.get('id'));
     return {task,items:[
       {kind:'task',author:'coordinator',sender_agent:'codex',at:task.created_at,text:task.title},
-      {kind:'text',author:task.agent,at:iso(5),text:'Сообщение из '+task.project},
+      {kind:'text',author:task.agent,at:sampleReplyAt,text:'Сообщение из '+task.project},
     ]};
   }
   if(url.pathname==='/api/server')return {host:{addresses:[],devices:[]},member:{},peers:[
@@ -992,6 +994,7 @@ if (require.main === module) (async()=>{
     }finally{sameFeed.release();otherWindow.release();otherFeed.release();await preview.close();}
 
     const directTask=makeTask('owner-task','tools','codex','Новая задача в окне',0,{remote:pc1});
+    const directReplyAt=iso(24*60+5);
     const directReply='Настройки сохранены\n\nПроверен **размер окна**.';
     const verticalCenter=locator=>locator.evaluate(node=>{
       const {top,height}=node.getBoundingClientRect();
@@ -1080,7 +1083,7 @@ if (require.main === module) (async()=>{
       }
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===directTask.id){
         await pendingFirstFeed;
-        const at=iso(24*60+5);
+        const at=directReplyAt;
         return {json:{task:directTask,items:[{kind:'task',author:'owner',text:directTask.title,at},
           {kind:'text',run:1,text:'Проверяю настройки',at},{kind:'text',run:1,text:directReply,at},
           ...['a.md','b.md','c.md','d.md'].map(text=>({kind:'tool',run:1,title:'applied_file_change',text,description:'+2 −1',at})),
@@ -1390,7 +1393,13 @@ if (require.main === module) (async()=>{
       await select(draftPage,'chat-font-select','Системный контрастный');
       const readable=await fontMetrics();
       const fontLabel=general.locator('#chat-font-select + .am-select-trigger .am-select-value');
-      assert.equal(await fontLabel.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+      assert.equal(await fontLabel.textContent(),'Контрастный');
+      const fontBounds=await fontLabel.evaluate(node=>{
+        const text=document.createRange();
+        text.selectNodeContents(node);
+        return {text:text.getBoundingClientRect().width, available:node.getBoundingClientRect().width};
+      });
+      assert(fontBounds.text<=fontBounds.available,'font selection fits its field: '+JSON.stringify(fontBounds));
       await general.locator('#chat-font-select + .am-select-trigger').click();
       const readableOption=draftPage.getByRole('option',{name:'Системный контрастный',exact:true});
       assert.equal(await readableOption.locator('span').first().evaluate(node=>{
@@ -1431,11 +1440,13 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',agents:'#agents-settings-title'}[section];
-        const firstControl={server:'#computer-name'}[section];
         assert.deepEqual(await topLeft(screen.locator(firstHeading)),generalTitle,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
-        if(firstControl)assert.deepEqual(await topLeft(screen.locator(firstControl)),generalField,section);
         if(section==='server'){
+          const scope=await screen.locator('[data-team-tabs=scope]').boundingBox();
+          assert.deepEqual(await topLeft(screen.locator('#computer-name')),[generalField[0],generalField[1]+scope.height+16],section);
+          const card=await screen.locator('#team-local > .am-card').first().boundingBox();
+          assert.equal(card.y-scope.y-scope.height,16,'space below network tabs');
           assert.equal(await screen.locator('#network-roster').count(),0);
           await screen.getByRole('tab',{name:'Свой сервер'}).click();
           assert.equal(await screen.locator('#member-panel').isVisible(),false);
@@ -1603,7 +1614,10 @@ if (require.main === module) (async()=>{
       assert.equal(await modelPicker.locator('.am-model-options').evaluate(node=>getComputedStyle(node).paddingInlineEnd),'8px');
       const modelRows=modelPicker.locator('.am-model-option');
       assert.deepEqual(await modelRows.locator('[role=switch][aria-checked=true]').evaluateAll(nodes=>nodes.map(n=>n.dataset.model)),orderedCodex);
-      assert(await modelRows.evaluateAll(rows=>rows.every(row=>getComputedStyle(row).borderBlockStartWidth==='0px')));
+      const borders=await modelPicker.locator('.am-model-options').evaluate(list=>
+        Array.from(list.querySelectorAll('.am-model-option'),row=>getComputedStyle(row).borderBlockStartWidth)
+      );
+      assert(borders.length&&borders.every(width=>width==='0px'),JSON.stringify(borders));
       await search.fill('учебная-модель');
       const noModels=modelPicker.getByText('Модели не найдены',{exact:true});
       await noModels.waitFor();

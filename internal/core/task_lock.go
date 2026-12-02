@@ -22,7 +22,7 @@ const MaxTaskLock = 40
 
 // lockHolderQuery selects the open tasks that hold t's lock: same lock,
 // same computer, created earlier. It is used inside a query over tasks t.
-const lockHolderQuery = `SELECT o.id FROM tasks o WHERE o.resource=t.resource AND o.computer=t.computer AND o.id<>t.id
+const lockHolderQuery = `SELECT o.id FROM tasks o WHERE ((t.resource<>'' AND o.resource=t.resource) OR (o.folder=t.folder AND t.folder<>'' AND (o.origin_broker LIKE 'team:%' OR t.origin_broker LIKE 'team:%'))) AND o.computer=t.computer AND o.id<>t.id
  AND o.state NOT IN ('done','failed','cancelled')
  AND (o.created_at<t.created_at OR (o.created_at=t.created_at AND o.rowid<t.rowid))`
 

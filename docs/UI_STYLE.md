@@ -43,9 +43,13 @@ Start the scrolling conversation below its tab. Center the date as the first ite
 
 While an older page is pending at the top edge, center the muted 16 px activity mark above the transcript, one region gap below the top of the chat viewport. Leave the transcript geometry in place. Opening a conversation shows the same mark on its own, with an accessible label. Respect reduced motion.
 
+Archive pagination centers the same activity mark in place of Show More while a request is pending. Use equal vertical space above and below the mark and keep the reading position during the request. Append newly loaded rows using the archive list gap. If the footer is still visible, reveal the first appended row.
+
 Buttons that belong together go in one container: `.am-actions` (a row) or `.am-actions-stack` (a column). Do not space them with margins.
 
 Value dropdowns expand from their minimum width to accommodate the longest option on one line. Make room for a scrollbar only when the list actually needs it. Clamp the expanded menu to the edges of its window and show the full option in a tooltip when it exceeds that width.
+
+On a Settings page with scope tabs, keep the heading and the field column aligned with General. Place the selected panel one section gap (16 px) below the segmented control.
 
 General Settings shows the local version and network updates in a dedicated Update card, with a divider between its two rows.
 

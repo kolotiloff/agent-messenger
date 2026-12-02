@@ -67,6 +67,13 @@ func (DisabledLauncher) Start(Spec) (Started, error) {
 }
 
 type Supervisor struct {
+	teamOp    sync.Mutex
+	teamState struct {
+		sync.RWMutex
+		route, problem string
+		ok             bool
+	}
+
 	// bg counts background work that reads the store, so it ends before
 	// the store is closed.
 	bg         sync.WaitGroup
@@ -316,6 +323,8 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 		defer wg.Done()
 		sup.runNetwork(ctx, networkInterval)
 	}()
+	wg.Add(1)
+	go func() { defer wg.Done(); sup.runTeam(ctx) }()
 	if _, disabled := launcher.(DisabledLauncher); !disabled {
 		wg.Add(1)
 		go func() {

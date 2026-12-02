@@ -283,6 +283,25 @@ func taskWorkerFixture(mode string) int {
 		}
 	}
 	switch mode {
+	case "team-report":
+		if !ok {
+			return 9
+		}
+		denial, allowed := tool("start_task", map[string]any{"text": "forbidden"})
+		if allowed || denial != "unknown tool" {
+			return 9
+		}
+		denial, allowed = tool("report", map[string]any{"text": "picture", "images": []string{"fixture.png"}})
+		if allowed || !strings.Contains(denial, "team tasks accept text reports only") {
+			return 9
+		}
+		revision, e := os.ReadFile("REVISION")
+		if e != nil {
+			return 9
+		}
+		if _, ok := tool("report", map[string]any{"text": "verified " + string(revision) + "; coordinator operation denied"}); !ok {
+			return 9
+		}
 	case "remote-burst", "remote-burst-failed", "remote-burst-cancelled":
 		for i := 0; i < 16; i++ {
 			text := fmt.Sprintf("fixture-line-%d", i)

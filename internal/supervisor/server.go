@@ -24,6 +24,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		return nil, errors.New("сервер недоступен в этом клиенте")
 	}
 	var in struct {
+		Project   string `json:"project"`
 		Cursor    string `json:"cursor"`
 		RequestID string `json:"request_id"`
 		Broker    string `json:"broker"`
@@ -48,6 +49,10 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		return s.server.WatchUpdates(ctx, in.Cursor)
 	case "cancel-update":
 		if _, err := s.store.CancelObservedUpdate(in.Device, in.Broker, in.RequestID); err != nil {
+			return nil, err
+		}
+	case "team-create", "team-join", "team-policy", "team-decide", "team-leave":
+		if err := s.teamAction(ctx, action, in.Name, in.Address, in.Code, in.Scope, in.Device, in.Project, in.RequestID, in.On); err != nil {
 			return nil, err
 		}
 	case "status":
@@ -171,7 +176,11 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	return serverView{Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	team, err := s.teamView()
+	if err != nil {
+		return nil, err
+	}
+	return serverView{Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -272,6 +281,7 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
+	Team teamView `json:"team"`
 	broker.Status
 	// NetFullAccess: tasks of other computers may use «Любые команды» (T-094).
 	NetFullAccess bool `json:"net_full_access"`

@@ -83,7 +83,7 @@ func applySplitStart(ctx context.Context, common *sql.Tx, openProject func(strin
 		return err
 	}
 	if !known {
-		task, err = recordSplitRemoteTask(ctx, common, project, from, body)
+		task, err = recordSplitRemoteTask(ctx, common, project, file, openProject, from, body)
 		if errors.Is(err, ErrRejected) {
 			return enqueueStartReply(common, from, "refused", netBody{Reason: refusalText(err)})
 		}
@@ -124,7 +124,7 @@ func refuseSplitStart(common *sql.Tx, from netLink, err error) error {
 	return enqueueStartReply(common, from, "refused", netBody{Reason: refusalText(err)})
 }
 
-func recordSplitRemoteTask(ctx context.Context, common, project *sql.Tx, from netLink, body netBody) (Task, error) {
+func recordSplitRemoteTask(ctx context.Context, common, project *sql.Tx, file string, openProject func(string) (*sql.DB, error), from netLink, body netBody) (Task, error) {
 	var r StartTaskRequest
 	var cfg localTaskConfig
 	if err := savepoint(common, func() error {
@@ -136,6 +136,28 @@ func recordSplitRemoteTask(ctx context.Context, common, project *sql.Tx, from ne
 		return err
 	}); err != nil {
 		return Task{}, err
+	}
+	if r.teamCheckout != "" {
+		files, err := splitProjectFiles(ctx, common)
+		if err != nil {
+			return Task{}, err
+		}
+		for _, other := range files {
+			var q teamReader = project
+			if other != file {
+				db, err := openProject(other)
+				if err != nil {
+					return Task{}, err
+				}
+				q = db
+			}
+			if err := refuseBusyCheckout(q, r.teamCheckout); err != nil {
+				return Task{}, err
+			}
+		}
+		if err := setMeta(common, "team_reserved_folder:"+r.teamCheckout, "1"); err != nil {
+			return Task{}, err
+		}
 	}
 	id, err := recordLocalTask(project, r, r.Computer, &from, cfg)
 	if err != nil {

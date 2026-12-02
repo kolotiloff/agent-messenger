@@ -143,6 +143,7 @@ async function assertOpening(loader) {
             return route.fulfill({json:{task:tasks.Frame[0],items:[]}});
           }
           const row = Object.values(tasks).flat().find(t => t.id === id);
+          if(!row)return route.fulfill({status:404,json:{error:'task not found'}});
           if(id==='archive-short'&&url.searchParams.has('history')){
             shortArchiveReads.push(url.searchParams.get('before'));
             if(url.searchParams.has('before')){
@@ -431,7 +432,7 @@ async function assertOpening(loader) {
       if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-stats-${scheme}.png`)});
       await page.mouse.move(1,1);
       const taskRow = page.locator('#machines .am-sidebar-task').filter({hasText:'Текущий чат'});
-      assert.equal(await taskRow.getAttribute('title'),'Текущий чат');
+      assert.equal(await taskRow.getAttribute('data-tooltip'),'Текущий чат');
       assert.equal(await taskRow.locator('[title]').count(),0);
       for(const line of ['.am-sidebar-task-title','.am-sidebar-task-meta']){
         await taskRow.locator(line).evaluate(node=>node.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true})));
@@ -440,12 +441,12 @@ async function assertOpening(loader) {
       }
       assert.deepEqual(await tooltipSurface(),statsTooltip);
       if (shots) await page.screenshot({path:path.join(shots,`chat-tooltip-task-${scheme}.png`)});
-      assert.equal(await taskRow.getAttribute('title'),'');
+      assert.equal(await taskRow.getAttribute('title'),null);
       await taskRow.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerout',{
         pointerType:'mouse',bubbles:true,relatedTarget:document.body,
       })));
       assert.equal(await tooltip.count(),0);
-      assert.equal(await taskRow.getAttribute('title'),'Текущий чат');
+      assert.equal(await taskRow.getAttribute('data-tooltip'),'Текущий чат');
       const idleWidths = await chatWidths();
       await current.hover();
       assert.equal(await opacity(outgoingActions), '1');
@@ -1029,9 +1030,20 @@ async function assertOpening(loader) {
       assert.equal(await notifications.locator('#notice-dismissal').inputValue(), 'automatic');
       assert.equal(await page.evaluate(() => localStorage.getItem('messenger-notice-dismissal')), 'automatic');
       const noticeValue = noticeDismissal.locator('.am-select-value');
+      assert.equal(await noticeValue.textContent(),'Автозакрытие');
       for (const width of [390, 1100]) {
         await page.setViewportSize({width, height: 700});
-        assert(await noticeValue.evaluate(node => node.scrollWidth <= node.clientWidth), 'the full popup mode must be readable');
+        // A wider system font must still show the whole mode on one line.
+        for(const spacing of ['', '1px']){
+          const geometry=await noticeValue.evaluate((node,spacing)=>{
+            node.style.letterSpacing=spacing;
+            const trigger=node.closest('button'),row=trigger.parentElement.getBoundingClientRect();
+            const box=trigger.getBoundingClientRect();
+            return {text:node.scrollWidth,available:node.clientWidth,fits:box.left>=row.left-1&&box.right<=row.right+1};
+          },spacing);
+          assert(geometry.text<=geometry.available&&geometry.fits,'popup mode at '+width+' px: '+JSON.stringify(geometry));
+        }
+        await noticeValue.evaluate(node=>node.style.removeProperty('letter-spacing'));
       }
       await noticeDismissal.click();
       await settings.getByRole('option', {name: 'Закрывать вручную', exact: true}).click();
@@ -1070,6 +1082,7 @@ async function assertOpening(loader) {
           assert.equal(widths.length,count);
           assert(widths.every(value=>value===224),`${tab} selectors share a 224px resting width at ${width}px`);
         }
+        assert.equal(await finishedSelector.locator('.am-select-value').textContent(),'От координаторов');
         assert(await finishedSelector.locator('.am-select-value').evaluate(node => node.scrollWidth <= node.clientWidth),
           'the coordinator option remains readable');
         if (shots) await notifications.screenshot({path: path.join(shots, `notifications-${scheme}-${width}.png`)});

@@ -140,7 +140,12 @@ func beginSplitLocalRun(ctx context.Context, computer *sql.DB, openProject func(
 	if err := project.QueryRowContext(ctx, "SELECT resource FROM tasks WHERE id=?", t.ID).Scan(&resource); err != nil {
 		return r, t, err
 	}
-	if resource != "" {
+	if t.FromNetwork {
+		if err := project.QueryRow("SELECT COALESCE(origin_broker,'') LIKE 'team:%' FROM tasks WHERE id=?", t.ID).Scan(&t.teamOrigin); err != nil {
+			return r, t, err
+		}
+	}
+	if resource != "" || t.Folder != "" {
 		if err := checkSplitTaskResource(ctx, common, project, file, openProject, t, resource, order); err != nil {
 			return r, t, err
 		}
@@ -220,6 +225,15 @@ func splitTaskResourceHolder(ctx context.Context, common interface {
 	projectFileQuerier
 	projectRouteQuerier
 }, project projectFileQuerier, currentFile string, openProject func(string) (*sql.DB, error), task Task, resource string, order int64) (Task, error) {
+	if resource == "" && !task.teamOrigin {
+		var relevant bool
+		if err := common.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM meta WHERE key=?)", "team_reserved_folder:"+task.Folder).Scan(&relevant); err != nil {
+			return Task{}, err
+		}
+		if !relevant {
+			return Task{}, nil
+		}
+	}
 	files, err := splitProjectFiles(ctx, common)
 	if err != nil {
 		return Task{}, err
@@ -269,7 +283,7 @@ func (s *Store) nextSplitRunIntents(limit int) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows, err := db.QueryContext(ctx, `SELECT r.id,r.created_at,t.id,t.project,t.created_at,t.resource
+		rows, err := db.QueryContext(ctx, `SELECT r.id,r.created_at,t.id,t.project,t.created_at,t.resource,t.folder,COALESCE(t.origin_broker,'') LIKE 'team:%'
  FROM task_runs r JOIN tasks t ON t.id=r.task_id WHERE r.state='intent' AND t.state='running' AND t.computer=?`, self)
 		if err != nil {
 			return nil, err
@@ -278,7 +292,7 @@ func (s *Store) nextSplitRunIntents(limit int) ([]string, error) {
 		for rows.Next() {
 			var c candidate
 			c.task.Computer = self
-			if err := rows.Scan(&c.run, &c.at, &c.task.ID, &c.task.Project, &c.task.CreatedAt, &c.resource); err != nil {
+			if err := rows.Scan(&c.run, &c.at, &c.task.ID, &c.task.Project, &c.task.CreatedAt, &c.resource, &c.task.Folder, &c.task.teamOrigin); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -296,7 +310,7 @@ func (s *Store) nextSplitRunIntents(limit int) ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if c.resource != "" {
+			if c.resource != "" || c.task.Folder != "" {
 				err := checkSplitTaskResource(ctx, common, db, file, s.split.open, c.task, c.resource, c.order)
 				if errors.Is(err, ErrRejected) {
 					continue
@@ -328,8 +342,8 @@ func resourceHolderInProject(ctx context.Context, common projectRouteQuerier, re
 	rows, err := read.QueryContext(ctx, `SELECT id,project,created_at,active FROM (
  SELECT t.id,t.project,t.created_at,t.state,EXISTS(SELECT 1 FROM task_runs r
  WHERE r.task_id=t.id AND r.state IN ('launching','running','blocked','interrupted')) AS active
- FROM tasks t WHERE t.computer=? AND t.resource=? AND t.id<>?)
- WHERE active OR state NOT IN ('done','failed','cancelled')`, task.Computer, resource, task.ID)
+ FROM tasks t WHERE t.computer=? AND ((?<>'' AND t.resource=?) OR (?<>'' AND t.folder=? AND (? OR t.origin_broker LIKE 'team:%'))) AND t.id<>?)
+ WHERE active OR state NOT IN ('done','failed','cancelled')`, task.Computer, resource, resource, task.Folder, task.Folder, task.teamOrigin, task.ID)
 	if err != nil {
 		return Task{}, err
 	}
