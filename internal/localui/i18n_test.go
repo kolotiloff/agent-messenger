@@ -27,9 +27,14 @@ func TestWindowTextsTranslated(t *testing.T) {
 	}
 	cyrillic := regexp.MustCompile(`[А-Яа-яЁё]`)
 	js := read("app.js")
-	for _, m := range regexp.MustCompile(`tr\('((?:[^'\\\n]|\\.)*)'\)`).FindAllStringSubmatch(js, -1) {
-		if !dict[m[1]] {
-			t.Errorf("app.js: no translation for %q", m[1])
+	translation := regexp.MustCompile(`tr\('((?:[^'\\\n]|\\.)*)'(?:,'([a-z]+)')?\)`)
+	for _, m := range translation.FindAllStringSubmatch(js, -1) {
+		key := m[1]
+		if m[2] != "" {
+			key = m[2] + "|" + key
+		}
+		if !dict[key] {
+			t.Errorf("app.js: no translation for %q", key)
 		}
 	}
 	// Russian outside tr() and comments: only the plural helpers and the
@@ -39,7 +44,7 @@ func TestWindowTextsTranslated(t *testing.T) {
 		if strings.HasPrefix(strings.TrimSpace(line), "//") || strings.Contains(line, "function tasksWord") || strings.Contains(line, "function tokensWord") {
 			continue
 		}
-		bare := regexp.MustCompile(`tr\('(?:[^'\\\n]|\\.)*'\)`).ReplaceAllString(line, "")
+		bare := translation.ReplaceAllString(line, "")
 		for _, m := range literal.FindAllStringSubmatch(bare, -1) {
 			if cyrillic.MatchString(m[1]) && m[1] != "Н" {
 				t.Errorf("app.js line %d: %q without tr()", i+1, m[1])
@@ -47,6 +52,11 @@ func TestWindowTextsTranslated(t *testing.T) {
 		}
 	}
 	html := read("index.html")
+	for _, m := range regexp.MustCompile(`data-i18n-context="([a-z]+)"[^>]*>([^<>]+)<`).FindAllStringSubmatch(html, -1) {
+		if !dict[m[1]+"|"+strings.TrimSpace(m[2])] {
+			t.Errorf("index.html: no %s translation for %q", m[1], m[2])
+		}
+	}
 	var texts []string
 	for _, m := range regexp.MustCompile(`>([^<>]+)<`).FindAllStringSubmatch(html, -1) {
 		texts = append(texts, strings.TrimSpace(m[1]))
