@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — Issue #323 — Preserve executor network labels in project grouping
+
+Codex removed the extra computer roster from project-first grouping after the owner reviewed the local build. Team task rows or computer subgroups identify the network and executor inside the project folder. The test uses different network and computer names and compares the same local and team task IDs across all four modes.
+
 ## 2026-12-02 — Issue #323 — Keep the computer roster visible in project grouping
 
 Codex restored the local and team computer roster below the project folders in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Project filters still control the folders and their tasks. The window fixture now has two source projects so the all-projects and filtered views can be exercised together.

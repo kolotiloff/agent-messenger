@@ -231,7 +231,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 ## Next
 
-Issue #323 — First two-network assignment implemented in [draft PR #330](https://github.com/kolotiloff/kotel/pull/330). Settings, team enrollment, scoped admission, checkout reservation and report recovery are connected. Three loopback networks verified planned gateway transfer, a pending delivery and bidirectional work after the creator left. The embedded window follows all four sidebar groupings, keeps its computer roster visible with project-first grouping, and distinguishes leaving from disbanding. Physical-network and real-provider acceptance, additional executors and multiple grants remain open. [Verification](reports/2026-12-02-team-networks.md).
+Issue #323 — First two-network assignment implemented in [draft PR #330](https://github.com/kolotiloff/kotel/pull/330). Settings, team enrollment, scoped admission, checkout reservation and report recovery are connected. Three loopback networks verified planned gateway transfer, a pending delivery and bidirectional work after the creator left. The embedded window follows all four sidebar groupings, keeps remote network and computer labels with project-first grouping, and distinguishes leaving from disbanding. Physical-network and real-provider acceptance, additional executors and multiple grants remain open. [Verification](reports/2026-12-02-team-networks.md).
 
 - Settings follow-up in PR 316 (T-412). The notification check has a row label and a Run action. The network update list draws dividers between entries only. General keeps the version and network update rows grouped without a visible Update heading.
 

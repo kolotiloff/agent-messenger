@@ -1832,10 +1832,10 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   font:inherit;
 }
 
-#am-concept :is(.am-team-menu-title,.am-team-menu-network,.am-team-sidebar-label,.am-computer-sidebar-title) {
+#am-concept :is(.am-team-menu-title,.am-team-menu-network,.am-team-sidebar-label) {
   padding:var(--am-row-pad-block) var(--am-space-3);
 }
-#am-concept :is(.am-team-menu-title,.am-team-sidebar-title,.am-computer-sidebar-title) {
+#am-concept :is(.am-team-menu-title,.am-team-sidebar-title) {
   margin-top:var(--am-gap-control);
   padding-top:var(--am-gap-content);
   border-top:1px solid var(--am-line);

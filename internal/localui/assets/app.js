@@ -2510,7 +2510,9 @@
       row.setAttribute('aria-pressed',String(!draftOpen&&selected));
       const title=el('span',undefined,'am-sidebar-task-title');
       if(groupSelect.value==='project'){
-        const machine=peer?sharedComputer(t,peer):computerName(taskComputer(t))||t.remote?.name||taskComputer(t);
+        const computer=taskComputer(t);
+        const member=server?.team?.peers?.find(p=>p.id===computer);
+        const machine=member?teamComputerLabel(member):peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name||computer;
         title.append(el('span',machine+', ','am-muted'));
       }else if(groupSelect.value==='computer'&&!sidebarProject)title.append(el('span',projectTitle(name)+', ','am-muted'));
       title.append(t.title);
@@ -2751,7 +2753,7 @@
           if(!original){
             const {t,peer}=items[0];
             const member=teamPeers().find(p=>p.id===computer);
-            const label=member?member.network+' / '+member.name:(peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name)||computer;
+            const label=member?teamComputerLabel(member):(peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name)||computer;
             heading.append(machinePresence(member&&teamOnline(member),false,member?.seen?member.seen*1000:t.remote?.last_seen),el('span',label,'am-machine-label'));
           }
           const body=el('div',undefined,'am-sidebar-tasks');
@@ -2777,8 +2779,6 @@
       }:appendSidebarRows;
       appendProjectFolders(box,[...sidebarTasks.values()].flat(),'',appendRows,sidebarProjects());
       if(!box.childElementCount)box.append(el('p',tr('Нет текущих задач'),'am-small am-muted'));
-      // Keep the computer roster visible while the project folders own the task rows.
-      box.append(el('div',tr('Компьютеры'),'am-computer-sidebar-title am-muted'),...cards);
     }else if(taskSidebarPreview){
       for(const card of box.children){
         const head=card.querySelector('.am-machine-name');
@@ -2791,14 +2791,14 @@
       }
     }
     const members=teamPeers();
-    if(members.length){
+    if(members.length&&!(taskSidebarPreview&&projectFirst)){
       box.append(el('div',tr('Команда'),'am-team-sidebar-label am-team-sidebar-title'));
       for(const peer of members){
         box.append(el('div',peer.network,'am-team-sidebar-label am-muted'));
         const card=el('div',undefined,'am-machine-card'),head=el('div',undefined,'am-machine-name');
         head.append(machinePresence(teamOnline(peer)),el('span',peer.name,'am-machine-label'));
         const body=el('div',undefined,'am-sidebar-tasks');
-        if(sidebarTasks&&!projectFirst)sidebarTaskRows(body,head,card,peer.id,sidebarTasks.get(peer.id));
+        if(sidebarTasks)sidebarTaskRows(body,head,card,peer.id,sidebarTasks.get(peer.id));
         card.append(head,body);box.append(card);
       }
     }
@@ -8007,6 +8007,7 @@
   function teamPeers(){
     return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
   }
+  function teamComputerLabel(p){return p.network===p.name?p.name:p.network+' / '+p.name;}
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
   let editingGrant=false,requestedTeamTask=null;
   function teamRow(name,available){
