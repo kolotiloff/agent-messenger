@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-02 — T-421 — Integrate team networks and archive paging for 1.0.22
 
-Combined the three reviewed PR heads and kept their decision records, assigning D-351 to archive list paging. Both archive fixtures and the three-network team fixture passed on Chromium and WebKit. The shared-chat language check opens a fresh window so WebKit can finish outstanding requests in the original one.
+Combined the three reviewed PR heads and kept their decision records, assigning D-351 to archive list paging. Both archive fixtures and the three-network team fixture passed on Chromium and WebKit. The shared-chat language check opens a fresh window so WebKit can finish outstanding requests in the original one. The split-pane fixture reads the sent tile dimensions and object-fit from the same mounted image across background refreshes. Both fixtures passed in both engines.
 
 ## 2026-12-02 — T-395 — Keep archive task rows mounted during paging
 

@@ -614,9 +614,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const sentImage=sentTile.locator('img');
     await sentImage.waitFor();
     await sentImage.scrollIntoViewIfNeeded();
-    const sentTileBox=await sentImage.boundingBox();
-    assert.deepEqual([sentTileBox.width,sentTileBox.height],[draftTile.width,draftTile.height]);
-    assert.equal(await sentTile.evaluate(node=>getComputedStyle(node.querySelector('img')).objectFit),'cover');
+    // The transcript may replace the sent tile during a background refresh.
+    // Read both dimensions and the style from the same mounted image.
+    let sentLayout;
+    const layoutDeadline=Date.now()+5000;
+    while(!sentLayout&&Date.now()<layoutDeadline){
+      await sentImage.waitFor();
+      sentLayout=await sentImage.evaluateAll(([image])=>{
+        if(!image?.isConnected)return null;
+        const {width,height}=image.getBoundingClientRect();
+        return width&&height ? {width,height,fit:getComputedStyle(image).objectFit} : null;
+      });
+    }
+    assert(sentLayout,'sent photo must have a visible layout');
+    assert.deepEqual([sentLayout.width,sentLayout.height],[draftTile.width,draftTile.height]);
+    assert.equal(sentLayout.fit,'cover');
     assert.equal(await messageWithPhoto.locator('.am-message-content').textContent(),'Отдельный черновик');
     assert.equal(await messageWithPhoto.locator('.am-attachment-with-text pre').textContent(),sourceText);
     assert.equal(await sentTile.locator('.am-attachment-remove').count(),0);
