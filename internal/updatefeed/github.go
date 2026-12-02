@@ -381,15 +381,10 @@ func (c Channel) publishDownloaded(m Manifest, manifest, signature, archive []by
 	if err = writeSynced(metadata, envelope); err != nil {
 		return err
 	}
-	if err = os.Rename(metadata, filepath.Join(c.Directory, "current.json")); err != nil {
+	if err = platform.ReplaceFile(metadata, filepath.Join(c.Directory, "current.json")); err != nil {
 		return err
 	}
-	dir, err := os.Open(c.Directory)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return platform.SyncDir(c.Directory)
 }
 func writeSynced(name string, data []byte) error {
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
