@@ -994,6 +994,7 @@ if (require.main === module) (async()=>{
     }finally{sameFeed.release();otherWindow.release();otherFeed.release();await preview.close();}
 
     const directTask=makeTask('owner-task','tools','codex','Новая задача в окне',0,{remote:pc1});
+    const directReplyAt=iso(24*60+5);
     const directReply='Настройки сохранены\n\nПроверен **размер окна**.';
     const verticalCenter=locator=>locator.evaluate(node=>{
       const {top,height}=node.getBoundingClientRect();
@@ -1082,7 +1083,7 @@ if (require.main === module) (async()=>{
       }
       if(url.pathname==='/api/task'&&url.searchParams.get('id')===directTask.id){
         await pendingFirstFeed;
-        const at=iso(24*60+5);
+        const at=directReplyAt;
         return {json:{task:directTask,items:[{kind:'task',author:'owner',text:directTask.title,at},
           {kind:'text',run:1,text:'Проверяю настройки',at},{kind:'text',run:1,text:directReply,at},
           ...['a.md','b.md','c.md','d.md'].map(text=>({kind:'tool',run:1,title:'applied_file_change',text,description:'+2 −1',at})),
