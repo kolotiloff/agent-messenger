@@ -8,6 +8,7 @@
   try{if(localStorage.getItem('messenger-lang')==='en')lang='en';}catch(_){}
   const EN={
   'В сети':'Online',
+  'Сеть недоступна':'Network unavailable',
   'Распустить команду':'Disband team',
   'Выйти из команды':'Leave team',
   'Выйти из команды?':'Leave this team?',

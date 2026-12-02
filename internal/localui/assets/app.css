@@ -1840,6 +1840,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   padding-top:var(--am-gap-content);
   border-top:1px solid var(--am-line);
 }
+#am-concept .am-team-sidebar-projects { display:grid; flex:none; gap:var(--am-space-1); min-width:0; }
 #am-concept .am-select-option.am-team-target {
   padding-inline-start:calc(var(--am-space-3) + var(--am-space-6));
 }

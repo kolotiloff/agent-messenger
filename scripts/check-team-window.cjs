@@ -95,6 +95,13 @@ async function freePort() {
     await b.page.locator('#team-local-name').fill('Art');
     await b.page.locator('#team-project').selectOption('Game');
     await Promise.all([b.page.waitForResponse(r=>r.url().endsWith('/api/server-action') && r.request().method()==='POST'),b.page.locator('#team-grant-save').click()]);
+    const c=await network('Third','Build PC');
+    await c.page.locator('[name=invitation]').fill(invitation);
+    await c.page.locator('#team-join-form button').click();
+    await c.page.locator('#team-joined').waitFor();
+    await nameNetwork(c.page,'Build');
+    await a.page.locator('#team-roster').getByText('Build',{exact:true}).first().waitFor();
+    await c.page.locator('#settings-close').click();
     await b.page.locator('#settings-close').click();
     await a.page.locator('#settings-close').click();
     const heading=a.page.locator('#machines .am-team-sidebar-label').filter({hasText:/^Art$/});
@@ -147,26 +154,32 @@ async function freePort() {
         const tree=await task.evaluate(el=>({
           folder:el.closest('.am-sidebar-folder')?.querySelector('.am-folder-heading > span')?.textContent,
           machine:el.closest('.am-machine-card')?.querySelector('.am-machine-label')?.textContent,
-          top:!!el.closest('#machines > .am-sidebar-folder'),
+          localFolder:!!el.closest('#machines > .am-sidebar-folder'),
+          networkFolder:el.closest('.am-team-sidebar-projects')?.firstElementChild.textContent,
+          computerNetwork:el.closest('.am-machine-card')?.previousElementSibling?.textContent,
           team:document.querySelector('#machines .am-team-sidebar-title')?.textContent,
+          networks:[...document.querySelectorAll('#machines .am-team-sidebar-label:not(.am-team-sidebar-title)')].map(label=>label.textContent),
           label:el.querySelector('.am-sidebar-task-title').textContent,
           local:document.querySelector('#machines > [aria-current=true] .am-machine-label')?.textContent,
           linked:[...document.querySelectorAll('#machines > .am-team-sidebar-label + .am-machine-card .am-machine-label')].map(label=>label.textContent),
           projects:[...document.querySelectorAll('#machines > .am-sidebar-folder .am-folder-heading > span:first-of-type')].map(label=>label.textContent)
         }));
         assert.equal(tree.folder,mode==='computer'?undefined:'Game',mode);
-        assert.equal(tree.top,mode.startsWith('project'),mode);
-        assert.equal(tree.team,tree.top?undefined:'Команда',mode);
-        assert.equal(tree.local,tree.top?undefined:'Workstation',mode);
-        assert.deepEqual(tree.linked,tree.top?[]:['Render Mac'],mode);
-        if(mode==='project')assert(tree.label.startsWith('Art / Render Mac, '),mode);
+        const projectFirst=mode.startsWith('project');
+        assert.equal(tree.localFolder,false,mode);
+        assert.equal(tree.team,'Команда',mode);
+        assert.deepEqual(tree.networks,['Art','Build'],mode);
+        assert.equal(tree.local,projectFirst?undefined:'Workstation',mode);
+        assert.deepEqual(tree.linked,projectFirst?[]:['Render Mac','Build PC'],mode);
+        assert.equal(projectFirst?tree.networkFolder:tree.computerNetwork,'Art',mode);
+        if(mode==='project')assert(tree.label.startsWith('Render Mac, '),mode);
         const localParent=await localTask.evaluate(el=>({
           folder:el.closest('.am-sidebar-folder')?.querySelector('.am-folder-heading > span')?.textContent,
           computer:el.closest('.am-machine-card')?.querySelector('.am-machine-label')?.textContent
         }));
         assert.equal(localParent.folder,mode==='computer'?undefined:'Studio',mode);
         assert.equal(localParent.computer,mode==='project'?undefined:'Workstation',mode);
-        assert.deepEqual(tree.projects.sort(),tree.top?['Game','Studio']:[],mode);
+        assert.deepEqual(tree.projects.sort(),projectFirst?['Game','Studio']:[],mode);
         const positions=await task.evaluate(el=>{
           const list=document.querySelector('#machines');
           const rect=node=>node.getBoundingClientRect();
@@ -179,7 +192,7 @@ async function freePort() {
         assert.equal(positions.task,positions.title,mode+' task and parent label must align');
         if(geometry.has(mode))assert.deepEqual(positions,geometry.get(mode),mode+' moved on returning');
         geometry.set(mode,positions);
-        assert.equal(tree.machine,mode==='project'?undefined:mode==='project-computer'?'Art / Render Mac':'Render Mac',mode);
+        assert.equal(tree.machine,mode==='project'?undefined:'Render Mac',mode);
       }
       for(const axes of geometry.values()){
         assert.equal(axes.firstIcon,geometry.get('computer').firstIcon,'first icon column');
@@ -206,7 +219,8 @@ async function freePort() {
     await filter('Studio');
     assert.deepEqual(await folders.allTextContents(),['Studio']);
     assert.equal(await task.count(),0);
-    assert.equal(await a.page.locator('#machines .am-team-sidebar-title').count(),0);
+    await a.page.locator('#machines .am-team-sidebar-title').waitFor();
+    assert.deepEqual(await a.page.locator('.am-team-sidebar-projects > .am-team-sidebar-label').allTextContents(),['Art','Build']);
     assert.equal(await localTask.count(),1);
     await filter('Все проекты');
     await task.first().waitFor();
@@ -223,12 +237,7 @@ async function freePort() {
       await page.locator('#team-tab-join').click();
     }
     await openTeam(a.page);await openTeam(b.page);
-    const c=await network('Third','Build PC');
-    await c.page.locator('[name=invitation]').fill(invitation);
-    await c.page.locator('#team-join-form button').click();
-    await c.page.locator('#team-joined').waitFor();
-    await nameNetwork(c.page,'Build');
-    await a.page.locator('#team-roster').getByText('Build',{exact:true}).first().waitFor();
+    await openTeam(c.page);
     assert.equal(await b.page.locator('[data-team-open=dissolve]').isVisible(),false);
     await a.page.locator('[data-team-open=dissolve]').click();
     await a.page.locator('[data-team-view=leave] [data-team-open=setup]').click();

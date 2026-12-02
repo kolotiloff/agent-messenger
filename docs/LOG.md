@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — Issue #323 — Group projects inside each team network
+
+Codex kept the Team and network headings in every sidebar grouping in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Project-first modes put team folders below their network heading, and local folders remain separate. A tracked team assignment keeps its network section even if its executor is missing from the current roster.
+
 ## 2026-12-02 — Issue #323 — Preserve executor network labels in project grouping
 
 Codex removed the extra computer roster from project-first grouping after the owner reviewed the local build. Team task rows or computer subgroups identify the network and executor inside the project folder. The test uses different network and computer names and compares the same local and team task IDs across all four modes.

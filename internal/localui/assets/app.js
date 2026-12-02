@@ -2511,8 +2511,7 @@
       const title=el('span',undefined,'am-sidebar-task-title');
       if(groupSelect.value==='project'){
         const computer=taskComputer(t);
-        const member=server?.team?.peers?.find(p=>p.id===computer);
-        const machine=member?teamComputerLabel(member):peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name||computer;
+        const machine=peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name||computer;
         title.append(el('span',machine+', ','am-muted'));
       }else if(groupSelect.value==='computer'&&!sidebarProject)title.append(el('span',projectTitle(name)+', ','am-muted'));
       title.append(t.title);
@@ -2729,6 +2728,16 @@
     const rank=new Map(machineOrder.map((key,index)=>[key,index]));
     const ranks=card=>rank.get(card.dataset.machineOrder)??machineOrder.length;
     box.append(...[...box.children].sort((a,b)=>ranks(a)-ranks(b)));
+    const members=teamPeers();
+    // Keep a previously assigned task under Team when its executor leaves the roster.
+    const teamIDs=new Set(members.map(member=>member.id));
+    for(const [id,items] of sidebarTasks||[]){
+      if(teamIDs.has(id)||!/^team-[0-9a-f]{32}$/.test(id))continue;
+      const saved=items[0]?.t.remote?.name||'';
+      const [network,name]=saved.split(' / ',2);
+      members.push({id,network:name?network:tr('Сеть недоступна'),name:name||saved||id});
+      teamIDs.add(id);
+    }
     if(taskSidebarPreview&&projectFirst){
       const cards=[...box.children];
       box.replaceChildren();
@@ -2752,8 +2761,8 @@
           heading.removeAttribute('tabindex');
           if(!original){
             const {t,peer}=items[0];
-            const member=teamPeers().find(p=>p.id===computer);
-            const label=member?teamComputerLabel(member):(peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name)||computer;
+            const member=members.find(p=>p.id===computer);
+            const label=member?member.name:(peer?sharedComputer(t,peer):computerName(computer)||t.remote?.name)||computer;
             heading.append(machinePresence(member&&teamOnline(member),false,member?.seen?member.seen*1000:t.remote?.last_seen),el('span',label,'am-machine-label'));
           }
           const body=el('div',undefined,'am-sidebar-tasks');
@@ -2777,7 +2786,17 @@
           rows.append(card);
         }
       }:appendSidebarRows;
-      appendProjectFolders(box,[...sidebarTasks.values()].flat(),'',appendRows,sidebarProjects());
+      const localTasks=[...sidebarTasks].filter(([id])=>!teamIDs.has(id)).flatMap(([,tasks])=>tasks);
+      appendProjectFolders(box,localTasks,'',appendRows,sidebarProjects());
+      if(members.length){
+        box.append(el('div',tr('Команда'),'am-team-sidebar-label am-team-sidebar-title'));
+        for(const member of members){
+          const network=el('section',undefined,'am-team-sidebar-projects');
+          network.append(el('div',member.network,'am-team-sidebar-label am-muted'));
+          appendProjectFolders(network,sidebarTasks.get(member.id)||[],member.id,appendRows);
+          box.append(network);
+        }
+      }
       if(!box.childElementCount)box.append(el('p',tr('Нет текущих задач'),'am-small am-muted'));
     }else if(taskSidebarPreview){
       for(const card of box.children){
@@ -2790,7 +2809,6 @@
         enableMachineOrder(card,handle);
       }
     }
-    const members=teamPeers();
     if(members.length&&!(taskSidebarPreview&&projectFirst)){
       box.append(el('div',tr('Команда'),'am-team-sidebar-label am-team-sidebar-title'));
       for(const peer of members){
@@ -8007,7 +8025,6 @@
   function teamPeers(){
     return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
   }
-  function teamComputerLabel(p){return p.network===p.name?p.name:p.network+' / '+p.name;}
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
   let editingGrant=false,requestedTeamTask=null;
   function teamRow(name,available){
