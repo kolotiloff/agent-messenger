@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — T-358 / T-421 — Publish Kotel 1.0.22 and refresh the GitHub overview
+
+Codex merged the three PRs through [#333](https://github.com/kolotiloff/kotel/pull/333). The [release run](https://github.com/kolotiloff/kotel/actions/runs/46978270331) verified signed upgrades from 1.0.21 on five native targets and published build 251. Independent downloads verified all five installer checksums. The previous Mac updater found and fetched the release, and its Sparkle appcast served the expected signed archive. The README and first steps now show the current window, archive, team permissions, statistics and setup with fictional data. Cross-network and real-provider acceptance of the team pilot remains open.
+
 ## 2026-12-02 — T-421 — Integrate team networks and archive paging for 1.0.22
 
 Combined the three reviewed PR heads and kept their decision records, assigning D-351 to archive list paging. Both archive fixtures and the three-network team fixture passed on Chromium and WebKit. The shared-chat language check opens a fresh window so WebKit can finish outstanding requests in the original one. The split-pane fixture reads the sent tile dimensions and object-fit from the same mounted image across background refreshes. Both fixtures passed in both engines.

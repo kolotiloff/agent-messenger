@@ -1,6 +1,6 @@
 # Download and start
 
-Download Kotel from [GitHub Releases](https://github.com/kolotiloff/kotel/releases/latest). The buttons in the [README](../README.md) always point to the current packages. A GitHub account is not required. Existing users can update from the version arrow on their computer. The Kotel bridge opens the same projects, settings and history. Choose the file for your operating system and processor for a fresh installation.
+Download Kotel from [GitHub Releases](https://github.com/kolotiloff/kotel/releases/latest). The buttons in the [README](../README.md) always point to the current packages. A GitHub account is not required. Existing users can choose **Check for updates** from the settings menu. Updating in place keeps your existing projects, settings and history. Choose the file for your operating system and processor for a fresh installation.
 
 | File | For |
 |---|---|
@@ -21,7 +21,7 @@ On Mac, check **About This Mac** for an Apple chip. Intel Macs do not have a bui
 2. Move the app to your Applications folder, for example `~/Applications`, and open it from there.
 3. If macOS says it cannot verify the developer or check the app for malicious software, dismiss the message. Open **System Settings → Privacy & Security**, scroll down to **Security**, and look for the message about Kotel and **Open Anyway** («Открыть всё равно»). It appears after you have tried opening the app. Click it for the official download and confirm in the next dialog. If it is absent, try opening the app once from its final location and return to that panel. [Apple's first-open instructions](https://support.apple.com/en-us/102445)
 
-The technical preview is ad-hoc signed and is not notarized by Apple. Data lives in `~/Library/Application Support/AgentMessenger`. Use the update arrow next to this computer's version at the bottom left, or choose **Kotel → Проверить обновления…** (Check for updates) in the Mac menu. [Mac app](MAC_APP.md)
+The technical preview is ad-hoc signed and is not notarized by Apple. Data lives in `~/Library/Application Support/AgentMessenger`. Choose **Check for updates** from General settings, or choose **Kotel → Проверить обновления…** (Check for updates) in the Mac menu. [Mac app](MAC_APP.md)
 
 ## Windows
 
@@ -31,7 +31,7 @@ The technical preview is ad-hoc signed and is not notarized by Apple. Data lives
 4. Kotel uses WebView2 for its window and opens in the browser if WebView2 is unavailable. Closing the desktop window hides it in the notification area while the background client and its tasks keep running. Reopen it from the notification area or Start menu.
 5. To remove it: Settings → «Приложения» → Kotel → «Удалить». Removal is refused while tasks run. It stops the background client and removes the program, the shortcut and the entry. The data stays.
 
-Data lives in `%LOCALAPPDATA%\AgentMessenger` and stays when you uninstall the app. Use the arrow next to this computer's version to update. [Updates](UPDATES.md#windows-and-linux)
+Data lives in `%LOCALAPPDATA%\AgentMessenger` and stays when you uninstall the app. Choose **Check for updates** in the settings menu. [Updates](UPDATES.md#windows-and-linux)
 
 ## Linux
 
@@ -44,7 +44,7 @@ chmod +x Kotel-Linux-x64
 
 For ARM use `Kotel-Linux-ARM64` in both commands. The optional `./Kotel-Linux-x64 install` command installs `messenger` and the `kotel` alias in `~/.local/bin`. The app opens a desktop window with WebKitGTK 4.1 or 4.0. Without it, Kotel tries a browser window.
 
-Data lives in `$XDG_DATA_HOME/agent-messenger` or `~/.local/share/agent-messenger`. Use the arrow next to this computer's version for updates. When running the downloaded file directly, keep it in a directory you can write to. To stop the background client, run the same binary with `shutdown` in place of `open`. [Linux details](WINDOWS_LINUX.md)
+Data lives in `$XDG_DATA_HOME/agent-messenger` or `~/.local/share/agent-messenger`. Use **Check for updates** in the settings menu. When running the downloaded file directly, keep it in a directory you can write to. To stop the background client, run the same binary with `shutdown` in place of `open`. [Linux details](WINDOWS_LINUX.md)
 
 ## Server on a Linux VPS
 
@@ -60,12 +60,12 @@ curl -fsSL https://github.com/kolotiloff/kotel/releases/latest/download/install-
 
 ![Kotel's welcome screen with steps for creating a project, configuring agents and connecting computers](assets/first-launch.png)
 
-1. On the welcome screen, choose **New project**, enter a name and select its folder. On other computers use exactly the same project name and select the local folder there.
+1. On the welcome screen, choose **Create project**, enter a name and select its folder. On other computers use exactly the same project name and select the local folder there.
 2. Under **Agents**, choose **Install** to launch the provider's installer, or **Find** if the CLI is already installed. Wait for the terminal to finish. If it was closed and Kotel could not confirm installation, use **Find** to check for the CLI. Workers use the CLI and can run without the agent's graphical app.
 3. Use **Sign in** on the agent card and complete the provider's sign-in. If Codex asks to trust the project folder, choose **Trust folder** on its card and confirm the exact folder in the terminal.
-4. Under **Project → MCP plugin**, check the connection for Claude Code, Codex or Cursor. Use **Connect** if needed. Open a **new local chat** in that folder, ask it to run `list_agents`, and approve Kotel's tools when prompted.
+4. Under **Settings → Projects → MCP plugins**, select the project and install the connection for Claude Code, Codex, Grok Build or Google Antigravity. Open a **new local chat** in that folder, ask it to run `list_agents`, and approve Kotel's tools when prompted.
 
-For Cursor, enable the project's `kotel` connection in its MCP settings if the new chat cannot see the tools. Keep any existing legacy entries while using chats with saved permissions. If the tools are missing, reopen the project chat after enabling the source. The coordinator needs access to local project tools. Claude Code can use background notifications while waiting. Codex and Cursor receive updates by keeping a turn active and calling `wait`.
+Keep existing coordinator entries while using chats with saved permissions. If the tools are missing, reopen the project chat after enabling the source. The coordinator needs access to local project tools. Claude Code can use background notifications while waiting. Other coordinators receive updates by calling `wait` during an active turn.
 
 ## Connect more computers
 
@@ -77,6 +77,15 @@ For Cursor, enable the project's `kotel` connection in its MCP settings if the n
 The sidebar shows each computer’s status. Right-click its name to see its installed version and request an available Windows or Linux update.
 
 For computers in different networks, use a reachable address in **Интернет** (Internet) mode and the long invitation, or a shared VPN. A home router or a VPS firewall may need an inbound TCP rule for the server port. [Network and invitation details](BROKER.md#computers-in-different-places)
+
+## Connect department networks
+
+1. Start a Kotel server in each department. In **Settings → Network → Team**, the first department creates the team with a gateway address the other server can reach.
+2. Give the team invitation to the other department. Its server joins from the same Team tab.
+3. On the receiving host, choose the source network and a local project. Select **Ask every time** for individual approval or **Always allow** for a standing grant, then save the permission.
+4. Choose the offered host under its network in the task composer. The receiving host runs the restricted Claude task profile. The report returns to the conversation that assigned the work.
+
+The pilot supports one host and one source/project grant per department. Three local servers and a fake worker exercised this flow. Physical cross-network and real-provider acceptance are pending. [Team pilot verification](reports/2026-12-02-team-networks.md)
 
 ## Check a download (optional)
 
