@@ -11,6 +11,8 @@ function mountTeamPreview(html) {
 
 const tabs = `
 <style>
+#am-concept :is(#team-local,#team-shared) { gap:var(--am-gap-section); }
+#am-concept .team-demo-card-title { margin:0; font-size:var(--am-text-m); }
 #am-concept .team-demo-list { list-style:none; margin:0; padding:0; }
 #am-concept .team-demo-computer {
   display:grid;
@@ -19,7 +21,7 @@ const tabs = `
   gap:var(--am-gap-control);
   padding-block:var(--am-row-pad-block);
 }
-#am-concept #team-shared .am-inline-setting > :last-child { width:min(13rem,58%); }
+#am-concept #team-shared .am-inline-setting > :last-child { width:min(15rem,58%); }
 #am-concept #team-policy {
   min-height:var(--am-control-compact);
   padding-inline:var(--am-space-3);
@@ -51,7 +53,8 @@ function computerRow(name, online) {
 }
 
 const panel = String.raw`
-  <section class="am-card" aria-label="Компьютеры моей сети">
+  <section class="am-card" aria-labelledby="team-local-roster-title">
+    <h3 id="team-local-roster-title" class="am-access-title team-demo-card-title">Компьютеры в сети</h3>
     <ul class="team-demo-list">
       ${computerRow('Мак', true)}
       ${computerRow('Windows · Студия', true)}
@@ -77,39 +80,41 @@ const panel = String.raw`
   <section class="am-card" id="team-demo" aria-label="Подключение команды">
     <div class="am-sub" data-team-view="setup">
       <div class="am-network-mode">
-        <strong id="team-mode-label">Режим подключения</strong>
+        <span id="team-mode-label" class="am-access-title">Режим подключения</span>
         <div class="am-segmented-tabs" role="tablist" aria-labelledby="team-mode-label" data-team-tabs="setup" data-animated>
           <button id="team-tab-join" type="button" role="tab" aria-controls="team-join" aria-selected="true">Подключение</button>
-          <button id="team-tab-create" type="button" role="tab" aria-controls="team-create" aria-selected="false" tabindex="-1">Создать команду</button>
+          <button id="team-tab-create" type="button" role="tab" aria-controls="team-create" aria-selected="false" tabindex="-1">Шлюз</button>
         </div>
       </div>
-      <div id="team-join" role="tabpanel" aria-labelledby="team-tab-join">
-        <form class="am-sub">
-          <label class="am-field">Приглашение в команду
-            <textarea name="invitation" rows="2" required autocomplete="off" spellcheck="false" placeholder="https://team.example.com/…"></textarea>
+      <div id="team-join" class="am-sub" role="tabpanel" aria-labelledby="team-tab-join" tabindex="-1">
+        <form id="team-join-form" class="am-sub">
+          <label class="am-field">Код приглашения
+            <textarea name="invitation" rows="3" required autocomplete="off" spellcheck="false" placeholder="https://team.example.com/…"></textarea>
           </label>
-          <p class="am-small am-muted">Сервер вашей сети подключится по адресу из приглашения.</p>
           <p class="am-small am-bad-text" role="alert" hidden></p>
-          <div class="am-actions"><button class="am-primary" type="submit">Подключить сеть</button></div>
+          <div class="am-actions"><button class="am-primary" type="submit">Подключить</button></div>
         </form>
+        <div id="team-joined" class="am-member-joined" hidden>
+          <dl class="am-check-result">
+            <dt>Шлюз</dt><dd data-team-gateway></dd>
+            <dt class="am-network-status am-good">Подключено</dt><dd><time data-team-since></time></dd>
+          </dl>
+          <button type="button" data-team-open="leave">Отключить</button>
+        </div>
       </div>
-      <div id="team-create" role="tabpanel" aria-labelledby="team-tab-create" hidden>
-        <form class="am-sub">
-          <label class="am-field">Название команды<input name="team" required maxlength="80" placeholder="Kolotilov Games"></label>
-          <label class="am-field">Адрес шлюза<input name="gateway" type="url" required placeholder="https://team.example.com"></label>
+      <div id="team-create" class="am-sub" role="tabpanel" aria-labelledby="team-tab-create" tabindex="-1" hidden>
+        <form id="team-create-form" class="am-sub">
+          <label class="am-field am-inline-setting">Название команды<input name="team" required maxlength="80" placeholder="Kolotilov Games"></label>
+          <label class="am-field am-inline-setting">Адрес шлюза<input name="gateway" type="url" required placeholder="https://team.example.com"></label>
           <p class="am-small am-muted">Укажите адрес уже запущенного шлюза команды.</p>
-          <div class="am-actions"><button class="am-primary" type="submit">Создать</button></div>
+          <div class="am-actions"><button class="am-primary" type="submit">Создать команду</button></div>
         </form>
-      </div>
-    </div>
-    <div class="am-sub" data-team-view="connected" hidden>
-      <div class="am-network-mode"><strong data-team-name></strong><span class="am-network-status am-good">Подключено</span></div>
-      <dl class="am-check-result">
-        <dt>Шлюз команды</dt><dd data-team-gateway></dd>
-      </dl>
-      <div class="am-actions">
-        <button class="am-primary" type="button" data-team-open="invite">Пригласить сеть</button>
-        <button type="button" data-team-open="leave">Отключиться от команды</button>
+        <div id="team-gateway-ready" class="am-sub" hidden>
+          <div class="am-network-mode">
+            <span data-team-name></span>
+            <button type="button" data-team-open="invite">Пригласить сеть</button>
+          </div>
+        </div>
       </div>
     </div>
     <div class="am-sub" data-team-view="invite" hidden>
@@ -118,7 +123,7 @@ const panel = String.raw`
       <label class="am-field">Приглашение<input name="share" readonly></label>
       <div class="am-actions">
         <button class="am-primary" type="button" data-team-copy>Скопировать ссылку</button>
-        <button type="button" data-team-open="connected">Готово</button>
+        <button type="button" data-team-open="setup">Готово</button>
       </div>
       <p class="am-small am-muted" role="status" data-team-copy-status></p>
     </div>
@@ -127,14 +132,14 @@ const panel = String.raw`
       <p class="am-small am-muted">Компьютеры останутся в вашей сети.</p>
       <div class="am-actions">
         <button class="am-danger" type="button" data-team-disconnect>Отключить</button>
-        <button type="button" data-team-open="connected">Отмена</button>
+        <button type="button" data-team-open="setup">Отмена</button>
       </div>
     </div>
   </section>
 
   <div id="team-connected-settings" class="am-sub" hidden>
     <section class="am-card" aria-labelledby="team-roster-title">
-      <h3 class="am-label" id="team-roster-title">Компьютеры команды</h3>
+      <h3 class="am-access-title team-demo-card-title" id="team-roster-title">Компьютеры команды</h3>
       <div class="am-sub" id="team-roster">
         <section aria-labelledby="team-peer-title">
           <strong id="team-peer-title" data-team-peer></strong>
@@ -176,6 +181,9 @@ const panel = String.raw`
   const copyStatus = shared.querySelector('[data-team-copy-status]');
   const error = join.querySelector('[role=alert]');
   const localName = document.querySelector('#team-local-name');
+  const joinTab = shared.querySelector('#team-tab-join');
+  const joined = shared.querySelector('#team-joined');
+  const gatewayReady = shared.querySelector('#team-gateway-ready');
   const policy = shared.querySelector('#team-policy');
   const request = shared.querySelector('#team-request');
   const requestResult = shared.querySelector('#team-request-result');
@@ -206,7 +214,12 @@ const panel = String.raw`
   document.querySelectorAll('[data-team-tabs]').forEach(tabset);
   function refreshTeam() {
     shared.querySelector('[data-team-name]').textContent = team.name;
-    shared.querySelector('[data-team-gateway]').textContent = team.gateway;
+    shared.querySelector('[data-team-gateway]').textContent = new URL(team.gateway).host;
+    const since = shared.querySelector('[data-team-since]');
+    const date = team.since;
+    since.dateTime = date.toISOString();
+    since.textContent = date.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}) +
+      ' ' + date.getFullYear() + ' года, ' + date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
     shared.querySelector('[data-team-peer]').textContent = team.peer;
     shared.querySelector('[data-team-request-source]').textContent = team.peer || 'Сеть коллеги';
     shared.querySelector('#team-roster').hidden = !team.peer;
@@ -214,7 +227,11 @@ const panel = String.raw`
   }
   function show(name) {
     for (const view of views) view.hidden = view.dataset.teamView !== name;
-    shared.querySelector('#team-connected-settings').hidden = name !== 'connected';
+    shared.querySelector('#team-connected-settings').hidden = !team || name !== 'setup';
+    join.hidden = !!team;
+    joined.hidden = !team;
+    create.hidden = !!team;
+    gatewayReady.hidden = !team;
     if (name === 'invite') {
       const invite = new URL('/invite/demo', team.gateway);
       invite.searchParams.set('team', team.name);
@@ -222,7 +239,12 @@ const panel = String.raw`
       share.value = invite.href;
       copyStatus.textContent = '';
     }
-    if (name === 'connected') refreshTeam();
+    if (name === 'setup') {
+      if (team) refreshTeam();
+      joinTab.click();
+      joinTab.focus({preventScroll:true});
+      return;
+    }
     const view = views.find(item => item.dataset.teamView === name);
     view.querySelector('input, button')?.focus({preventScroll:true});
   }
@@ -237,8 +259,8 @@ const panel = String.raw`
       create.elements.gateway.reportValidity();
       return;
     }
-    team = {name:create.elements.team.value.trim(), gateway:gateway.origin, peer:''};
-    show('connected');
+    team = {name:create.elements.team.value.trim(), gateway:gateway.origin, peer:'', since:new Date()};
+    show('setup');
   };
   create.oninput = () => create.elements.gateway.setCustomValidity('');
   join.oninput = () => { error.hidden = true; };
@@ -252,8 +274,8 @@ const panel = String.raw`
       error.hidden = false;
       return;
     }
-    team = {name:invite.searchParams.get('team'), gateway:invite.origin, peer:invite.searchParams.get('network') || ''};
-    show('connected');
+    team = {name:invite.searchParams.get('team'), gateway:invite.origin, peer:invite.searchParams.get('network') || '', since:new Date()};
+    show('setup');
   };
   shared.querySelector('[data-team-copy]').onclick = async () => {
     try {
