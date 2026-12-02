@@ -45,9 +45,17 @@ func ReplaceFile(tmp, path string) error {
 
 // ReadFile reads a file that ReplaceFile may be replacing at the same time.
 func ReadFile(path string) ([]byte, error) {
-	deadline := time.Now().Add(busyWait)
+	start := time.Now()
+	deadline := start.Add(busyWait)
+	// A lookup racing MoveFileEx can briefly miss an existing directory
+	// entry. Confirm absence before a caller treats the file as uncreated.
+	missingDeadline := start.Add(100 * time.Millisecond)
 	for {
 		raw, err := os.ReadFile(path)
+		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) && time.Now().Before(missingDeadline) {
+			time.Sleep(10 * time.Millisecond)
+			continue
+		}
 		if err == nil || !busy(err) || time.Now().After(deadline) {
 			return raw, err
 		}

@@ -11,6 +11,7 @@ import (
 func TestComputerName(t *testing.T) {
 	f := newTaskFixture(t)
 	system, _ := os.Hostname()
+	system = networkHostName(system)
 	if name, err := f.st.ComputerName(); err != nil || name != system {
 		t.Fatalf("default %q %v", name, err)
 	}
@@ -33,6 +34,14 @@ func TestComputerName(t *testing.T) {
 	}
 	if name, _ := f.st.ComputerName(); name != system {
 		t.Fatalf("reset %q", name)
+	}
+}
+
+func TestNetworkHostName(t *testing.T) {
+	for host, want := range map[string]string{"studio.local": "studio.local", "runner." + strings.Repeat("a", 64): "runner", "": "Computer", strings.Repeat("x", 65): "Computer"} {
+		if got := networkHostName(host); got != want {
+			t.Errorf("networkHostName(%q) = %q, want %q", host, got, want)
+		}
 	}
 }
 

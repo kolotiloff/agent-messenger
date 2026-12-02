@@ -54,7 +54,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         ? every(() => { if(!window.pauseFixturePolling)callback(...args); },200)
         : every(callback,delay,...args);
     },macTitlebar);
-    await page.context().route('https://messenger-preview.test/**', async route => {
+    await page.context().route('http://127.0.0.1:18736/**', async route => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.pathname.startsWith('/api/')) {
@@ -170,7 +170,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       }
       return route.fulfill({path:path.join(assets,url.pathname.slice(1))});
     });
-    await page.goto('https://messenger-preview.test/#preview-only');
+    await page.goto('http://127.0.0.1:18736/#preview-only');
     await page.getByText(/Ответ по задаче game-/).waitFor();
     const mainTitle=page.locator('#task-head h3');
     const initialTab=page.locator('#task-head').getByRole('tab');
@@ -282,11 +282,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await row.getByRole('button').count(),0);
       const missingPath=row.locator('.am-file-path');
       assert.equal(await missingPath.getAttribute('title'),path);
-      const geometry=await note.evaluate(note=>{
+      const measure=([note])=>{
+        if(!note)return null;
         const row=note.closest('.am-file-change-row');
         const path=row.querySelector('.am-file-path');
         const nameBox=path.getBoundingClientRect(),noteBox=note.getBoundingClientRect();
         const rowBox=row.getBoundingClientRect(),countBox=row.querySelector('.am-file-counts')?.getBoundingClientRect();
+        if(!row.isConnected||!noteBox.width||!rowBox.width)return null;
         const full=path.querySelector('bdi').firstChild;
         const range=document.createRange();
         range.setStart(full,full.length-'One.cs'.length);
@@ -300,7 +302,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           counts:!!countBox&&noteBox.right<countBox.left&&Math.abs(countBox.right-rowBox.right)<1,
           tail:range.getBoundingClientRect().left<nameBox.left&&tail.left>=nameBox.left&&tail.right<=nameBox.right+1,
         };
-      });
+      };
+      let geometry;
+      const deadline=Date.now()+5000;
+      while(!geometry&&Date.now()<deadline){
+        await note.waitFor();
+        geometry=await note.evaluateAll(measure);
+      }
+      assert(geometry,'missing file row must have a visible layout');
       assert(geometry.aligned&&geometry.fits&&(withCounts?geometry.counts:geometry.right),JSON.stringify(geometry));
       assert(geometry.tail,'the file name stays visible when a long path is cut on the left');
       return missingPath;

@@ -10,9 +10,10 @@ const shots = process.env.SCREENSHOT_DIR;
   const engine = process.env.BROWSER_ENGINE || 'chromium';
   const browser = await playwright[engine].launch({headless: true});
   try {
-    const page = await browser.newPage({viewport: {width: 1200, height: 760}, locale: 'ru',
+    const context = await browser.newContext({viewport: {width: 1200, height: 760}, locale: 'ru',
       ...(shots ? {colorScheme:'dark',deviceScaleFactor:2} : {})});
-    page.setDefaultTimeout(9000);
+    context.setDefaultTimeout(9000);
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const at = new Date().toISOString();
@@ -44,7 +45,7 @@ const shots = process.env.SCREENSHOT_DIR;
     const notePart = state => ({key: 'note-'+state, message: 30, item: {
       kind: 'note', author: 'owner', sender_computer: 'Наблюдатель', text: noteText, at, state,
     }});
-    await page.route('http://127.0.0.1:18735/**', async route => {
+    await context.route('http://127.0.0.1:18735/**', async route => {
       const url = new URL(route.request().url());
       const pathname = url.pathname;
       if (pathname === '/api/shared-task-note') {
@@ -173,8 +174,9 @@ const shots = process.env.SCREENSHOT_DIR;
       if (filename === 'index.html') body = body.replace('id="am-concept"', 'id="am-concept" class="am-task-sidebar-preview"');
       return route.fulfill({body, contentType: filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'});
     });
-    await page.goto('http://127.0.0.1:18735/#fixture');
-    const row = title => page.locator('.am-sidebar-task, #task-list .am-task').filter({hasText: title});
+    const fixtureURL = 'http://127.0.0.1:18735/#fixture';
+    await page.goto(fixtureURL);
+    const row = (title, windowPage = page) => windowPage.locator('.am-sidebar-task, #task-list .am-task').filter({hasText: title});
     const lostLabel = title => row(title).getByText('Связь потеряна', {exact: true});
     assert.match(await lostLabel(ownLost.title).getAttribute('title'), /^«ПК-3» не на связи с /);
     assert.equal(await lostLabel(lost.title).getAttribute('title'), '«ПК-3» больше нет в сети');
@@ -382,9 +384,12 @@ const shots = process.env.SCREENSHOT_DIR;
     assert.equal(requests.length, sent);
     assert.equal(await input.isVisible(), false);
     await page.evaluate(() => localStorage.setItem('messenger-lang', 'en'));
-    await page.reload();
+    // Start a window in the saved language while the original window keeps polling.
+    const english = await context.newPage();
+    english.on('pageerror', error => errors.push(error.message));
+    await english.goto(fixtureURL);
     for (const task of [ownLost, lost]) {
-      await row(task.title).getByText('Contact lost', {exact: true}).waitFor();
+      await row(task.title, english).getByText('Contact lost', {exact: true}).waitFor();
     }
     assert.deepEqual(errors, []);
     console.log(engine + ': shared archive opening, anchored pagination, boundary recovery, retry, and shared chat regressions');

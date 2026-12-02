@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
@@ -267,6 +267,20 @@ func remoteContact(machine, tx *sql.Tx, task string, link netLink, out *RemoteCo
 		return err == nil && time.Since(t) > d
 	}
 	out.Silent = (out.Unaccepted && older(created, unacceptedAfter)) || (cancel && older(updated, cancelAnswerWait))
+	if strings.HasPrefix(link.broker, "team:") {
+		peer, err := teamContact(machine, link)
+		if err != nil {
+			return err
+		}
+		if out.Name == link.peer && name.Valid {
+			out.Name = name.String
+		}
+		out.Lost = peer == nil || time.Now().Unix()-peer.Seen > 60
+		if peer != nil {
+			out.LastSeen = time.Unix(peer.Seen, 0).UTC().Format(time.RFC3339)
+		}
+		return nil
+	}
 	var broker string
 	if err := machine.QueryRow(`SELECT COALESCE((SELECT value FROM meta WHERE key='net_broker'),'')`).Scan(&broker); err != nil {
 		return err
@@ -1128,15 +1142,26 @@ func (s *Store) Presence() (agents []AgentPresence, coordinator string, err erro
 
 // MaxComputerName bounds the name of this computer in the network, as the
 // broker bounds device names.
-const MaxComputerName = 64
+const MaxComputerName = broker.MaxDeviceName
 
 func computerName(tx *sql.Tx) (string, error) {
 	name, err := metaValue(tx, "computer_name")
-	if err != nil || name != "" {
+	if err != nil || broker.ValidTeamName(name) {
 		return name, err
 	}
 	name, _ = os.Hostname()
-	return name, nil
+	return networkHostName(name), nil
+}
+
+func networkHostName(host string) string {
+	if broker.ValidTeamName(host) {
+		return host
+	}
+	short, _, _ := strings.Cut(host, ".")
+	if broker.ValidTeamName(short) {
+		return short
+	}
+	return "Computer"
 }
 
 // ComputerName is the name other computers of the network see: the owner's
@@ -1160,7 +1185,7 @@ func (s *Store) ComputerID() (string, error) {
 // remembered the joining name (D-061) still uses the name the others see.
 func (s *Store) AdoptComputerName(name string) error {
 	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > MaxComputerName || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+	if !broker.ValidTeamName(name) {
 		return nil
 	}
 	return s.tx(func(tx *sql.Tx) error {
@@ -1176,7 +1201,7 @@ func (s *Store) AdoptComputerName(name string) error {
 // back to the system's name.
 func (s *Store) SetComputerName(name string) error {
 	name = strings.TrimSpace(name)
-	if utf8.RuneCountInString(name) > MaxComputerName || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+	if name != "" && !broker.ValidTeamName(name) {
 		return fmt.Errorf("%w: имя компьютера — до %d символов, в одну строку", ErrRejected, MaxComputerName)
 	}
 	return s.tx(func(tx *sql.Tx) error {

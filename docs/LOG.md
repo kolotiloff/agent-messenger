@@ -2,6 +2,54 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-02 — T-421 — Integrate team networks and archive paging for 1.0.22
+
+Combined the three reviewed PR heads and kept their decision records, assigning D-351 to archive list paging. Both archive fixtures and the three-network team fixture passed on Chromium and WebKit. The shared-chat language check opens a fresh window so WebKit can finish outstanding requests in the original one.
+
+## 2026-12-02 — T-395 — Keep archive task rows mounted during paging
+
+Codex reproduced full row replacement and confirmed that a successful page could insert every returned row above the viewport. Show More now preserves the existing rows, gives the chat activity mark balanced footer spacing, and appends the next batch under the current rows. Chromium and WebKit verified footer geometry, stable row spacing, reading position, equal completion times, explicit retry, and paging after a filter with identical results. A read-only WebKit check against the local desktop binary received ten tasks per project and verified that the first new row was visible. The owner accepted the signed arm64 preview `b6c6ce067caa084c898e596ced29d0e86c814daf` with T-413.
+
+## 2026-12-02 — T-413 — Open the archive-scroll preview on macOS
+
+Codex built the arm64 Kotel 1.0.21 local preview at build 250 from [PR #331](https://github.com/kolotiloff/kotel/pull/331), source `be02ced4fd227263b03eae8071e70728aad0d49c`. The archive checksum, ad hoc app signature and embedded source revision passed verification. The preview opened alongside the installed app, connected to its background client, and served the checked app.js to the local window. Archive scrolling in the native window remains for the owner to accept.
+
+## 2026-12-02 — T-413 — Continue past invisible archive pages
+
+Codex reproduced a short local archive that flashed the history mark and stayed fixed because earlier pages contained only events hidden by the transcript renderer. The same upward gesture now reads until the viewport has earlier content to scroll into, preserving the visible reply. The focused fixture failed with the old window assets and passed in Chromium and WebKit with the fix. Installed-window acceptance is pending.
+
+## 2026-12-02 — Issue #323 — Repair team delivery and settings after release audit
+
+Codex fixed destination retention, delivery past a departed recipient, team access and attachment controls, model/name validation, English team labels and manual invitation copying in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Browser checks cover permission withdrawal and restoration during composition, shared tooltip behavior and tabbed settings alignment. The Windows standalone removal script compares resolved launchers before removing the installation. Hosted Windows verified standalone removal. Font and notification selectors retain the standard width with concise closed captions, full tooltips and full menu labels, and Windows readers confirm a missing directory entry during file replacement before reporting absence. The update feed publishes its signed metadata with the platform write-through replacement so Windows can complete the download. Live independent-network and signed-update acceptance remain open.
+
+## 2026-12-02 — Issue #323 — Standardize team settings and keep a single Leave action
+
+Codex reused the standard settings select for team policy, source network and project in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Network names match the muted sidebar labels. The UI and server expose Leave as the only way to end membership. The gateway handoff keeps the other networks enrolled.
+
+## 2026-12-02 — Issue #323 — Group projects inside each team network
+
+Codex kept the Team and network headings in every sidebar grouping in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Project-first modes put team folders below their network heading, and local folders remain separate. A tracked team assignment keeps its network section even if its executor is missing from the current roster.
+
+## 2026-12-02 — Issue #323 — Preserve executor network labels in project grouping
+
+Codex removed the extra computer roster from project-first grouping after the owner reviewed the local build. Team task rows or computer subgroups identify the network and executor inside the project folder. The test uses different network and computer names and compares the same local and team task IDs across all four modes.
+
+## 2026-12-02 — Issue #323 — Keep the computer roster visible in project grouping
+
+Codex restored the local and team computer roster below the project folders in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Project filters still control the folders and their tasks. The window fixture now has two source projects so the all-projects and filtered views can be exercised together.
+
+## 2026-12-02 — Issue #323 — Transfer the team gateway on departure
+
+Codex separated Leave team from Disband team in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Three independent hosts verified a durable mailbox handoff, two-way assignments with the original gateway stopped, and a finished task in each participant's local project history. The project-first sidebar now groups team tasks with local tasks. [Verification and limits](reports/2026-12-02-team-networks.md).
+
+## 2026-12-02 — Issue #323 — Run a task between two department networks
+
+Codex connected the approved settings and computer pickers to a TLS gateway and destination-owned permissions in [PR #330](https://github.com/kolotiloff/kotel/pull/330). Two department servers with a fake executor verified approval, role restrictions, checkout contention, question and answer, confirmed cancellation and recovery of the original report after a gateway restart. Both storage layouts and the live window were exercised. [Results and remaining acceptance](reports/2026-12-02-team-networks.md).
+
+## 2026-12-02 — Issue #323 — Group team computers in the composer mockup
+
+Chromium verified the order of the network groups and the 24 px inset shared with the sidebar. The walkthrough screenshot was refreshed. The repository check remains blocked by the missing Go executable.
+
 ## 2026-12-01 — T-421 — Release Kotel 1.0.21
 
 The owner accepted the local build and authorized publication. Codex merged [PR #328](https://github.com/kolotiloff/kotel/pull/328), verified its source tree against the reviewed package and started the [signed release workflow](https://github.com/kolotiloff/kotel/actions/runs/46733367978) for version 1.0.21, build 250. The Windows native Codex uninstall fixture reported the same directory-retention failure on the PR, on retry, and on the already published 1.0.20 source. The retry also failed the Windows concurrent file replacement test. The Codex uninstall and platform file replacement code are unchanged. GitHub cancelled the first signing and macOS signed update jobs before hosted runners acquired them, citing macOS arm64 capacity. Codex retried those jobs on the same revision and reused the signed draft. The release workflow passed all five signed updates from 1.0.20 and published the same assets as [stable Kotel 1.0.21](https://github.com/kolotiloff/kotel/releases/tag/v1.0.21), then verified the public updater channel on all five targets.

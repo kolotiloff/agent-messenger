@@ -188,6 +188,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	if err != nil {
 		return // paused, cancelled or no longer pending: nothing was launched
 	}
+	if task.TeamRefusal != "" {
+		s.runNotStarted(runID, task.ID, task.TeamRefusal)
+		return
+	}
 	if s.server != nil {
 		s.server.NotifyPresence()
 		defer s.server.NotifyPresence()

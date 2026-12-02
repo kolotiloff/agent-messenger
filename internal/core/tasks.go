@@ -242,6 +242,8 @@ type Task struct {
 	archiveVersion       int64
 	launchedSession      bool
 	remoteTerminalReport bool
+	TeamRefusal          string `json:"-"`
+	teamOrigin           bool
 }
 
 // TaskQuestion is a question that a verified run asked.
@@ -836,6 +838,7 @@ type StartTaskRequest struct {
 	ByOwner bool
 	// remoteCoordinator is set only by admission of an explicit network start.
 	remoteCoordinator bool
+	teamCheckout      string
 	// Model is the worker's model; empty means the CLI's own default.
 	Model string
 	// Rules are the project's worker rules of the computer that started the
@@ -985,6 +988,11 @@ func startProjectRules(tx *sql.Tx, project string) (string, error) {
 // startLocalTask records a task of this computer and its first run's launch
 // intent. origin is set for a task another computer started (T-037).
 func startLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, origin *netLink, coordinatorModel bool) (string, error) {
+	if r.teamCheckout != "" {
+		if err := refuseBusyCheckout(tx, r.teamCheckout); err != nil {
+			return "", err
+		}
+	}
 	setup, err := prepareLocalTask(tx, r, computer, origin != nil, coordinatorModel)
 	if err != nil {
 		return "", err
@@ -1005,6 +1013,9 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 			return cfg, fmt.Errorf("%w: this computer has no folder for the project; the owner chooses it in the window", ErrRejected)
 		}
 		return cfg, err
+	}
+	if r.teamCheckout != "" && cfg.folder != r.teamCheckout {
+		return cfg, fmt.Errorf("%w: team checkout changed", ErrRejected)
 	}
 	if info, err := os.Stat(cfg.folder); err != nil || !info.IsDir() {
 		return cfg, fmt.Errorf("%w: the project folder is missing on this computer", ErrRejected)
@@ -1033,6 +1044,9 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 		if _, err := tx.Exec(`UPDATE computer_agents SET cli_path=? WHERE computer=? AND provider=?`, link, computer, r.Provider); err != nil {
 			return cfg, err
 		}
+	}
+	if r.teamCheckout != "" {
+		cfg.agent.Profile = "messenger-only"
 	}
 	if coordinatorModel {
 		if _, _, err := modelcatalog.Resolve(r.Provider, r.Model); err != nil {
@@ -1335,7 +1349,7 @@ func (s *Store) NextTaskRunIntents(limit int) ([]string, error) {
 	// A task with a lock waits while an earlier open task with the same
 	// lock is on this computer (T-072).
 	rows, err := s.db.Query(`SELECT r.id FROM task_runs r JOIN tasks t ON t.id=r.task_id WHERE r.state='intent' AND t.state='running'
- AND NOT (t.resource<>'' AND EXISTS (`+lockHolderQuery+`))
+ AND NOT EXISTS (`+lockHolderQuery+`)
  ORDER BY r.created_at,r.rowid LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -1479,6 +1493,13 @@ func (s *Store) BeginTaskRun(run, reservation string) (TaskRun, Task, error) {
 		if err != nil {
 			return err
 		}
+		var conflict bool
+		if err := tx.QueryRow(`SELECT EXISTS(`+lockHolderQuery+`) FROM tasks t WHERE t.id=?`, t.ID).Scan(&conflict); err != nil {
+			return err
+		}
+		if conflict {
+			return ErrRejected
+		}
 		return beginTaskRunTx(tx, tx, &r, &t, reservation)
 	})
 	return r, t, err
@@ -1493,6 +1514,28 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 			err = ErrPaused
 		}
 		return err
+	}
+	if t.FromNetwork {
+		links, err := taskLink(tx, t.ID)
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(links.origin.broker, "team:") {
+			g, err := checkTeamGrant(machine, *links.origin, t.Project)
+			if err == nil {
+				var models []string
+				if models, err = teamModels(machine, g); err == nil {
+					_, err = offeredTeamModel(models, t.Model)
+				}
+			}
+			if err != nil && !errors.Is(err, ErrRejected) {
+				return err
+			}
+			folder, pathErr := CanonicalFolder(t.Folder)
+			if err != nil || pathErr != nil || folder != t.Folder || g.Folder != t.Folder || t.SenderAgent == AudienceOwner || t.FullAccess || t.Provider != "claude" || t.Profile != "messenger-only" {
+				t.TeamRefusal = "командное разрешение на запуск отозвано"
+			}
+		}
 	}
 	if t.CancelRequested {
 		if err := setRunState(tx, r.ID, "cancelled", "cancelled before launch", "intent"); err != nil {
@@ -3126,6 +3169,14 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			o.OutboxDelayed = p.OutboxDelayedMinutes()
 		}
 		list = append(list, o)
+	}
+	roster, err := s.TeamRoster()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range roster.eligible(project) {
+		yes := true
+		list = append(list, ComputerSummary{Computer: p.ID, Name: p.Network + " / " + p.Name, Online: true, AcceptsTasks: &yes, HasProject: &yes, Agents: []AgentSummary{{Agent: "claude", Profile: "messenger-only", Models: p.Models}}, Note: "Team executor. Admission and checkout belong to the receiving network."})
 	}
 	out := map[string]any{"project": project, "computers": list}
 	// Coordinator feedback 2026-11-10: the free machines without a wait.

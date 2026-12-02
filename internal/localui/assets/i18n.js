@@ -7,11 +7,51 @@
   let lang='ru';
   try{if(localStorage.getItem('messenger-lang')==='en')lang='en';}catch(_){}
   const EN={
+  'В сети':'Online',
+  'Сеть недоступна':'Network unavailable',
+  'Выйти из команды':'Leave team',
+  'Выйти из команды?':'Leave this team?',
+  'Остальные сети смогут продолжить работу. Перед выходом дождитесь результатов своих активных командных задач.':'The other networks can keep working together. Wait for your active team assignments to finish before leaving.',
+  'Передаём шлюз. Оставьте сервер включённым до завершения выхода.':'Transferring the gateway. Keep the server running until your network has left.',
+  'Моя сеть':'My network',
+  'Компьютеры в сети':'Network computers',
+  'Название сети':'Network name',
+  'Задачи от команды':'Tasks from the team',
+  'Не разрешать':'Do not allow',
+  'Спрашивать каждый раз':'Ask every time',
+  'Всегда разрешать':'Always allow',
+  'Сеть координатора':'Coordinator network',
+  'Разрешённый проект':'Allowed project',
+  'Исполнитель работает в локальной копии выбранного проекта. В пилоте доступны только инструменты задачи Claude.':'The executor uses a local checkout of the selected project. The pilot supports only Claude task tools.',
+  'Сохранить разрешение':'Save permission',
+  'Шлюз':'Gateway',
+  'Название команды':'Team name',
+  'Адрес сервера команды':'Team server address',
+  'Этот адрес будет в ссылке для вступления в команду.':'The team invitation link will include this address.',
+  'Создать команду':'Create team',
+  'Ссылка для вступления в команду':'Team invitation link',
+  'Отправьте эту ссылку тем, кого хотите пригласить в команду.':'Send this link to the people you want to invite.',
+  'Команда уже подключена через':'The team is already connected through',
+  'Отключить сеть от команды?':'Disconnect this network from the team?',
+  'Компьютеры останутся в вашей сети.':'Your computers will stay on your network.',
+  'Компьютеры команды':'Team computers',
+  'Компьютеры других сетей появятся здесь, когда эти сети присоединятся к команде.':'Computers from other networks will appear here when those networks join the team.',
+  'Разрешить задачу от команды?':'Allow this team task?',
+  'Отклонить':'Decline',
+  'Разрешить':'Allow',
+  'Сеть и команда':'Network and team',
+  'Настройки моей сети в команде':'Team settings for my network',
+  'Подключение команды':'Team connection',
+  'Скопировать ссылку':'Copy link',
+  'Подключиться к команде':'Join team',
   'Озвучка':'Read aloud',
   'Ждёт моего ответа':'Waiting for my reply',
   'Выключено':'Off',
   'От всех агентов':'From all agents',
   'Только от координаторов':'From coordinators only',
+  'От координаторов':'Coordinators only',
+  'Автозакрытие':'Auto-dismiss',
+  'Когда Kotel в фоне':'In the background',
   'Когда показывать':'Show notifications',
   'Когда Kotel свёрнут или в фоне':'When Kotel is minimized or in the background',
   'Всегда':'Always',
@@ -289,6 +329,7 @@
   'Тема':'Theme',
   'Шрифт':'Font',
   'Системный':'System',
+  'Контрастный':'High contrast',
   'Системный контрастный':'System high contrast',
   'Всплывающие уведомления':'Pop-up notifications',
   'Уведомления о работе программы над чатом.':'App notifications above the conversation.',
@@ -844,6 +885,12 @@
   'Выберите задачу в списке справа.':'Choose a task in the list on the right.',
   'Задач пока нет. Их создаёт чат-координатор.':'No tasks yet. The coordinator chat creates them.',
   'Команда':'Command',
+  'team|Команда':'Team',
+  'Исполнитель команды может прочитать задачу, задать вопрос и отправить отчёт.':'The team worker can read the task, ask a question and submit a report.',
+  'Выбранный компьютер команды недоступен. Выберите другой компьютер или дождитесь подключения.':'The selected team computer is unavailable. Choose another computer or wait for it to reconnect.',
+  'Для задачи команды уберите вложения.':'Remove the attachments to send this team task.',
+  'Задачи команды отправляются без вложений.':'Team tasks do not support attachments.',
+  'Ссылка выделена. Скопируйте её вручную.':'The link is selected. Copy it manually.',
   'Чтение':'Read',
   'Правка':'Edit',
   'Запись':'Write',
@@ -1272,14 +1319,14 @@
   };
   window.amLang=lang;
   window.amLocale=lang==='en'?'en-US':'ru-RU';
-  window.tr=s=>lang==='en'&&Object.prototype.hasOwnProperty.call(EN,s)?EN[s]:s;
+  window.tr=(s,context)=>{const key=context?context+'|'+s:s;return lang==='en'&&Object.hasOwn(EN,key)?EN[key]:s;};
   document.documentElement.lang=lang;
   if(lang!=='en')return;
   // index.html: text nodes and the attributes people read, matched whole
   // (surrounding spaces kept).
-  const swap=text=>{const t=text.trim();return t&&Object.prototype.hasOwnProperty.call(EN,t)?text.replace(t,EN[t]):text;};
+  const swap=(text,context)=>{const t=text.trim();return t?text.replace(t,()=>window.tr(t,context)):text;};
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-  for(let n=walker.nextNode();n;n=walker.nextNode())n.data=swap(n.data);
-  for(const node of document.body.querySelectorAll('[title],[aria-label],[placeholder]'))
-    for(const name of ['title','aria-label','placeholder'])if(node.hasAttribute(name))node.setAttribute(name,swap(node.getAttribute(name)));
+  for(let n=walker.nextNode();n;n=walker.nextNode())n.data=swap(n.data,n.parentElement?.dataset.i18nContext);
+  for(const node of document.body.querySelectorAll('[title],[aria-label],[placeholder],[data-caption]'))
+    for(const name of ['title','aria-label','placeholder','data-caption'])if(node.hasAttribute(name))node.setAttribute(name,swap(node.getAttribute(name)));
 })();

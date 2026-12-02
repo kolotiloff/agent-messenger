@@ -30,24 +30,24 @@ jobs:
       - name: Check settings and first-run setup with real input
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/window-tests/node_modules/playwright"
+          failures=()
+          checks=(
+            controls composer-commands update-watch switch
+            message-queue computer-switch project-split chat-work
+            stability pictures task-files dictation
+            speech-races task-panes task-metadata shared-chat
+          )
           for engine in chromium webkit; do
-            BROWSER_ENGINE="$engine" node scripts/check-window-controls.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-composer-commands.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-update-watch.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-switch.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-message-queue.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-computer-switch.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-project-split.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-chat-work.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-stability.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-pictures.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-task-files.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-dictation.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-speech-races.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-task-panes.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-task-metadata.cjs
-            BROWSER_ENGINE="$engine" node scripts/check-window-shared-chat.cjs
+            for check in "${checks[@]}"; do
+              if ! BROWSER_ENGINE="$engine" node "scripts/check-window-$check.cjs"; then
+                failures+=("$engine/$check")
+              fi
+            done
           done
+          if (( ${#failures[@]} )); then
+            printf 'Failed window checks: %s\n' "${failures[*]}"
+            exit 1
+          fi
 
   desktop-speech:
     name: Download and play speech / ${{ matrix.runner }}
