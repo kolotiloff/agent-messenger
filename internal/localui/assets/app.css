@@ -1632,8 +1632,9 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept.am-local-update-pending #app-update-button { display:none; }
 #am-concept .am-update-cancel svg:last-child,
 #am-concept .am-update-cancel:is(:hover,:focus-visible) svg:first-child { display:none; }
-#am-concept .am-update-cancel:is(:hover,:focus-visible) svg:last-child { display:block; color:var(--am-bad); }
-#am-concept:not(.am-task-sidebar-preview) button.am-update-cancel:is(:hover,:focus-visible):not(:disabled) { background:color-mix(in srgb,var(--am-bad) 14%,transparent); }
+#am-concept .am-update-cancel:is(:hover,:focus-visible) svg:last-child { display:block; }
+#am-concept .am-peer-update.am-update-cancel:is(:hover,:focus-visible) svg:last-child { color:var(--am-bad); }
+#am-concept:not(.am-task-sidebar-preview) button.am-peer-update.am-update-cancel:is(:hover,:focus-visible):not(:disabled) { background:color-mix(in srgb,var(--am-bad) 14%,transparent); }
 
 
 #am-concept .am-file-change-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; column-gap:var(--am-gap-control); overflow-wrap:anywhere; }

@@ -163,6 +163,7 @@ const shots = process.env.SCREENSHOT_DIR;
     await page.emulateMedia({reducedMotion:'no-preference'});
     await cancelTiny.hover();
     assert(await drop.isHidden()&&await cross.isVisible());
+    assert.equal(await cross.evaluate(svg=>getComputedStyle(svg).color),await cancelTiny.evaluate(button=>getComputedStyle(button).color));
     await page.locator('.am-button-tooltip:popover-open').filter({hasText:/^Отменить загрузку$/}).waitFor();
     await cancelTiny.click();
     assert.deepEqual(await last(),{action:'cancel-download',model:tiny.id});

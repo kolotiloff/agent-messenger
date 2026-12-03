@@ -223,7 +223,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const readIcon='M12 6c-1.5-1.4-4.3-2-7.3-1.3-.7.2-1.2.8-1.2 1.5v10.4c0 .9.8 1.6 1.7 1.4 2.9-.5 5.1.2 6.8 1.6 1.7-1.4 3.9-2.1 6.8-1.6.9.2 1.7-.5 1.7-1.4V6.2c0-.7-.5-1.3-1.2-1.5-3-.7-5.8-.1-7.3 1.3Zm0 0v13 M6.7 8.5h2.2';
     const [waitIcon,...commandIcons]=await icons(commandGroup);
     assert.deepEqual(commandIcons,[terminal,testIcon]);
-    assert.deepEqual(await icons(groups.first()),[readIcon,'M3.5 8.2V7.1a2.2 2.2 0 0 1 2.2-2.2h3l2.2 2.5h6.9A2.2 2.2 0 0 1 20 9.6v7.2a2.3 2.3 0 0 1-2.3 2.3H6.5a3 3 0 0 1-3-3z M3.7 11.1h16.1',
+    const folderIcon=await thread.evaluate(node=>Array.from(node.ownerDocument.getElementById('closed-folder-icon').content.querySelectorAll('path'),p=>p.getAttribute('d')).join(' '));
+    assert.deepEqual(await icons(groups.first()),[readIcon,folderIcon,
       'M4.4 10.2a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0Z M14.8 14.5l4.6 4.4',
       readIcon]);
     await commandGroup.getByText('Думал 2 с',{exact:true}).waitFor();
