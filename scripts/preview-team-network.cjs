@@ -108,9 +108,7 @@ const panel = String.raw`
       </div>
       <div id="team-create" class="am-sub" role="tabpanel" aria-labelledby="team-tab-create" tabindex="-1" hidden>
         <form id="team-create-form" class="am-sub">
-          <label class="am-field am-inline-setting">Название команды<input name="team" required maxlength="80" placeholder="Kolotilov Games"></label>
-          <label class="am-field am-inline-setting">Адрес сервера команды<input name="gateway" type="url" required placeholder="https://team.example.com"></label>
-          <p class="am-small am-muted">Этот адрес будет в ссылке для вступления в команду.</p>
+          <label class="am-field am-inline-setting">Название команды<input name="team" type="text" required maxlength="64" autocomplete="off" placeholder="Команда А"></label>
           <div class="am-actions"><button class="am-primary" type="submit">Создать команду</button></div>
         </form>
         <div id="team-gateway-ready" class="am-sub" hidden>
@@ -186,6 +184,7 @@ const panel = String.raw`
   const error = join.querySelector('[role=alert]');
   const localName = document.querySelector('#team-local-name');
   const joinTab = shared.querySelector('#team-tab-join');
+  const createTab = shared.querySelector('#team-tab-create');
   const joined = shared.querySelector('#team-joined');
   const gatewayReady = shared.querySelector('#team-gateway-ready');
   const policy = shared.querySelector('#team-policy');
@@ -233,7 +232,7 @@ const panel = String.raw`
     shared.querySelector('#team-roster').hidden = !team.peer;
     shared.querySelector('#team-roster-empty').hidden = !!team.peer;
   }
-  function show(name) {
+  function show(name, tab = joinTab) {
     for (const view of views) view.hidden = view.dataset.teamView !== name;
     shared.querySelector('#team-connected-settings').hidden = !team || name !== 'setup';
     join.hidden = !!team;
@@ -242,8 +241,8 @@ const panel = String.raw`
     gatewayReady.hidden = !team;
     if (name === 'setup') {
       if (team) refreshTeam();
-      joinTab.click();
-      joinTab.focus({preventScroll:true});
+      tab.click();
+      tab.focus({preventScroll:true});
       return;
     }
     const view = views.find(item => item.dataset.teamView === name);
@@ -254,23 +253,18 @@ const panel = String.raw`
   });
   create.onsubmit = event => {
     event.preventDefault();
-    const gateway = new URL(create.elements.gateway.value);
-    if (!['https:', 'http:'].includes(gateway.protocol) || !create.elements.team.value.trim()) {
-      create.elements.gateway.setCustomValidity('Введите название команды и адрес HTTP или HTTPS.');
-      create.elements.gateway.reportValidity();
-      return;
-    }
     const name = create.elements.team.value.trim();
+    if (!name) return;
+    const gateway = 'https://team.example.com:47100';
     const payload = JSON.stringify([name, localName.value.trim() || 'Моя сеть']);
     const token = btoa(String.fromCharCode(...new TextEncoder().encode(payload)))
       .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     const invite = new URL('/invite/' + token, gateway);
-    team = {name, gateway:gateway.origin, peer:'', since:new Date(), invitation:invite.href};
+    team = {name, gateway, peer:'', since:new Date(), invitation:invite.href};
     copy.removeAttribute('data-copied');
     copyStatus.textContent = '';
-    show('setup');
+    show('setup', createTab);
   };
-  create.oninput = () => create.elements.gateway.setCustomValidity('');
   function readInvitation() {
     try {
       const url = new URL(join.elements.invitation.value.trim());

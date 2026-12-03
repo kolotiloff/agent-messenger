@@ -8125,6 +8125,17 @@
     $('team-local-roster').replaceChildren(teamRow(view?.computer_name||tr('Этот компьютер'),online),
       ...(server.peers||[]).map(p=>teamRow(p.name||p.id,peerFresh(p))));
     const shared=$('team-shared'),connected=!!team.name;
+    const requirement=$('team-create-requirement');
+    let requirementText='';
+    if(!server.host.running){
+      requirementText=server.member.connected
+        ?tr('Откройте настройки команды на компьютере, где запущен сервер вашей сети.')
+        :tr('Чтобы создать команду, запустите сервер в разделе «Моя сеть» → «Свой сервер».');
+    }else if(!server.host.addresses.length){
+      requirementText=tr('У сервера сети пока нет адреса для приглашений. Проверьте настройки в разделе «Моя сеть» → «Свой сервер».');
+    }
+    requirement.hidden=!requirementText;
+    if(requirement.textContent!==requirementText)requirement.textContent=requirementText;
     $('team-join-form').hidden=connected;$('team-create-form').hidden=connected;
     $('team-joined').hidden=!connected;$('team-gateway-ready').hidden=!connected;
     $('team-connected-settings').hidden=!connected||team.leaving;
@@ -8169,7 +8180,7 @@
     try{
       const answer=await postAPI('/api/server-action',fields,28000);
       server=answer.result;editingGrant=false;return true;
-    }catch(error){$('team-status').textContent=error.message;return false;}
+    }catch(error){$('team-status').textContent=tr(error.message);return false;}
     finally{serverBusy=false;serverGen++;renderServer();if(draftOpen)renderTaskDraft();}
   }
   function saveTeamGrant(){
@@ -8203,8 +8214,8 @@
   const teamCreate=$('team-create-form'),teamJoin=$('team-join-form');
   teamCreate.onsubmit=async event=>{
     event.preventDefault();
-    if(await teamAction({action:'team-create',address:teamCreate.elements.gateway.value,name:teamCreate.elements.team.value})){
-      teamCreate.reset();$('team-tab-join').click();
+    if(await teamAction({action:'team-create',name:teamCreate.elements.team.value})){
+      teamCreate.reset();teamCopy.focus({preventScroll:true});
     }
   };
   teamJoin.oninput=()=>{
@@ -8408,7 +8419,10 @@
     $('member-address').textContent=m.address||'';
     $('member-since').textContent=connectionTimestamp(m.connected_at)||'—';
     const buttons=root.querySelectorAll('[data-screen=server] button');buttons.forEach(b=>b.disabled=serverBusy);
-    if(!serverBusy)$('host-invite').disabled=!h.addresses.length;
+    if(!serverBusy){
+      $('host-invite').disabled=!h.addresses.length;
+      teamCreate.querySelector('[type=submit]').disabled=!h.running||!h.addresses.length;
+    }
     renderManualUpdateControls();
     renderHostToggle();
     syncSelects();renderNotes();

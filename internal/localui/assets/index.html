@@ -234,9 +234,8 @@
       </div>
       <div id="team-create" class="am-sub" role="tabpanel" aria-labelledby="team-tab-create" tabindex="-1" hidden>
         <form id="team-create-form" class="am-sub">
-          <label class="am-field am-inline-setting">Название команды<input name="team" required maxlength="64" placeholder="Kolotilov Games"></label>
-          <label class="am-field am-inline-setting">Адрес сервера команды<input name="gateway" type="url" required placeholder="https://team.example.com:8443"></label>
-          <p class="am-small am-muted">Этот адрес будет в ссылке для вступления в команду.</p>
+          <label class="am-field am-inline-setting">Название команды<input name="team" type="text" required maxlength="64" autocomplete="off" placeholder="Команда А"></label>
+          <p id="team-create-requirement" class="am-small am-muted" role="status" hidden></p>
           <div class="am-actions"><button class="am-primary" type="submit">Создать команду</button></div>
         </form>
         <div id="team-gateway-ready" class="am-sub" hidden>

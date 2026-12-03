@@ -56,7 +56,7 @@ async function freePort() {
     }
     assert(up,'supervisor unavailable');
     const port=await freePort();
-    await cli('server','enable','--port',String(port));
+    if(label!=='Source')await cli('server','enable','--port',String(port));
     await cli('server','rename','--name',computer);
     const ui=start('ui');
     const [url]=await once(ui.stdout,'data');
@@ -68,6 +68,15 @@ async function freePort() {
     await page.locator('#settings-menu-open').click();
     await page.getByRole('button',{name:'Сеть',exact:true}).click();
     await page.locator('#team-tab-shared').click();
+    if(label==='Source'){
+      await page.locator('#team-tab-create').click();
+      const notice=page.locator('#team-create-requirement');
+      await notice.waitFor();
+      assert.match(await notice.textContent(),/Чтобы создать команду, запустите сервер/);
+      assert(await page.locator('#team-create-form button').isDisabled());
+      await cli('server','enable','--port',String(port));
+      await notice.waitFor({state:'hidden'});
+    }
     return {page,port,home};
   }
   async function choose(page,id,name){
@@ -84,18 +93,28 @@ async function freePort() {
   try{
     const a=await network('Source','Workstation'), b=await network('Destination','Render Mac');
     await a.page.locator('#team-tab-create').click();
-    await a.page.locator('#team-create-form [name=team]').fill('Fixture team');
-    await a.page.locator('#team-create-form [name=gateway]').fill('https://127.0.0.1:'+a.port);
-    await a.page.locator('#team-create-form button').click();
-    await a.page.locator('#team-joined').waitFor();
-    await a.page.locator('#team-tab-create').click();
+    const name=a.page.locator('#team-create-form [name=team]');
+    const networkWidth=(await a.page.locator('#team-local-name').boundingBox()).width;
+    assert.equal(await name.getAttribute('placeholder'),'Команда А');
+    assert.equal(await name.inputValue(),'');
+    assert.equal(await a.page.locator('#team-create-form input').count(),1);
+    assert.equal((await name.boundingBox()).width,networkWidth);
+    await name.fill('Fixture team');
+    const [created]=await Promise.all([
+      a.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-create'),
+      a.page.locator('#team-create-form button').click()
+    ]);
+    assert.deepEqual(created.request().postDataJSON(),{action:'team-create',name:'Fixture team'});
+    await a.page.locator('#team-join-link').waitFor();
     await nameNetwork(a.page,'Design');
     const invitation=await a.page.locator('#team-share').textContent();
+    assert.equal(new URL(invitation).origin,'https://127.0.0.1:'+a.port);
     await a.page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new DOMException('disabled','NotAllowedError');}}}));
     await a.page.locator('[data-team-copy]').click();
     await a.page.locator('[data-team-copy-status]').getByText('Ссылка выделена. Скопируйте её вручную.').waitFor();
     const share=a.page.locator('#team-share');
     await a.page.waitForResponse(r=>r.url().endsWith('/api/server'));
+    assert.equal(await share.textContent(),invitation);
     assert(await share.evaluate(link=>getSelection().toString()===link.textContent),'manual copy selection survives polling');
     await b.page.locator('[name=invitation]').fill(invitation);
     await b.page.locator('#team-join-form button').click();

@@ -1483,3 +1483,7 @@ The local queue route, peer identities, project grants and assignment IDs surviv
 ## D-351 — Add archive pages without replacing the visible rows (T-395)
 
 Keep the archive rows and reading position during a page read. Center the conversation activity mark in the paging footer with the same balanced spacing as Show More. Project history cursors page independently of completion order. Keep the initial archive ordered by completion time, then append each returned batch in completion order below the previously loaded rows. Reveal the first new row if the reader stayed at the footer.
+
+## D-352 — Use the network server's address for team invitations (issue #323)
+
+Creating a team requires its name and a running local network server. The server's first advertised address supplies the invitation address, with the configured external address first when the server offers internet access. Invitation links use HTTPS, and creation checks the server identity and certificate at the chosen address. Gateway shows the reusable invitation after creation.
