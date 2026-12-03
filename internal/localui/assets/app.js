@@ -2614,7 +2614,6 @@
     else if(!pending.isEqualNode(next))pending.replaceWith(next);
   }
   function renderMachines(){
-    renderNetworkUpdateReview();
     renderNetworkRoster();
     if(draggedMachine||paneDragging)return;
     collectNotices();
@@ -7218,13 +7217,15 @@
           const used=expired?undefined:window.used_percent;
           const known=Number.isFinite(used)||Number.isFinite(reset)||expired||limit.state==='exhausted';
           meta.append(el('span',known?name:tr('Нет данных о лимите')));
+          row.append(meta);
+          provider.append(row);
+          if(!known)continue;
           const detail=expired||Number.isFinite(reset)?el('span'):meta;
           if(detail!==meta){
             const resetLabel=expired?tr('Ожидаем новый замер'):limitResetLabel(reset,now);
             detail.append(el('span',resetLabel,'am-muted'));
             meta.append(detail);
           }
-          row.append(meta);
           const track=el('div',undefined,'am-agent-limits-track');
           track.setAttribute('aria-hidden','true');
           row.append(track);
@@ -7242,7 +7243,6 @@
           }else if(!expired&&limit.state==='exhausted'){
             meta.append(el('span',tr('Лимит исчерпан'),'am-muted'));
           }
-          provider.append(row);
         }
         group.append(provider);
       }
@@ -8131,8 +8131,8 @@
   }
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
   let editingGrant=false,grantRevision='',grantOwner='',requestedTeamTask=null;
-  function installedVersionLabel(version,unknown='—'){
-    return version&&version!=='dev'?'v'+version.replace(/^v/,''):unknown;
+  function installedVersionLabel(version){
+    return version&&version!=='dev'?'v'+version.replace(/^v/,''):tr('Не определена');
   }
   let localInstalledVersion='';
   function networkComputerRow(device,name,available,host,version,update){
@@ -8143,7 +8143,7 @@
     const versionCell=el('td',undefined,'am-small am-muted'),versionGroup=el('div',undefined,'am-version-row am-network-roster-version');
     const action=el('span',undefined,'am-network-roster-action');
     if(update)action.append(update);
-    versionGroup.append(action,el('span',installedVersionLabel(version,tr('Не определена'))));
+    versionGroup.append(action,el('span',installedVersionLabel(version)));
     versionCell.append(versionGroup);
     row.append(cell,versionCell,el('td',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
     row.dataset.device=device;
@@ -9259,8 +9259,7 @@
   // A local or peer build may come from an unpublished preview. Only the
   // release check or updater can establish a version to offer to peers.
   let knownUpdate='';
-  let updateCheckScope='',checkedLocalUpdate='',networkUpdatesSending=false;
-  let networkUpdateReview=null;
+  let updateCheckScope='',checkedLocalUpdate='';
   function localUpdateRunning(){return !!(updateRun&&!updateRun.error);}
   function renderManualUpdateControls(installed=''){
     if(installed)localInstalledVersion=installed;
@@ -9277,25 +9276,15 @@
       $('settings-update-install').hidden=!checkedLocalUpdate;
       $('settings-update-install').disabled=local.disabled;
     }
-    const network=$('network-update-check');
-    network.hidden=!updateNetwork()||!(server?.peers||[]).length;
-    network.title=updateCheckScope==='network'?tr('Проверка обновлений…'):tr('Проверить обновления в сети');
-    network.setAttribute('aria-label',network.title);
-    network.disabled=!!updateCheckScope||localUpdateRunning()||serverBusy||networkUpdatesSending;
     renderDeviceMenuFooter();
   }
   async function manualUpdateCheck(scope){
-    if(updateCheckScope||localUpdateRunning()||(scope==='network'&&networkUpdatesSending))return;
+    if(updateCheckScope||localUpdateRunning())return;
     const network=updateNetwork();
-    const review=scope==='network'?$('network-update-dialog'):null;
-    const target=scope==='local'||review?null:server?.peers?.find(peer=>peer.id===scope);
+    const target=scope==='local'?null:server?.peers?.find(peer=>peer.id===scope);
     updateCheckScope=scope;
     renderManualUpdateControls();
-    if(review){
-      networkUpdateReview={network,published:'',feedback:new Map()};
-      review.showModal();
-      renderNetworkUpdateReview();
-    }else updateNotice('updating',tr('Проверка обновлений…'),target?.name||'');
+    updateNotice('updating',tr('Проверка обновлений…'),target?.name||'');
     try{
       const result=await postAPI('/api/update-check',{},24500);
       const published=result.version;
@@ -9309,34 +9298,22 @@
       }else{
         await loadServer();
         if(!network||updateNetwork()!==network)throw Error(tr('Сеть недоступна.'));
-        if(review){
-          if(networkUpdateReview){
-            networkUpdateReview.published=published;
-            renderNetworkUpdateReview();
-          }
-        }else{
-          const peer=server?.peers?.find(item=>item.id===scope);
-          if(!peer||!peerFresh(peer))throw Error(tr('Компьютер не в сети.'));
-          const checked=networkUpdateStatus(peer,published);
-          const action=checked.available?()=>{
-            const current=server?.peers?.find(item=>item.id===scope);
-            if(updateNetwork()===network&&current&&networkUpdateStatus(current,published).available)confirmPeerUpdate(current,versionName(published));
-            else updateNotice('info',tr('Пропущено: состояние изменилось'));
-          }:null;
-          updateNotice('info',checked.available?tr('Доступна версия ')+versionName(published):checked.status,peer.name,action);
-        }
+        const peer=server?.peers?.find(item=>item.id===scope);
+        if(!peer||!peerFresh(peer))throw Error(tr('Компьютер не в сети.'));
+        const checked=peerUpdateStatus(peer,published);
+        const action=checked.available?()=>{
+          const current=server?.peers?.find(item=>item.id===scope);
+          if(updateNetwork()===network&&current&&peerUpdateStatus(current,published).available)confirmPeerUpdate(current,versionName(published));
+          else updateNotice('info',tr('Пропущено: состояние изменилось'));
+        }:null;
+        updateNotice('info',checked.available?tr('Доступна версия ')+versionName(published):checked.status,peer.name,action);
       }
       knownUpdate=published;
       renderMachines();
     }catch(error){
       const title=tr('Не удалось проверить обновления');
       const detail=error.message===tr('Не удалось проверить обновления.')?'':tr(error.message);
-      if(review){
-        if(networkUpdateReview){
-          networkUpdateReview.error=[title,detail].filter(Boolean).join('. ');
-          renderNetworkUpdateReview();
-        }
-      }else updateNotice('bad',title,detail);
+      updateNotice('bad',title,detail);
     }finally{
       updateCheckScope='';
       renderManualUpdateControls();
@@ -9347,102 +9324,16 @@
     if(window.webkit?.messageHandlers?.updates)startMacUpdate(checkedLocalUpdate,true);
     else void startUpdate(checkedLocalUpdate,true);
   }
-  function networkUpdateStatus(peer,published,checking=false){
-    const installed=peerInstalledVersion(peer)||'';
-    if(!peerFresh(peer)||peer.reconnecting)return {installed,status:tr('Не в сети')};
-    if(updateInProgress(updateMark(peer)))return {installed,status:tr('Обновление уже идёт')};
-    if(checking)return {installed,status:tr('Проверка обновлений…')};
-    if(!installed||installed==='dev')return {installed,status:tr('Версия неизвестна')};
-    if(!published)return {installed,status:'—'};
-    if(versionOlder(installed,published))return {installed,status:tr('Доступно обновление'),available:true};
-    return {installed,status:tr('Установлена последняя версия')};
-  }
-  function renderNetworkUpdateReview(){
-    const review=networkUpdateReview;
-    if(!review||!$('network-update-dialog').open)return;
-    const {published,network,feedback}=review;
-    const rows=$('network-update-rows'),submit=$('network-update-send');
-    const connected=network&&network===updateNetwork();
-    const peers=connected?[...(server?.peers||[])].sort((a,b)=>Number(!!a.host)-Number(!!b.host)):[];
-    const entries=peers.map(peer=>{
-      const state=networkUpdateStatus(peer,published,!published&&!review.error);
-      const pending=feedback.get(peer.id);
-      const mark=updateMark(peer);
-      const reply=(server?.updates||[]).find(update=>update.computer===peer.id);
-      if(pending&&state.available){
-        if(mark?.id&&mark.id!==pending.previousRequest){
-          if(mark?.state==='failed'||mark?.state==='refused'){
-            state.status=capital(reply?.request_id===mark.id&&reply.text||tr('Обновление не установлено. Программа осталась прежней.'));
-          }else if(mark?.state==='cancelled')state.status=tr('Обновление отменено');
-        }else if(reply?.stale&&reply.request_id!==pending.previousReply){
-          state.status=tr('Компьютер не ответил об обновлении');
-        }else{
-          state.status=pending.text;
-          state.available=false;
-        }
-      }
-      return {id:peer.id,name:peer.name||tr('Компьютер'),host:!!peer.host,...state};
-    });
-    const targets=entries.filter(entry=>entry.available);
-    const note=review.error||(!connected?tr('Сеть недоступна.'):!entries.length?tr('В сети нет других компьютеров.'):targets.length?
-      tr('Компьютеры проверят обновление перед установкой. Если есть выполняющиеся задачи, установка подождёт.')+(targets.some(entry=>entry.host)?' '+tr('Запрос серверу уйдёт последним. При перезапуске сервера связь временно пропадёт.'):''):'');
-    const snapshot=JSON.stringify([entries,note,networkUpdatesSending]);
-    if(snapshot===review.snapshot)return;
-    review.snapshot=snapshot;
-    const focused=rows.contains(document.activeElement)?document.activeElement.dataset.device:'';
-    rows.replaceChildren();
-    for(const {id,name,installed,status,available} of entries){
-      const row=el('li',undefined,'am-network-update-row');
-      const outcome=el('div',undefined,'am-network-update-outcome');
-      outcome.append(el('span',status,'am-muted'));
-      if(available){
-        const button=el('button',tr('Обновить'));button.type='button';
-        button.dataset.device=id;
-        button.disabled=networkUpdatesSending;
-        button.onclick=()=>void send([id]);
-        outcome.append(button);
-      }
-      row.append(el('span',name),el('span',installedVersionLabel(installed),'am-muted'),outcome);
-      rows.append(row);
-    }
-    $('network-update-note').textContent=note;
-    $('network-update-note').hidden=!note;
-    submit.hidden=!targets.length;
-    submit.disabled=networkUpdatesSending;
-    submit.onclick=()=>void send(targets.map(entry=>entry.id));
-    if(focused)[...rows.querySelectorAll('button')].find(button=>button.dataset.device===focused)?.focus({preventScroll:true});
-    async function send(selected){
-      if(networkUpdatesSending)return;
-      networkUpdatesSending=true;
-      renderManualUpdateControls();
-      renderNetworkUpdateReview();
-      try{
-        for(const id of selected){
-          const current=server?.peers?.find(item=>item.id===id);
-          if(!current||updateNetwork()!==network||!networkUpdateStatus(current,published).available)continue;
-          const pending={text:tr('Отправка запроса…'),previousRequest:updateMark(current)?.id,
-            previousReply:(server?.updates||[]).find(update=>update.computer===id)?.request_id};
-          feedback.set(id,pending);
-          renderNetworkUpdateReview();
-          const error=await requestUpdate(current);
-          pending.text=error||tr('Запрос отправлен');
-          renderNetworkUpdateReview();
-        }
-      }finally{
-        networkUpdatesSending=false;
-        renderManualUpdateControls();
-        renderNetworkUpdateReview();
-      }
-    }
+  function peerUpdateStatus(peer,published){
+    const installed=peerInstalledVersion(peer);
+    if(!peerFresh(peer)||peer.reconnecting)return {status:tr('Не в сети')};
+    if(updateInProgress(updateMark(peer)))return {status:tr('Обновление уже идёт')};
+    if(!installed||installed==='dev')return {status:tr('Версия неизвестна')};
+    if(versionOlder(installed,published))return {available:true};
+    return {status:tr('Установлена последняя версия')};
   }
   $('settings-update-check').onclick=()=>void manualUpdateCheck('local');
   $('settings-update-install').onclick=startCheckedLocalUpdate;
-  $('network-update-check').onclick=()=>void manualUpdateCheck('network');
-  $('network-update-close').onclick=()=>$('network-update-dialog').close();
-  $('network-update-dialog').addEventListener('close',()=>{
-    if(!$('network-update-dialog').open)networkUpdateReview=null;
-    renderNotices();
-  });
   // The update icon names the action or shows its active progress.
   function updateTip(version,busy){
     let text=busy==='installing'?tr('Обновление устанавливается'):busy?tr('Обновление загружается'):version?tr('Обновить версию'):tr('Обновить');

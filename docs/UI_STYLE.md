@@ -53,7 +53,7 @@ Value dropdowns expand from their minimum width to accommodate the longest optio
 
 On a Settings page with scope tabs, keep the heading and the field column aligned with General. Place the selected panel one section gap (16 px) below the segmented control.
 
-General Settings shows the local version and network updates in a dedicated Update card, with a divider between its two rows.
+General Settings shows the local version and local update check in a dedicated Update card.
 
 In Settings navigation, show Projects, Agents and Network above a single divider inset 8 px from the tab edges. Show General, Dictation, Speech and Notifications below it, with Dictation and Speech available on supported clients. At narrow widths the divider occupies its own row.
 
@@ -61,7 +61,7 @@ Use one prominent heading per Settings screen. A card title uses the regular set
 
 Use the same resting width for the inline network and project name fields. Cap either field at half of its row to leave space for its label.
 
-In General, group the installed version and updates on other computers without a rule between them. Separate the sleep preference from the settings above it.
+In General, separate the sleep preference from the settings above it.
 
 Sent attachments keep the composer's tile geometry. Place them above the outgoing text. Images open the conversation picture viewer.
 
@@ -128,9 +128,9 @@ Standard dialogs share the 44 px header with 4 px vertical and 16 px horizontal 
 
 In a dialog or popover with an overflowing list, keep the title, search and filters in a fixed header. Scroll only the content below the header. Keep the scrollbar inside the content area, clear of the top edge and the rounded corners. The model picker and agent limits follow this pattern.
 
-In My Network, append the server role after the computer name with a comma and muted text. Use the positive text color for online status and muted text for offline status. Computer rows share the sidebar row highlight and corner radius on hover and when their update button has visible keyboard focus. The sidebar retains the computer context menu. Give both computer roster cards the standard 16 px side inset, 12 px above the heading, and an 8 px gap to the table. A visible table leaves an 8 px card inset below the final row, whose cells already include 4 px of padding. Align the computer roster under Name, Version and Status. Align the Name heading with the computer icons and the Version heading with the values. Place the standard sidebar update arrow to the left of the installed version of an eligible peer. Place the two-arc network release check in the My Network card heading and keep the local update control in General. Use the same table in Team, with network group labels and a version when reported. Mark missing versions Unknown in both rosters. Omit update controls for team computers.
+In My Network, append the server role after the computer name with a comma and muted text. Use the positive text color for online status and muted text for offline status. Computer rows share the sidebar row highlight and corner radius on hover and when their update button has visible keyboard focus. The sidebar retains the computer context menu. Give both computer roster cards the standard 16 px side inset, 12 px above the heading, and an 8 px gap to the table. A visible table leaves an 8 px card inset below the final row, whose cells already include 4 px of padding. Align the computer roster under Name, Version and Status. Align the Name heading, computer icons and network group labels with the leading card inset. Align the Status heading and values with the trailing card inset. Align the Version heading with the values. Place the standard sidebar update arrow to the left of the installed version of an eligible peer. Use the same table in Team, with network group labels and a version when reported. Mark missing versions Unknown in both rosters. Omit update controls for team computers.
 
-The limits popover uses one borderless card per computer. Show time remaining before a reset and label the measured percentage as used. Draw inset rules between providers and balance the visible space between the previous progress track and the next provider mark. Use the sidebar metadata type for usage details. Keep a gray track for each usage row and fill it only when there is a usable measurement. The popover dismisses on an outside click, including in an embedded chat pane.
+The limits popover uses one borderless card per computer. Show time remaining before a reset and label the measured percentage as used. Draw inset rules between providers and balance the visible space between the previous progress track and the next provider mark. Use the sidebar metadata type for usage details. Show a track for known limit windows and fill it only when there is a usable measurement. Show the missing-data label on its own for an unknown limit. The popover dismisses on an outside click, including in an embedded chat pane.
 
 Button hints use the compact radius, borderless light or dark surface, small shadow and 4 by 8 px padding. Separate label fragments with commas. Show the first hint after 250 ms of mouse hover and show nearby hints immediately for 500 ms after dismissal. Keyboard focus shows the hint immediately. Keep the archive toggle and filter at the same trailing inset.
 

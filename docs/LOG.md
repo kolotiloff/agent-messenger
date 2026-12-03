@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-431 — Align the computer tables and keep individual updates
+
+My Network and Team align their outer columns with the card heading. My Network uses the per-computer update action. The combined network update dialog is retired.
+
+## 2026-12-03 — T-431 — Hide tracks for unknown limits
+
+The limits popover shows only the missing-data label for an unknown limit. Reported windows retain their tracks, including when the app is waiting for a fresh measurement.
+
 ## 2026-12-03 — T-431 — Balance the computer table spacing
 
 Both computer rosters use the standard horizontal card inset and compact vertical spacing. Chromium and WebKit measured the space above the title, between the title and columns, and below the last computer at 1100 and 600 px.

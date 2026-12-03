@@ -180,7 +180,10 @@ if (require.main === module) (async()=>{
     assert.ok(limitChecks.includes('claude'));
     assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
     assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),0);
-    assert.equal(await limits.locator('.am-agent-limits-provider').filter({hasText:'Grok Build'}).getByText('Нет данных о лимите',{exact:true}).count(),7);
+    const unknownLimits=limits.getByText('Нет данных о лимите',{exact:true}).locator('../..');
+    assert.equal(await unknownLimits.count(),7);
+    assert.equal(await unknownLimits.locator('.am-agent-limits-track').count(),0);
+    assert.equal(await localLimits.locator('.am-agent-limits-track').count(),3);
     assert.equal(await limitsButton.locator('svg > circle.am-usage-ring-track').count(),1);
     assert.ok((await limits.boundingBox()).y<(await limitsButton.boundingBox()).y);
     const limitsHeader=limits.locator('.am-agent-limits-header');
@@ -1474,6 +1477,15 @@ if (require.main === module) (async()=>{
           const roster=screen.locator('#team-local-roster');
           const columns=screen.getByRole('table',{name:'Компьютеры моей сети'}).getByRole('columnheader');
           assert.deepEqual(await columns.allTextContents(),['Название','Версия','Статус']);
+          const rosterCard=screen.getByRole('region',{name:'Компьютеры моей сети'});
+          assert.deepEqual(await rosterCard.evaluate(card=>{
+            const heading=card.querySelector('h3').getBoundingClientRect();
+            const row=card.querySelector('thead tr');
+            const first=row.cells[0], last=row.cells[row.cells.length-1];
+            return [first.getBoundingClientRect().left-heading.left,
+              heading.right-last.getBoundingClientRect().right,
+              getComputedStyle(first).paddingInlineStart,getComputedStyle(last).paddingInlineEnd];
+          }),[0,0,'0px','0px']);
           const computer=name=>roster.getByRole('row').filter({hasText:name});
           const names=roster.locator('.am-network-roster-name > :last-child');
           const version=row=>row.getByRole('cell').nth(1);
