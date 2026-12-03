@@ -8133,7 +8133,24 @@
   function teamRow(name,available,host=false){
     const row=el('li',undefined,'am-team-computer'),label=el('span',name);
     if(host)label.append(el('span',', '+tr('сервер'),'am-muted'));
-    row.append(machinePresence(available),label,el('span',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-good':'am-muted')));
+    row.append(machinePresence(available),label,el('span',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
+    return row;
+  }
+  function networkComputerRow(device,name,available,host){
+    const row=teamRow(name,available,host);
+    row.dataset.device=device;
+    row.tabIndex=0;
+    row.title=tr('Щёлкните правой кнопкой мыши, чтобы открыть меню');
+    row.setAttribute('aria-haspopup','menu');
+    row.addEventListener('contextmenu',event=>{
+      event.preventDefault();popMenu(event.clientX,event.clientY,[],null,device,row);
+    });
+    row.addEventListener('keydown',event=>{
+      if(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10'))return;
+      event.preventDefault();
+      const bounds=row.getBoundingClientRect();
+      popMenu(bounds.left,bounds.bottom,[],null,device,row);
+    });
     return row;
   }
   function renderTeamSettings(){
@@ -8155,8 +8172,11 @@
     note.textContent=legacy?tr('Сохранено разрешение для проекта «')+grant.project+'».':tr('Для всех проектов с рабочей копией в вашей сети.');
     $('team-legacy-grant').hidden=!legacy;
     const localHost=server.host.running&&server.host.scope!=='local';
-    $('team-local-roster').replaceChildren(teamRow(view?.computer_name||tr('Этот компьютер'),online,localHost),
-      ...(server.peers||[]).map(p=>teamRow(p.name||p.id,peerFresh(p),p.host)));
+    const roster=$('team-local-roster'),nextRoster=roster.cloneNode(false);
+    nextRoster.append(networkComputerRow('local',view?.computer_name||tr('Этот компьютер'),online,localHost),
+      ...(server.peers||[]).map(p=>networkComputerRow(p.id,p.name||p.id,peerConnected(p),p.host)));
+    // Keep the focused row in place when polling leaves the roster unchanged.
+    if(!roster.isEqualNode(nextRoster))roster.replaceChildren(...nextRoster.children);
     const shared=$('team-shared'),connected=!!setup.name;
     const pairedStatus=$('team-paired-status');
     let pairedText='';

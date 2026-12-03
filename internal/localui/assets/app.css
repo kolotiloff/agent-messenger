@@ -1837,6 +1837,14 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   gap:var(--am-gap-control);
   padding-block:var(--am-row-pad-block);
 }
+#am-concept #team-local-roster .am-team-computer {
+  margin-inline:calc(-1 * var(--am-row-pad-inline));
+  padding-inline:var(--am-row-pad-inline);
+  border-radius:var(--am-radius-s);
+}
+#am-concept #team-local-roster .am-team-computer:is(:hover,:focus-visible) {
+  background:var(--am-list-row-hover);
+}
 #am-concept :is(.am-team-menu-title,.am-team-menu-network,.am-team-sidebar-label) {
   padding:var(--am-row-pad-block) var(--am-space-3);
 }

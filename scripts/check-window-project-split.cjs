@@ -1086,6 +1086,7 @@ if (require.main === module) (async()=>{
         if(draftHostsNetwork){
           Object.assign(result.host,{running:true,scope:'lan'});
           result.peers.find(peer=>peer.id==='vps').host=false;
+          result.peers.find(peer=>peer.id==='linux').age=100;
         }
         return {json:result};
       }
@@ -1469,11 +1470,54 @@ if (require.main === module) (async()=>{
           const card=await screen.locator('#team-local > .am-card').first().boundingBox();
           assert.equal(card.y-scope.y-scope.height,16,'space below network tabs');
           assert.equal(await screen.locator('#network-roster').count(),0);
-          const names=screen.locator('#team-local-roster .am-team-computer > :nth-child(2)');
+          const roster=screen.locator('#team-local-roster');
+          const computer=name=>roster.getByRole('listitem').filter({hasText:name});
+          const names=roster.locator('.am-team-computer > :nth-child(2)');
           assert.deepEqual(await names.allTextContents(),['Мак','ПК-1','ПК-2','Ноут-Linux','VPS-PC2, сервер']);
+          const menu=draftPage.locator('#device-menu');
+          const peer=computer('ПК-1');
+          const status=peer.getByText('В сети',{exact:true});
+          await status.hover();
+          assert(await peer.evaluate(row=>{
+            const sample=document.createElement('span');
+            sample.style.backgroundColor='var(--am-list-row-hover)';
+            sample.style.borderRadius='var(--am-radius-s)';
+            row.append(sample);
+            const [active,expected]=[getComputedStyle(row),getComputedStyle(sample)];
+            const matches=active.backgroundColor===expected.backgroundColor
+              &&active.borderRadius===expected.borderRadius;
+            sample.remove();
+            return matches;
+          }));
+          await status.click({button:'right'});
+          await menu.getByText('v1.0.5',{exact:true}).waitFor();
+          await menu.getByRole('menuitem',{name:'Обновить версию'}).click();
+          await draftPage.locator('#confirm-dialog').getByText('Обновить ПК-1 до v1.0.10?').waitFor();
+          await draftPage.locator('#confirm-cancel').click();
+          const local=computer('Мак');
+          await local.press('Shift+F10');
+          await menu.getByText('v1.0.9',{exact:true}).waitFor();
+          await menu.press('Escape');
+          assert(await local.evaluate(node=>node===document.activeElement));
           draftHostsNetwork=true;
           await names.filter({hasText:'Мак, сервер'}).waitFor({timeout:10000});
           assert.deepEqual(await names.allTextContents(),['Мак, сервер','ПК-1','ПК-2','Ноут-Linux','VPS-PC2']);
+          await computer('Ноут-Linux').click({button:'right'});
+          await menu.waitFor();
+          assert.equal(await menu.getByRole('menuitem',{name:'Обновить версию'}).count(),0);
+          await menu.press('Escape');
+          const onlineStatus=roster.getByText('В сети',{exact:true}).first();
+          const offlineStatus=roster.getByText('Не в сети',{exact:true});
+          const usesColor=(node,token)=>{
+            const sample=document.createElement('span');
+            sample.style.color='var('+token+')';
+            node.parentElement.append(sample);
+            const matches=getComputedStyle(node).color===getComputedStyle(sample).color;
+            sample.remove();
+            return matches;
+          };
+          assert(await onlineStatus.evaluate(usesColor,'--am-good'));
+          assert(await offlineStatus.evaluate(usesColor,'--am-muted'));
           draftHostsNetwork=false;
           await names.filter({hasText:'VPS-PC2, сервер'}).waitFor({timeout:10000});
           await screen.getByRole('tab',{name:'Свой сервер'}).click();

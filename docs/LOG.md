@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-03 — T-431 — Show time remaining before a limit reset
 
-Codex updated the limits popover to show compact relative reset times and label the used percentage. The computer cards use their tinted surface and inset provider separators. The plan label uses one space after the comma. My Network identifies the local or paired server by appending its role.
+Codex updated the limits popover to show compact relative reset times and label the used percentage. The computer cards use their tinted surface and inset provider separators. The plan label uses one space after the comma. My Network identifies the local or paired server by appending its role and uses green and muted text for online and offline status labels. Its computer rows highlight like the sidebar and open the shared version and update menu.
 
 ## 2026-12-03 — T-431 — Filter the agent limits by sign-in
 
