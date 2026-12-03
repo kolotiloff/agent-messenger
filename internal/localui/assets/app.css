@@ -273,7 +273,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-speech-voice-row > label { display:flex; align-items:center; min-height:var(--am-button-height); }
 #am-concept .am-speech-voice-row > .am-speech-voice-controls { width:min(100%,calc(var(--am-settings-select-width) + var(--am-control-compact) + var(--am-gap-control))); margin-inline-start:auto; }
 #am-concept .am-speech-voice-controls { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:var(--am-gap-control); }
-#am-concept #speech-sample[data-playback=stop] path { fill:currentColor; stroke:none; }
+#am-concept .am-voice-preview[data-playback=stop] path { fill:currentColor; stroke:none; }
 #am-concept #speech-playback-status { grid-column:1/-1; margin:0; text-align:end; overflow-wrap:anywhere; }
 #am-concept #speech-playback-status:empty { display:none; }
 #am-concept .am-folder-pick { display:flex; gap:var(--am-gap-control); }

@@ -964,6 +964,15 @@ async function assertOpening(loader) {
         {id:'downloadable',name:'Dmitri',language:'ru',size:21129441},
       ]}));
       assert.equal(await sample.getAttribute('aria-label'),'Остановить озвучку');
+      const sampleIcon=button=>button.locator('svg').evaluate(svg=>({
+        paths:[...svg.querySelectorAll('path')].map(p=>p.getAttribute('d')),
+        width:svg.getBoundingClientRect().width,height:svg.getBoundingClientRect().height,
+        filled:getComputedStyle(svg.firstElementChild).fill===getComputedStyle(svg).color,
+        stroked:getComputedStyle(svg.firstElementChild).stroke===getComputedStyle(svg).color,
+      }));
+      const stopIcon=await sampleIcon(sample);
+      assert.equal(stopIcon.filled,true);
+      assert.equal(stopIcon.stroked,false);
       await sample.click();
       assert.deepEqual(await page.evaluate(()=>window.audioActions.at(-1)),{action:'stop'});
       await page.evaluate(()=>window.kotelConversationAudio({voices:[
@@ -985,6 +994,23 @@ async function assertOpening(loader) {
         action:'speak',id:'sample:installed',voice:'installed',text:'Так звучит этот голос.',
       });
       assert.equal(await voiceRow.locator('select').inputValue(),'system');
+      const publishSample=playing=>page.evaluate(playing=>window.kotelConversationAudio({playing,voices:[
+        {id:'installed',name:'Denis',language:'ru',installed:true},
+        {id:'downloadable',name:'Dmitri',language:'ru',size:21129441},
+      ]}),playing);
+      await publishSample('sample:installed');
+      assert.equal(await sample.getAttribute('data-playback'),'play');
+      const stopRow=voices.getByRole('button',{name:'Остановить озвучку Denis'});
+      assert.deepEqual(await sampleIcon(stopRow),stopIcon);
+      await stopRow.click();
+      assert.deepEqual(await page.evaluate(()=>window.audioActions.at(-1)),{action:'stop'});
+      await publishSample('sample:installed');
+      await sample.click();
+      assert.equal(await page.evaluate(()=>window.audioActions.at(-1).id),'sample');
+      await publishSample('sample');
+      assert.equal(await rowSample.getAttribute('data-playback'),'play');
+      await publishSample('');
+      assert.deepEqual(await sampleIcon(rowSample),await sampleIcon(sample));
       for (const width of [1100, 600]) {
         await page.setViewportSize({width, height: 700});
         const [voiceBounds,sampleBounds]=await Promise.all([voiceSelect.boundingBox(),sample.boundingBox()]);

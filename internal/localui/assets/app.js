@@ -10468,18 +10468,23 @@
       const node=$(id);
       if(node.textContent!==text)node.textContent=text;
     };
+    const paintSample=(button,active,name='')=>{
+      const mode=active?'stop':'play';
+      if(button.dataset.playback!==mode){
+        button.dataset.playback=mode;
+        button.replaceChildren(svgIcon(active?['M6 6h12v12H6z']:speechPaths));
+      }
+      const label=active?tr('Остановить озвучку'):tr('Прослушать пример');
+      const accessible=name?label+' '+name:label;
+      if(button.getAttribute('aria-label')!==accessible)button.setAttribute('aria-label',accessible);
+      if(button.dataset.tooltip!==label)button.dataset.tooltip=label;
+    };
     const paintPlayback=()=>{
       root.querySelectorAll('[data-read-message]').forEach(readLabel);
       if(!paneHost){
-        const sample=$('speech-sample'),mode=playing?'stop':'play';
-        if(sample.dataset.playback!==mode){
-          const label=playing?tr('Остановить озвучку'):tr('Прослушать пример');
-          sample.dataset.playback=mode;
-          sample.replaceChildren(svgIcon(playing?['M6 6h12v12H6z']:speechPaths));
-          sample.title=label;
-          sample.setAttribute('aria-label',label);
-        }
-        sample.disabled=!playing&&!$('speech-voice').value;
+        const sample=$('speech-sample');
+        paintSample(sample,playing==='sample');
+        sample.disabled=playing!=='sample'&&!$('speech-voice').value;
       }
     };
     const state=payload=>{
@@ -10545,14 +10550,7 @@
         voiceActionIcon(button,action,label,voice.name);
         preview.hidden=!voice.installed;
         preview.dataset.language=voice.language;
-        const active=playing==='sample:'+voice.id;
-        if(preview.dataset.playback!==(active?'stop':'play')){
-          const sampleLabel=active?tr('Остановить озвучку'):tr('Прослушать пример');
-          preview.dataset.playback=active?'stop':'play';
-          preview.dataset.tooltip=sampleLabel;
-          preview.setAttribute('aria-label',sampleLabel+' '+voice.name);
-          preview.replaceChildren(svgIcon(active?['M6 6h12v12H6z']:speechPaths));
-        }
+        paintSample(preview,playing==='sample:'+voice.id,voice.name);
         const disabled=busy&&!voice.downloading&&!voice.installed;
         if(button.disabled!==disabled)button.disabled=disabled;
       });
@@ -10608,7 +10606,7 @@
       });
       $('speech-sample').addEventListener('click',()=>{
         const selected=voice.value;
-        if(playing)send('stop');
+        if(playing==='sample')send('stop');
         else if(selected)playSample('sample',selected,selected==='system'?amLang==='en':selected.includes('en_US'));
       });
       window.kotelOpenNotification=(name,id)=>{
