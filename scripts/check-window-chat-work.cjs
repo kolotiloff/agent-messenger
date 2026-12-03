@@ -270,7 +270,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       rowGuides:[...steps.children].filter(row=>getComputedStyle(row).borderInlineStartWidth!=='0px').length,
       captionGap:getComputedStyle(steps.firstElementChild.firstElementChild).columnGap,
     })),{guide:'1px',rowGuides:0,captionGap:'8px'});
-    assert.equal(await otherTools.getByText('Список агентов',{exact:true}).locator('..').getAttribute('title'),'kotel.list_agents');
+    assert.equal(await otherTools.getByText('Список агентов',{exact:true}).locator('..').getAttribute('data-tooltip'),'kotel.list_agents');
     await otherTools.getByText('Запустить задачу',{exact:true}).waitFor();
     const scriptIcon=otherTools.getByText('Запустить скрипт Python',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
     assert.equal(await scriptIcon.getAttribute('d'),terminal);
@@ -312,6 +312,45 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await coordinator.getByText('координатор с ПК-2',{exact:false}).waitFor();
     assert.equal(await coordinator.textContent(),'Codex Sol 6.2 High, координатор с ПК-2');
+    const fileQuery='/fixture/repository/'+ 'feature/worker-events/'.repeat(8)+'Handler.cs';
+    const command='node scripts/check.js --project '+fileQuery;
+    chatFeed={task:{...task,remote:undefined,state:'running',finished_at:undefined,updated_at:at(20)},items:[
+      items[0],
+      item('tool',2,{title:'Grep',text:fileQuery}),
+      item('text',3,{text:'Проверяю найденный файл.'}),
+      openCommand('long-command',command),
+    ]};
+    await page.reload();
+    const searchRow=thread.locator('summary.am-action-label').filter({hasText:fileQuery}).first();
+    const runningRow=thread.locator('summary.am-tool-group-label').filter({hasText:'Выполняется'});
+    const tooltip=page.locator('.am-button-tooltip:popover-open');
+    for(const width of [1100,600]){
+      await page.setViewportSize({width,height:760});
+      for(const [row,full] of [[searchRow,'Поиск по запросу '+fileQuery],[runningRow,'Выполняется '+command]]){
+        await row.waitFor();
+        const label=row.locator('.am-activity-caption');
+        assert.equal(await label.textContent(),full);
+        assert.deepEqual(await row.evaluate(node=>{
+          const label=node.querySelector('.am-activity-caption');
+          const chevron=node.matches('.am-action-label')?node:node.querySelector('.am-tool-group-title');
+          const style=getComputedStyle(label);
+          const {height,right}=node.getBoundingClientRect();
+          return [style.whiteSpace,style.textOverflow,label.scrollWidth>label.clientWidth,
+            height<=Math.ceil(parseFloat(style.lineHeight)),getComputedStyle(chevron,'::after').flexShrink,
+            right<=node.closest('#thread').getBoundingClientRect().right];
+        }),['nowrap','ellipsis',true,true,'0',true]);
+        await label.hover();
+        await tooltip.getByText(full,{exact:true}).waitFor();
+      }
+    }
+    await runningRow.locator('.am-tool-timer').waitFor();
+    await searchRow.press('Enter');
+    assert.equal(await searchRow.locator('..').locator('pre').textContent(),fileQuery);
+    await searchRow.press('Enter');
+    await runningRow.press('Enter');
+    const expandedCommand=runningRow.locator('..').locator('.am-tool > summary');
+    await expandedCommand.press('Enter');
+    assert.equal(await expandedCommand.locator('..').locator('pre').textContent(),command);
     assert.deepEqual(browserErrors,[]);
     console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {

@@ -52,7 +52,7 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 		Version: CheckState{State: "unknown"}, Authentication: CheckState{State: "not_checked"},
 		Session: "not_checked", Compatibility: "not_checked", AuthScope: "selected_profile_and_inherited_environment"}
 	if !core.TaskProviders[provider] || !filepath.IsAbs(cli) || !filepath.IsAbs(environment) {
-		return r, fmt.Errorf("нужны provider claude|codex|cursor|antigravity и явные абсолютные пути --cli и --environment")
+		return r, fmt.Errorf("нужны provider claude|codex|grok-build|antigravity и явные абсолютные пути --cli и --environment")
 	}
 	canonical, err := core.CanonicalEnvironment(environment)
 	if provider == "antigravity" {

@@ -31,19 +31,21 @@ var errTeam = errors.New("шлюз отклонил командный запр�
 func ValidTeamName(name string) bool { return validDeviceName(name) }
 
 type TeamPeer struct {
-	ID      string   `json:"id"`
-	Network string   `json:"network"`
-	Name    string   `json:"name"`
-	Seen    int64    `json:"seen"`
-	Project string   `json:"project,omitempty"`
-	Models  []string `json:"models,omitempty"`
+	ID       string   `json:"id"`
+	Network  string   `json:"network"`
+	Name     string   `json:"name"`
+	Seen     int64    `json:"seen"`
+	Project  string   `json:"project,omitempty"`
+	Projects []string `json:"projects,omitempty"`
+	Models   []string `json:"models,omitempty"`
 }
 type TeamOffer struct {
-	Network string   `json:"network"`
-	Name    string   `json:"name"`
-	Source  string   `json:"source,omitempty"`
-	Project string   `json:"project,omitempty"`
-	Models  []string `json:"models,omitempty"`
+	Network  string   `json:"network"`
+	Name     string   `json:"name"`
+	Source   string   `json:"source,omitempty"`
+	Project  string   `json:"project,omitempty"`
+	Projects []string `json:"projects,omitempty"`
+	Models   []string `json:"models,omitempty"`
 }
 
 // No session, path, worker configuration, tool name or execution role is a
@@ -272,6 +274,11 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 		if !validDeviceName(p.Name) || !validDeviceName(p.Network) || len(p.Models) > 128 || (p.Source != "" && (!teamMemberID.MatchString(p.Source) || !validDeviceName(p.Project))) {
 			return out, errTeam
 		}
+		for _, project := range p.Projects {
+			if !validDeviceName(project) || !validDeviceName(p.Project) {
+				return out, errTeam
+			}
+		}
 		for _, model := range p.Models {
 			if !validModelSelection(model) {
 				return out, errTeam
@@ -298,8 +305,10 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 				return out, e
 			}
 			peer.Name, peer.Network = offer.Name, offer.Network
-			if offer.Source == from {
-				peer.Project, peer.Models = offer.Project, offer.Models
+			// A complete offer without a source is visible to every member.
+			// Earlier gateways skip this offer and continue ordinary synchronization.
+			if offer.Source == from || (offer.Source == "" && validDeviceName(offer.Project) && len(offer.Models) > 0) {
+				peer.Project, peer.Projects, peer.Models = offer.Project, offer.Projects, offer.Models
 			}
 			out.Peers = append(out.Peers, peer)
 		}

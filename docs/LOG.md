@@ -2,9 +2,21 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-428 — Keep chat activity on one line
+
+Codex made action, group and live activity captions fit the chat width with an ellipsis and full text in the shared tooltip. Chromium and WebKit verified long searches, running commands and disclosure behavior at both preview widths.
+
+## 2026-12-03 — T-430 — Identify Grok Build and follow its installed launcher
+
+Codex added coordinator-facing names, a compatible Grok Build tool argument and repair of saved installer paths at launch. macOS regression fixtures exercised a removed release, a queued task, custom paths and repeated requests through both provider IDs. A built coordinator reported the installed command’s version through the new alias. Linux and Windows amd64 command builds also passed.
+
 ## 2026-12-03 — T-426 — Wake coordinators on project events
 
 Codex integrated T-425 and the paired team setup changes, added owner-scoped watches, connected Codex queue delivery, and updated the coordinator skill for native completion notifications. The local Codex fixture finished its first turn, ignored a second project's event, and completed a second turn in the original thread on its own project report. The test used a local model fixture. Two fresh real-model chats also ended their turns and read the expected synthetic worker report. Grok Build used a shell output notification. Antigravity CLI 1.5.23 used command completion and requested permission for the event read. A foreign-project report produced no acknowledgement in either chat. Existing project sessions continued running.
+
+## 2026-12-03 — T-429 — Restore network-wide Team permissions
+
+Codex restored the three admission modes in the Team settings of paired computers. The receiving host validates the team member, the requested checkout and the grant revision. A single setting applies to all current and future checked-out projects. Older grants keep their scope until explicitly expanded. Chromium and WebKit exercised a paired desktop changing allow, deny and ask. The server reflected each change. The owner-approved assignment ran once with a fake worker. The coordinator fixture exercised team-wide admission and stale-edit rejection in split storage.
 
 ## 2026-12-03 — T-425 — Clarify Antigravity coordinator waiting
 

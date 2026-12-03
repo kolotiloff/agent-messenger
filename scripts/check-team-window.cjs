@@ -122,7 +122,8 @@ async function freePort() {
     const share=a.page.locator('#team-share');
     const invitation=await share.textContent();
     assert.equal(await creator.page.locator('#team-share').textContent(),invitation);
-    assert(await creator.page.locator('#team-grant-card').isHidden());
+    assert(await creator.page.locator('#team-grant-card').isVisible());
+    assert(await creator.page.locator('#team-local-name').isHidden());
     assert.equal(new URL(invitation).origin,'https://127.0.0.1:'+a.port);
     const lineStyle=node=>{
       const {whiteSpace,overflowX,textOverflow}=getComputedStyle(node);
@@ -159,11 +160,21 @@ async function freePort() {
     console.log('Verified team creation and joining from paired computers, including the reusable host invitation.');
     await b.page.locator('#team-joined').waitFor();
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();
-    await choose(b.page,'team-policy','Спрашивать каждый раз');
-    await b.page.locator('#team-local-name').fill('Art');
-    await choose(b.page,'team-source','Design / Workstation');
-    await choose(b.page,'team-project','Game');
-    await Promise.all([b.page.waitForResponse(r=>r.url().endsWith('/api/server-action') && r.request().method()==='POST'),b.page.locator('#team-grant-save').click()]);
+    await nameNetwork(b.page,'Art');
+    await joiner.page.waitForResponse(r=>r.url().endsWith('/api/server?team=1'));
+    const savePaired=async(mode)=>{
+      const response=joiner.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-paired-policy');
+      await choose(joiner.page,'team-policy',mode);
+      const reply=await response;
+      if(!reply.ok())throw new Error(mode+' '+(await reply.text()));
+    };
+    await joiner.page.waitForFunction(()=>!document.querySelector('#team-policy').disabled);
+    await savePaired('Всегда разрешать');
+    await b.page.waitForFunction(()=>document.querySelector('#team-policy').value==='allow');
+    await savePaired('Не разрешать');
+    await b.page.waitForFunction(()=>document.querySelector('#team-policy').value==='deny');
+    await savePaired('Спрашивать каждый раз');
+    await b.page.waitForFunction(()=>document.querySelector('#team-policy').value==='ask');
     const c=await network('Third','Build PC');
     await c.page.locator('[name=invitation]').fill(invitation);
     await c.page.locator('#team-join-form button').click();
@@ -214,11 +225,8 @@ async function freePort() {
     assert.equal(await select.inputValue(),recipient);
     assert.equal(await a.page.locator('#task-draft-text').inputValue(),'You are the coordinator. Check this revision.');
     assert(await a.page.locator('#task-draft-send').isDisabled());
-    await choose(b.page,'team-policy','Спрашивать каждый раз');
-    await choose(b.page,'team-source','Design / Workstation');
-    await choose(b.page,'team-project','Game');
     const saved=b.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-policy');
-    await b.page.locator('#team-grant-save').click();
+    await choose(b.page,'team-policy','Спрашивать каждый раз');
     assert((await saved).ok());
     await b.page.locator('#settings-close').click();
     await a.page.waitForFunction(()=>!document.querySelector('#task-draft-send').disabled,null,{timeout:40000});

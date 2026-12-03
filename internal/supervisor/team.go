@@ -12,6 +12,7 @@ import (
 )
 
 type teamView struct {
+	Revision   string             `json:"revision"`
 	Leaving    bool               `json:"leaving,omitempty"`
 	Name       string             `json:"name,omitempty"`
 	Gateway    string             `json:"gateway,omitempty"`
@@ -33,6 +34,7 @@ func (s *Supervisor) teamView() (v teamView, err error) {
 	if err != nil {
 		return
 	}
+	v.Revision = c.ID() + "/" + v.Grant.Generation
 	if c.Key == "" {
 		return
 	}
@@ -60,7 +62,43 @@ func (s *Supervisor) teamView() (v teamView, err error) {
 	}
 	return v, err
 }
-func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code, policy, source, project, task string, on bool) error {
+
+// pairedTeamPolicy reads the host's policy and applies a device's choice on
+// the same serialized path as local admission, including the checkout checks.
+func (s *Supervisor) pairedTeamPolicy(teamID string, change *broker.TeamPolicySelection) (*broker.TeamPolicySelection, error) {
+	s.teamOp.Lock()
+	defer s.teamOp.Unlock()
+	c, err := s.server.TeamConnection()
+	if err != nil || c.Key == "" || c.ID() != teamID || c.Leaving {
+		return nil, errors.New("Подключение команды изменилось. Откройте настройки ещё раз.")
+	}
+	g, err := s.store.TeamGrant()
+	if err != nil {
+		return nil, errors.New("Не удалось прочитать разрешение на сервере сети.")
+	}
+	if change != nil {
+		if change.Revision != teamID+"/"+g.Generation {
+			return nil, errors.New("Разрешение было изменено. Проверьте текущие настройки.")
+		}
+		g.Route, g.Policy, g.Source, g.Project = c.Route(), change.Policy, change.Source, change.Project
+		if err := s.store.SetTeamGrant(g); err != nil {
+			return nil, errors.New("Не удалось сохранить разрешение команды.")
+		}
+		g, err = s.store.TeamGrant()
+		if err != nil {
+			return nil, errors.New("Не удалось прочитать сохранённое разрешение.")
+		}
+	}
+	v := &broker.TeamPolicySelection{
+		Policy: g.Policy, Source: g.Source, Project: g.Project, Revision: teamID + "/" + g.Generation,
+	}
+	if g.Route != c.Route() {
+		v.Policy, v.Source, v.Project = "deny", "", ""
+	}
+	return v, nil
+}
+
+func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code, policy, source, project, task, revision string, on bool) error {
 	s.teamOp.Lock()
 	defer s.teamOp.Unlock()
 	c, err := s.server.TeamConnection()
@@ -93,6 +131,17 @@ func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code
 		}
 		return s.store.SetTeamRoster(core.TeamRoster{})
 	case "team-policy":
+		current, err := s.store.TeamGrant()
+		if err != nil {
+			return err
+		}
+		if revision != "" && revision != c.ID()+"/"+current.Generation {
+			return errors.New("Разрешение было изменено. Проверьте текущие настройки.")
+		}
+		if policy == "rename" {
+			current.Network = strings.TrimSpace(name)
+			return s.store.SetTeamGrant(current)
+		}
 		route := ""
 		if c.Key != "" {
 			route = c.Route()

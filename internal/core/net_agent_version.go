@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
 
 // Version requests share the task mailbox. Claim an inbound request before
@@ -32,6 +34,7 @@ CREATE TABLE IF NOT EXISTS net_agent_version_requests (
 );`
 
 type AgentVersion struct {
+	AgentName string `json:"agent_name"`
 	ID        string `json:"request_id,omitempty"`
 	Computer  string `json:"computer"`
 	Agent     string `json:"agent"`
@@ -96,6 +99,7 @@ func (s *Store) AgentVersion(id string) (AgentVersion, error) {
 		}
 		if err == nil {
 			v.Computer = peerName(tx, peer)
+			v.AgentName = adapters.ProviderTitle(v.Agent)
 		}
 		return err
 	})

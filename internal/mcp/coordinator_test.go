@@ -1388,3 +1388,50 @@ func TestCoordinatorFeedback(t *testing.T) {
 		t.Fatal("instructions do not tell about clearing")
 	}
 }
+
+func TestCoordinatorGrokBuildNameAndLegacyID(t *testing.T) {
+	st := newCoordinatorStore(t)
+	agents, err := st.ComputerAgents()
+	if err != nil || len(agents) == 0 {
+		t.Fatalf("fixture agents: %v", err)
+	}
+	if err := st.SetComputerAgent("cursor", agents[0].CLI, "", "messenger-only"); err != nil {
+		t.Fatal(err)
+	}
+	c := startCoordinator(t, st, "Game")
+	c.send(1, "initialize", map[string]any{"clientInfo": map[string]string{"name": "Grok Build"}})
+	c.expect(1, 5*time.Second)
+	var roster struct{ Computers []core.ComputerSummary }
+	if result, ok := c.tool("list_agents", map[string]any{}, &roster); !ok || len(roster.Computers) == 0 {
+		t.Fatal(result)
+	}
+	var name string
+	for _, agent := range roster.Computers[0].Agents {
+		if agent.Agent == "cursor" {
+			name = agent.AgentName
+		}
+	}
+	if name != "Grok Build" {
+		t.Fatalf("agent name %q", name)
+	}
+	var id string
+	for _, agent := range []string{"grok-build", "cursor"} {
+		var started struct {
+			TaskID  string `json:"task_id"`
+			Created bool
+		}
+		result, ok := c.tool("start_task", map[string]any{"op_id": "same", "text": "fixture", "agent": agent}, &started)
+		if !ok || started.TaskID == "" || started.Created != (id == "") || (id != "" && id != started.TaskID) {
+			t.Fatalf("%s: %v", agent, result)
+		}
+		id = started.TaskID
+	}
+	task, err := st.TaskByID(id)
+	if err != nil || task.Provider != "cursor" || task.SenderAgent != "cursor" {
+		t.Fatalf("stored identities %q, %q: %v", task.Provider, task.SenderAgent, err)
+	}
+	var list struct{ Tasks []coordinatorTask }
+	if result, ok := c.tool("tasks", map[string]any{}, &list); !ok || len(list.Tasks) != 1 || list.Tasks[0].AgentName != name {
+		t.Fatal(result)
+	}
+}

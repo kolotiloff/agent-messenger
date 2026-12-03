@@ -3,6 +3,7 @@
 package core
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 )
+
+const allTeamSources = "*"
 
 type TeamGrant struct {
 	Route      string `json:"route,omitempty"`
@@ -49,6 +52,25 @@ func teamGrant(q teamReader) (g TeamGrant, err error) {
 	}
 	return
 }
+
+// An empty project with an explicit team-wide source covers local checkouts.
+func (g TeamGrant) allProjects() bool { return g.Source == allTeamSources && g.Project == "" }
+
+func (g TeamGrant) projectFolder(q teamReader, project string) (string, error) {
+	if !g.allProjects() {
+		if g.Project == project {
+			return g.Folder, nil
+		}
+		return "", nil
+	}
+	var folder string
+	err := q.QueryRow(`SELECT f.folder FROM project_folders f JOIN projects p ON p.name=f.project
+ WHERE f.computer=(SELECT value FROM meta WHERE key='computer_id') AND f.project=? AND p.removed_at IS NULL`, project).Scan(&folder)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return folder, err
+}
 func (s *Store) TeamGrant() (TeamGrant, error) { return teamGrant(s.db) }
 func (s *Store) SetTeamGrant(g TeamGrant) error {
 	if g.Policy != "ask" && g.Policy != "allow" && g.Policy != "deny" {
@@ -64,21 +86,23 @@ func (s *Store) SetTeamGrant(g TeamGrant) error {
 			if err := readTeamJSON(tx, "team_roster", &roster); err != nil {
 				return err
 			}
-			found := false
+			found := g.Source == allTeamSources
 			for _, p := range roster.Peers {
 				if p.ID == g.Source {
 					found = true
 				}
 			}
 			if !found || roster.Route != g.Route || g.Route == "" {
-				return errors.New("выберите сеть координатора")
+				return errors.New("выберите сеть отправителя")
 			}
-			id, err := localComputer(tx)
-			if err != nil {
-				return err
-			}
-			if err = tx.QueryRow("SELECT folder FROM project_folders JOIN projects ON name=project WHERE project=? AND computer=? AND removed_at IS NULL", g.Project, id).Scan(&folder); err != nil || folder == "" {
-				return errors.New("выберите проект с рабочей копией на этом компьютере")
+			if !g.allProjects() {
+				id, err := localComputer(tx)
+				if err != nil {
+					return err
+				}
+				if err = tx.QueryRow("SELECT folder FROM project_folders JOIN projects ON name=project WHERE project=? AND computer=? AND removed_at IS NULL", g.Project, id).Scan(&folder); err != nil || folder == "" {
+					return errors.New("выберите проект с рабочей копией на этом компьютере")
+				}
 			}
 		}
 		generation, err := randomID()
@@ -109,12 +133,25 @@ func (s *Store) SetTeamRoster(r TeamRoster) error {
 func (p TeamRoster) eligible(project string) []broker.TeamPeer {
 	var peers []broker.TeamPeer
 	for _, v := range p.Peers {
-		if v.Project == project && time.Now().Unix()-v.Seen <= 60 && len(v.Models) > 0 {
+		if (v.Project == project || slices.Contains(v.Projects, project)) && time.Now().Unix()-v.Seen <= 60 && len(v.Models) > 0 {
 			peers = append(peers, v)
 		}
 	}
 	return peers
 }
+
+// A team-wide grant still requires a current member on the same team route.
+func (g TeamGrant) permitsSource(q teamReader, route, source string) (bool, error) {
+	if g.Route != route || source == "" {
+		return false, nil
+	}
+	if g.Source != allTeamSources {
+		return g.Source == source, nil
+	}
+	peer, err := teamContact(q, netLink{broker: route, peer: source})
+	return peer != nil, err
+}
+
 func teamContact(q teamReader, link netLink) (*broker.TeamPeer, error) {
 	var r TeamRoster
 	if err := readTeamJSON(q, "team_roster", &r); err != nil {
@@ -170,22 +207,62 @@ func (s *Store) TeamOffer(route, network, computer string) (broker.TeamOffer, er
 	if err != nil || paused {
 		return o, err
 	}
-	if s.split == nil {
-		err = refuseBusyCheckout(s.db, g.Folder)
-	} else {
-		err = s.eachProjectStore(func(project *Store) error { return refuseBusyCheckout(project.db, g.Folder) })
+	projects := []Project{{Name: g.Project, Folder: g.Folder}}
+	if g.allProjects() {
+		projects, err = s.Projects()
+		if err != nil {
+			return o, err
+		}
 	}
-	if errors.Is(err, ErrRejected) {
-		return o, nil
+	// A busy checkout suppresses only projects sharing that folder.
+	busy := map[string]bool{}
+	readBusy := func(store *Store) error {
+		rows, e := store.db.Query("SELECT DISTINCT folder FROM tasks WHERE remote_peer IS NULL AND state NOT IN ('done','failed','cancelled') AND folder IS NOT NULL")
+		if e != nil {
+			return e
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var folder string
+			if e = rows.Scan(&folder); e != nil {
+				return e
+			}
+			busy[folder] = true
+		}
+		return rows.Err()
+	}
+	if s.split == nil {
+		err = readBusy(s)
+	} else {
+		err = s.eachProjectStore(readBusy)
 	}
 	if err != nil {
 		return o, err
 	}
-	models, err := teamModels(s.db, g)
-	if err != nil || len(models) == 0 {
-		return o, err
+	for _, p := range projects {
+		if p.Folder == "" || busy[p.Folder] || !broker.ValidTeamName(p.Name) {
+			continue
+		}
+		g.Project, g.Folder = p.Name, p.Folder
+		models, err := teamModels(s.db, g)
+		if err != nil {
+			return o, err
+		}
+		if len(models) == 0 {
+			continue
+		}
+		if o.Project == "" {
+			o.Project, o.Models = p.Name, models
+		} else {
+			o.Projects = append(o.Projects, p.Name)
+		}
 	}
-	o.Source, o.Project, o.Models = g.Source, g.Project, models
+	if o.Project == "" {
+		return o, nil
+	}
+	if g.Source != allTeamSources {
+		o.Source = g.Source
+	}
 	return o, nil
 }
 
@@ -217,6 +294,7 @@ func teamKey(route, peer, task string) string {
 }
 
 type TeamRequest struct {
+	Checkout   string           `json:"checkout_digest,omitempty"`
 	Route      string           `json:"route"`
 	From       string           `json:"from"`
 	Frame      broker.TeamFrame `json:"frame"`
@@ -238,10 +316,21 @@ func (s *Store) ReceiveTeam(route string, m broker.Message) error {
 				return err
 			}
 			decision := "deny"
-			if g.Route == route && g.Source == m.From && g.Project == f.Project {
+			permitted, err := g.permitsSource(tx, route, m.From)
+			if err != nil {
+				return err
+			}
+			folder, err := g.projectFolder(tx, f.Project)
+			if err != nil {
+				return err
+			}
+			if permitted && folder != "" {
 				decision = g.Policy
 			}
-			req := TeamRequest{route, m.From, f, decision, g.Generation}
+			req := TeamRequest{Route: route, From: m.From, Frame: f, Decision: decision, Generation: g.Generation}
+			if g.allProjects() && folder != "" {
+				req.Checkout = fmt.Sprintf("%x", sha256.Sum256([]byte(folder)))
+			}
 			raw, err := json.Marshal(req)
 			if err != nil {
 				return err
@@ -376,9 +465,21 @@ func checkTeamGrant(q teamReader, from netLink, project string) (TeamGrant, erro
 			return g, err
 		}
 	}
-	if g.Route != from.broker || g.Project != project || g.Source != from.peer || g.Policy == "deny" || g.Generation != r.Generation || r.Decision != "allow" {
+	permitted, err := g.permitsSource(q, from.broker, from.peer)
+	if err != nil {
+		return g, err
+	}
+	folder, err := g.projectFolder(q, project)
+	if err != nil {
+		return g, err
+	}
+	if g.allProjects() && r.Checkout != fmt.Sprintf("%x", sha256.Sum256([]byte(folder))) {
+		return g, ErrRejected
+	}
+	if !permitted || folder == "" || r.Frame.Project != project || g.Policy == "deny" || g.Generation != r.Generation || r.Decision != "allow" {
 		return g, fmt.Errorf("%w: receiving network did not authorize this assignment", ErrRejected)
 	}
+	g.Project, g.Folder = project, folder
 	return g, nil
 }
 

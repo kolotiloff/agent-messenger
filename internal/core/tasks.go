@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -621,10 +622,10 @@ func (s *Store) setComputerAgent(provider, cli, environment, profile string, def
 	if _, err := canonicalCLI(cli); err != nil {
 		return fmt.Errorf("%w: the agent program must be an absolute path to an executable", ErrRejected)
 	}
-	// The path is kept as given, a link included: an agent's own update
+	// Keep the installer command link when available: an agent's own update
 	// moves its link to a new release, and the next task must follow it.
 	// The resolved file stayed on the old release (T-207).
-	cli = filepath.Clean(cli)
+	cli = grokBuildCLI(provider, filepath.Clean(cli))
 	if environment != "" {
 		var err error
 		if environment, err = CanonicalEnvironment(environment); err != nil {
@@ -687,6 +688,7 @@ func (s *Store) ComputerAgents() ([]ComputerAgent, error) {
 			if err := rows.Scan(&a.Computer, &a.Provider, &a.CLI, &a.Environment, &a.Profile, &models, &a.Paused); err != nil {
 				return err
 			}
+			a.CLI = grokBuildCLI(a.Provider, a.CLI)
 			a.Models = splitModels(models)
 			out = append(out, a)
 		}
@@ -1030,7 +1032,7 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	var paused int
 	if err := tx.QueryRow(`SELECT cli_path,environment,profile,models,full_access,paused FROM computer_agents WHERE computer=? AND provider=?`, computer, r.Provider).Scan(&cfg.agent.CLI, &cfg.agent.Environment, &cfg.agent.Profile, &models, &fullAccess, &paused); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return cfg, fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, r.Provider)
+			return cfg, fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, adapters.ProviderTitle(r.Provider))
 		}
 		return cfg, err
 	}
@@ -1038,8 +1040,6 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 		return cfg, errAgentPaused(r.Provider)
 	}
 	if link := agentLinkFor(r.Provider, cfg.agent.CLI); link != "" {
-		// An agent registered before T-207 kept the resolved file of its
-		// link; while the link still points there, keep the link instead.
 		cfg.agent.CLI = link
 		if _, err := tx.Exec(`UPDATE computer_agents SET cli_path=? WHERE computer=? AND provider=?`, link, computer, r.Provider); err != nil {
 			return cfg, err
@@ -1578,6 +1578,12 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 			}
 			t.FullAccess = full != 0
 		}
+	}
+	if cli := grokBuildCLI(t.Provider, t.CLI); cli != t.CLI {
+		if _, err := tx.Exec(`UPDATE tasks SET cli_path=? WHERE id=?`, cli, t.ID); err != nil {
+			return err
+		}
+		t.CLI = cli
 	}
 	if err := setRunState(tx, r.ID, "launching", "process may start; never launched again", "intent"); err != nil {
 		return err
@@ -2935,8 +2941,9 @@ func (s *Store) CoordinatorLastSeen(project string) (string, error) {
 
 // AgentSummary is one agent of a computer as list_agents shows it.
 type AgentSummary struct {
-	Agent   string `json:"agent"`
-	Profile string `json:"profile"`
+	AgentName string `json:"agent_name,omitempty"`
+	Agent     string `json:"agent"`
+	Profile   string `json:"profile"`
 	// Running counts known active tasks of this project on this agent.
 	Running int `json:"running"`
 	// Waiting counts known tasks of this project waiting for an answer.
@@ -2958,6 +2965,7 @@ type AgentSummary struct {
 
 // explain fills the notes of an agent with no models or no limit (T-093).
 func (a *AgentSummary) explain() {
+	a.AgentName = adapters.ProviderTitle(a.Agent)
 	a.ModelOptions = modelcatalog.Describe(a.Agent, a.Models)
 	if len(a.Models) == 0 && a.Agent != "claude" {
 		a.ModelsNote = "the owner listed no models for this agent on that computer (window, agent settings): leave model out to use the agent's own default"
@@ -3176,7 +3184,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 	}
 	for _, p := range roster.eligible(project) {
 		yes := true
-		list = append(list, ComputerSummary{Computer: p.ID, Name: p.Network + " / " + p.Name, Online: true, AcceptsTasks: &yes, HasProject: &yes, Agents: []AgentSummary{{Agent: "claude", Profile: "messenger-only", Models: p.Models}}, Note: "Team executor. Admission and checkout belong to the receiving network."})
+		list = append(list, ComputerSummary{Computer: p.ID, Name: p.Network + " / " + p.Name, Online: true, AcceptsTasks: &yes, HasProject: &yes, Agents: []AgentSummary{{Agent: "claude", AgentName: adapters.ProviderTitle("claude"), Profile: "messenger-only", Models: p.Models}}, Note: "Team executor. Admission and checkout belong to the receiving network."})
 	}
 	out := map[string]any{"project": project, "computers": list}
 	// Coordinator feedback 2026-11-10: the free machines without a wait.
@@ -3309,7 +3317,7 @@ func fillDefaultModels(db *sql.DB) error {
 
 // errAgentPaused refuses work for an agent the owner turned off on its card.
 func errAgentPaused(provider string) error {
-	return fmt.Errorf("%w: agent %s is turned off on this computer by its owner", ErrRejected, provider)
+	return fmt.Errorf("%w: agent %s is turned off on this computer by its owner", ErrRejected, adapters.ProviderTitle(provider))
 }
 
 // SetAgentPaused turns an agent of this computer off or on from its card
@@ -3331,7 +3339,7 @@ func (s *Store) SetAgentPaused(provider string, paused bool) error {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, provider)
+			return fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, adapters.ProviderTitle(provider))
 		}
 		return nil
 	})
@@ -3355,7 +3363,7 @@ func (s *Store) SetAgentFullAccess(provider string, on bool) error {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, provider)
+			return fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, adapters.ProviderTitle(provider))
 		}
 		return nil
 	})
@@ -3550,14 +3558,14 @@ func (s *Store) RemoveComputerAgent(provider string) error {
 			return err
 		}
 		if busy > 0 {
-			return fmt.Errorf("%w: agent %s has %d unfinished tasks; stop or finish them first", ErrRejected, provider, busy)
+			return fmt.Errorf("%w: agent %s has %d unfinished tasks; stop or finish them first", ErrRejected, adapters.ProviderTitle(provider), busy)
 		}
 		res, err := tx.Exec(`DELETE FROM computer_agents WHERE computer=? AND provider=?`, computer, provider)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, provider)
+			return fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, adapters.ProviderTitle(provider))
 		}
 		return nil
 	})

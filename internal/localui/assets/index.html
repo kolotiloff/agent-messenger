@@ -194,12 +194,8 @@
         <option value="allow">Всегда разрешать</option>
       </select>
     </div>
-    <div id="team-grant-fields" class="am-sub" hidden>
-      <div class="am-field am-inline-setting"><label for="team-source">Сеть координатора</label><select id="team-source"></select></div>
-      <div class="am-field am-inline-setting"><label for="team-project">Разрешённый проект</label><select id="team-project"></select></div>
-      <p class="am-small am-muted">Исполнитель работает в локальной копии выбранного проекта. В пилоте доступны только инструменты задачи Claude.</p>
-      <div class="am-actions"><button type="button" id="team-grant-save">Сохранить разрешение</button></div>
-    </div>
+    <p id="team-grant-note" class="am-small am-muted" hidden></p>
+    <div id="team-legacy-grant" class="am-actions" hidden><button type="button" id="team-grant-save">Применить ко всем проектам</button></div>
   </section>
   <p id="team-status" class="am-form-status am-small" role="status"></p>
   <p id="team-paired-status" class="am-small am-muted" role="status" hidden></p>

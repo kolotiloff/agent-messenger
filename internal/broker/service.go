@@ -155,6 +155,7 @@ type Service struct {
 
 	// presence reports this computer's agents; peers is the member's last
 	// list of computers from its broker.
+	teamPolicy   func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
 	presence     func() (Presence, error)
 	presenceWake chan struct{}
 	peers        []Peer
@@ -284,6 +285,7 @@ func (s *Service) startLocked() error {
 		}
 		return err
 	}
+	b.teamPolicy = s.teamPolicy
 	b.teamAddress = func() string {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -724,6 +726,11 @@ func (s *Service) Summary() string {
 		return "connected"
 	}
 	return "not_configured"
+}
+
+// SetTeamPolicyHandler installs the host callback before the service starts.
+func (s *Service) SetTeamPolicyHandler(fn func(string, *TeamPolicySelection) (*TeamPolicySelection, error)) {
+	s.teamPolicy = fn
 }
 
 // SetPresence sets how this computer describes its agents to its network.

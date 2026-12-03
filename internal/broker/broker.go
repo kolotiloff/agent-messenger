@@ -104,6 +104,7 @@ type Broker struct {
 
 	teamEnroll  sync.Mutex
 	teamAddress func() string
+	teamPolicy  func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
 
 	limit    sync.Mutex
 	failedAt map[string][]time.Time
