@@ -22,6 +22,8 @@ import (
 
 var teamMemberID = regexp.MustCompile("^team-[0-9a-f]{32}$")
 var teamTaskID = regexp.MustCompile("^task-[0-9a-f]{16}$")
+var errTeamJoined = errors.New("сеть уже входит в команду")
+var errTeamAddress = errors.New("У сервера сети пока нет адреса для приглашений. Проверьте настройки в разделе «Моя сеть» → «Свой сервер».")
 var errTeamFormat = errors.New("шлюз не поддерживает формат запроса")
 var errTeam = errors.New("шлюз отклонил командный запрос")
 
@@ -414,8 +416,12 @@ func (s *Service) TeamConnection() (c TeamConnection, err error) {
 	if s.broker == nil {
 		return
 	}
+	return s.broker.teamConnection()
+}
+
+func (b *Broker) teamConnection() (c TeamConnection, err error) {
 	var raw string
-	err = s.broker.db.QueryRow("SELECT value FROM meta WHERE key='team_connection'").Scan(&raw)
+	err = b.db.QueryRow("SELECT value FROM meta WHERE key='team_connection'").Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
 	}
@@ -429,21 +435,28 @@ func (s *Service) EnrollTeam(ctx context.Context, address, name, link string) er
 	defer s.op.Unlock()
 	s.mu.Lock()
 	b := s.broker
-	if b != nil && link == "" && address == "" {
-		if addresses := s.addressesLocked(); len(addresses) > 0 {
-			address = "https://" + addresses[0]
-		}
-	}
 	s.mu.Unlock()
 	if b == nil {
 		return errors.New("Откройте настройки команды на компьютере, где запущен сервер вашей сети.")
 	}
-	old, err := s.TeamConnection()
+	if link == "" && address == "" && b.teamAddress != nil {
+		address = b.teamAddress()
+	}
+	return b.enrollTeam(ctx, address, name, link)
+}
+
+func (b *Broker) enrollTeam(ctx context.Context, address, name, link string) error {
+	b.teamEnroll.Lock()
+	defer b.teamEnroll.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	old, err := b.teamConnection()
 	if err != nil {
 		return err
 	}
 	if old.Key != "" {
-		return errors.New("сеть уже входит в команду")
+		return errTeamJoined
 	}
 	var c TeamConnection
 	if link != "" {
@@ -456,7 +469,7 @@ func (s *Service) EnrollTeam(ctx context.Context, address, name, link string) er
 			return errors.New("Укажите название команды.")
 		}
 		if address == "" {
-			return errors.New("У сервера сети пока нет адреса для приглашений. Проверьте настройки в разделе «Моя сеть» → «Свой сервер».")
+			return errTeamAddress
 		}
 		u, e := url.Parse(address)
 		if e != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || validAddress(u.Host) != nil {

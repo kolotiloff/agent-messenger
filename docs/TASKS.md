@@ -231,6 +231,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 ## Next
 
+- Issue #323 paired setup (D-354): create and join from any paired desktop. The server persists one network membership. The initiating desktop shows the confirmed result and the gateway invitation. Verified with two paired clients on loopback, pending release.
 - Issue #323 gateway setup: create from the team name, use the running local server's advertised address, and show the copyable invitation in Gateway after creation. Display long team and device invitations on one line when showing or entering them. Implemented and queued for the next functional release.
 
 Issue #323 — The audit added regression coverage for grant withdrawal during composition, delivery after a recipient leaves, and custom model identifiers through 80 characters. The first two-network assignment shipped in 1.0.22 with [PR #330](https://github.com/kolotiloff/kotel/pull/330). Settings, team enrollment, scoped admission, checkout reservation and report recovery are connected. Three loopback networks verified planned gateway transfer, a pending delivery and bidirectional work after the creator left. The embedded window follows all four sidebar groupings, keeps Team and network headings in every grouping, and uses the standard settings menus with a single Leave action. Physical-network and real-provider acceptance, additional executors and multiple grants remain open. [Verification](reports/2026-12-02-team-networks.md).

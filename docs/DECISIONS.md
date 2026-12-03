@@ -1491,3 +1491,7 @@ Creating a team requires its name and a running local network server. The server
 ## D-353 — Add Russian Vosk models to offline dictation (T-424)
 
 Keep the three Whisper downloads and their existing selections. Offer Vosk Small and Vosk Large in the same recognition roster on macOS, with their download sizes and a note about accuracy and memory use. Vosk recognizes Russian and uses its model language. Keep the saved speech-language preference for Whisper when switching engines. Ship a pinned Vosk runtime with the Mac app. Download model weights on explicit request, verify each pinned archive before unzipping, and publish the extracted directory only after installation succeeds. Use the recording's selected recognizer for the existing local PCM-to-text flow.
+
+## D-354 — Set up team membership from a paired computer (issue #323)
+
+The owner may create or join a team from any computer paired to their network. The network server uses its own advertised address and persists one membership for the whole network. Its authenticated device API accepts enrollment and membership reads. A paired computer can copy the gateway invitation. Team identity keys, admission policy, task execution and gateway handoff stay on the department host. An older server requires an update for remote setup. After an uncertain response, the window reads the current membership.

@@ -80,8 +80,8 @@ For computers in different networks, use a reachable address in **Интерне
 
 ## Connect department networks
 
-1. Start a Kotel server in each department. In **Settings → Network → Team**, the first department creates the team with a gateway address the other server can reach.
-2. Give the team invitation to the other department. Its server joins from the same Team tab.
+1. Start a Kotel server in each department. Its advertised address must be reachable from the other department. Open **Settings → Network → Team → Gateway**, enter the team name and copy the invitation.
+2. In the other department, open **Team → Connection** and paste the invitation. The whole network joins. In 1.0.23 these two actions run from the server computer. The next release also supports a paired computer when its network server has been updated.
 3. On the receiving host, choose the source network and a local project. Select **Ask every time** for individual approval or **Always allow** for a standing grant, then save the permission.
 4. Choose the offered host under its network in the task composer. The receiving host runs the restricted Claude task profile. The report returns to the conversation that assigned the work.
 
