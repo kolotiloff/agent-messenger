@@ -1018,6 +1018,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept button.am-folder-heading { display:flex; align-items:center; gap:var(--am-computer-label-gap); padding:var(--am-row-pad-block) var(--am-row-pad-inline); line-height:var(--am-computer-heading-line); min-height:var(--am-preview-header-control); justify-content:flex-start; background:transparent; text-align:start; }
 #am-concept button.am-folder-heading:is(:hover,:focus-visible) { background:var(--am-list-row-hover); }
 #am-concept .am-folder-heading svg { flex:none; width:var(--am-computer-icon-size); height:var(--am-computer-icon-size); color:var(--am-muted); }
+#am-concept :is(.am-folder-heading,#answer-project,[aria-controls="task-draft-project-menu"],#task-draft-folder) > svg path { stroke-width:var(--am-action-icon-stroke); }
 #am-concept .am-folder-heading span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-task-project > h3 { color:var(--am-text); overflow-wrap:anywhere; }
 #am-concept .am-task-section { margin:var(--am-space-3) 0 var(--am-space-1); padding-inline:var(--am-space-3); }
@@ -1603,7 +1604,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 /* T-270: the project page is a column of cards, like the server page. */
 #am-concept .am-settings-group { display:flex; flex-direction:column; gap:var(--am-gap-section); }
 #am-concept .am-card > .am-setting-row:first-child { padding-top:0; border-top:0; }
-#am-concept .am-voice-model-details { overflow-wrap:anywhere; }
+#am-concept .am-voice-model-details > p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept #voice-models > .am-setting-row { display:grid; grid-template-columns:minmax(0,1fr) max-content max-content; margin:0; padding:var(--am-space-2) var(--am-gap-section); }
 #am-concept #voice-models > .am-setting-row:first-child { border-top:0; }
 #am-concept :is(#speech-models > .am-setting-row, #speech-download-status) { padding:var(--am-space-2) var(--am-gap-section); }

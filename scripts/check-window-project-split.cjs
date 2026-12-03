@@ -2659,8 +2659,10 @@ if (require.main === module) (async()=>{
         const {x,y,width,height}=node.getBBox();
         return [x,y,width,height].map(v=>Math.round(v*100)/100);
       });
-      const machineBounds=await artworkBounds(localMark.locator('svg'));
-      assert.deepEqual(await artworkBounds(localFolderButton.locator('svg')),machineBounds);
+      const folderSvg=localFolderButton.locator('svg');
+      const openBounds=await artworkBounds(folderSvg);
+      assert.deepEqual(openBounds,[2,4,20,16]);
+      const openFrame=await folderSvg.boundingBox();
       const rear=localFolderButton.locator('svg path').first();
       const rearOutline=await rear.getAttribute('d');
       const folderOutline=localFolderButton.locator('svg path').last();
@@ -2668,7 +2670,10 @@ if (require.main === module) (async()=>{
       await localFolderButton.click();
       assert.equal(await rear.getAttribute('d'),rearOutline);
       assert.notEqual(await folderOutline.getAttribute('d'),openedOutline);
-      assert.deepEqual(await artworkBounds(localFolderButton.locator('svg')),machineBounds);
+      assert.deepEqual(await artworkBounds(folderSvg),openBounds);
+      assert.deepEqual(await folderSvg.boundingBox(),openFrame);
+      const paths=svg=>svg.locator('path').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('d')));
+      assert.deepEqual(await paths(browserPreview.locator('#task-draft-folder svg')),await paths(folderSvg));
       assert.equal(await localFolderButton.locator('.am-sidebar-task-count:visible').textContent(),'2');
       await localFolderButton.click();
       assert.equal(await folderOutline.getAttribute('d'),openedOutline);

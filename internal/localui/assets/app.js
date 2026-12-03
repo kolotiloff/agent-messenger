@@ -2461,9 +2461,9 @@
       appendSidebarRows(rows,items);
     }
   }
-  const projectFolderRear='M2 20V5a2 2 0 0 1 2-2h5l3 3h5';
-  const closedProjectFolder=[projectFolderRear,'M17 6h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2'];
-  const openProjectFolder=[projectFolderRear,'M17 6a2 2 0 0 1 2 2v3M2 20l2.7-7.5Q5.2 11 6.8 11h13.8Q22 11 22 12.3q0 .4-.2.9l-2.7 7.2Q18.6 22 17 22H4a2 2 0 0 1-2-2Z'];
+  const projectFolderRear='M5 20Q2 20 2 17V7Q2 4 5 4h3.4c1.8 0 2.8 2.5 4.6 2.5h4';
+  const closedProjectFolder=[projectFolderRear,'M17 6.5h2q3 0 3 3V17q0 3-3 3H5 M2 11h20'];
+  const openProjectFront='M17 6.5q3 0 3 3V11 M2.6 18.8l2.8-6.1Q6.2 11 8.1 11H20q2 0 2 1.5 0 .5-.3 1.2l-2 4.5Q19 20 17 20H5';
   function appendProjectFolders(container,items,computer,appendRows=appendSidebarRows,projects=[]){
     const folders=new Map(projects.map(name=>[name,[]]));
     for(const item of items){
@@ -2482,7 +2482,7 @@
       const rows=el('div',undefined,'am-sidebar-task-rows');
       const count=sidebarTaskCount(tasks.length);
       function showFolder(expanded){
-        front.setAttribute('d',(expanded?openProjectFolder:closedProjectFolder)[1]);
+        front.setAttribute('d',expanded?openProjectFront:closedProjectFolder[1]);
         rows.hidden=!expanded;
         count.hidden=expanded;
         button.setAttribute('aria-expanded',String(expanded));
@@ -4976,8 +4976,8 @@
       outline:'M12 6c-1.5-1.4-4.3-2-7.3-1.3-.7.2-1.2.8-1.2 1.5v10.4c0 .9.8 1.6 1.7 1.4 2.9-.5 5.1.2 6.8 1.6 1.7-1.4 3.9-2.1 6.8-1.6.9.2 1.7-.5 1.7-1.4V6.2c0-.7-.5-1.3-1.2-1.5-3-.7-5.8-.1-7.3 1.3Zm0 0v13 M6.7 8.5h2.2',
     },
     folder:{
-      viewBox:'0.519 2.154 22.462 19.692',
-      outline:'M3.5 8.2V7.1a2.2 2.2 0 0 1 2.2-2.2h3l2.2 2.5h6.9A2.2 2.2 0 0 1 20 9.6v7.2a2.3 2.3 0 0 1-2.3 2.3H6.5a3 3 0 0 1-3-3z M3.7 11.1h16.1',
+      viewBox:'0 0 24 24',
+      outline:closedProjectFolder.join(' '),
     },
     edit:{
       viewBox:'1.01 1.745 21.231 21.385',
@@ -9989,8 +9989,8 @@
     const megabytes=new Intl.NumberFormat(amLocale,{maximumFractionDigits:0});
     const percentages=new Intl.NumberFormat(amLocale,{style:'percent'});
     const descriptions={
-      'vosk-small':tr('Русский, компактная модель'),
-      'vosk-large':tr('Русский, выше точность, больше расход памяти'),
+      'vosk-small':tr('русский, компактная модель'),
+      'vosk-large':tr('русский, выше точность, больше расход памяти'),
     };
     let snapshot=null;
     enabled.addEventListener('click',()=>{
@@ -10002,11 +10002,8 @@
       const row=el('div',undefined,'am-setting-row');
       const details=el('div',undefined,'am-access-text am-voice-model-details');
       const title=el('p',undefined,'am-access-title');
-      const description=el('p',undefined,'am-access-note');
       const subtitle=el('p',undefined,'am-access-note');
-      const progress=el('p',undefined,'am-access-note');
-      progress.setAttribute('role','progressbar');
-      details.append(title,description,subtitle,progress);
+      details.append(title,subtitle);
       const size=el('span',undefined,'am-small am-muted');
       const button=el('button',undefined,'am-icon-btn am-card-icon');
       button.type='button';
@@ -10021,7 +10018,7 @@
       });
       const actions=el('div',undefined,'am-voice-model-actions');
       actions.append(button,selectLabel);
-      const item={row,title,description,subtitle,progress,size,button,choice,selectLabel,action:''};
+      const item={row,title,subtitle,size,button,choice,selectLabel,action:''};
       button.addEventListener('click',()=>{
         if(button.getAttribute('aria-disabled')==='true')return;
         button.setAttribute('aria-disabled','true');
@@ -10051,40 +10048,46 @@
         const installing=model.state==='installing';
         const total=sizes.format(model.size/1e6);
         item.size.textContent=model.size>=1e9?gigabytes.format(model.size/1e9):total;
-        item.title.textContent=model.name;
-        item.description.textContent=descriptions[model.description]||'';
-        item.description.hidden=!item.description.textContent;
+        const description=descriptions[model.description];
+        const heading=description?model.name+' — '+description:model.name;
+        if(item.title.dataset.tooltip!==heading){
+          item.title.dataset.tooltip=heading;
+          item.title.textContent=model.name;
+          if(description)item.title.append(el('span',' — '+description,'am-muted'));
+        }
         const removalError=model.removalError==='recording'?tr('Завершите запись перед удалением модели'):
           model.removalError?tr('Не удалось удалить модель'):'';
-        item.subtitle.textContent=removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
-          installing?tr('Проверка и установка…'):selected?(state.enabled?tr('Используется'):tr('Выбрана')):
-          installed?tr('Скачана'):downloading?'':tr('Не установлена'));
-        item.subtitle.hidden=!item.subtitle.textContent;
-        item.subtitle.classList.toggle('am-status-bad',model.state==='error'||!!removalError);
-        item.progress.hidden=!downloading;
+        const status=item.subtitle;
+        status.classList.toggle('am-status-bad',model.state==='error'||!!removalError);
         if(downloading){
           const bytes=Math.min(model.size,Math.max(0,model.bytesDownloaded??0));
           const percent=Math.floor(100*bytes/model.size);
-          const progress=tr('Загрузка, {downloaded} из {total} ({percent})')
+          status.textContent=tr('Загрузка, {downloaded} из {total} ({percent})')
             .replace('{downloaded}',megabytes.format(bytes/1e6))
             .replace('{total}',total)
             .replace('{percent}',percentages.format(percent/100));
-          item.progress.textContent=progress;
-          item.progress.setAttribute('aria-label',`${tr('Загрузка модели')} ${model.name}`);
-          item.progress.setAttribute('aria-valuenow',String(percent));
-          item.progress.setAttribute('aria-valuetext',progress);
+          status.setAttribute('role','progressbar');
+          status.setAttribute('aria-label',tr('Загрузка модели')+' '+model.name);
+          status.setAttribute('aria-valuenow',String(percent));
+          status.setAttribute('aria-valuetext',status.textContent);
+        }else{
+          status.textContent=removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
+            installing?tr('Проверка и установка…'):installed?tr('Установлено'):tr('Не установлено'));
+          for(const attr of ['role','aria-label','aria-valuenow','aria-valuetext'])status.removeAttribute(attr);
         }
+        status.dataset.tooltip=status.textContent;
         const action=installed?'remove-model':downloading||installing?'cancel-download':'download';
         if(item.action!==action){
-          const icon=installed?$('archive-clear').querySelector('svg').cloneNode(true):
-            svgIcon(action==='cancel-download'?closeIconPaths:downloadIconPaths);
-          item.button.replaceChildren(icon);
+          const cancelling=action==='cancel-download';
+          item.button.classList.toggle('am-update-cancel',cancelling);
+          if(cancelling)item.button.replaceChildren(updateProgressIcon(),svgIcon(closeIconPaths));
+          else item.button.replaceChildren(installed?$('archive-clear').querySelector('svg').cloneNode(true):svgIcon(downloadIconPaths));
           item.action=action;
         }
-        const label=installed?tr('Удалить модель'):action==='cancel-download'?tr('Отменить'):
+        const label=installed?tr('Удалить модель'):action==='cancel-download'?tr('Отменить загрузку'):
           model.state==='error'?tr('Повторить'):tr('Загрузить');
-        item.button.title=label+' '+model.name;
-        item.button.setAttribute('aria-label',item.button.title);
+        item.button.dataset.tooltip=label;
+        item.button.setAttribute('aria-label',label+' '+model.name);
         item.button.removeAttribute('aria-disabled');
         item.selectLabel.hidden=!installed;
         item.choice.disabled=!installed;

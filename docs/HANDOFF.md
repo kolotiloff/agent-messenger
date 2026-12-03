@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-The integration of PRs #343 and #347 keeps the network roster update controls bound to the current release and cancellation request. The combined update-watch fixture passed in Chromium and WebKit, including a release change and a replacement request while the roster stayed open. Dictation keeps an installation status under each model and a shared download/delete icon slot beside the model selection radio group. The Windows CI job now allows time for both the required and informational suites. The signed upgrade from [1.0.25](https://github.com/kolotiloff/kotel/releases/tag/v1.0.25) is pending release acceptance.
+The integration of PRs #343 and #347 keeps the network roster update controls bound to the current release and cancellation request. The combined update-watch fixture passed in Chromium and WebKit, including a release change and a replacement request while the roster stayed open. Dictation keeps an installation status under each model and a shared download/delete icon slot beside the model selection radio group. Each model has a single heading and a status line that also shows download progress. The sidebar folder states share their bounds and the composer and folder activity use the same closed outline. The Windows CI job now allows time for both the required and informational suites. The signed upgrade from [1.0.25](https://github.com/kolotiloff/kotel/releases/tag/v1.0.25) is pending release acceptance.
 
 T-432 updates the paired Team settings in PR #347. A confirmed team connection uses the green Connected label from My Network and keeps the date.
 
