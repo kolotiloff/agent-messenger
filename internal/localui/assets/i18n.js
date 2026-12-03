@@ -308,6 +308,7 @@
   'Выбрана':'Selected',
   'Используется':'In use',
   'Скачана':'Downloaded',
+  'Не установлена':'Not installed',
   'Удалить модель':'Delete model',
   'Не удалось удалить модель':'Could not delete the model',
   'Завершите запись перед удалением модели':'Finish recording before deleting the model',

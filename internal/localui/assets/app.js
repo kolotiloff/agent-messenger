@@ -10020,12 +10020,10 @@
         remove.setAttribute('aria-disabled','true');
         send('remove-model',{model:model.id});
       });
-      const selectedLabel=el('span',undefined,'am-small am-muted am-voice-model-selected');
-      const selection=el('span');
-      selectedLabel.append(svgIcon(['M5 12l4 4L19 6']),selection);
-      const actions=el('div',undefined,'am-actions am-actions-end');
-      actions.append(remove,selectedLabel,button);
-      const item={row,title,description,subtitle,progress,size,button,remove,selectedLabel,selection,action:''};
+      const selectedLabel=el('span',undefined,'am-small am-muted');
+      const actions=el('div',undefined,'am-voice-model-actions');
+      actions.append(button,selectedLabel,remove);
+      const item={row,title,description,subtitle,progress,size,button,remove,selectedLabel,action:''};
       button.addEventListener('click',()=>{
         if(button.getAttribute('aria-disabled')==='true')return;
         button.setAttribute('aria-disabled','true');
@@ -10061,7 +10059,7 @@
         const removalError=model.removalError==='recording'?tr('Завершите запись перед удалением модели'):
           model.removalError?tr('Не удалось удалить модель'):'';
         item.subtitle.textContent=removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
-          installing?tr('Проверка и установка…'):installed&&!selected?tr('Скачана'):'');
+          installing?tr('Проверка и установка…'):installed?tr('Скачана'):downloading?'':tr('Не установлена'));
         item.subtitle.hidden=!item.subtitle.textContent;
         item.subtitle.classList.toggle('am-status-bad',model.state==='error'||!!removalError);
         item.progress.hidden=!downloading;
@@ -10087,7 +10085,7 @@
         item.remove.hidden=!installed;
         item.remove.removeAttribute('aria-disabled');
         item.selectedLabel.hidden=!selected;
-        item.selection.textContent=selected?(state.enabled?tr('Используется'):tr('Выбрана')):'';
+        item.selectedLabel.textContent=selected?(state.enabled?tr('Используется'):tr('Выбрана')):'';
       }
     };
   }

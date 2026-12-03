@@ -158,7 +158,8 @@ const shots = process.env.SCREENSHOT_DIR;
     const installed = [{...tiny,state:'installed'},{...base,state:'installed'},...additionalModels];
     await models({...enabled,ready:true,selected:tiny.id,models:installed});
     await page.getByText('Используется',{exact:true}).waitFor();
-    await page.getByText('Скачана',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Скачана',{exact:true}).count(),2);
+    assert.equal(await page.getByText('Не установлена',{exact:true}).count(),3);
     const deleteTiny=page.getByRole('button',{name:'Удалить модель Whisper Tiny'});
     assert.equal(await deleteTiny.locator('svg path').getAttribute('d'),
       await page.locator('#archive-clear svg path').getAttribute('d'));
@@ -190,6 +191,30 @@ const shots = process.env.SCREENSHOT_DIR;
     await page.getByRole('button',{name:'Выбрать Vosk Large'}).waitFor({state:'hidden'});
     const bothInstalled=[tiny,installed[1],small,{...voskSmall,state:'installed'},{...voskLarge,state:'installed'}];
     await models({...whisperReady,models:bothInstalled});
+    const rosterGeometry=()=>page.locator('#voice-models > .am-setting-row').evaluateAll(rows=>{
+      const top=rows[0].getBoundingClientRect().top;
+      const rect=node=>{
+        const r=node.getBoundingClientRect();
+        return [r.x,r.y-top,r.width,r.height];
+      };
+      return rows.map(row=>[rect(row),rect(row.children[1]),
+        ...[...row.querySelectorAll('button.am-icon-btn:not([hidden])')].map(rect)]);
+    });
+    for(const width of [1100,600,390]){
+      await page.setViewportSize({width,height:800});
+      const before=await rosterGeometry();
+      await page.getByRole('button',{name:'Выбрать Vosk Small'}).click();
+      await models({...whisperReady,selected:voskSmall.id,modelLanguage:'ru',models:bothInstalled});
+      const selectedRow=page.locator('#voice-models .am-setting-row').filter({hasText:'Vosk Small'});
+      await selectedRow.getByText('Используется',{exact:true}).waitFor();
+      await selectedRow.getByText('Скачана',{exact:true}).waitFor();
+      assert.deepEqual(await rosterGeometry(),before,'row, size and delete positions after selection at '+width);
+      assert(await page.locator('#voice-models').evaluate(list=>list.scrollWidth<=list.clientWidth));
+      await page.getByRole('button',{name:'Выбрать Whisper Base'}).click();
+      await models({...whisperReady,models:bothInstalled});
+      assert.deepEqual(await rosterGeometry(),before,'restore Whisper selection at '+width);
+    }
+    await page.setViewportSize({width:1200,height:800});
     await page.getByRole('button',{name:'Выбрать Vosk Small'}).click();
     assert.deepEqual(await last(),{action:'select',model:voskSmall.id});
     const ready={...whisperReady,selected:voskSmall.id,modelLanguage:'ru',models:bothInstalled};
