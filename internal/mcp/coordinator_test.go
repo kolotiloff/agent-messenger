@@ -277,8 +277,11 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	if info := result["serverInfo"].(map[string]any); info["name"] != "kotel" {
 		t.Fatalf("serverInfo = %v", info)
 	}
-	if !strings.Contains(result["instructions"].(string), "Project: Game") {
-		t.Fatalf("instructions %v", result["instructions"])
+	instructions := result["instructions"].(string)
+	for _, want := range []string{"Project: Game", "team- id", "source network and project", "approve each task"} {
+		if !strings.Contains(instructions, want) {
+			t.Errorf("initialize instructions omit %q", want)
+		}
 	}
 	if at, _ := st.CoordinatorLastSeen("Game"); at == "" {
 		t.Fatal("connection not recorded")

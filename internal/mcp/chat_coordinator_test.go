@@ -5,6 +5,7 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,6 +114,12 @@ func TestChatCoordinatorReceivesRemoteReport(t *testing.T) {
 			client := startCoordinatorClient(t, func(in io.Reader, out io.Writer) error {
 				return serveTaskRun(workerPath, run.ID, run.Receipt, path, in, out)
 			})
+			client.send(99, "initialize", map[string]any{"protocolVersion": "2025-06-18"})
+			handshake, _ := client.expect(99, 5*time.Second)
+			instructions := handshake["result"].(map[string]any)["instructions"].(string)
+			if !strings.Contains(instructions, "team- id") || !strings.Contains(instructions, "approve each task") {
+				t.Fatal("opted-in chat instructions omit team routing or receiver approval")
+			}
 			client.send(100, "tools/list", nil)
 			frame, _ := client.expect(100, 5*time.Second)
 			var names []string
