@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-421 — Publish Kotel 1.0.23
+
+[Build 252](https://github.com/kolotiloff/kotel/releases/tag/v1.0.23) published from [PR #338](https://github.com/kolotiloff/kotel/pull/338). The [signed release run](https://github.com/kolotiloff/kotel/actions/runs/47091411741) verified upgrades from build 251 on macOS arm64, Windows x64 and ARM64, and Linux x64 and ARM64. The public channel check passed in GitHub Actions after retrying an API rate limit, and passed independently from the Mac. The merged tree passed the full local checks and its Chromium and WebKit team and dictation fixtures.
+
 ## 2026-12-03 — T-421 — Integrate Kotel 1.0.23
 
 Combined PRs #335, #336 and #337 for signed build 252. Preserved the separate team and dictation decisions and reconciled the shared handoff and log sections.
