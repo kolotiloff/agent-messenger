@@ -2,8 +2,10 @@ package core
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -83,5 +85,86 @@ func TestAgentFollowsItsCommandLink(t *testing.T) {
 	// A file no link points at stays as it is.
 	if got := agentLinkFor("codex", old); got != "" {
 		t.Fatalf("unlinked file replaced by %q", got)
+	}
+}
+
+func TestGrokBuildInstallerUpdate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix installer layout")
+	}
+	f := newTaskFixture(t)
+	home := realDir(t, t.TempDir())
+	t.Setenv("HOME", home)
+	versions := filepath.Join(home, ".local", "share", "cursor-agent", "versions")
+	writeCLI := func(dir string) string {
+		t.Helper()
+		p := filepath.Join(mkdir(t, dir), "cursor-agent")
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n[ \"$1\" = --version ] || exit 2\necho "+filepath.Base(dir)+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	old := writeCLI(filepath.Join(versions, "2026.11.05-old"))
+	next := writeCLI(filepath.Join(versions, "2026.12.02-new"))
+	link := filepath.Join(mkdir(t, filepath.Join(home, ".local", "bin")), "cursor-agent")
+	setLink := func(target string) {
+		t.Helper()
+		if err := os.Symlink(target, link+".new"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(link+".new", link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setLink(old)
+	if err := f.st.SetComputerAgent("cursor", old, "", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	registered := func() string {
+		t.Helper()
+		var path string
+		if err := f.st.db.QueryRow(`SELECT cli_path FROM computer_agents WHERE provider='cursor'`).Scan(&path); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	if got := registered(); got != link {
+		t.Fatalf("registration kept %q, want %q", got, link)
+	}
+	id := f.start(t, "saved", "cursor", "old queued task")
+	if _, err := f.st.db.Exec(`UPDATE tasks SET cli_path=? WHERE id=?`, old, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.db.Exec(`UPDATE computer_agents SET cli_path=? WHERE provider='cursor'`, old); err != nil {
+		t.Fatal(err)
+	}
+	setLink(next)
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := f.st.TaskRuns(id)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("saved runs %v: %v", runs, err)
+	}
+	_, task, err := f.st.BeginTaskRun(runs[0].ID, "saved-reservation")
+	if err != nil || task.CLI != link {
+		t.Fatalf("launch uses %q: %v", task.CLI, err)
+	}
+	version, err := exec.Command(task.CLI, "--version").Output()
+	if err != nil || strings.TrimSpace(string(version)) != filepath.Base(filepath.Dir(next)) {
+		t.Fatalf("saved task launcher reported %q: %v", version, err)
+	}
+	id = f.start(t, "new", "cursor", "new task")
+	task, err = f.st.TaskByID(id)
+	if err != nil || task.CLI != link || registered() != link {
+		t.Fatalf("new task uses %q: %v", task.CLI, err)
+	}
+	custom := writeCLI(filepath.Join(home, "custom"))
+	if got := grokBuildCLI("cursor", custom); got != custom {
+		t.Fatalf("changed custom installation to %q", got)
+	}
+	setLink(custom)
+	if got := grokBuildCLI("cursor", old); got != old {
+		t.Fatalf("adopted unrelated executable %q", got)
 	}
 }

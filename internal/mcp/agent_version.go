@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
@@ -17,7 +18,7 @@ func (c *coordinator) agentVersion(ctx context.Context, computer, agent, request
 		return c.store.AgentVersion(requestID)
 	}
 	if !core.TaskProviders[agent] {
-		return nil, fmt.Errorf("%w: agent must be claude, codex, cursor or antigravity", core.ErrRejected)
+		return nil, fmt.Errorf("%w: agent must be claude, codex, grok-build or antigravity", core.ErrRejected)
 	}
 	self, err := c.store.ComputerID()
 	if err != nil {
@@ -37,7 +38,7 @@ func (c *coordinator) agentVersion(ctx context.Context, computer, agent, request
 			state = "unknown"
 		}
 		return core.AgentVersion{
-			Computer: name, Agent: agent, State: state, Version: version, Reason: reason,
+			Computer: name, Agent: agent, AgentName: adapters.ProviderTitle(agent), State: state, Version: version, Reason: reason,
 			CheckedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		}, nil
 	}

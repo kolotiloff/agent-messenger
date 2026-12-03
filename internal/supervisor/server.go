@@ -24,6 +24,8 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		return nil, errors.New("сервер недоступен в этом клиенте")
 	}
 	var in struct {
+		Source    string `json:"source"`
+		Revision  string `json:"revision"`
 		Project   string `json:"project"`
 		Cursor    string `json:"cursor"`
 		RequestID string `json:"request_id"`
@@ -53,13 +55,21 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if _, err := s.store.CancelObservedUpdate(in.Device, in.Broker, in.RequestID); err != nil {
 			return nil, err
 		}
-	case "team-create", "team-join", "team-status":
+	case "team-create", "team-join", "team-status", "team-paired-policy":
 		network, _ = s.server.Network()
 		if (in.Broker != "" || in.Device != "") && (in.Broker != network.BrokerID || in.Device != network.Self) {
 			return nil, broker.ErrNetworkChanged
 		}
 		if network.Self != "" && network.Self != broker.HostPeer {
-			result, err := s.server.PairedTeam(ctx, network, action, in.Name, in.Code)
+			req := broker.NetworkTeamRequest{Action: action, Name: in.Name, Invitation: in.Code}
+			if action == "team-paired-policy" {
+				if in.Broker != network.BrokerID || in.Device != network.Self || in.Revision == "" {
+					return nil, broker.ErrNetworkChanged
+				}
+				req.Action = "team-policy"
+				req.Grant = &broker.TeamPolicySelection{Revision: in.Revision, Policy: in.Scope, Source: in.Source, Project: in.Project}
+			}
+			result, err := s.server.PairedTeam(ctx, network, req)
 			if err != nil {
 				if action != "team-status" {
 					return nil, err
@@ -69,12 +79,15 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 			paired = &result
 			break
 		}
+		if action == "team-paired-policy" {
+			return nil, broker.ErrNetworkChanged
+		}
 		if action == "team-status" {
 			break
 		}
 		fallthrough
 	case "team-policy", "team-decide", "team-leave":
-		if err := s.teamAction(ctx, action, in.Name, in.Address, in.Code, in.Scope, in.Device, in.Project, in.RequestID, in.On); err != nil {
+		if err := s.teamAction(ctx, action, in.Name, in.Address, in.Code, in.Scope, in.Device, in.Project, in.RequestID, in.Revision, in.On); err != nil {
 			return nil, err
 		}
 	case "status":

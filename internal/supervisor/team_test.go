@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,9 +65,30 @@ func TestTeamAssignment(t *testing.T) {
 			round := func(s *Supervisor, c broker.TeamConnection) { t.Helper(); check(s.teamRound(ctx, c)) }
 			round(a, ca)
 			round(b, cb)
-			invoke(b, "team-policy", map[string]any{"scope": "ask", "name": "Art", "device": ca.ID(), "project": "Game"})
+			if layout == "split" {
+				view, err := b.pairedTeamPolicy(cb.ID(), nil)
+				check(err)
+				change := broker.TeamPolicySelection{Revision: view.Revision, Policy: "ask", Source: "*"}
+				saved, err := b.pairedTeamPolicy(cb.ID(), &change)
+				check(err)
+				if saved.Policy != "ask" || saved.Source != "*" || saved.Revision == view.Revision {
+					t.Fatal("network-wide permission was not saved")
+				}
+				change.Policy = "allow"
+				if _, err := b.pairedTeamPolicy(cb.ID(), &change); err == nil {
+					t.Fatal("stale grant overwrote the ask policy")
+				}
+			} else {
+				invoke(b, "team-policy", map[string]any{"scope": "ask", "name": "Art", "device": ca.ID(), "project": "Game"})
+			}
+			check(b.store.CreateProject("Second", t.TempDir()))
 			round(b, cb)
 			round(a, ca)
+			roster, err := a.store.TeamRoster()
+			check(err)
+			if len(roster.Peers) != 1 || slices.Contains(roster.Peers[0].Projects, "Second") != (layout == "split") {
+				t.Fatalf("unexpected project availability after project creation: %+v", roster.Peers)
+			}
 			coordinator := coordinatorFixture(t, a.store)
 			list := coordinator("list_agents", nil)
 			encoded, _ := json.Marshal(list)

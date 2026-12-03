@@ -320,6 +320,11 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 		acknowledged = ackErr == nil
 	}
 	reply, err = c.Call(ctx, q)
+	if errors.Is(err, errTeamFormat) && len(q.Offer.Projects) > 0 {
+		// Older gateways accept one project per offer. Only retry an explicit format rejection.
+		q.Offer.Projects = nil
+		reply, err = c.Call(ctx, q)
+	}
 	if errors.Is(err, errTeamFormat) && q.Host != nil {
 		// A pre-handoff gateway explicitly rejected the new optional request field.
 		q.Host = nil

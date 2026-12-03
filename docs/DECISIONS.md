@@ -1496,6 +1496,8 @@ Keep the three Whisper downloads and their existing selections. Offer Vosk Small
 
 The owner may create or join a team from any computer paired to their network. The network server uses its own advertised address and persists one membership for the whole network. Its authenticated device API accepts enrollment and membership reads. A paired computer can copy the gateway invitation. Team identity keys, admission policy, task execution and gateway handoff stay on the department host. An older server requires an update for remote setup. After an uncertain response, the window reads the current membership.
 
+**2026-12-03, T-429.** Any authenticated computer paired to the receiving network can edit its team task permission. The host owns the checkout and applies deny, ask or allow to assignments from the window and from a coordinator. A new shared permission applies to all current team networks and every active project with a checkout on the host, including later additions. The host resolves the requested project at receipt and verifies the checkout again at admission and dispatch. Existing limited permissions keep their scope until the owner applies the policy to all projects. Paired updates carry the observed revision. Individual approval prompts still appear on the receiving host.
+
 ## D-355 — Use distinct Antigravity MCP server names per project (T-425)
 
 Antigravity reused the `kotel` connection across two open projects on the owner's Mac. Install a stable, project-specific server name in each new Antigravity workspace configuration. Derive it from the exact routing key so case, display titles and characters in project names cannot merge the names through normalization. The command still receives the routing key in `--project`.
@@ -1505,3 +1507,13 @@ Keep existing verified entries and their permissions, including `kotel`, `messen
 ## D-356 — Wake the owning coordinator on a project event (T-426)
 
 Extend D-124 with a one-shot event watch tied to the chat that owns the project. Grok Build and Antigravity use their conversation's native notifications where available. Codex checks the shell thread on its local App Server before arming and delivering a cursor-only wake through the queue. A quiet project generates no model turns. Delivery does not claim ownership, acknowledge events or retry an uncertain result.
+
+## D-358 — Keep chat activity on one line (T-428)
+
+Use the available width to shorten chat activity captions with an ellipsis. Reserve space for the icon, disclosure chevron and live command timer. The existing window tooltip shows the full caption when clipped. Expanded action details keep the recorded text.
+
+## D-359 — Identify Grok Build to coordinators and follow its installer command (T-430)
+
+Expose the product name in coordinator responses and accept `grok-build` for task and version requests. Resolve the alias before idempotency checks and network routing. Keep `cursor` in stored provider identities and the peer protocol (D-339).
+
+For a saved Unix installer release under `~/.local/share/cursor-agent/versions/<release>/cursor-agent`, use `~/.local/bin/cursor-agent` when it resolves to an executable in that same release tree. Apply this at registration and when preparing a task or launching a saved run. This handles updates that already removed the previous release. Recovery of a failed task still requires an explicit request.

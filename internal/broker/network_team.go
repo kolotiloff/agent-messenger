@@ -18,21 +18,31 @@ const networkTeamPath = "/v1/network/team"
 // Enrollment can take two more TLS round trips from the host to the gateway.
 const networkTeamTimeout = 16 * time.Second
 
-type networkTeamRequest struct {
-	Action     string `json:"action"`
-	Name       string `json:"name,omitempty"`
-	Invitation string `json:"invitation,omitempty"`
+type NetworkTeamRequest struct {
+	Grant      *TeamPolicySelection `json:"grant,omitempty"`
+	Action     string               `json:"action"`
+	Name       string               `json:"name,omitempty"`
+	Invitation string               `json:"invitation,omitempty"`
+}
+
+// TeamPolicySelection refers to a grant on the receiving network host.
+type TeamPolicySelection struct {
+	Policy   string `json:"policy"`
+	Source   string `json:"source,omitempty"`
+	Project  string `json:"project,omitempty"`
+	Revision string `json:"revision"`
 }
 
 // NetworkTeam contains only the membership details shown to a paired device.
 type NetworkTeam struct {
-	Name       string `json:"name,omitempty"`
-	Gateway    string `json:"gateway,omitempty"`
-	Since      string `json:"since,omitempty"`
-	Invitation string `json:"invitation,omitempty"`
-	CanCreate  bool   `json:"can_create"`
-	Leaving    bool   `json:"leaving,omitempty"`
-	Problem    string `json:"problem,omitempty"`
+	Grant      *TeamPolicySelection `json:"grant,omitempty"`
+	Name       string               `json:"name,omitempty"`
+	Gateway    string               `json:"gateway,omitempty"`
+	Since      string               `json:"since,omitempty"`
+	Invitation string               `json:"invitation,omitempty"`
+	CanCreate  bool                 `json:"can_create"`
+	Leaving    bool                 `json:"leaving,omitempty"`
+	Problem    string               `json:"problem,omitempty"`
 }
 
 type networkTeamReply struct {
@@ -50,7 +60,7 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in networkTeamRequest
+	var in NetworkTeamRequest
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	d.DisallowUnknownFields()
 	if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF {
@@ -62,13 +72,15 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 		address = b.teamAddress()
 	}
 	switch in.Action {
+	case "team-policy":
+		ok = in.Grant != nil && in.Grant.Revision != "" && in.Name == "" && in.Invitation == ""
 	case "team-status":
-		ok = in.Name == "" && in.Invitation == ""
+		ok = in.Grant == nil && in.Name == "" && in.Invitation == ""
 	case "team-create":
-		ok = validDeviceName(in.Name) && in.Invitation == ""
+		ok = in.Grant == nil && validDeviceName(in.Name) && in.Invitation == ""
 	case "team-join":
 		_, err := parseTeamLink(in.Invitation)
-		ok = err == nil && in.Name == ""
+		ok = in.Grant == nil && err == nil && in.Name == ""
 	default:
 		ok = false
 	}
@@ -77,7 +89,7 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply := networkTeamReply{BrokerID: b.id, DeviceID: device.ID}
-	if in.Action != "team-status" {
+	if in.Action == "team-create" || in.Action == "team-join" {
 		ctx, cancel := context.WithTimeout(r.Context(), networkTeamTimeout)
 		defer cancel()
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(networkTeamTimeout + time.Second))
@@ -102,6 +114,16 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 	if c.Owner && !c.Leaving {
 		reply.Team.Invitation = c.Link()
 	}
+	if in.Action == "team-policy" && (b.teamPolicy == nil || c.Key == "" || c.Leaving) {
+		http.Error(w, "team unavailable", http.StatusConflict)
+		return
+	}
+	if b.teamPolicy != nil && c.Key != "" && !c.Leaving {
+		reply.Team.Grant, err = b.teamPolicy(c.ID(), in.Grant)
+		if err != nil {
+			reply.Team.Problem = err.Error()
+		}
+	}
 	if active, err := b.member(device.ID); err != nil || !active {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -112,7 +134,7 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 
 // PairedTeam performs a single request against the selected network. A later
 // status read reconciles a lost reply without repeating a mutation.
-func (s *Service) PairedTeam(ctx context.Context, n Network, action, name, invitation string) (NetworkTeam, error) {
+func (s *Service) PairedTeam(ctx context.Context, n Network, in NetworkTeamRequest) (NetworkTeam, error) {
 	s.mu.Lock()
 	current, ok := s.networkLocked()
 	if !ok || current != n || s.member == nil {
@@ -121,10 +143,11 @@ func (s *Service) PairedTeam(ctx context.Context, n Network, action, name, invit
 	}
 	c := *s.member
 	s.mu.Unlock()
-	in := networkTeamRequest{Action: action, Name: strings.TrimSpace(name), Invitation: strings.TrimSpace(invitation)}
+	in.Name = strings.TrimSpace(in.Name)
+	in.Invitation = strings.TrimSpace(in.Invitation)
 	var reply networkTeamReply
 	client := pinnedClient(c.Fingerprint)
-	if action != "team-status" {
+	if in.Action != "team-status" {
 		client.Timeout = networkTeamTimeout + 2*time.Second
 		client.Transport.(*http.Transport).ResponseHeaderTimeout = client.Timeout
 	}
@@ -146,7 +169,10 @@ func (s *Service) PairedTeam(ctx context.Context, n Network, action, name, invit
 	case http.StatusUnauthorized:
 		return NetworkTeam{}, ErrRevoked
 	case http.StatusBadRequest:
-		if action == "team-create" {
+		if in.Action == "team-policy" {
+			return NetworkTeam{}, errors.New("Сервер вашей сети не поддерживает изменение разрешения. Обновите Kotel на сервере.")
+		}
+		if in.Action == "team-create" {
 			return NetworkTeam{}, errors.New("Укажите название команды.")
 		}
 		return NetworkTeam{}, errors.New("Проверьте приглашение команды.")

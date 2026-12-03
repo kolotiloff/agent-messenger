@@ -238,6 +238,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	defer sup.codex.closeAll()
 	server := broker.NewService(ctx, root)
 	sup.server = server
+	server.SetTeamPolicyHandler(sup.pairedTeamPolicy)
 	defer server.Close()
 	ln, err := control.Listen(socketRoot)
 	if err != nil {

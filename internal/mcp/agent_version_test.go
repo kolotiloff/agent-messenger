@@ -16,6 +16,10 @@ func TestCoordinatorAgentVersion(t *testing.T) {
 	if _, ok := c.tool("agent_version", map[string]any{"agent": "cursor"}, &result); !ok || result.State != "unknown" || result.Reason != "agent_unavailable" || result.Version != "" {
 		t.Fatalf("missing agent: %+v (%v)", result, ok)
 	}
+	var named core.AgentVersion
+	if _, ok := c.tool("agent_version", map[string]any{"agent": "grok-build"}, &named); !ok || named.Agent != "cursor" || named.AgentName != "Grok Build" || named.Reason != result.Reason {
+		t.Fatalf("Grok Build version: %+v", named)
+	}
 	for _, args := range []map[string]any{
 		{"agent": "anything"},
 		{"agent": "codex", "command": "--help"},

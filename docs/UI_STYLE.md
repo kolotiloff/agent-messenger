@@ -31,6 +31,8 @@ The sidebar project toolbar and footer, the model and access controls below the 
 
 Live activity scrolls with the conversation. The active command group shows elapsed execution only during a recorded command. Other activity appears as a muted final row with the standard message spacing. Sender headers use the same vertical spacing as command groups.
 
+Chat activity captions occupy one line. Shorten a long caption with an ellipsis and show it in full in the shared tooltip. Keep the action icon, disclosure chevron and elapsed time visible on that line.
+
 Report file blocks use the shared compact card and card header. Use the command group's section gap above the card, the content gap for the card inset and the space below its header, and the control gap before the list disclosure. Keep file rows flush in both disclosure states. Keep the disclosure after the last visible file and use the same visible gap between the label and chevron in both states.
 
 In the limits popover, use the section gap above and below each computer group and below the computer name. Indent agents by the same amount as tasks under computers. Use a section gap between agents and a rule between computers.

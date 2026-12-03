@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	brokerapi "github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
@@ -756,7 +757,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 		has = has || a.Agent == r.Provider
 	}
 	if !has {
-		return cfg, fmt.Errorf("%w: agent %s is not set up on %s", ErrRejected, r.Provider, peer.Name)
+		return cfg, fmt.Errorf("%w: agent %s is not set up on %s", ErrRejected, adapters.ProviderTitle(r.Provider), peer.Name)
 	}
 	if r.ByOwner && isChatCoordinatorRequest(r.Text) && !peerReadsChatCoordinator(peer.Version) {
 		return cfg, fmt.Errorf("%w: update the selected computer to start a coordinator chat there", ErrRejected)

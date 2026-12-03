@@ -49,8 +49,11 @@ func TestTeamProtocolScope(t *testing.T) {
 			t.Fatalf("team key accepted by %s", path)
 		}
 	}
-	if code := send(networkTeamPath, key, networkTeamRequest{Action: "team-status"}); code != http.StatusUnauthorized {
+	if code := send(networkTeamPath, key, NetworkTeamRequest{Action: "team-status"}); code != http.StatusUnauthorized {
 		t.Fatalf("team credential at network setup: %d", code)
+	}
+	if code := send(networkTeamPath, key, NetworkTeamRequest{Action: "team-policy", Grant: &TeamPolicySelection{Policy: "allow"}}); code != http.StatusUnauthorized {
+		t.Fatalf("foreign team credential accepted for permission update: %d", code)
 	}
 	for _, q := range []any{
 		TeamCall{Version: 2, Action: "sync"},
@@ -92,7 +95,7 @@ func TestPairedTeamEnrollment(t *testing.T) {
 	for _, member := range []*Service{first, second} {
 		n, _ := member.Network()
 		go func(m *Service, n Network) {
-			_, err := m.PairedTeam(context.Background(), n, "team-create", "Studio", "")
+			_, err := m.PairedTeam(context.Background(), n, NetworkTeamRequest{Action: "team-create", Name: "Studio"})
 			errs <- err
 		}(member, n)
 	}
@@ -118,14 +121,14 @@ func TestPairedTeamEnrollment(t *testing.T) {
 	host.Close()
 	host.Start()
 	n, _ := first.Network()
-	view, err := first.PairedTeam(ctx(t), n, "team-status", "", "")
+	view, err := first.PairedTeam(ctx(t), n, NetworkTeamRequest{Action: "team-status"})
 	if err != nil || view.Invitation != c.Link() || view.Gateway != host.Status().Host.Addresses[0] {
 		t.Fatal("incorrect invitation on member", err)
 	}
 	if err := host.Revoke(n.Self); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := first.PairedTeam(ctx(t), n, "team-status", "", ""); !errors.Is(err, ErrRevoked) {
+	if _, err := first.PairedTeam(ctx(t), n, NetworkTeamRequest{Action: "team-status"}); !errors.Is(err, ErrRevoked) {
 		t.Fatalf("revoked device: %v", err)
 	}
 }
@@ -137,7 +140,7 @@ func TestPairedTeamOlderHost(t *testing.T) {
 	member := newService(t, t.TempDir())
 	member.member = &Connection{Address: strings.TrimPrefix(old.URL, "https://"), Fingerprint: hex.EncodeToString(pin[:]), BrokerID: "brk-0000000000000001", DeviceID: "dev-0000000000000001"}
 	n, _ := member.Network()
-	_, err := member.PairedTeam(ctx(t), n, "team-status", "", "")
+	_, err := member.PairedTeam(ctx(t), n, NetworkTeamRequest{Action: "team-status"})
 	if err == nil || !strings.Contains(err.Error(), "Обновите Kotel на сервере") {
 		t.Fatalf("older server: %v", err)
 	}

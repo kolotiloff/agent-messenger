@@ -8,11 +8,19 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+The 1.0.25 candidate combines team permissions (T-429), the single-line activity status from PR #344, and the Grok Build launcher repair from PR #345 (T-430 after task-number reconciliation).
+
+T-428 keeps chat activity captions on one line in the running and expanded views. Long captions use a width-based ellipsis and reveal the full caption on hover or keyboard focus. The chevron and running timer stay on the row. Chromium and WebKit verified the layout at 1100 and 600 px, tooltip content, keyboard disclosure, and the original command and search text in the expanded rows.
+
+T-430 adds the Grok Build name to MCP results and accepts the new tool argument while retaining the stored provider ID. New and saved tasks with an installer release path use the verified command link. On macOS, the built MCP server reported the installed Grok Build version from an isolated registration with a deleted release path. The change awaits release.
+
 T-426 integrates PRs #340 and #341 and adds project-event wake for coordinators. On macOS a finished Codex thread received a second turn through the built watcher with a local model fixture. An event in another project left it asleep. Two new interactive Grok Build and Antigravity CLI chats also ended their turns and read matching worker reports after their native notifications. Both ignored another project. Antigravity required tool permission, and initially needed the lazy MCP call wrapper. New Antigravity registrations expose tasks and wait eagerly.
 
 T-425 gives each new Antigravity coordinator registration a stable project-specific server name. Existing verified names stay active, including the local workaround. Fixtures cover two project folders, case-distinct keys, compatibility and safe removal. The active-wait guidance names Antigravity and directs it to follow the current MCP mode when a handoff suggests a background watcher or a timer. Verify the new build with two Antigravity projects during an isolated acceptance run.
 
 Issue #323 follow-up on `codex/issue-323-paired-team-setup` lets a paired computer create a team by name or join by invitation. The network server owns the membership and supplies the invitation address. Updating both the server and the initiating desktop enables remote setup. The change is queued for review after 1.0.23. Chromium and WebKit exercised two paired desktops on separate loopback networks. Physical cross-network acceptance is pending.
+
+T-429 restores the Team permission on paired computers. It reads and edits the receiving host’s saved policy. A single automatically saved mode covers all sending networks and current or future local checkouts. Older grants retain their saved scope until explicitly expanded. Incoming tasks from people and coordinators use the same admission checks.
 
 [Kotel 1.0.23, build 252](https://github.com/kolotiloff/kotel/releases/tag/v1.0.23) is the latest stable release. [PR #338](https://github.com/kolotiloff/kotel/pull/338) merged PRs #335, #336 and #337 at `71003acc4273ac5ff267ea2f312ba0500701caf2`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47091411741) verified signed upgrades from build 251 and the public update channel on all five targets. The release combines name-only team creation and compact invitations, current coordinator guidance and two offline Russian Vosk models for macOS dictation.
 

@@ -196,7 +196,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		s.server.NotifyPresence()
 		defer s.server.NotifyPresence()
 	}
-	journal.Printf("run %s of %s: launching %s (model %q, %s run)", runID, task.ID, task.Provider, task.Model, run.Kind)
+	journal.Printf("run %s of %s: launching %s (model %q, %s run)", runID, task.ID, adapters.ProviderTitle(task.Provider), task.Model, run.Kind)
 	exe, err := workerProgram()
 	if err != nil {
 		s.runNotStarted(runID, task.ID, "messenger executable not found")

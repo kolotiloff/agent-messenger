@@ -669,7 +669,7 @@ func TestJournalRecordsRunsWithoutTaskText(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	for _, want := range []string{"client started", id + ": launching cursor", id + ": worker started", id + ": ended failed", "model claude-opus-5-thinking-hig is not available"} {
+	for _, want := range []string{"client started", id + ": launching Grok Build", id + ": worker started", id + ": ended failed", "model claude-opus-5-thinking-hig is not available"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("journal has no %q:\n%s", want, text)
 		}

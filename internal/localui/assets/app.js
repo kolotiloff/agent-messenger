@@ -20,12 +20,24 @@
   tooltip.setAttribute('aria-hidden','true');
   root.append(tooltip);
   let tooltipAnchor,tooltipTitle,tooltipTimer,lastTooltipAt=-Infinity;
+  function activityTooltipCaption(anchor){
+    if(anchor?.matches('.am-turn-phase'))return anchor;
+    return anchor?.matches('.am-action-label,.am-tool-group-label')
+      ?anchor.querySelector('.am-activity-caption'):null;
+  }
+  function tooltipContent(anchor,caption){
+    const title=anchor?.dataset.tooltip??anchor?.getAttribute('title');
+    if(caption&&caption.scrollWidth>caption.clientWidth)
+      return title?caption.textContent+'\n'+title:caption.textContent;
+    return title;
+  }
   const tooltipObserver=new MutationObserver(()=>{
     if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]')){
       hideTooltip();return;
     }
-    const title=tooltipAnchor.dataset.tooltip??tooltipAnchor.getAttribute('title');
-    if(title==='')return;
+    const caption=activityTooltipCaption(tooltipAnchor);
+    const title=tooltipContent(tooltipAnchor,caption);
+    if(title===''&&!caption)return;
     tooltipTitle=title;
     if(!title){hideTooltip();return;}
     if(!tooltipAnchor.hasAttribute('data-tooltip'))tooltipAnchor.setAttribute('title','');
@@ -61,7 +73,8 @@
       return;
     }
     hideTooltip();
-    const title=anchor?.dataset.tooltip??anchor?.getAttribute('title');
+    const caption=activityTooltipCaption(anchor);
+    const title=tooltipContent(anchor,caption);
     if(!title||anchor.matches('iframe,[aria-haspopup][aria-expanded="true"]'))return;
     tooltipAnchor=anchor;
     tooltipTitle=title;
@@ -71,7 +84,9 @@
     }
     // An empty title suppresses the system tooltip, including inherited titles.
     if(!anchor.hasAttribute('data-tooltip'))anchor.setAttribute('title','');
-    tooltipObserver.observe(anchor,{attributes:true,attributeFilter:['data-tooltip','title','hidden','aria-expanded']});
+    tooltipObserver.observe(anchor,{attributes:true,attributeFilter:['data-tooltip','title','hidden','aria-expanded'],
+      childList:caption===anchor});
+    if(caption&&caption!==anchor)tooltipObserver.observe(caption,{childList:true});
     for(let parent=anchor.parentElement;parent;parent=parent.parentElement){
       tooltipObserver.observe(parent,{childList:true});
     }
@@ -3583,7 +3598,7 @@
     return [...((view?.projects||[]).find(p=>p.name===name)?.folder&&!['queued','updating'].includes(view.local_update?.state)?[local]:[]),
       ...(server?.peers||[]).filter(p=>peerFresh(p)&&!p.update_pending&&p.ready?.accept!==false&&
         (!Array.isArray(p.ready?.projects)||p.ready.projects.includes(name))),
-      ...teamPeers().filter(p=>teamOnline(p)&&p.project===name&&p.models?.length)
+      ...teamPeers().filter(p=>teamOnline(p)&&(p.project===name||p.projects?.includes(name))&&p.models?.length)
         .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>p.agents?.some(a=>!a.paused));
   }
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
@@ -4939,12 +4954,6 @@
     const c=m[1].trim(),q=c[0];
     return (q==="'"||q==='"')&&c.endsWith(q)&&c.length>1?c.slice(1,-1):c;
   }
-  function shortCommand(command){
-    if(!command)return '';
-    const text=commandText(command);
-    const line=text.split(/\r?\n/,1)[0];
-    return line===text&&line.length<=72?line:line.slice(0,71)+'…';
-  }
   // Each view box centers the painted mark within the activity icon slot.
   const actionKinds={
     search:{
@@ -5088,7 +5097,7 @@
       return actionTitle(labels[recognized[1]],name);
     }
     const line=command.split(/\r?\n/,1)[0];
-    const short=line===command&&line.length<=72?line:line.slice(0,71)+'…';
+    const short=line===command?line:line+'…';
     return (active?tr('Выполняется {command}'):tr('Выполнено {command}')).replace('{command}',()=>short);
   }
   function isCommandTool(name){return ['bash',"команда",'shell'].includes(name);}
@@ -5140,7 +5149,7 @@
       }else label=it.title||tr('Вызвать инструмент');
     }
     const caption=name==='applied_file_change'||coordinatorTool?label:(it.description?.trim()||label);
-    return {kind,label:caption.length>120?caption.slice(0,119)+'…':caption,coordinatorTool,source};
+    return {kind,label:caption,coordinatorTool,source};
   }
   // This is a display-only tokenizer. Keep the original command intact
   // for selection and copying, including quotes, spaces and line breaks.
@@ -5167,8 +5176,8 @@
     const icon=actionIcon(action.kind);
     const row=el(it.text?'details':'div',undefined,'am-tool');
     const label=el(it.text?'summary':'div',undefined,'am-action-label');
-    if(action.source)label.title=action.source;
-    label.append(icon,el('span',action.label,'am-tool-name'));
+    label.dataset.tooltip=action.source||'';
+    label.append(icon,el('span',action.label,'am-tool-name am-activity-caption'));
     row.append(label);
     if(it.text){
       const body=el('pre',it.text);
@@ -6184,7 +6193,7 @@
             label=actionSummary(tools.counts)||label;
           }
           const heading=el('span',undefined,'am-tool-group-title');
-          const caption=el('span',label,liveCommand?'am-activity-sweep':'');
+          const caption=el('span',label,'am-activity-caption'+(liveCommand?' am-activity-sweep':''));
           if(liveCommand)caption.setAttribute('role','status');
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
@@ -6199,6 +6208,7 @@
           const iconKind=currentKind||latest?.kind||tools.icon||notable||(usesIntegration?'integration':commandsOnly?'command':'group');
           const icon=actionIcon(iconKind);
           summary.className='am-tool-group-label';
+          summary.dataset.tooltip='';
           summary.append(icon,heading);
           box.append(summary);
           if(lines.length){
@@ -6375,7 +6385,7 @@
         if(active){
           batch.active++;
           batch.activeKind=action?.kind;
-          batch.activeCommand=shortCommand(it.text);
+          batch.activeCommand=commandText(it.text||'');
           batch.start=Number.isFinite(commandStart)?commandStart:0;
         }
         continue;
@@ -6444,7 +6454,7 @@
           appliedFiles.set(it.run,files);
         }
         if(batch.active&&!batch.activeCommand&&isCommandTool((it.title||'').toLowerCase()))
-          batch.activeCommand=shortCommand(it.text);
+          batch.activeCommand=commandText(it.text||'');
         appendTool(batch,it,it.sourceIndex);
         continue;
       }
@@ -6648,7 +6658,9 @@
     const progress=chatStatus(undefined,'am-turn-progress');
     progress.dataset.feedKey='phase';
     if(thinking)progress.append(activityMark());
-    progress.append(el('span',text,'am-turn-phase'+(working?' am-activity-sweep':'')));
+    const phase=el('span',text,'am-turn-phase'+(working?' am-activity-sweep':''));
+    phase.dataset.tooltip='';
+    progress.append(phase);
     progress.setAttribute('role','status');
     if(t.quiet?.final_at&&quiet?.dataset.showAfter)progress.dataset.hideAfter=quiet.dataset.showAfter;
     return progress;
@@ -8106,29 +8118,41 @@
     return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
   }
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
-  let editingGrant=false,requestedTeamTask=null;
+  let editingGrant=false,grantRevision='',grantOwner='',requestedTeamTask=null;
   function teamRow(name,available){
     const row=el('li',undefined,'am-team-computer');
     row.append(machinePresence(available),el('span',name),el('span',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-good':'am-muted')));
     return row;
   }
   function renderTeamSettings(){
-    const team=server.team||{},grant=team.grant||{},peers=teamPeers();
-    const local=$('team-local-name');
-    if(document.activeElement!==local)local.value=grant.network||view?.computer_name||'';
-    if(!editingGrant)$('team-policy').value=grant.policy||'deny';
-    const sources=peers.map(p=>[p.id,p.network+' / '+p.name]);
-    const projects=(view?.projects||[]).filter(p=>p.folder).map(p=>[p.name,p.title||p.name]);
-    projectOptions($('team-source'),sources,(editingGrant?$('team-source').value:grant.source)||sources[0]?.[0]||'');
-    projectOptions($('team-project'),projects,(editingGrant?$('team-project').value:grant.project)||projects[0]?.[0]||'');
-    $('team-grant-fields').hidden=$('team-policy').value==='deny';
+    const team=server.team||{},peers=teamPeers(),paired=server.member.connected;
+    const setup=paired?(server.paired_team||{}):team,grant=setup.grant;
+    const owner=paired?server.member.broker_id+'/'+server.member.device_id:'local';
+    if(grantOwner!==owner){editingGrant=false;grantOwner=owner;}
+    const local=$('team-local-name'),policy=$('team-policy');
+    local.closest('label').hidden=paired;
+    if(!paired&&document.activeElement!==local)local.value=grant?.network||view?.computer_name||'';
+    if(!editingGrant){
+      grantRevision=(paired?grant?.revision:setup.revision)||'';
+      policy.value=grant?.policy||(paired?'':'deny');
+    }
+    policy.disabled=serverBusy||!!setup.leaving||!setup.name||(paired&&!grant);
+    const legacy=!!grant?.project&&policy.value!=='deny'&&!editingGrant;
+    const note=$('team-grant-note');
+    note.hidden=!policy.value||policy.value==='deny';
+    note.textContent=legacy?tr('Сохранено разрешение для проекта «')+grant.project+'».':tr('Для всех проектов с рабочей копией в вашей сети.');
+    $('team-legacy-grant').hidden=!legacy;
     $('team-local-roster').replaceChildren(teamRow(view?.computer_name||tr('Этот компьютер'),online),
       ...(server.peers||[]).map(p=>teamRow(p.name||p.id,peerFresh(p))));
-    const paired=server.member.connected,setup=paired?(server.paired_team||{}):team;
     const shared=$('team-shared'),connected=!!setup.name;
-    $('team-grant-card').hidden=paired;
     const pairedStatus=$('team-paired-status');
-    const pairedText=!paired?'':server.paired_team?tr(setup.problem||''):tr('Проверяем команду на сервере сети…');
+    let pairedText='';
+    if(paired){
+      if(!server.paired_team)pairedText=tr('Проверяем команду на сервере сети…');
+      else if(setup.problem)pairedText=tr(setup.problem);
+      else if(!connected)pairedText=tr('Для настройки разрешений подключите сеть к команде.');
+      else if(!grant&&!setup.leaving)pairedText=tr('Обновите Kotel на сервере сети, чтобы менять разрешения команды.');
+    }
     pairedStatus.hidden=!pairedText;
     pairedStatus.textContent=pairedText;
     const requirement=$('team-create-requirement');
@@ -8189,12 +8213,17 @@
     try{
       const answer=await postAPI('/api/server-action',fields,28000);
       server=answer.result;editingGrant=false;return true;
-    }catch(error){$('team-status').textContent=tr(error.message);return false;}
+    }catch(error){if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;$('team-status').textContent=tr(error.message);return false;}
     finally{serverBusy=false;serverGen++;renderServer();if(draftOpen)renderTaskDraft();}
   }
   function saveTeamGrant(){
-    return teamAction({action:'team-policy',name:$('team-local-name').value,scope:$('team-policy').value,
-      device:$('team-source').value,project:$('team-project').value});
+    if(server?.member.connected){
+      if(!grantRevision||!server.paired_team?.grant)return;
+      return teamAction({action:'team-paired-policy',revision:grantRevision,broker:server.member.broker_id,device:server.member.device_id,
+        source:'*',scope:$('team-policy').value});
+    }
+    return teamAction({action:'team-policy',revision:grantRevision,name:$('team-local-name').value,scope:$('team-policy').value,
+      device:'*'});
   }
   for(const list of root.querySelectorAll('[data-team-tabs]')){
     const buttons=[...list.querySelectorAll('[role=tab]')];
@@ -8216,11 +8245,10 @@
   }
   $('team-policy').onchange=()=>{
     editingGrant=true;renderTeamSettings();
-    if($('team-policy').value==='deny')saveTeamGrant();
+    saveTeamGrant();
   };
-  for(const id of ['team-source','team-project'])$(id).onchange=()=>{editingGrant=true;};
   $('team-grant-save').onclick=saveTeamGrant;
-  $('team-local-name').onchange=()=>{if(!editingGrant)saveTeamGrant();};
+  $('team-local-name').onchange=()=>{if(!editingGrant)teamAction({action:'team-policy',scope:'rename',revision:grantRevision,name:$('team-local-name').value});};
   const teamCreate=$('team-create-form'),teamJoin=$('team-join-form');
   teamCreate.onsubmit=async event=>{
     event.preventDefault();
@@ -8437,6 +8465,7 @@
     const buttons=root.querySelectorAll('[data-screen=server] button');buttons.forEach(b=>b.disabled=serverBusy);
     if(!serverBusy){
       $('host-invite').disabled=!h.addresses.length;
+      $('team-grant-save').disabled=$('team-policy').disabled;
       const paired=server.paired_team;
       teamCreate.querySelector('[type=submit]').disabled=m.connected?!paired?.can_create:!h.running||!h.addresses.length;
       teamJoin.querySelector('[type=submit]').disabled=m.connected&&(!paired||!!paired.problem);
@@ -9977,7 +10006,7 @@
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
-  for(const id of ['team-policy','team-source','team-project'])enhanceSelect($(id));
+  enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){
     enhanceSelect($('stats-computer'));
