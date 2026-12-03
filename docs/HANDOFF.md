@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-427 animates the existing download arrow downward into its tray in the computer indicators and update notification. The tray stays still. Chromium and WebKit verified the animation and reduced motion with fictional data. The sidebar footer and notification were reviewed together in both themes at 1100 and 600 px. The change is queued for a functional release.
+
 T-426 integrates PRs #340 and #341 and adds project-event wake for coordinators. On macOS a finished Codex thread received a second turn through the built watcher with a local model fixture. An event in another project left it asleep. Two new interactive Grok Build and Antigravity CLI chats also ended their turns and read matching worker reports after their native notifications. Both ignored another project. Antigravity required tool permission, and initially needed the lazy MCP call wrapper. New Antigravity registrations expose tasks and wait eagerly.
 
 T-425 gives each new Antigravity coordinator registration a stable project-specific server name. Existing verified names stay active, including the local workaround. Fixtures cover two project folders, case-distinct keys, compatibility and safe removal. The active-wait guidance names Antigravity and directs it to follow the current MCP mode when a handoff suggests a background watcher or a timer. Verify the new build with two Antigravity projects during an isolated acceptance run.

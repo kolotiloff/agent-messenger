@@ -1851,14 +1851,14 @@
     if(state.cancelling){
       const status=el('span',undefined,'am-update-icon am-update-wait am-update-cancelling');
       status.title=caption;status.setAttribute('role','img');status.setAttribute('aria-label',caption);
-      status.append(updateSpinner());
+      status.append(updateProgressIcon());
       status.addEventListener('click',e=>e.stopPropagation());
       return status;
     }
     const b=el(canCancel?'button':'span',undefined,'am-update-icon am-peer-update '+(canCancel?'am-update-cancel':'am-update-wait'));
     const label=canCancel?tr('Отменить обновление'):caption;
     b.title=label;b.setAttribute('aria-label',label);
-    b.append(updateSpinner());
+    b.append(updateProgressIcon());
     if(!canCancel){b.setAttribute('role','img');return b;}
     b.setAttribute('aria-description',caption);
     b.type='button';b.dataset.key='cancel-update-'+(peer?.id||'local');
@@ -1936,7 +1936,7 @@
   }
   const noticeIcons={good:'<path d="M8 12.5l2.7 2.7L16 9.8"/>',info:'<path d="M12 11v5M12 8h.01"/>',bad:'<path d="M12 7.5v5.5M12 16.5h.01"/>'};
   function noticeIcon(kind){
-    const icon=kind==='updating'?updateSpinner():document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const icon=kind==='updating'?updateProgressIcon():document.createElementNS('http://www.w3.org/2000/svg','svg');
     icon.setAttribute('viewBox','0 0 24 24');
     icon.setAttribute('aria-hidden','true');
     icon.classList.add('am-notice-icon');
@@ -7116,12 +7116,11 @@
   // right; one «Задачи» button under them. Steps that cannot be checked yet
   // are grey and numbered.
   // The update mark: a down arrow.
-  const downloadIconPaths=['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4'];
+  const downloadIconPaths=['M12 3v12m-5-5 5 5 5-5','M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4'];
   function appendUpdateGlyphs(node){node.append(svgIcon(downloadIconPaths));}
-  function updateSpinner(){
-    // Keep the rotation axis at the center of the 24-unit viewBox.
-    const icon=svgIcon(['M12 4A8 8 0 0 0 4 12M12 20a8 8 0 0 0 8-8','M1 9l3 3 3-3M17 15l3-3 3 3']);
-    icon.classList.add('am-update-spin');
+  function updateProgressIcon(){
+    const icon=svgIcon(downloadIconPaths);
+    icon.classList.add('am-update-progress-glyph');
     return icon;
   }
   const closeIconPaths=['M6 6l12 12M18 6L6 18'];
@@ -9560,7 +9559,7 @@
     if(window.webkit?.messageHandlers?.updates)startMacUpdate();
     else startUpdate();
   });
-  $('app-update-button').append(updateSpinner());
+  $('app-update-button').append(updateProgressIcon());
   if(!paneHost){
     if(!window.webkit?.messageHandlers?.updates){selfUpdateTimer=setInterval(loadSelfUpdate,60000);loadSelfUpdate();}
     pollUpdateProgress();

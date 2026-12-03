@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-427 — Animate the download arrow into its tray
+
+Codex reused the existing download artwork for the active update indicator. Chromium and WebKit fixtures verified downward motion, the stationary tray, reduced motion and cancellation. A preview with fictional data displayed the sidebar footer and notification at 1100 and 600 px in both themes.
+
 ## 2026-12-03 — T-426 — Wake coordinators on project events
 
 Codex integrated T-425 and the paired team setup changes, added owner-scoped watches, connected Codex queue delivery, and updated the coordinator skill for native completion notifications. The local Codex fixture finished its first turn, ignored a second project's event, and completed a second turn in the original thread on its own project report. The test used a local model fixture. Two fresh real-model chats also ended their turns and read the expected synthetic worker report. Grok Build used a shell output notification. Antigravity CLI 1.5.23 used command completion and requested permission for the event read. A foreign-project report produced no acknowledgement in either chat. Existing project sessions continued running.

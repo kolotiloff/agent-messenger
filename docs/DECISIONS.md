@@ -1505,3 +1505,7 @@ Keep existing verified entries and their permissions, including `kotel`, `messen
 ## D-356 — Wake the owning coordinator on a project event (T-426)
 
 Extend D-124 with a one-shot event watch tied to the chat that owns the project. Grok Build and Antigravity use their conversation's native notifications where available. Codex checks the shell thread on its local App Server before arming and delivering a cursor-only wake through the queue. A quiet project generates no model turns. Delivery does not claim ownership, acknowledge events or retry an uncertain result.
+
+## D-357 — Move the update arrow into the tray (T-427)
+
+Revise the active glyph from D-219. Use the existing download artwork for update activity in the computer indicators and notification, with the shared action-icon stroke weight. The arrow moves vertically down toward the stationary tray and fades between cycles. Reduced motion displays the complete static glyph.

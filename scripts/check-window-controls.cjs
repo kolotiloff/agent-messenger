@@ -1732,7 +1732,9 @@ const iconSize = icon => icon.evaluate(node => {
       const updateButton = page.locator('#app-update-button');
       await updateButton.waitFor({state: 'visible'});
       assert.equal(await updateButton.locator('svg:visible').count(),1,'a found update shows one download glyph');
-      assert(await updateButton.locator('.am-update-spin').isHidden(),'a found update must stay still');
+      const progressGlyph=updateButton.locator('.am-update-progress-glyph');
+      assert.equal(await progressGlyph.count(),1);
+      assert(await progressGlyph.isHidden(),'a found update must stay still');
       assert.equal(await page.locator('#app-installed-version').innerText(),'v0.98');
       await updateButton.click();
       await page.locator('#update-dialog').waitFor({state: 'visible'});
