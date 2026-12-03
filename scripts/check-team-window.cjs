@@ -157,6 +157,10 @@ async function freePort() {
     assert.equal(await joiner.page.locator('[data-team-connected-name]').textContent(),'Fixture team');
     await joiner.page.waitForResponse(r=>r.url().endsWith('/api/server?team=1'));
     assert(await joiner.page.locator('#team-joined').isVisible());
+    const teamStatus=joiner.page.locator('#team-link-status');
+    assert.equal(await teamStatus.textContent(),'Подключено');
+    assert(await teamStatus.evaluate(label=>label.classList.contains('am-good')));
+    assert(await joiner.page.locator('[data-team-since]').getAttribute('datetime'));
     console.log('Verified team creation and joining from paired computers, including the reusable host invitation.');
     await b.page.locator('#team-joined').waitFor();
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();

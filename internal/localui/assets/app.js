@@ -8209,9 +8209,11 @@
     shared.querySelector('[data-team-connected-name]').textContent=setup.name||'';
     shared.querySelector('[data-team-gateway]').textContent=setup.gateway||'';
     shared.querySelector('[data-team-member-gateway]').textContent=setup.gateway||'';
-    $('team-link-status').textContent=paired?tr('Дата подключения'):team.reachable?tr('Подключено'):tr('Нет связи');
-    $('team-link-status').classList.toggle('am-good',!!team.reachable);
-    $('team-link-status').title=team.problem||'';
+    const teamConnected=paired?connected&&!setup.problem&&!setup.leaving:!!team.reachable;
+    const teamStatus=$('team-link-status');
+    teamStatus.textContent=teamConnected?tr('Подключено'):tr('Нет связи');
+    teamStatus.classList.toggle('am-good',teamConnected);
+    teamStatus.title=setup.problem||'';
     shared.querySelector('[data-team-open=leave]').hidden=!!setup.leaving||paired;
     $('team-transfer-status').hidden=!setup.leaving;
     const since=shared.querySelector('[data-team-since]');

@@ -2,6 +2,11 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+
+## 2026-12-03 — T-432 — Match the Team connection label
+
+Codex updated the paired Team status label to show Connected in green, with the original timestamp. The browser fixture checks the label, shared green status class and date. Attached to PR #347 at the owner's request.
+
 ## 2026-12-03 — T-431 — Keep computer table rows static
 
 My Network and Team omit full-row hover and focus highlights. The per-computer update arrow retains its own feedback.
