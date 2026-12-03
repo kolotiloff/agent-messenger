@@ -2668,16 +2668,21 @@ if (require.main === module) (async()=>{
       const rear=localFolderButton.locator('svg path').first();
       const rearOutline=await rear.getAttribute('d');
       const folderOutline=localFolderButton.locator('svg path').last();
+      assert.equal(await folderSvg.locator('path').count(),2);
       const openedOutline=await folderOutline.getAttribute('d');
       await localFolderButton.click();
       assert.equal(await rear.getAttribute('d'),rearOutline);
-      assert.notEqual(await folderOutline.getAttribute('d'),openedOutline);
+      assert.equal(await folderSvg.locator('path').count(),1);
+      assert.equal(rearOutline.match(/[Mm]/g).length,1);
+      assert.match(rearOutline,/z$/i);
       assert.deepEqual(await artworkBounds(folderSvg),openBounds);
       assert.deepEqual(await folderSvg.boundingBox(),openFrame);
       const paths=svg=>svg.locator('path').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('d')));
       assert.deepEqual(await paths(browserPreview.locator('#task-draft-folder svg')),await paths(folderSvg));
       assert.equal(await localFolderButton.locator('.am-sidebar-task-count:visible').textContent(),'2');
       await localFolderButton.click();
+      assert.equal(await folderSvg.locator('path').count(),2);
+      assert.equal(await rear.getAttribute('d'),rearOutline);
       assert.equal(await folderOutline.getAttribute('d'),openedOutline);
       const treeGaps=await card(browserPreview,'local').evaluate(node=>{
         const rows=[...node.querySelectorAll('.am-machine-name,.am-folder-heading,.am-sidebar-task')].map(row=>row.getBoundingClientRect());

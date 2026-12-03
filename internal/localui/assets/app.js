@@ -2462,7 +2462,7 @@
     }
   }
   const closedProjectFolder=[...$('closed-folder-icon').content.querySelectorAll('path')].map(path=>path.getAttribute('d'));
-  const openProjectFront='M17 6.5q3 0 3 3V11 M2.6 18.8l2.8-6.1Q6.2 11 8.1 11H20q2 0 2 1.5 0 .5-.3 1.2l-2 4.5Q19 20 17 20H5';
+  const openProjectFront='M3.1 19.3l3.1-6.6Q6.9 11 8.9 11H20q2 0 2 2';
   function appendProjectFolders(container,items,computer,appendRows=appendSidebarRows,projects=[]){
     const folders=new Map(projects.map(name=>[name,[]]));
     for(const item of items){
@@ -2473,15 +2473,14 @@
       const key=JSON.stringify([computer,name]);
       const folder=el('div',undefined,'am-sidebar-folder');
       const button=el('button',undefined,'am-folder-heading');button.type='button';
-      // Keep the tab in place. The open front extends past the rear wall.
-      const icon=svgIcon(closedProjectFolder);
+      const icon=svgIcon([...closedProjectFolder,openProjectFront]);
       const front=icon.lastElementChild;
       button.append(icon,el('span',projectTitle(name)));
       button.dataset.sidebarFocus='folder:'+key;
       const rows=el('div',undefined,'am-sidebar-task-rows');
       const count=sidebarTaskCount(tasks.length);
       function showFolder(expanded){
-        front.setAttribute('d',expanded?openProjectFront:closedProjectFolder[1]);
+        if(expanded)icon.append(front);else front.remove();
         rows.hidden=!expanded;
         count.hidden=expanded;
         button.setAttribute('aria-expanded',String(expanded));
