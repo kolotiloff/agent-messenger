@@ -1478,7 +1478,7 @@ if (require.main === module) (async()=>{
           const names=roster.locator('.am-network-roster-name > :last-child');
           const version=row=>row.getByRole('cell').nth(1);
           assert.deepEqual(await names.allTextContents(),['Мак','ПК-1','ПК-2','Ноут-Linux','VPS-PC2, сервер']);
-          const menu=draftPage.locator('#device-menu');
+          const menu=draftPage.locator('#device-menu:popover-open');
           const peer=computer('ПК-1');
           const arrow=peer.getByRole('button',{name:'Обновить версию'});
           await arrow.click();
@@ -1500,17 +1500,13 @@ if (require.main === module) (async()=>{
             return matches;
           }));
           await status.click({button:'right'});
-          await menu.getByText('v1.0.5',{exact:true}).waitFor();
-          await menu.getByRole('menuitem',{name:'Обновить версию'}).click();
+          assert.equal(await menu.count(),0);
+          assert.equal(await peer.getAttribute('tabindex'),null);
+          assert.equal(await version(computer('Мак')).textContent(),'v1.0.9');
+          assert.equal(await version(peer).textContent(),'v1.0.5');
+          await arrow.press('Enter');
           await draftPage.locator('#confirm-dialog').getByText('Обновить ПК-1 до v1.0.10?').waitFor();
           await draftPage.locator('#confirm-cancel').click();
-          const local=computer('Мак');
-          assert.equal(await version(local).textContent(),'v1.0.9');
-          assert.equal(await version(peer).textContent(),'v1.0.5');
-          await local.press('Shift+F10');
-          await menu.getByText('v1.0.9',{exact:true}).waitFor();
-          await menu.press('Escape');
-          assert(await local.evaluate(node=>node===document.activeElement));
           draftHostsNetwork=true;
           await names.filter({hasText:'Мак, сервер'}).waitFor({timeout:10000});
           assert.deepEqual(await names.allTextContents(),['Мак, сервер','ПК-1','ПК-2','Ноут-Linux','VPS-PC2']);
@@ -1519,9 +1515,7 @@ if (require.main === module) (async()=>{
           assert.equal(await version(computer('Ноут-Linux')).textContent(),'v1.0.5');
           assert.equal(await computer('Ноут-Linux').getByRole('button',{name:'Обновить версию'}).count(),0);
           await computer('Ноут-Linux').click({button:'right'});
-          await menu.waitFor();
-          assert.equal(await menu.getByRole('menuitem',{name:'Обновить версию'}).count(),0);
-          await menu.press('Escape');
+          assert.equal(await menu.count(),0);
           const onlineStatus=roster.getByText('В сети',{exact:true}).first();
           const offlineStatus=roster.getByText('Не в сети',{exact:true});
           const usesColor=(node,token)=>{

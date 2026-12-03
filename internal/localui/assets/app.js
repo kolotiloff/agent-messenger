@@ -8155,18 +8155,6 @@
     versionCell.append(versionGroup);
     row.append(cell,versionCell,computerStatus('td',available));
     row.dataset.device=device;
-    row.tabIndex=0;
-    row.title=tr('Щёлкните правой кнопкой мыши, чтобы открыть меню');
-    row.setAttribute('aria-haspopup','menu');
-    row.addEventListener('contextmenu',event=>{
-      event.preventDefault();popMenu(event.clientX,event.clientY,[],null,device,row);
-    });
-    row.addEventListener('keydown',event=>{
-      if(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10'))return;
-      event.preventDefault();
-      const bounds=row.getBoundingClientRect();
-      popMenu(bounds.left,bounds.bottom,[],null,device,row);
-    });
     return row;
   }
   function renderNetworkRoster(){
@@ -8180,15 +8168,8 @@
       }));
     if(roster.isEqualNode(nextRoster))return;
     const active=document.activeElement,focused=roster.contains(active)?active.closest('tr'):null;
-    const menu=$('device-menu'),invoker=roster.contains(menu?.returnFocus)?menu.returnFocus:null;
     roster.replaceChildren(...nextRoster.children);
-    const findRow=row=>roster.querySelector('[data-device="'+CSS.escape(row.dataset.device)+'"]');
-    if(focused){
-      const row=findRow(focused);
-      const action=active===focused?null:row?.querySelector('button');
-      (action||row)?.focus({preventScroll:true});
-    }
-    if(invoker)menu.returnFocus=findRow(invoker);
+    if(focused)roster.querySelector('[data-device="'+CSS.escape(focused.dataset.device)+'"] button')?.focus({preventScroll:true});
   }
   function renderTeamSettings(){
     const team=server.team||{},peers=teamPeers(),paired=server.member.connected;

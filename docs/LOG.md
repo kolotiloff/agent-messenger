@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-431 — Remove the duplicate roster menu
+
+Codex removed the computer context menu and its row tab stop from My Network in PR #347. The roster update button remains available to the mouse and keyboard, and the sidebar retains its computer menu.
+
 ## 2026-12-03 — T-431 — Bring network updates into the computer roster
 
 Codex added installed builds and connection status to the computer table in My Network. Individual updates reuse the download and progress icons. The card header opens the existing network update review, which moved from General in PR #347. The current page polls network status and installed versions every five seconds while visible.

@@ -1847,7 +1847,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-network-roster th:nth-child(2) { padding-inline-start:calc(var(--am-row-pad-inline) + var(--am-control-compact) + var(--am-space-1)); }
 #am-concept .am-network-roster .am-network-roster-version { justify-content:flex-start; }
 #am-concept .am-network-roster-action { display:flex; align-items:center; justify-content:center; inline-size:var(--am-control-compact); block-size:var(--am-control-compact); }
-#am-concept .am-network-roster tbody tr:is(:hover,:focus-visible) > td { background:var(--am-list-row-hover); }
+#am-concept .am-network-roster tbody tr:is(:hover,:has(:focus-visible)) > td { background:var(--am-list-row-hover); }
 #am-concept .am-network-roster tbody td:first-child { border-start-start-radius:var(--am-radius-s); border-end-start-radius:var(--am-radius-s); }
 #am-concept .am-network-roster tbody td:last-child { border-start-end-radius:var(--am-radius-s); border-end-end-radius:var(--am-radius-s); }
 #am-concept :is(.am-team-menu-title,.am-team-menu-network,.am-team-sidebar-label) {
