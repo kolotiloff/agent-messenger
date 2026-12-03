@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-424 — Add Vosk to macOS dictation
+
+Codex verified the browser settings and composer flows on Chromium and WebKit. On Apple Silicon, an isolated Swift harness installed Vosk Small from the official URL and Vosk Large from a loopback copy of the official archive. Both produced the Russian fixture transcript through the capture-to-result code after a process restart. The fixture replaced the microphone input only. Removing the large model cleared selection. The Intel helper recognized the same fixture with Vosk Small under Rosetta. The arm64 package and bundled Whisper Tiny smoke check passed.
+
 ## 2026-12-02 — T-358 / T-421 — Publish Kotel 1.0.22 and refresh the GitHub overview
 
 Codex merged the three PRs through [#333](https://github.com/kolotiloff/kotel/pull/333). The [release run](https://github.com/kolotiloff/kotel/actions/runs/46978270331) verified signed upgrades from 1.0.21 on five native targets and published build 251. Independent downloads verified all five installer checksums. The previous Mac updater found and fetched the release, and its Sparkle appcast served the expected signed archive. The README and first steps now show the current window, archive, team permissions, statistics and setup with fictional data. Cross-network and real-provider acceptance of the team pilot remains open.

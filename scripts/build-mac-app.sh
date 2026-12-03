@@ -19,6 +19,7 @@ whisper="$out/whisper-sdk"
 bash scripts/build-whisper-mac.sh "$whisper" "$arch"
 cp "$whisper/build/bin/whisper-cli" "$app/Contents/MacOS/whisper-cli"
 cp "$whisper/source/LICENSE" "$app/Contents/Resources/whisper.cpp-LICENSE.txt"
+bash scripts/build-vosk-mac.sh "$out/vosk-sdk" "$arch" "$app"
 public_key="$(cat desktop/macos/update-public-key.txt)"
 [[ "$public_key" =~ ^[A-Za-z0-9/+]{43}=$ ]] || { echo 'Invalid update public key' >&2; exit 1; }
 local_preview="${KOTEL_LOCAL_DESKTOP_PREVIEW:-0}"

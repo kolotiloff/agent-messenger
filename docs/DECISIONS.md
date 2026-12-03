@@ -1483,3 +1483,7 @@ The local queue route, peer identities, project grants and assignment IDs surviv
 ## D-351 — Add archive pages without replacing the visible rows (T-395)
 
 Keep the archive rows and reading position during a page read. Center the conversation activity mark in the paging footer with the same balanced spacing as Show More. Project history cursors page independently of completion order. Keep the initial archive ordered by completion time, then append each returned batch in completion order below the previously loaded rows. Reveal the first new row if the reader stayed at the footer.
+
+## D-352 — Add Russian Vosk models to offline dictation (T-424)
+
+Keep the three Whisper downloads and their existing selections. Offer Vosk Small and Vosk Large in the same recognition roster on macOS, with their download sizes and a note about accuracy and memory use. Vosk recognizes Russian and uses its model language. Keep the saved speech-language preference for Whisper when switching engines. Ship a pinned Vosk runtime with the Mac app. Download model weights on explicit request, verify each pinned archive before unzipping, and publish the extracted directory only after installation succeeds. Use the recording's selected recognizer for the existing local PCM-to-text flow.
