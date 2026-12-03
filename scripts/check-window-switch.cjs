@@ -502,7 +502,7 @@ async function assertOpening(loader) {
       assert.deepEqual(iconLayout, {width: 12, height: 12, ellipsis: true, afterTitle: true, atEdge: true});
       const markColor = () => coordinatorMark.evaluate(node => getComputedStyle(node).color);
       const activeMarkColor = scheme === 'dark' ? 'rgb(140, 205, 166)' : 'rgb(35, 116, 73)';
-      const coordinatorTitleStyle = () => coordinatorRow.locator('.am-sidebar-task-title').evaluate(title => {
+      const coordinatorTitleStyle = () => coordinatorRow.locator('.am-sidebar-task-title').evaluateAll(([title]) => {
         const {color, animationName} = getComputedStyle(title);
         return {color, animationName, sweep: Boolean(title.querySelector('.am-activity-sweep'))};
       });

@@ -3,6 +3,10 @@
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
 
+## 2026-12-03 — T-427 / T-431 — Refresh live roster update actions
+
+Integrated PRs #343 and #347. Vosk Small and Large use a comma between the language and model description in Russian and English. Update controls carry the version or cancellation target used by their click handler. Chromium and WebKit passed the open-roster release and request replacement cases and the notification animation check. Increased the Windows job time budget after its informational step exhausted the job limit on both PRs.
+
 ## 2026-12-03 — T-432 — Match the Team connection label
 
 Codex updated the paired Team status label to show Connected in green, with the original timestamp. The browser fixture checks the label, shared green status class and date. Attached to PR #347 at the owner's request.
@@ -50,6 +54,10 @@ Codex made action, group and live activity captions fit the chat width with an e
 ## 2026-12-03 — T-430 — Identify Grok Build and follow its installed launcher
 
 Codex added coordinator-facing names, a compatible Grok Build tool argument and repair of saved installer paths at launch. macOS regression fixtures exercised a removed release, a queued task, custom paths and repeated requests through both provider IDs. A built coordinator reported the installed command’s version through the new alias. Linux and Windows amd64 command builds also passed.
+
+## 2026-12-03 — T-427 — Animate the download arrow into its tray
+
+Codex reused the existing download artwork for the active update indicator. Chromium and WebKit fixtures verified downward motion, the stationary tray, reduced motion and cancellation. A preview with fictional data displayed the sidebar footer and notification at 1100 and 600 px in both themes.
 
 ## 2026-12-03 — T-426 — Wake coordinators on project events
 

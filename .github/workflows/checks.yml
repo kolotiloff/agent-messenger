@@ -153,7 +153,8 @@ jobs:
   windows:
     name: Tests / windows-2025 / Go stable
     runs-on: windows-2025
-    timeout-minutes: 30
+    # The required SQLite checks and the subsequent full suite each need up to 15 minutes, plus setup.
+    timeout-minutes: 50
     defaults:
       run:
         shell: bash
