@@ -75,7 +75,7 @@
   'Всегда':'Always',
   'Автоозвучка ответов':'Read replies aloud automatically',
   'Системный голос':'System voice',
-  'Скачайте голос':'Download a voice',
+  'Загрузите голос':'Download a voice',
   'Приостановить озвучку':'Pause reading aloud',
   'Продолжить озвучку':'Resume reading aloud',
   'системный':'system',
@@ -83,7 +83,7 @@
   'премиум':'premium',
   'Не удалось загрузить чат.':'Could not load the chat.',
   'Прослушать пример':'Play sample',
-  'Голоса для скачивания':'Downloadable voices',
+  'Голоса озвучки':'Speech voices',
   'Озвучить':'Read aloud',
   'Остановить озвучку':'Stop reading',
   'Скачивание':'Downloading',
@@ -99,8 +99,7 @@
   'Разрешите уведомления Kotel в Системных настройках macOS':'Allow notifications for Kotel in macOS System Settings',
   'Включите баннеры Kotel в Системных настройках macOS':'Turn on notification banners for Kotel in macOS System Settings',
   'Не удалось отправить уведомление':'Could not send the notification',
-  'Не удалось изменить установленный голос':'Could not change the installed voice',
-  'Так звучит выбранный голос.':'This is a sample of the selected voice.',
+  'Не удалось изменить голос':'Could not change the voice',
   'Модель следующего запуска':'Model for the next run',
   'Уровень защиты следующего запуска':'Access level for the next run',
   'Оставить текущую настройку':'Keep the current setting',
@@ -303,9 +302,15 @@
   'Чтобы начать диктовать, загрузите и выберите модель':'Download and select a model to start dictating',
   'Настройте диктовку в разделе «Диктовка»':'Set up dictation in Voice settings',
   'Включите диктовку в разделе «Диктовка»':'Turn on dictation in Voice settings',
-  'Скачайте модель распознавания в разделе «Диктовка»':'Download a speech recognition model in Voice settings',
+  'Загрузите модель распознавания в разделе «Диктовка»':'Download a speech recognition model in Voice settings',
   'Выберите загруженную модель в разделе «Диктовка»':'Select a downloaded model in Voice settings',
-  'Не установлено':'Not installed',
+  'Не загружено':'Not downloaded',
+  'Загружено':'Downloaded',
+  'Проверка файлов…':'Verifying files…',
+  'Загрузка голоса':'Downloading voice',
+  'Удалить голос':'Remove voice',
+  'русский':'Russian',
+  'английский':'English',
   'Отменить загрузку':'Cancel download',
   'Удалить модель':'Delete model',
   'Не удалось удалить модель':'Could not delete the model',
@@ -1338,6 +1343,8 @@
   'Русский':'Русский',
   };
   window.amLang=lang;
+  // Read a sample in the voice language, even when the interface uses another one.
+  window.amSpeechSamples={ru:'Так звучит этот голос.',en:'This is a sample of this voice.'};
   window.amLocale=lang==='en'?'en-US':'ru-RU';
   window.tr=(s,context)=>{const key=context?context+'|'+s:s;return lang==='en'&&Object.hasOwn(EN,key)?EN[key]:s;};
   document.documentElement.lang=lang;

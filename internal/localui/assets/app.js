@@ -9978,15 +9978,47 @@
       if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('task-draft').requestSubmit();}
     });
   }
+  const voiceMB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'megabyte',maximumFractionDigits:0});
+  const voiceGB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'gigabyte',maximumFractionDigits:2});
+  const downloadedMB=new Intl.NumberFormat(amLocale,{maximumFractionDigits:0});
+  const voicePercent=new Intl.NumberFormat(amLocale,{style:'percent'});
+  function voiceSize(bytes){
+    return bytes>=1e9?voiceGB.format(bytes/1e9):voiceMB.format(bytes/1e6);
+  }
+  function downloadNote(node,active,received,total,label,rest){
+    let caption=rest;
+    if(active){
+      const bytes=Math.min(total,Math.max(0,received||0));
+      const percent=total>0?Math.floor(100*bytes/total):0;
+      caption=total>0?tr('Загрузка, {downloaded} из {total} ({percent})')
+        .replace('{downloaded}',downloadedMB.format(bytes/1e6)).replace('{total}',voiceMB.format(total/1e6))
+        .replace('{percent}',voicePercent.format(percent/100)):tr('Загрузка…');
+      node.setAttribute('role','progressbar');
+      node.setAttribute('aria-label',label);
+      if(total>0)node.setAttribute('aria-valuenow',String(percent));else node.removeAttribute('aria-valuenow');
+      node.setAttribute('aria-valuetext',caption);
+    }else{
+      for(const attr of ['role','aria-label','aria-valuenow','aria-valuetext'])node.removeAttribute(attr);
+    }
+    if(node.textContent!==caption){node.textContent=caption;node.dataset.tooltip=caption;}
+  }
+  function voiceActionIcon(button,action,label,name){
+    if(button.dataset.action!==action){
+      const cancel=action==='cancel'||action==='cancel-download';
+      button.classList.toggle('am-update-cancel',cancel);
+      if(cancel)button.replaceChildren(updateProgressIcon(),svgIcon(closeIconPaths));
+      else if(action==='download')button.replaceChildren(svgIcon(downloadIconPaths));
+      else button.replaceChildren($('archive-clear').querySelector('svg').cloneNode(true));
+      button.dataset.action=action;
+    }
+    button.dataset.tooltip=label;
+    button.setAttribute('aria-label',label+' '+name);
+  }
   function setupVoiceSettings(send){
     const enabled=$('voice-enabled');
     const note=$('voice-enabled-note');
     const modelList=$('voice-models');
     const rows=new Map();
-    const sizes=new Intl.NumberFormat(amLocale,{style:'unit',unit:'megabyte',maximumFractionDigits:0});
-    const gigabytes=new Intl.NumberFormat(amLocale,{style:'unit',unit:'gigabyte',maximumFractionDigits:2});
-    const megabytes=new Intl.NumberFormat(amLocale,{maximumFractionDigits:0});
-    const percentages=new Intl.NumberFormat(amLocale,{style:'percent'});
     const descriptions={
       'vosk-small':tr('русский, компактная модель'),
       'vosk-large':tr('русский, выше точность, больше расход памяти'),
@@ -10017,11 +10049,11 @@
       });
       const actions=el('div',undefined,'am-voice-model-actions');
       actions.append(button,selectLabel);
-      const item={row,title,subtitle,size,button,choice,selectLabel,action:''};
+      const item={row,title,subtitle,size,button,choice,selectLabel};
       button.addEventListener('click',()=>{
         if(button.getAttribute('aria-disabled')==='true')return;
         button.setAttribute('aria-disabled','true');
-        send(item.action,{model:model.id});
+        send(button.dataset.action,{model:model.id});
       });
       row.append(details,size,actions);
       modelList.append(row);
@@ -10045,8 +10077,7 @@
         const selected=installed&&state.selected===model.id;
         const downloading=model.state==='downloading';
         const installing=model.state==='installing';
-        const total=sizes.format(model.size/1e6);
-        item.size.textContent=model.size>=1e9?gigabytes.format(model.size/1e9):total;
+        item.size.textContent=voiceSize(model.size);
         const description=descriptions[model.description];
         const heading=description?model.name+' — '+description:model.name;
         if(item.title.dataset.tooltip!==heading){
@@ -10058,35 +10089,13 @@
           model.removalError?tr('Не удалось удалить модель'):'';
         const status=item.subtitle;
         status.classList.toggle('am-status-bad',model.state==='error'||!!removalError);
-        if(downloading){
-          const bytes=Math.min(model.size,Math.max(0,model.bytesDownloaded??0));
-          const percent=Math.floor(100*bytes/model.size);
-          status.textContent=tr('Загрузка, {downloaded} из {total} ({percent})')
-            .replace('{downloaded}',megabytes.format(bytes/1e6))
-            .replace('{total}',total)
-            .replace('{percent}',percentages.format(percent/100));
-          status.setAttribute('role','progressbar');
-          status.setAttribute('aria-label',tr('Загрузка модели')+' '+model.name);
-          status.setAttribute('aria-valuenow',String(percent));
-          status.setAttribute('aria-valuetext',status.textContent);
-        }else{
-          status.textContent=removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
-            installing?tr('Проверка и установка…'):installed?tr('Установлено'):tr('Не установлено'));
-          for(const attr of ['role','aria-label','aria-valuenow','aria-valuetext'])status.removeAttribute(attr);
-        }
-        status.dataset.tooltip=status.textContent;
+        downloadNote(status,downloading,model.bytesDownloaded,model.size,tr('Загрузка модели')+' '+model.name,
+          removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
+            installing?tr('Проверка файлов…'):installed?tr('Загружено'):tr('Не загружено')));
         const action=installed?'remove-model':downloading||installing?'cancel-download':'download';
-        if(item.action!==action){
-          const cancelling=action==='cancel-download';
-          item.button.classList.toggle('am-update-cancel',cancelling);
-          if(cancelling)item.button.replaceChildren(updateProgressIcon(),svgIcon(closeIconPaths));
-          else item.button.replaceChildren(installed?$('archive-clear').querySelector('svg').cloneNode(true):svgIcon(downloadIconPaths));
-          item.action=action;
-        }
         const label=installed?tr('Удалить модель'):action==='cancel-download'?tr('Отменить загрузку'):
           model.state==='error'?tr('Повторить'):tr('Загрузить');
-        item.button.dataset.tooltip=label;
-        item.button.setAttribute('aria-label',label+' '+model.name);
+        voiceActionIcon(item.button,action,label,model.name);
         item.button.removeAttribute('aria-disabled');
         item.selectLabel.hidden=!installed;
         item.choice.disabled=!installed;
@@ -10313,7 +10322,7 @@
       const hint=!state.supported?tr('Диктовка недоступна в этой версии Kotel'):
         !state.enabled?tr('Включите диктовку в разделе «Диктовка»'):
         state.models.some(model=>model.state==='installed')?messages['model-not-ready']:
-        tr('Скачайте модель распознавания в разделе «Диктовка»');
+        tr('Загрузите модель распознавания в разделе «Диктовка»');
       if(ready===state.ready&&unavailable===hint)return;
       ready=state.ready;
       unavailable=hint;
@@ -10445,6 +10454,8 @@
     let voiceRows=[],pendingVoice;
     const clean=text=>text.replace(/^\s*\[(?:Messenger|Kotel)\] Tokens of this task so far:.*$/gmi,'').trim();
     const play=(id,text,automatic=false)=>send('speak',{id,text:clean(text),automatic});
+    const playSample=(id,voice,english)=>send('speak',{id,voice,
+      text:window.amSpeechSamples[english?'en':'ru']});
     const playbackLabels={play:tr('Озвучить'),pause:tr('Приостановить озвучку'),resume:tr('Продолжить озвучку')};
     const readLabel=button=>{
       const active=button.dataset.readMessage===playing;
@@ -10490,7 +10501,7 @@
       const choices=[...(nativeAudio?[['system',tr('Системный голос')]]:[]),
         ...systemVoices.map(voice=>[voice.id,voice.name+' ('+(qualityLabels[voice.quality]||tr('системный'))+')']),
         ...voices.filter(voice=>voice.installed).map(voice=>[voice.id,voice.name])];
-      if(!choices.length)choices.push(['',tr('Скачайте голос')]);
+      if(!choices.length)choices.push(['',tr('Загрузите голос')]);
       const selected=pendingVoice?.id??payload.selected;
       projectOptions(select,choices,choices.some(([id])=>id===selected)?selected:choices[0][0]);
       syncSelects();
@@ -10498,7 +10509,7 @@
       speechCaption('speech-playback-status',payload.playback_error?tr('Не удалось озвучить сообщение'):'');
       $('speech-packs').hidden=!voices.length;
       $('speech-download-status').hidden=!payload.download_error;
-      speechCaption('speech-download-status',payload.download_error?tr('Не удалось изменить установленный голос'):'');
+      speechCaption('speech-download-status',payload.download_error?tr('Не удалось изменить голос'):'');
       const list=$('speech-models');
       const busy=voices.some(voice=>voice.downloading);
       if(voiceRows.length!==voices.length||voices.some((voice,index)=>voice.id!==voiceRows[index].id)){
@@ -10507,27 +10518,48 @@
           const details=el('div',undefined,'am-access-text am-voice-model-details');
           const title=el('p',undefined,'am-access-title');
           const note=el('p',undefined,'am-access-note');
-          const button=el('button');
-          button.type='button';
+          const size=el('span',undefined,'am-small am-muted');
+          const actions=el('div',undefined,'am-voice-model-actions');
+          const button=el('button',undefined,'am-icon-btn am-card-icon');
+          const preview=el('button',undefined,'am-icon-btn am-card-icon am-voice-preview');
+          button.type=preview.type='button';
           button.addEventListener('click',()=>send(button.dataset.action,{id}));
+          preview.addEventListener('click',()=>{
+            if(playing==='sample:'+id)send('stop');
+            else playSample('sample:'+id,id,preview.dataset.language==='en');
+          });
+          actions.append(button,preview);
           details.append(title,note);
-          row.append(details,button);
-          return {id,row,title,note,button};
+          row.append(details,size,actions);
+          return {id,row,title,note,size,button,preview};
         });
         list.replaceChildren(...voiceRows.map(({row})=>row));
       }
       voices.forEach((voice,index)=>{
-        const {title,note,button}=voiceRows[index];
-        const language=voice.language==='ru'?tr('Русский'):tr('Английский');
-        const caption=voice.name+', '+language;
-        if(title.textContent!==caption)title.textContent=caption;
-        const percent=Math.min(100,Math.round(100*voice.transferred/voice.size)||0);
-        const status=voice.downloading?tr('Скачивание')+' '+percent+' %':voice.installed?tr('Установлен'):`${Math.round(voice.size/1024/1024)} ${tr('МБ')}`;
-        if(note.textContent!==status)note.textContent=status;
+        const {title,note,size,button,preview}=voiceRows[index];
+        const language=voice.language==='ru'?tr('русский'):tr('английский');
+        const heading=voice.name+' — '+language;
+        if(title.textContent!==heading){
+          title.replaceChildren(voice.name,el('span',' — '+language,'am-muted'));
+          title.dataset.tooltip=heading;
+        }
+        const bytes=voice.package_size||voice.size;
+        size.textContent=bytes?voiceSize(bytes):'';
+        downloadNote(note,voice.downloading,voice.transferred,voice.size,tr('Загрузка голоса')+' '+voice.name,
+          voice.installed?tr('Загружено'):tr('Не загружено'));
         const action=voice.downloading?'cancel':voice.installed?'remove':'download';
-        const label={cancel:tr('Отменить'),remove:tr('Удалить'),download:tr('Скачать')}[action];
-        if(button.textContent!==label)button.textContent=label;
-        if(button.dataset.action!==action)button.dataset.action=action;
+        const label=voice.downloading?tr('Отменить загрузку'):voice.installed?tr('Удалить голос'):tr('Загрузить');
+        voiceActionIcon(button,action,label,voice.name);
+        preview.hidden=!voice.installed;
+        preview.dataset.language=voice.language;
+        const active=playing==='sample:'+voice.id;
+        if(preview.dataset.playback!==(active?'stop':'play')){
+          const sampleLabel=active?tr('Остановить озвучку'):tr('Прослушать пример');
+          preview.dataset.playback=active?'stop':'play';
+          preview.dataset.tooltip=sampleLabel;
+          preview.setAttribute('aria-label',sampleLabel+' '+voice.name);
+          preview.replaceChildren(svgIcon(active?['M6 6h12v12H6z']:speechPaths));
+        }
         const disabled=busy&&!voice.downloading&&!voice.installed;
         if(button.disabled!==disabled)button.disabled=disabled;
       });
@@ -10584,8 +10616,7 @@
       $('speech-sample').addEventListener('click',()=>{
         const selected=voice.value;
         if(playing)send('stop');
-        else if(selected)send('speak',{id:'sample',voice:selected,
-          text:selected.includes('en_US')?'This is a sample of the selected voice.':tr('Так звучит выбранный голос.')});
+        else if(selected)playSample('sample',selected,selected==='system'?amLang==='en':selected.includes('en_US'));
       });
       window.kotelOpenNotification=(name,id)=>{
         show('tasks');

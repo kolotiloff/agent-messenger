@@ -21,6 +21,7 @@ type voiceState struct {
 	Name        string `json:"name"`
 	Language    string `json:"language"`
 	Size        int64  `json:"size"`
+	PackageSize int64  `json:"package_size"`
 	Transferred int64  `json:"transferred"`
 	Installed   bool   `json:"installed"`
 	Downloading bool   `json:"downloading"`
@@ -94,7 +95,7 @@ func (m *Manager) stateLocked() State {
 	selected, _ := os.ReadFile(filepath.Join(m.root, "selected"))
 	runtimeReady := m.engineReady()
 	for _, v := range catalog {
-		entry := voiceState{ID: v.name, Name: v.label, Language: v.language, Size: v.size, Installed: runtimeReady && m.voiceReady(v)}
+		entry := voiceState{ID: v.name, Name: v.label, Language: v.language, Size: v.size, PackageSize: v.size, Installed: runtimeReady && m.voiceReady(v)}
 		if active := m.active; active != nil && active.id == v.name {
 			entry.Downloading, entry.Size, entry.Transferred = true, active.size, active.done.Load()
 		}
