@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-03 — T-431 — Align the computer tables and keep individual updates
 
-My Network and Team align their outer columns with the card heading. My Network uses the per-computer update action. The combined network update dialog is retired.
+My Network and Team align their outer columns with the card heading and leave more space between Version and Status. My Network uses the per-computer update action. The combined network update dialog is retired.
 
 ## 2026-12-03 — T-431 — Hide tracks for unknown limits
 
