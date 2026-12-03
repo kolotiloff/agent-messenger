@@ -401,7 +401,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 | ID | Task | PR |
 |---|---|---|
-| T-424 | Add Russian Vosk Small and Large to the macOS offline dictation roster. | Implemented on `codex/t424-vosk-dictation` (D-352). Apple Silicon native recorded-audio and browser acceptance passed. Physical microphone and Intel Mac acceptance remain open. |
+| T-424 | Add Russian Vosk Small and Large to the macOS offline dictation roster. | [PR #337](https://github.com/kolotiloff/kotel/pull/337) (D-352). Apple Silicon native recorded-audio and browser acceptance passed. Physical microphone and Intel Mac acceptance remain open. |
 | T-418 | Show one copy when an executor's question arrives as both public reply text and a recorded owner question from the same run. | [PR #312](https://github.com/kolotiloff/kotel/pull/312). Store, Chromium, and WebKit fixtures verified the duplicate, live and reopened rendering, and the answer path. The active owner question shows “Waiting for a reply” and matches the task row color in both themes. |
 | T-388 | Discover and execute supported provider actions in the composer. | [PR #280](https://github.com/kolotiloff/kotel/pull/280). Local Codex worker drafts offer `/reasoning` using the provider catalog. Local `/usage` requires a working account RPC. Browser and fake app-server checks passed. Installed acceptance is pending. See D-279. Published in build 204. |
 | T-367 | Refresh the GitHub README and show parallel work across projects and agents. | The README covers split conversations and current reply and file controls. The light and dark screenshots use three fictional projects and show Codex, Claude Code and Cursor working in parallel. |
