@@ -10018,6 +10018,11 @@
     const enabled=$('voice-enabled');
     const note=$('voice-enabled-note');
     const modelList=$('voice-models');
+    const currentModel=$('voice-model');
+    enhanceSelect(currentModel);
+    currentModel.addEventListener('change',()=>{
+      if(currentModel.value)send('select',{model:currentModel.value});
+    });
     const rows=new Map();
     const descriptions={
       'vosk-small':tr('русский, компактная модель'),
@@ -10038,24 +10043,13 @@
       const size=el('span',undefined,'am-small am-muted');
       const button=el('button',undefined,'am-icon-btn am-card-icon');
       button.type='button';
-      const choice=el('input');
-      choice.type='radio';choice.name='voice-model';choice.value=model.id;
-      const selectLabel=el('label');
-      selectLabel.title=tr('Выбрать')+' '+model.name;
-      choice.setAttribute('aria-label',selectLabel.title);
-      selectLabel.append(choice);
-      choice.addEventListener('change',()=>{
-        if(choice.checked)send('select',{model:model.id});
-      });
-      const actions=el('div',undefined,'am-voice-model-actions');
-      actions.append(button,selectLabel);
-      const item={row,title,subtitle,size,button,choice,selectLabel};
+      const item={row,title,subtitle,size,button};
       button.addEventListener('click',()=>{
         if(button.getAttribute('aria-disabled')==='true')return;
         button.setAttribute('aria-disabled','true');
         send(button.dataset.action,{model:model.id});
       });
-      row.append(details,size,actions);
+      row.append(details,size,button);
       modelList.append(row);
       rows.set(model.id,item);
       return item;
@@ -10068,13 +10062,18 @@
       note.textContent=!state.supported?tr('Диктовка недоступна в этой версии Kotel'):
         state.enabled&&!state.ready?tr('Чтобы начать диктовать, загрузите и выберите модель'):
         tr('Речь распознаётся на этом компьютере');
-      $('voice-models-section').hidden=!state.supported||!state.models.length;
+      const choices=state.models.filter(model=>model.state==='installed').map(model=>[model.id,model.name]);
+      const selected=choices.some(([id])=>id===state.selected)?state.selected:'';
+      const available=choices.length>0;
+      if(!selected)choices.unshift(['',available?tr('Выберите модель'):tr('Нет загруженных моделей')]);
+      projectOptions(currentModel,choices,selected,!available||!state.supported);
+      selectViews.get(currentModel.id).sync();
+      $('voice-model-row').hidden=$('voice-models-section').hidden=!state.supported||!state.models.length;
       for(const id of ['voice-shortcut-row','voice-mode-row','voice-microphone'])$(id).hidden=!state.supported;
       $('voice-language-row').hidden=state.modelLanguage==='ru';
       for(const model of state.models){
         const item=rows.get(model.id)||createRow(model);
         const installed=model.state==='installed';
-        const selected=installed&&state.selected===model.id;
         const downloading=model.state==='downloading';
         const installing=model.state==='installing';
         item.size.textContent=voiceSize(model.size);
@@ -10097,9 +10096,6 @@
           model.state==='error'?tr('Повторить'):tr('Загрузить');
         voiceActionIcon(item.button,action,label,model.name);
         item.button.removeAttribute('aria-disabled');
-        item.selectLabel.hidden=!installed;
-        item.choice.disabled=!installed;
-        item.choice.checked=selected;
       }
     };
   }
@@ -10519,7 +10515,6 @@
           const title=el('p',undefined,'am-access-title');
           const note=el('p',undefined,'am-access-note');
           const size=el('span',undefined,'am-small am-muted');
-          const actions=el('div',undefined,'am-voice-model-actions');
           const button=el('button',undefined,'am-icon-btn am-card-icon');
           const preview=el('button',undefined,'am-icon-btn am-card-icon am-voice-preview');
           button.type=preview.type='button';
@@ -10528,9 +10523,8 @@
             if(playing==='sample:'+id)send('stop');
             else playSample('sample:'+id,id,preview.dataset.language==='en');
           });
-          actions.append(button,preview);
           details.append(title,note);
-          row.append(details,size,actions);
+          row.append(details,preview,size,button);
           return {id,row,title,note,size,button,preview};
         });
         list.replaceChildren(...voiceRows.map(({row})=>row));

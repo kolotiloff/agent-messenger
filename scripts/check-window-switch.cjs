@@ -994,6 +994,11 @@ async function assertOpening(loader) {
         assert.equal(first.x,second.x);
         assert.equal(first.width,first.height);
         assert.equal(first.width,second.width);
+        const row=voices.locator('.am-setting-row').first();
+        const speaker=await rowSample.boundingBox(),size=await row.locator('.am-small').boundingBox();
+        assert(speaker.x+speaker.width<=size.x && size.x+size.width<=first.x);
+        const right=await row.evaluate(node=>node.getBoundingClientRect().right-parseFloat(getComputedStyle(node).paddingRight));
+        assert(Math.abs(first.x+first.width-right)<1,'download and delete align to the trailing inset');
         if (shots) await speech.screenshot({path: path.join(shots, `speech-${scheme}-${width}.png`)});
       }
       await buttons.last().click();

@@ -304,6 +304,8 @@
   'Включите диктовку в разделе «Диктовка»':'Turn on dictation in Voice settings',
   'Загрузите модель распознавания в разделе «Диктовка»':'Download a speech recognition model in Voice settings',
   'Выберите загруженную модель в разделе «Диктовка»':'Select a downloaded model in Voice settings',
+  'Текущая модель':'Current model',
+  'Нет загруженных моделей':'No downloaded models',
   'Не загружено':'Not downloaded',
   'Загружено':'Downloaded',
   'Проверка файлов…':'Verifying files…',
