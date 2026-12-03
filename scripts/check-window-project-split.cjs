@@ -1503,6 +1503,8 @@ if (require.main === module) (async()=>{
           await status.hover();
           assert.deepEqual(await cellBackgrounds(),idleBackgrounds);
           const arrowBackground=()=>arrow.evaluate(button=>getComputedStyle(button).backgroundColor);
+          // Closing the dialog can return keyboard focus to the update button.
+          await arrow.evaluate(button=>button.blur());
           const idleArrow=await arrowBackground();
           await arrow.hover();
           assert.notEqual(await arrowBackground(),idleArrow);

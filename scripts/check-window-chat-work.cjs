@@ -87,6 +87,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       owner_question:{id:'fixture-question',text:questionText}};
     const verifyQuestion = async () => {
       await thread.getByText('Ожидает ответа',{exact:true}).waitFor();
+      // The state badge and the refreshed conversation arrive in separate responses.
+      await questionCopies.nth(2).waitFor({state:'hidden'});
       assert.equal(await questionCopies.count(),2,'only the public copy from the same run is merged');
       for (const text of [otherQuestion,'Which folder should I read?',progress]) {
         assert.equal(await thread.getByText(text,{exact:true}).count(),1);
