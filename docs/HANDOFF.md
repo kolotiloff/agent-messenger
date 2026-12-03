@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-431 limits the Agents Limits popover to enabled agents with a confirmed CLI sign-in. It reuses the local status check and accepts a recent confirmation from paired computers. An expired window asks for an updated measurement. The installed Grok Build launcher reported a valid sign-in through its read-only status command, whose JSON contained no quota fields. Kotel does not have a structured reader for current Grok Build account usage. Chromium and WebKit passed the limits fixtures and the project-split suite. Go fixtures covered profile-scoped confirmation, expiry, launcher repair and broker compatibility.
+
 The 1.0.25 candidate combines team permissions (T-429), the single-line activity status from PR #344, and the Grok Build launcher repair from PR #345 (T-430 after task-number reconciliation).
 
 T-428 keeps chat activity captions on one line in the running and expanded views. Long captions use a width-based ellipsis and reveal the full caption on hover or keyboard focus. The chevron and running timer stay on the row. Chromium and WebKit verified the layout at 1100 and 600 px, tooltip content, keyboard disclosure, and the original command and search text in the expanded rows.

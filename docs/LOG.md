@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-431 — Filter the agent limits by sign-in
+
+Codex reused the local CLI diagnostics and added recent sign-in confirmation to paired presence, with a compatibility fallback for older brokers. The popover hides paused agents and agents without a positive status check, and asks for an updated measurement after a reset. A read-only check on the Mac confirmed that the installed Grok Build launcher is signed in and supplies no quota in its status or account information. Chromium and WebKit passed the limits and project-split scenarios. Go fixtures verified authentication expiry and profile matching, installer launcher repair, and old broker fallback.
+
 ## 2026-12-03 — T-428 — Keep chat activity on one line
 
 Codex made action, group and live activity captions fit the chat width with an ellipsis and full text in the shared tooltip. Chromium and WebKit verified long searches, running commands and disclosure behavior at both preview widths.

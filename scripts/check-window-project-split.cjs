@@ -100,7 +100,7 @@ if (require.main === module) (async()=>{
       if(url.pathname.startsWith('/api/')){
         seen.push({path:url.pathname,params:url.searchParams,body:req.postData()});
         const p=url.searchParams.get('project')||available[0].name;
-        const override=await beforeReply(url,p);
+        const override=await beforeReply(url,p,req);
         return route.fulfill(override||{json:reply(url,p,available)});
       }
       const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','application/javascript'],'/i18n.js':['i18n.js','application/javascript'],'/file-viewer.js':['file-viewer.js','application/javascript'],'/file-viewer.css':['file-viewer.css','text/css'],'/app.css':['app.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml'],
@@ -132,21 +132,31 @@ if (require.main === module) (async()=>{
   const total=async(page,n)=>page.waitForFunction(value=>document.querySelector('#stats-total-title').textContent.split(' токен')[0].replace(/[^0-9]/g,'')===value,n);
   try{
     const nextLimitReset=iso(-185),weeklyLimitReset=iso(-2880);
-    const limitsPage=await open(projects,{width:1200,height:800},'dark',(url,p)=>{
+    let grokSignedIn=true;
+    const limitChecks=[];
+    const limitsPage=await open(projects,{width:1200,height:800},'dark',(url,p,req)=>{
       const fixture=reply(url,p,projects);
+      if(url.pathname==='/api/check-cli'){
+        const {provider}=req.postDataJSON();
+        limitChecks.push(provider);
+        const state=provider==='claude'?'not_authenticated':provider==='cursor'&&!grokSignedIn?'unknown':'authenticated';
+        return {json:{ok:true,check:{authentication:{state}}}};
+      }
       if(url.pathname==='/api/window')return {json:{...fixture,agents:[
-        {...agents[0],limit:{state:'ok',reported:'{"planType":"pro"}',windows:[
+        {...agents[0],cli:'/fixtures/codex',limit:{state:'ok',reported:'{"planType":"pro"}',windows:[
           {window:'5h',used_percent:28,resets_at:nextLimitReset},
           {window:'7d',resets_at:weeklyLimitReset},
           {window:'7d',used_percent:72,resets_at:iso(60)}
         ]}},
-        agents[1]
+        {...agents[1],cli:'/fixtures/claude',limit:{state:'ok',window:'7d',resets_at:iso(60)}},
+        {agent:'cursor',cli:'/fixtures/grok-build'},
+        {agent:'antigravity',cli:'/fixtures/agy',paused:true}
       ]}};
       if(url.pathname==='/api/server')return {json:{...fixture,peers:[
-        {...fixture.peers[0],age:100,agents:[{agent:'cursor',limit:{state:'ok',window:'7d',used_percent:0}}]},
+        {...fixture.peers[0],age:100,agents:[{agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d',used_percent:0}},{agent:'claude',limit:{state:'ok',window:'7d',resets_at:iso(60)}}]},
         {id:'empty',name:'Без замеров',age:0,agents:[]},
         ...Array.from({length:6},(_,index)=>({id:'limits-'+index,name:'Компьютер '+index,age:0,agents:[
-          {agent:'cursor',limit:{state:'ok',window:'7d'}}
+          {agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d'}}
         ]}))
       ]}};
     },true);
@@ -165,9 +175,13 @@ if (require.main === module) (async()=>{
     await limits.getByText(resetLabels[0],{exact:true}).waitFor();
     await limits.getByText(resetLabels[1],{exact:true}).waitFor();
     assert.match(await limits.locator('.am-agent-limits-meta').first().textContent(),/, 28\s?%$/);
-    await limits.getByText('Срок сброса прошёл',{exact:true}).waitFor();
-    await limits.locator('.am-agent-limits-provider').filter({hasText:'Claude Code'}).getByText('Лимит не определён',{exact:true}).waitFor();
-    assert.equal(await limits.locator('.am-agent-limits-provider').filter({hasText:'Grok Build'}).getByText('Лимит не определён',{exact:true}).count(),6);
+    await limits.getByText('Ожидаем новый замер',{exact:true}).waitFor();
+    const localLimits=limits.locator('.am-agent-limits-group').filter({has:limitsPage.getByRole('heading',{name:'Мак',exact:true})});
+    await localLimits.getByText('Grok Build',{exact:true}).waitFor();
+    assert.ok(limitChecks.includes('claude'));
+    assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
+    assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),0);
+    assert.equal(await limits.locator('.am-agent-limits-provider').filter({hasText:'Grok Build'}).getByText('Нет данных о лимите',{exact:true}).count(),7);
     assert.equal(await limitsButton.locator('svg > circle.am-usage-ring-track').count(),1);
     assert.ok((await limits.boundingBox()).y<(await limitsButton.boundingBox()).y);
     const limitsHeader=limits.locator('.am-agent-limits-header');
@@ -217,15 +231,17 @@ if (require.main === module) (async()=>{
     await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
     await select(limitsPage,'limits-computer','Без замеров');
-    await limits.getByText('Замеров лимитов пока нет.').waitFor();
+    await limits.getByText('Нет включённых агентов с подтверждённым входом.').waitFor();
     await select(limitsPage,'limits-computer','Все компьютеры');
     assert.equal(await limits.locator('.am-agent-limits-group').count(),8);
     assert.ok(await limitsContent.evaluate(node=>node.scrollHeight>node.clientHeight));
     await limitsPage.keyboard.press('Escape');
     await limits.waitFor({state:'hidden'});
     assert.equal(await limitsButton.evaluate(button=>button===document.activeElement),true);
+    grokSignedIn=false;
     await limitsButton.click();
     await limits.waitFor();
+    await localLimits.getByText('Grok Build',{exact:true}).waitFor({state:'hidden'});
     const outside=await limitsPage.locator('#thread').boundingBox();
     await limitsPage.mouse.click(outside.x+outside.width-20,outside.y+20);
     await limits.waitFor({state:'hidden'});

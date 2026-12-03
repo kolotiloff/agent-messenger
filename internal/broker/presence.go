@@ -56,6 +56,8 @@ type PresenceAgent struct {
 	Models []string `json:"models,omitempty"`
 	// Limit is the agent's last reported usage-limit state (T-044).
 	Limit *PresenceLimit `json:"limit,omitempty"`
+	// Authenticated is a recent positive CLI status check on this computer.
+	Authenticated bool `json:"authenticated,omitempty"`
 }
 
 // PresenceLimit mirrors core.AgentLimit.
@@ -84,6 +86,26 @@ func (l *PresenceLimit) extended() bool {
 	return l != nil && (l.Source != "" || len(l.Windows) > 0)
 }
 
+func hasAgentAuthentication(agents []PresenceAgent) bool {
+	for _, a := range agents {
+		if a.Authenticated {
+			return true
+		}
+	}
+	return false
+}
+
+func withoutAgentAuthentication(agents []PresenceAgent) []PresenceAgent {
+	if !hasAgentAuthentication(agents) {
+		return agents
+	}
+	out := append([]PresenceAgent(nil), agents...)
+	for i := range out {
+		out[i].Authenticated = false
+	}
+	return out
+}
+
 func extendedLimits(agents []PresenceAgent) bool {
 	for _, a := range agents {
 		if a.Limit.extended() {
@@ -93,8 +115,7 @@ func extendedLimits(agents []PresenceAgent) bool {
 	return false
 }
 
-// plainLimits is a copy of agents whose limits leave out the fields a host
-// before 0.80 refuses.
+// plainLimits removes optional fields rejected by older hosts.
 func plainLimits(agents []PresenceAgent) []PresenceAgent {
 	if !extendedLimits(agents) {
 		return agents

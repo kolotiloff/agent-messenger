@@ -1517,3 +1517,9 @@ Use the available width to shorten chat activity captions with an ellipsis. Rese
 Expose the product name in coordinator responses and accept `grok-build` for task and version requests. Resolve the alias before idempotency checks and network routing. Keep `cursor` in stored provider identities and the peer protocol (D-339).
 
 For a saved Unix installer release under `~/.local/share/cursor-agent/versions/<release>/cursor-agent`, use `~/.local/bin/cursor-agent` when it resolves to an executable in that same release tree. Apply this at registration and when preparing a task or launching a saved run. This handles updates that already removed the previous release. Recovery of a failed task still requires an explicit request.
+
+## D-360 — Require confirmed sign-in in the limits popover (T-431)
+
+Show a provider after a positive status check for its enabled CLI and profile. On the local computer, reuse the window's qualified diagnostics and recheck older results when opening the popover. Paired computers send a positive confirmation from their recent status probe. Older brokers still receive compatible presence and limit data. The popover omits agents with unconfirmed sign-in and stops displaying expired percentages while awaiting an updated measurement.
+
+The installed Grok Build launcher's status and account information contain no quota fields. A running task can use the account while leaving its current quota unknown to Kotel. A structured account-usage source is still required for live percentages.

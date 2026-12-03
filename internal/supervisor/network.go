@@ -288,7 +288,7 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 				}
 			}
 			for _, a := range p.Agents {
-				na := core.NetAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Models: a.Models}
+				na := core.NetAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Models: a.Models, Authenticated: a.Authenticated}
 				if l := a.Limit; l != nil {
 					na.Limit = &core.AgentLimit{State: l.State, UsedPercent: l.UsedPercent, Window: l.Window, ResetsAt: l.ResetsAt, ObservedAt: l.ObservedAt, Source: l.Source}
 					for _, w := range l.Windows {

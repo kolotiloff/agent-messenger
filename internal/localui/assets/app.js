@@ -7187,12 +7187,18 @@
     projectOptions(limitsComputer,[['',tr('Все компьютеры')],...options],selected);
     const computers=[
       {id:'local',name:computerName('local'),agents:view?.agents,stale:!online},
-      ...(server?.peers||[]).map(peer=>({...peer,name:peer.name||peer.id,stale:!peerFresh(peer)}))
+      ...(server?.peers||[]).filter(peer=>peer.age>=0&&peer.age<120).map(peer=>({...peer,name:peer.name||peer.id,stale:!peerFresh(peer)}))
     ];
     const groups=[];
     for(const {id,name,agents,stale} of computers){
       if(selected&&id!==selected)continue;
-      const reported=agents||[];
+      const reported=(agents||[]).filter(a=>{
+        if(a.paused)return false;
+        if(id!=='local')return a.authenticated===true;
+        const check=agentChecks.get(a.agent);
+        return check?.authentication?.state==='authenticated'&&
+          check.selection?.cli===a.cli&&check.selection.environment===(a.environment||'');
+      });
       if(!reported.length)continue;
       const group=el('section',undefined,'am-agent-limits-group');
       const heading=el('h3',name);
@@ -7211,10 +7217,10 @@
           const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
           const used=expired?undefined:window.used_percent;
           const known=Number.isFinite(used)||Number.isFinite(reset)||expired||limit.state==='exhausted';
-          meta.append(el('span',known?name:tr('Лимит не определён')));
+          meta.append(el('span',known?name:tr('Нет данных о лимите')));
           const detail=expired||Number.isFinite(reset)?el('span'):meta;
           if(detail!==meta){
-            const resetLabel=expired?tr('Срок сброса прошёл'):limitResetLabel(reset,now);
+            const resetLabel=expired?tr('Ожидаем новый замер'):limitResetLabel(reset,now);
             detail.append(el('span',resetLabel,'am-muted'));
             meta.append(detail);
           }
@@ -7240,7 +7246,7 @@
       }
       groups.push(group);
     }
-    limitsBody.replaceChildren(...(groups.length?groups:[el('p',tr('Замеров лимитов пока нет.'),'am-agent-limits-empty am-small am-muted')]));
+    limitsBody.replaceChildren(...(groups.length?groups:[el('p',tr('Нет включённых агентов с подтверждённым входом.'),'am-agent-limits-empty am-small am-muted')]));
     limitsBody.scrollTop=scrollTop;
   }
   limitsComputer.addEventListener('change',()=>{
@@ -7250,6 +7256,10 @@
   });
   limitsTrigger.addEventListener('click',()=>{
     if(limitsMenu.matches(':popover-open')){limitsMenu.hidePopover();return;}
+    for(const a of view?.agents||[]){
+      const checkedAt=agentChecks.get(a.agent)?.checked_at;
+      if(!a.paused&&a.cli&&(!checkedAt||Date.now()-Date.parse(checkedAt)>60000))checkCard(a.agent,true);
+    }
     renderAgentLimits();
     limitsMenu.showPopover();
     positionPopover(limitsMenu,limitsTrigger,360,false,true);
@@ -8845,7 +8855,10 @@
       ?tr('В открывшемся Antigravity CLI введите /logout, нажмите Enter и вернитесь в Kotel.')
       :tr('Агент на этом компьютере перестанет брать задачи, пока вы снова не войдёте.');
     askConfirm(tr('Выйти из ')+names[provider]+'?',instructions,manual?tr('Открыть терминал'):tr('Выйти'),async()=>{
-      await postAPI('/api/agent-logout',{provider,cli,environment});authOpened.set(provider,Date.now());noteRow(provider+':auth',tr('Окно выхода открыто'),15000);
+      await postAPI('/api/agent-logout',{provider,cli,environment});
+      agentChecks.delete(provider);
+      updateOpenAgentLimits();
+      authOpened.set(provider,Date.now());noteRow(provider+':auth',tr('Окно выхода открыто'),15000);
     },manual);
   }
   window.addEventListener('focus',()=>{
@@ -8933,10 +8946,10 @@
       const paths=agentPaths(provider);
       return paths.cli===selection.cli&&paths.environment===selection.environment;
     };
-    try{const result=await runCheck(selection);if(current())agentChecks.set(provider,result);}
+    try{const result=await runCheck(selection);if(current())agentChecks.set(provider,{...result,selection});}
     catch(error){if(current()){agentChecks.set(provider,{authentication:{state:'unknown'}});if(!quiet)showError(error);}}
     finally{
-      checking.delete(provider);renderAgents();
+      checking.delete(provider);renderAgents();updateOpenAgentLimits();
       if(!current())checkCard(provider,true);
     }
   }

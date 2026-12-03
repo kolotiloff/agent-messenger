@@ -182,7 +182,7 @@ func TestAuthenticationRequiresPositiveEvidenceAndNeverLeaksSecrets(t *testing.T
 		{"antigravity", cliprobe.Output{Stderr: []byte("Fetching available models...\r\nError: Please sign in to view available models. Launch the CLI without arguments to sign in.\r\n"), Exit: 1}, "not_authenticated"},
 		{"antigravity", cliprobe.Output{Stderr: []byte("PRIVATE_NETWORK_ERROR"), Exit: 1}, "unknown"},
 	} {
-		r := parseAuthentication(tc.provider, tc.output)
+		r := cliprobe.ParseAuthentication(tc.provider, tc.output)
 		if r.State != tc.state {
 			t.Fatal(tc.provider, r, tc.state)
 		}

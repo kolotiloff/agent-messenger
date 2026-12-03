@@ -291,7 +291,6 @@ func TestPresenceOutbox(t *testing.T) {
 	}
 
 	olderHost = func(p Presence) bool { return p.Outbox != nil || p.Workers != nil }
-	t.Cleanup(func() { olderHost = nil })
 	member.ReportPresence(ctx(t))
 	peers := host.Status().Peers
 	if len(peers) != 1 || peers[0].Outbox != nil || peers[0].Workers != nil || peers[0].Version != "0.0.0-preview.67" {
@@ -467,13 +466,20 @@ func TestPresenceCheckedLimit(t *testing.T) {
 	limit := &PresenceLimit{State: "ok", UsedPercent: &used, Window: "7d", ObservedAt: "2026-11-15T10:00:00Z", Source: "check",
 		Windows: []PresenceLimitWindow{{Window: "5h", UsedPercent: 20, ResetsAt: "2026-11-15T12:00:00Z"}, {Window: "7d", UsedPercent: 64}}}
 	member.SetPresence(func() (Presence, error) {
-		return Presence{Agents: []PresenceAgent{{Agent: "codex", Models: []string{"gpt-5"}, Limit: limit}}}, nil
+		return Presence{Agents: []PresenceAgent{{Agent: "codex", Models: []string{"gpt-5"}, Limit: limit, Authenticated: true}}}, nil
 	})
 	host.SetPresence(func() (Presence, error) { return Presence{Agents: []PresenceAgent{}}, nil })
 	host.ReportPresence(ctx(t))
 	member.ReportPresence(ctx(t))
-	if peers := host.Status().Peers; len(peers) != 1 || !reflect.DeepEqual(peers[0].Agents[0].Limit, limit) {
+	if peers := host.Status().Peers; len(peers) != 1 || !peers[0].Agents[0].Authenticated || !reflect.DeepEqual(peers[0].Agents[0].Limit, limit) {
 		t.Fatalf("host sees %+v", peers)
+	}
+
+	olderHost = func(p Presence) bool { return hasAgentAuthentication(p.Agents) }
+	t.Cleanup(func() { olderHost = nil })
+	member.ReportPresence(ctx(t))
+	if peers := host.Status().Peers; len(peers) != 1 || peers[0].Agents[0].Authenticated || !reflect.DeepEqual(peers[0].Agents[0].Limit, limit) {
+		t.Fatalf("host without authentication support sees %+v", peers)
 	}
 
 	olderHost = func(p Presence) bool { return extendedLimits(p.Agents) }
