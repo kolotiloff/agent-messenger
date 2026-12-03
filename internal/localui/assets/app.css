@@ -1195,6 +1195,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
   max-height:none;
   overflow:hidden;
 }
+#am-concept .am-settings-dialog.am-settings-wide { overflow:clip; }
 #am-concept .am-settings-layout { flex:1; min-height:0; display:grid; grid-template-columns:minmax(var(--am-settings-nav-width),max-content) minmax(0,1fr); }
 #am-concept .am-settings-nav { display:flex; flex-direction:column; gap:var(--am-space-1); padding:var(--am-gap-content); border-inline-end:1px solid var(--am-line); overflow:auto; }
 #am-concept .am-settings-nav-divider { flex:none; align-self:stretch; margin:var(--am-space-1) var(--am-gap-control); border:0; border-block-start:1px solid var(--am-line); }

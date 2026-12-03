@@ -13,6 +13,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const page = await browser.newPage({viewport: {width: 1120, height: 720}, deviceScaleFactor: 2, colorScheme: 'dark'});
     page.setDefaultTimeout(5000);
     let cursor = 1, mark, wake, releaseCancel, downloadProgress, releaseChecked, holdVersionCheck;
+    let holdServer, desktopSettings=false;
     const cancellations=[];
     const updateRequests=[];
     let cancelResponse='ok';
@@ -30,6 +31,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     }
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
+      if(url.pathname==='/api/server'&&holdServer)await holdServer;
       if(url.pathname==='/api/update-check'){
         if(holdVersionCheck)await holdVersionCheck;
         releaseChecked=true;
@@ -65,7 +67,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       };
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:fixtures[url.pathname] || {ok:true}});
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      return route.fulfill({body:await fs.readFile(path.join(assets,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
+      let body=await fs.readFile(path.join(assets,file));
+      if(desktopSettings&&file==='index.html')body=body.toString().replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
+      return route.fulfill({body,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
     });
     const previousTime=new Date(Date.now()-10000).toISOString();
     server.updates=['refused','failed','waiting'].map((state,i)=>({computer:'old-'+i,request_id:'previous-'+i,state,stale:state==='waiting',updated_at:previousTime}));
@@ -441,6 +445,46 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await dialog.waitFor();
     assert.equal(await page.evaluate(()=>window.installRequests),2);
     assert(await localUpdate.isDisabled());
+    desktopSettings=true;
+    await page.reload();
+    await page.locator('.am-peer-card[data-peer="dev-pc"]').waitFor();
+    await page.locator('#settings-open').click();
+    await page.locator('#settings-menu-open').click();
+    let finishRoster;
+    holdServer=new Promise(resolve=>{finishRoster=resolve;});
+    const reloadRoster=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/server');
+    await page.locator('#settings-dialog [data-tab=server]').click();
+    await reloadRoster;
+    try{
+      await roster.locator('[data-device="dev-pc"]').waitFor();
+    }finally{
+      finishRoster();holdServer=null;
+    }
+    await networkCheck.click();
+    const result=page.locator('#notices [data-key="manual-update-check"]').filter({hasText:'Проверка обновлений завершена'});
+    await result.waitFor();
+    await networkCheck.focus();
+    const positions=()=>page.evaluate(()=>['#settings-dialog','.am-settings-nav','.am-settings-views','#team-local'].map(selector=>{
+      const node=document.querySelector(selector);
+      return [node.getBoundingClientRect().x,node.scrollLeft,node.scrollTop];
+    }));
+    const beforeClose=await positions();
+    const dismiss=result.getByRole('button',{name:'Закрыть'});
+    const cross=await dismiss.boundingBox();
+    await page.mouse.move(cross.x+cross.width/2,cross.y+cross.height/2);
+    await page.mouse.down();
+    assert.deepEqual(await positions(),beforeClose);
+    await page.mouse.up();
+    await result.waitFor({state:'hidden'});
+    assert(await networkCheck.evaluate(b=>b===document.activeElement));
+    assert.deepEqual(await positions(),beforeClose);
+    await networkCheck.click();
+    await result.waitFor();
+    await dismiss.focus();
+    await dismiss.press('Enter');
+    await result.waitFor({state:'hidden'});
+    assert(await networkCheck.evaluate(b=>b===document.activeElement));
+    assert.deepEqual(await positions(),beforeClose);
     console.log('Sidebar update, hover, exact cancellation and installation states passed.');
     await page.close();
     wake?.();

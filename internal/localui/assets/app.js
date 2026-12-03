@@ -1897,7 +1897,10 @@
     if(i>=0){clearTimeout(notices[i].timer);notices.splice(i,1);}
     const closed=closedNotices(),cut=Date.now()-2*24*3600*1000;closed[key]=Date.now();
     for(const k of Object.keys(closed))if(closed[k]<cut)delete closed[k];
-    remember('messenger-notices-closed',JSON.stringify(closed));renderNotices();
+    remember('messenger-notices-closed',JSON.stringify(closed));
+    const cards=$('notice-cards');
+    cards.querySelector('[data-key="'+CSS.escape(key)+'"]')?.remove();
+    cards.hidden=!cards.childElementCount;
   }
   function scheduleNoticeClose(notice){
     clearTimeout(notice.timer);
@@ -1982,7 +1985,18 @@
       const close=el('button',undefined,'am-icon-btn am-close-x');close.type='button';
       close.setAttribute('aria-label',tr('Закрыть'));
       close.append(svgIcon(closeIconPaths));
-      close.addEventListener('click',()=>closeNotice(n.key));
+      // A pointer dismissal should not move focus to a viewport overlay outside the dialog.
+      close.addEventListener('mousedown',event=>{if(event.button===0)event.preventDefault();});
+      close.addEventListener('click',()=>{
+        if(document.activeElement===close){
+          const adjacent=card.nextElementSibling||card.previousElementSibling;
+          const check=$(tab==='server'?'network-update-check':'settings-update-check');
+          const target=n.key==='manual-update-check'&&check?.offsetWidth&&!check.disabled?check:
+            adjacent?.querySelector('.am-close-x')||card.closest('dialog[open]');
+          target?.focus({preventScroll:true});
+        }
+        closeNotice(n.key);
+      });
       card.append(icon,body);
       if(n.action){
         const button=el('button',n.action.label,'am-notice-action');
@@ -7855,6 +7869,7 @@
       }else if(!dialog.open)dialog.showModal();
     }
     renderNotices();
+    if(tab==='server')renderNetworkRoster();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
