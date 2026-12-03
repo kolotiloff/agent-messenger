@@ -1990,7 +1990,7 @@
       close.addEventListener('click',()=>{
         if(document.activeElement===close){
           const adjacent=card.nextElementSibling||card.previousElementSibling;
-          const check=$(tab==='server'?'network-update-check':'settings-update-check');
+          const check=tab==='server'?$('network-update-check'):close.closest('dialog[open]')?null:$('settings-open');
           const target=n.key==='manual-update-check'&&check?.offsetWidth&&!check.disabled?check:
             adjacent?.querySelector('.am-close-x')||card.closest('dialog[open]');
           target?.focus({preventScroll:true});
@@ -8167,6 +8167,11 @@
     row.dataset.device=device;
     return row;
   }
+  function networkCheckAvailable(){
+    const host=server?.host;
+    if(host?.running)return (host.scope==='lan'||host.scope==='internet')&&!!host.addresses?.length;
+    return !!(server?.member?.connected&&server.member.reachable);
+  }
   function renderNetworkRoster(){
     if(!server||tab!=='server')return;
     const localHost=server.host.running&&server.host.scope!=='local';
@@ -9292,23 +9297,18 @@
   function renderManualUpdateControls(installed=''){
     if(installed)localInstalledVersion=installed;
     renderNetworkRoster();
-    const local=$('settings-update-check');
-    if(local){
-      local.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить');
-      local.disabled=!!updateCheckScope||localUpdateRunning()||updateInProgress(updateMark(null));
-      const menuCheck=$('settings-menu-update');
-      const networkCheck=$('network-update-check');
-      networkCheck.textContent=updateCheckScope==='network'?tr('Проверка обновлений…'):tr('Проверить');
-      networkCheck.disabled=local.disabled;
-      menuCheck.lastElementChild.textContent=updateCheckScope==='local'?local.textContent:tr('Проверить обновления');
-      menuCheck.disabled=local.disabled;
-      $('settings-update-install').hidden=!checkedLocalUpdate;
-      $('settings-update-install').disabled=local.disabled;
-    }
+    const disabled=!!updateCheckScope||localUpdateRunning()||updateInProgress(updateMark(null));
+    const menuCheck=$('settings-menu-update');
+    menuCheck.lastElementChild.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить обновления');
+    menuCheck.disabled=disabled;
+    const available=networkCheckAvailable(),networkCheck=$('network-update-check');
+    $('network-updates').hidden=!available;
+    networkCheck.textContent=updateCheckScope==='network'?tr('Проверка обновлений…'):tr('Проверить');
+    networkCheck.disabled=!available||serverBusy||disabled;
     renderDeviceMenuFooter();
   }
   async function manualUpdateCheck(scope){
-    if(updateCheckScope||localUpdateRunning())return;
+    if(updateCheckScope||localUpdateRunning()||(scope==='network'&&!networkCheckAvailable()))return;
     const network=updateNetwork();
     const target=scope==='local'?null:server?.peers?.find(peer=>peer.id===scope);
     updateCheckScope=scope;
@@ -9320,10 +9320,10 @@
       if(typeof published!=='string'||!published)throw Error(tr('Не удалось проверить обновления.'));
       if(scope==='local'||scope==='network'){
         if(typeof result.installed_version!=='string'||!result.installed_version)throw Error(tr('Версия неизвестна'));
+        if(scope==='network'&&(!await loadServer()||!networkCheckAvailable()||updateNetwork()!==network))throw Error(tr('Сеть недоступна.'));
         renderManualUpdateControls(result.installed_version);
         checkedLocalUpdate=versionOlder(result.installed_version,published)?published:'';
         if(scope==='network'){
-          if(!await loadServer()||(network&&updateNetwork()!==network))throw Error(tr('Сеть недоступна.'));
           const outdated=(server?.peers||[]).filter(peer=>peerUpdateStatus(peer,published).available).length;
           updateNotice('info',tr('Проверка обновлений завершена'),tr('Компьютеров с доступным обновлением: ')+(outdated+Number(!!checkedLocalUpdate)));
         }else if(checkedLocalUpdate)updateNotice('info',tr('Доступна версия ')+versionName(published),'',startCheckedLocalUpdate);
@@ -9366,8 +9366,6 @@
     return {status:tr('Установлена последняя версия')};
   }
   $('network-update-check').onclick=()=>void manualUpdateCheck('network');
-  $('settings-update-check').onclick=()=>void manualUpdateCheck('local');
-  $('settings-update-install').onclick=startCheckedLocalUpdate;
   // The update icon names the action or shows its active progress.
   function updateTip(version,busy){
     let text=busy==='installing'?tr('Обновление устанавливается'):busy?tr('Обновление загружается'):version?tr('Обновить версию'):tr('Обновить');
@@ -9760,18 +9758,12 @@
   const resumeSpeechPaths=['M8 5v14l11-7z'];
   const settingsBody=settingsDialog.querySelector('.am-dialog-body');
   const preferencesPanel=settingsBody.querySelector('.am-prefs');
-  const updates=el('section',undefined,'am-card');
-  updates.setAttribute('aria-label',tr('Обновление'));
-  const updateRows=el('div',undefined,'am-prefs');
-  updateRows.append($('settings-update-check').closest('.am-theme-setting'));
-  updates.append(updateRows);
-  settingsBody.append(updates);
   if(taskSidebarPreview){
     const dialog=settingsDialog;
     const panel=el('div',undefined,'am-settings');
     const card=el('div',undefined,'am-card');
     card.append(preferencesPanel);
-    panel.append(el('h2',tr('Общие')),card,updates);
+    panel.append(el('h2',tr('Общие')),card);
     $('settings-page').append(panel);
     const layout=el('div',undefined,'am-settings-layout');
     const sections=el('nav',undefined,'am-settings-nav');
