@@ -9744,6 +9744,7 @@
   const pauseSpeechPaths=['M9 5H6v14h3zM18 5h-3v14h3z'];
   const resumeSpeechPaths=['M8 5v14l11-7z'];
   const settingsBody=settingsDialog.querySelector('.am-dialog-body');
+  const preferencesPanel=settingsBody.querySelector('.am-prefs');
   const updates=el('section',undefined,'am-card');
   updates.setAttribute('aria-label',tr('Обновление'));
   const updateRows=el('div',undefined,'am-prefs');
@@ -9752,10 +9753,9 @@
   settingsBody.append(updates);
   if(taskSidebarPreview){
     const dialog=settingsDialog;
-    const preferences=settingsBody.querySelector('.am-prefs');
     const panel=el('div',undefined,'am-settings');
     const card=el('div',undefined,'am-card');
-    card.append(preferences);
+    card.append(preferencesPanel);
     panel.append(el('h2',tr('Общие')),card,updates);
     $('settings-page').append(panel);
     const layout=el('div',undefined,'am-settings-layout');
@@ -10840,7 +10840,6 @@
   sleepMenu.id='sleep-menu';sleepMenu.setAttribute('popover','auto');sleepMenu.setAttribute('role','dialog');
   sleepMenu.setAttribute('aria-label',tr('Режим сна'));sleepMenu.tabIndex=-1;
   $('limits-open').after(sleepButton,sleepMenu);
-  const preferencesPanel=root.querySelector('.am-prefs');
   const sleepSetting=el('div',undefined,'am-theme-setting');
   const sleepLabel=el('label',tr('Режим сна'));sleepLabel.htmlFor='sleep-setting';
   const sleepSelect=el('select');sleepSelect.id='sleep-setting';
