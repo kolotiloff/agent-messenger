@@ -257,7 +257,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept :is(.am-field input, .am-field textarea, .am-folder-pick input):focus-visible { background:var(--am-field-hover); }
 #am-concept :is(.am-field input, .am-folder-pick input) { min-height:var(--am-button-height); height:var(--am-button-height); padding-block:var(--am-text-nudge) 0; }
 #am-concept .am-field textarea { resize:vertical; font:var(--am-text-s)/1.5 var(--am-mono); }
-#am-concept .am-field input.am-team-invitation-line { font:var(--am-text-s)/1.5 var(--am-mono); }
+#am-concept .am-field input.am-invitation-line { font:var(--am-text-s)/1.5 var(--am-mono); }
 #am-concept .am-field { display:flex; flex-direction:column; gap:var(--am-gap-control); }
 #am-concept .am-field.am-inline-setting { flex-direction:row; align-items:center; justify-content:space-between; }
 #am-concept .am-inline-setting > :last-child { width:min(var(--am-settings-control-width),50%); flex:none; min-width:0; }
@@ -641,7 +641,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-fb-saved .am-code-wrap { margin-top:var(--am-space-1); }
 #am-concept .am-fb-clear-row { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-content); margin-top:var(--am-space-2); }
 #am-concept .am-fb-clear-row > button { flex:none; }
-#am-concept :is(.am-fb-saved .am-code-block,.am-team-invitation-line) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#am-concept :is(.am-fb-saved .am-code-block,.am-invitation-line) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 /* An open task list fills the icon's right pane instead of giving the
    button a fill of its own: a square icon on a rounded fill read as a
    double background (owner, 2026-11-15, Linux). */

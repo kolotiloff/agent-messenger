@@ -6,6 +6,8 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 Codex made the gateway invitation and the connection field single-line controls in [PR #335](https://github.com/kolotiloff/kotel/pull/335). Long links use an ellipsis, and copying and joining still use the complete invitation.
 
+The same controls display long device invitations in My network, both in the invitation dialog and in the connection field. The short local code keeps its existing presentation. Chromium and WebKit verified the ellipsis, copying the full code, and successful device enrollment.
+
 ## 2026-12-02 — Issue #323 — Simplify team creation
 
 Codex simplified team creation to a single name field with a neutral hint and the network name input width. Gateway immediately shows the reusable invitation with the local server's advertised address. Chromium and WebKit verified the server requirement, field width, invitation copying, and two networks joining with the same link. The team race tests passed. See D-352.
