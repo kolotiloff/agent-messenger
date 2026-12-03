@@ -181,7 +181,14 @@ async function freePort() {
     await c.page.locator('#team-joined').waitFor();
     await nameNetwork(c.page,'Build');
     await a.page.locator('#team-roster').getByText('Build',{exact:true}).first().waitFor();
-    const rosterName=a.page.locator('#team-roster section > .am-muted').filter({hasText:/^Art$/});
+    const teamTable=a.page.getByRole('table',{name:'Компьютеры команды'});
+    assert.deepEqual(await teamTable.getByRole('columnheader').allTextContents(),['Название','Версия','Статус']);
+    assert.equal(await teamTable.getByRole('button').count(),0);
+    if(process.env.KOTEL_TEAM_TEST_VERSION){
+      const peer=teamTable.getByRole('row',{name:/Build PC/});
+      await peer.getByText('v'+process.env.KOTEL_TEAM_TEST_VERSION,{exact:true}).waitFor();
+    }
+    const rosterName=a.page.locator('#team-roster th[scope=rowgroup]').filter({hasText:/^Art$/});
     const nameStyle=node=>{const style=getComputedStyle(node);return [style.color,style.fontWeight];};
     const rosterStyle=await rosterName.evaluate(nameStyle);
     await c.page.locator('#settings-close').click();
@@ -339,7 +346,8 @@ async function freePort() {
     await task.click();
     await b.page.locator('#team-request button[value=allow]').click();
     await a.page.getByText('verified fixture-r17; coordinator operation denied',{exact:true}).first().waitFor({timeout:60000});
-    assert.equal((await fs.readFile(path.join(b.home,'launches'),'utf8')).trimEnd().split('\n').length,1);
+    const launches=(await fs.readFile(path.join(b.home,'launches'),'utf8')).trimEnd().split('\n').map(line=>JSON.parse(line));
+    assert.equal(launches.filter(launch=>launch.worker_run).length,1,'the approved task launches exactly one worker');
     async function openTeam(page){
       await page.locator('#settings-open').click();
       await page.locator('#settings-menu-open').click();
@@ -357,7 +365,7 @@ async function freePort() {
     assert.equal(await a.page.locator('#team-leave-title').textContent(),'Выйти из команды?');
     await a.page.locator('[data-team-disconnect]').click();
     await a.page.locator('#team-join-form').waitFor({timeout:45000});
-    await Promise.all([b,c].map(({page})=>page.waitForFunction(()=>document.querySelectorAll('#team-roster section').length===1)));
+    await Promise.all([b,c].map(({page})=>page.waitForFunction(()=>document.querySelectorAll('#team-roster tbody').length===1)));
     for(const {page} of [b,c])await page.locator('#team-joined').waitFor();
     await b.page.evaluate(()=>localStorage.setItem('messenger-lang','en'));
     await b.page.reload();

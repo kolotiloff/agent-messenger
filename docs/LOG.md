@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-431 — Match the network and team computer tables
+
+Codex applied the shared computer table to Team, kept its network groups, and added compatible build reporting to team presence. My Network has its own heading and a symmetric circular-arrow release check. Team rows are read-only.
+
 ## 2026-12-03 — T-431 — Remove the duplicate roster menu
 
 Codex removed the computer context menu and its row tab stop from My Network in PR #347. The roster update button remains available to the mouse and keyboard, and the sidebar retains its computer menu.

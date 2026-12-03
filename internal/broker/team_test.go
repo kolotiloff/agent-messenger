@@ -44,6 +44,12 @@ func TestTeamProtocolScope(t *testing.T) {
 			t.Fatalf("model length %d: %d", size, code)
 		}
 	}
+	for _, version := range []string{"1.0.25-preview.120", "invalid version"} {
+		q := TeamCall{Version: 1, Action: "sync", Offer: TeamOffer{Name: "Host", Network: "Local", Version: version}}
+		if code := send("/v1/team", key, q); (code == http.StatusOK) != (version == "1.0.25-preview.120") {
+			t.Fatalf("version %q: %d", version, code)
+		}
+	}
 	for _, path := range []string{"/v1/presence", "/v1/inbox", "/v1/tasks"} {
 		if code := send(path, key, map[string]any{}); code == 200 {
 			t.Fatalf("team key accepted by %s", path)
@@ -143,5 +149,55 @@ func TestPairedTeamOlderHost(t *testing.T) {
 	_, err := member.PairedTeam(ctx(t), n, NetworkTeamRequest{Action: "team-status"})
 	if err == nil || !strings.Contains(err.Error(), "Обновите Kotel на сервере") {
 		t.Fatalf("older server: %v", err)
+	}
+}
+
+func TestTeamSyncFallsBackWithoutComputerVersion(t *testing.T) {
+	observed := make(chan TeamCall, 2)
+	old := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q TeamCall
+		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		select {
+		case observed <- q:
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if q.Offer.Version != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, TeamReply{})
+	}))
+	defer old.Close()
+	pin := sha256.Sum256(old.Certificate().Raw)
+	c := TeamConnection{
+		Invitation: Invitation{Address: strings.TrimPrefix(old.URL, "https://"), Fingerprint: hex.EncodeToString(pin[:]), BrokerID: "brk-0000000000000001"},
+		Key:        strings.Repeat("a", 64),
+	}
+	s := newService(t, t.TempDir())
+	if err := s.Enable(ScopeLocal, freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.broker.db.Exec("INSERT INTO meta(key,value) VALUES('team_connection',?)", string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	offer := TeamOffer{Network: "Design", Name: "Host", Version: "1.0.25", Project: "Game", Projects: []string{"Game"}}
+	if _, transition, err := s.TeamSync(ctx(t), c, TeamCall{Action: "sync", Offer: offer}); err != nil || transition {
+		t.Fatalf("older gateway synchronization: transition=%v, err=%v", transition, err)
+	}
+	if len(observed) != 2 {
+		t.Fatalf("expected initial sync and compatibility retry, got %d requests", len(observed))
+	}
+	first, retry := <-observed, <-observed
+	if first.Offer.Version != offer.Version || retry.Offer.Version != "" || retry.Host == nil || len(retry.Offer.Projects) != 1 {
+		t.Fatalf("compatibility retry dropped the wrong fields: first=%+v, retry=%+v", first, retry)
 	}
 }

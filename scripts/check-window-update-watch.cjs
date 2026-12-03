@@ -348,7 +348,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       {id:'current',name:'ПК с последней версией',age:0,version:published},
       {id:'second',name:'ПК-2',age:0,version:'1.0.0-preview.103'});
     await page.locator('.am-tabs [data-tab=server]').click();
-    const roster=page.getByRole('table',{name:'Компьютеры в сети'});
+    const roster=page.getByRole('table',{name:'Компьютеры моей сети'});
     await roster.getByRole('row',{name:/ПК-1/}).getByText('v1.0.7-preview.109',{exact:true}).waitFor();
     assert.equal(await networkCheck.locator('svg').count(),1);
     let finishVersionCheck;

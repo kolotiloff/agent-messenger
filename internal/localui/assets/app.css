@@ -1829,20 +1829,14 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 
 #am-concept :is(#team-local,#team-shared) { gap:var(--am-gap-section); }
 #am-concept .am-team-card-title { margin:0; font-size:var(--am-text-m); }
-#am-concept .am-team-list { list-style:none; margin:0; padding:0; }
-#am-concept .am-team-computer {
-  display:grid;
-  grid-template-columns:auto minmax(0,1fr) auto;
-  align-items:center;
-  gap:var(--am-gap-control);
-  padding-block:var(--am-row-pad-block);
-}
-#am-concept .am-network-roster-heading { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); }
+#am-concept .am-network-roster-heading { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); min-block-size:var(--am-control-compact); }
 #am-concept .am-network-roster { inline-size:100%; border-spacing:0; text-align:start; }
 #am-concept .am-network-roster :is(th,td) { padding:var(--am-row-pad-block) var(--am-row-pad-inline); }
-#am-concept .am-network-roster th { text-align:start; font-size:var(--am-text-xs); font-weight:400; color:var(--am-muted); border-block-end:1px solid var(--am-line); }
-#am-concept .am-network-roster :is(th,td):nth-child(2) { inline-size:1%; white-space:nowrap; }
-#am-concept .am-network-roster :is(th,td):last-child { inline-size:1%; text-align:end; white-space:nowrap; }
+#am-concept .am-network-roster th { text-align:start; font-weight:400; color:var(--am-muted); }
+#am-concept .am-network-roster thead th { font-size:var(--am-text-xs); border-block-end:1px solid var(--am-line); }
+#am-concept .am-network-roster th[scope=rowgroup] { padding-block-start:var(--am-gap-control); text-align:start; white-space:normal; overflow-wrap:anywhere; }
+#am-concept .am-network-roster :is(thead th,td):nth-child(2) { inline-size:1%; white-space:nowrap; }
+#am-concept .am-network-roster :is(thead th,td):last-child { inline-size:1%; text-align:end; white-space:nowrap; }
 #am-concept .am-network-roster-name { display:flex; align-items:center; gap:var(--am-space-1); overflow-wrap:anywhere; }
 #am-concept .am-network-roster th:nth-child(2) { padding-inline-start:calc(var(--am-row-pad-inline) + var(--am-control-compact) + var(--am-space-1)); }
 #am-concept .am-network-roster .am-network-roster-version { justify-content:flex-start; }

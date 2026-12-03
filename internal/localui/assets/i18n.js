@@ -15,6 +15,7 @@
   'Передаём шлюз. Оставьте сервер включённым до завершения выхода.':'Transferring the gateway. Keep the server running until your network has left.',
   'Моя сеть':'My network',
   'Компьютеры в сети':'Network computers',
+  'Компьютеры моей сети':'Computers on my network',
   'Название сети':'Network name',
   'Применить ко всем проектам':'Apply to all projects',
   'Для всех проектов с рабочей копией в вашей сети.':'For all projects with a checkout in your network.',

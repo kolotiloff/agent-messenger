@@ -1472,7 +1472,7 @@ if (require.main === module) (async()=>{
           assert.equal(card.y-scope.y-scope.height,16,'space below network tabs');
           assert.equal(await screen.locator('#network-roster').count(),0);
           const roster=screen.locator('#team-local-roster');
-          const columns=screen.getByRole('table',{name:'Компьютеры в сети'}).getByRole('columnheader');
+          const columns=screen.getByRole('table',{name:'Компьютеры моей сети'}).getByRole('columnheader');
           assert.deepEqual(await columns.allTextContents(),['Название','Версия','Статус']);
           const computer=name=>roster.getByRole('row').filter({hasText:name});
           const names=roster.locator('.am-network-roster-name > :last-child');

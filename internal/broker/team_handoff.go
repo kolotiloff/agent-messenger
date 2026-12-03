@@ -320,6 +320,11 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 		acknowledged = ackErr == nil
 	}
 	reply, err = c.Call(ctx, q)
+	if errors.Is(err, errTeamFormat) && q.Offer.Version != "" {
+		// Gateways with the earlier offer format reject unknown fields before applying the sync.
+		q.Offer.Version = ""
+		reply, err = c.Call(ctx, q)
+	}
 	if errors.Is(err, errTeamFormat) && len(q.Offer.Projects) > 0 {
 		// Older gateways accept one project per offer. Only retry an explicit format rejection.
 		q.Offer.Projects = nil

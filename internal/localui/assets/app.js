@@ -8131,14 +8131,6 @@
   }
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
   let editingGrant=false,grantRevision='',grantOwner='',requestedTeamTask=null;
-  function teamRow(name,available){
-    const row=el('li',undefined,'am-team-computer');
-    row.append(machinePresence(available),el('span',name),computerStatus('span',available));
-    return row;
-  }
-  function computerStatus(tag,available){
-    return el(tag,available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted'));
-  }
   function installedVersionLabel(version){
     return version&&version!=='dev'?'v'+version.replace(/^v/,''):'—';
   }
@@ -8153,7 +8145,7 @@
     if(update)action.append(update);
     versionGroup.append(action,el('span',installedVersionLabel(version)));
     versionCell.append(versionGroup);
-    row.append(cell,versionCell,computerStatus('td',available));
+    row.append(cell,versionCell,el('td',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
     row.dataset.device=device;
     return row;
   }
@@ -8231,13 +8223,20 @@
       teamCopyStatus.textContent='';
     }
     $('team-join-link').hidden=!invitation;$('team-gateway-member').hidden=!!invitation;
-    const groups=[];
+    const roster=$('team-roster'),groups=new Map();
     for(const peer of peers){
-      const section=el('section'),list=el('ul',undefined,'am-team-list');
-      list.append(teamRow(peer.name,teamOnline(peer)));
-      section.append(el('div',peer.network,'am-muted'),list);groups.push(section);
+      let group=groups.get(peer.network);
+      if(!group){
+        group=el('tbody');
+        const heading=el('tr'),name=el('th',peer.network,'am-muted');
+        name.scope='rowgroup';name.colSpan=3;
+        heading.append(name);group.append(heading);
+        groups.set(peer.network,group);
+      }
+      group.append(networkComputerRow(peer.id,peer.name,teamOnline(peer),false,peer.version));
     }
-    $('team-roster').replaceChildren(...groups);$('team-roster-empty').hidden=!!groups.length;
+    roster.replaceChildren(roster.tHead,...groups.values());
+    roster.hidden=!groups.size;$('team-roster-empty').hidden=!!groups.size;
     const r=team.requests?.[0],dialog=$('team-request');
     if(!r){if(dialog.open)dialog.close();requestedTeamTask=null;}
     else if(!dialog.open&&!serverBusy){
