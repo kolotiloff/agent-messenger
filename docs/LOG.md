@@ -5,7 +5,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-03 — T-427 / T-431 — Refresh live roster update actions
 
-Integrated PRs #343 and #347. Vosk Small and Large use a comma between the language and model description in Russian and English. The dictation roster keeps a persistent installation status, a plain selection label and a separate delete column. The geometry fixture switches between Whisper and Vosk at 1100, 600 and 390 px. Update controls carry the version or cancellation target used by their click handler. Chromium and WebKit passed the open-roster release and request replacement cases and the notification animation check. Increased the Windows job time budget after its informational step exhausted the job limit on both PRs.
+Integrated PRs #343 and #347. Vosk Small and Large use a comma between the language and model description in Russian and English. The dictation roster keeps a persistent installation status, the agent download glyph, a delete action in the same slot, and a radio group for installed models. The geometry fixture switches between Whisper and Vosk at 1100, 600 and 390 px. Update controls carry the version or cancellation target used by their click handler. Chromium and WebKit passed the open-roster release and request replacement cases and the notification animation check. Increased the Windows job time budget after its informational step exhausted the job limit on both PRs.
 
 ## 2026-12-03 — T-432 — Match the Team connection label
 

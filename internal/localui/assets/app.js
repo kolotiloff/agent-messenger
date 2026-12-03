@@ -10008,22 +10008,20 @@
       progress.setAttribute('role','progressbar');
       details.append(title,description,subtitle,progress);
       const size=el('span',undefined,'am-small am-muted');
-      const button=el('button');
+      const button=el('button',undefined,'am-icon-btn am-card-icon');
       button.type='button';
-      const remove=el('button',undefined,'am-icon-btn am-chrome-icon');
-      remove.type='button';
-      remove.title=tr('Удалить модель');
-      remove.setAttribute('aria-label',`${remove.title} ${model.name}`);
-      remove.append($('archive-clear').querySelector('svg').cloneNode(true));
-      remove.addEventListener('click',()=>{
-        if(remove.getAttribute('aria-disabled')==='true')return;
-        remove.setAttribute('aria-disabled','true');
-        send('remove-model',{model:model.id});
+      const choice=el('input');
+      choice.type='radio';choice.name='voice-model';choice.value=model.id;
+      const selectLabel=el('label');
+      selectLabel.title=tr('Выбрать')+' '+model.name;
+      choice.setAttribute('aria-label',selectLabel.title);
+      selectLabel.append(choice);
+      choice.addEventListener('change',()=>{
+        if(choice.checked)send('select',{model:model.id});
       });
-      const selectedLabel=el('span',undefined,'am-small am-muted');
       const actions=el('div',undefined,'am-voice-model-actions');
-      actions.append(button,selectedLabel,remove);
-      const item={row,title,description,subtitle,progress,size,button,remove,selectedLabel,action:''};
+      actions.append(button,selectLabel);
+      const item={row,title,description,subtitle,progress,size,button,choice,selectLabel,action:''};
       button.addEventListener('click',()=>{
         if(button.getAttribute('aria-disabled')==='true')return;
         button.setAttribute('aria-disabled','true');
@@ -10059,7 +10057,8 @@
         const removalError=model.removalError==='recording'?tr('Завершите запись перед удалением модели'):
           model.removalError?tr('Не удалось удалить модель'):'';
         item.subtitle.textContent=removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
-          installing?tr('Проверка и установка…'):installed?tr('Скачана'):downloading?'':tr('Не установлена'));
+          installing?tr('Проверка и установка…'):selected?(state.enabled?tr('Используется'):tr('Выбрана')):
+          installed?tr('Скачана'):downloading?'':tr('Не установлена'));
         item.subtitle.hidden=!item.subtitle.textContent;
         item.subtitle.classList.toggle('am-status-bad',model.state==='error'||!!removalError);
         item.progress.hidden=!downloading;
@@ -10075,17 +10074,21 @@
           item.progress.setAttribute('aria-valuenow',String(percent));
           item.progress.setAttribute('aria-valuetext',progress);
         }
-        item.action=downloading||installing?'cancel-download':model.state==='installed'?'select':'download';
-        const label=downloading||installing?tr('Отменить'):model.state==='installed'?tr('Выбрать'):
+        const action=installed?'remove-model':downloading||installing?'cancel-download':'download';
+        if(item.action!==action){
+          const icon=installed?$('archive-clear').querySelector('svg').cloneNode(true):
+            svgIcon(action==='cancel-download'?closeIconPaths:downloadIconPaths);
+          item.button.replaceChildren(icon);
+          item.action=action;
+        }
+        const label=installed?tr('Удалить модель'):action==='cancel-download'?tr('Отменить'):
           model.state==='error'?tr('Повторить'):tr('Загрузить');
-        if(item.button.textContent!==label)item.button.textContent=label;
-        item.button.setAttribute('aria-label',`${label} ${model.name}`);
-        item.button.hidden=selected;
+        item.button.title=label+' '+model.name;
+        item.button.setAttribute('aria-label',item.button.title);
         item.button.removeAttribute('aria-disabled');
-        item.remove.hidden=!installed;
-        item.remove.removeAttribute('aria-disabled');
-        item.selectedLabel.hidden=!selected;
-        item.selectedLabel.textContent=selected?(state.enabled?tr('Используется'):tr('Выбрана')):'';
+        item.selectLabel.hidden=!installed;
+        item.choice.disabled=!installed;
+        item.choice.checked=selected;
       }
     };
   }
