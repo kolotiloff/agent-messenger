@@ -182,8 +182,12 @@ func TestConnectAntigravityWritesOnlySelectedProjectConfig(t *testing.T) {
 	if err != nil || result.(CoordinatorLinkView).State != adapters.LinkConnected {
 		t.Fatal(result, err)
 	}
+	siteServer := result.(CoordinatorLinkView).ServerName
+	if !strings.HasPrefix(siteServer, "kotel-p-") {
+		t.Fatalf("expected a project-specific name, got %q", siteServer)
+	}
 	raw, err := f.sup.WindowView("Site")
-	if err != nil || raw.(windowView).AntigravityLink.ServerName != adapters.CoordinatorServerName {
+	if err != nil || raw.(windowView).AntigravityLink.ServerName != siteServer {
 		t.Fatalf("window link: %v, %v", raw, err)
 	}
 	raw, err = f.sup.WindowView(f.project)
@@ -199,13 +203,17 @@ func TestConnectAntigravityWritesOnlySelectedProjectConfig(t *testing.T) {
 			Command   string
 			Args      []string
 			ServerURL string
+			Tools     map[string]struct{ Eager bool }
 		} `json:"mcpServers"`
 		Extra json.Number
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	entry := cfg.Servers[adapters.CoordinatorServerName]
+	entry := cfg.Servers[siteServer]
+	if !entry.Tools["tasks"].Eager || !entry.Tools["wait"].Eager {
+		t.Fatal("initial discovery tools missing", entry.Tools)
+	}
 	if entry.Command != f.messenger || !slices.Equal(entry.Args, adapters.CoordinatorArgs(f.sup.root, "Site")) {
 		t.Fatalf("unexpected Kotel entry: %+v", entry)
 	}
@@ -217,6 +225,34 @@ func TestConnectAntigravityWritesOnlySelectedProjectConfig(t *testing.T) {
 	}
 	if len(f.calls(t)) != 0 {
 		t.Fatal("connecting Antigravity ran a CLI")
+	}
+
+	// A second folder gets a separate server, even for a key that differs
+	// only by case. The first file and its invocation stay in place.
+	otherFolder := t.TempDir()
+	if err := f.sup.store.CreateProject("site", otherFolder); err != nil {
+		t.Fatal(err)
+	}
+	result, err = f.sup.ConnectCoordinator("site", "antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherLink := result.(CoordinatorLinkView)
+	if otherLink.State != adapters.LinkConnected || !strings.HasPrefix(otherLink.ServerName, "kotel-p-") || otherLink.ServerName == siteServer {
+		t.Fatalf("second project link: %+v", otherLink)
+	}
+	otherData, err := os.ReadFile(adapters.AntigravityProjectConfig(otherFolder))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(otherData, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if otherEntry := cfg.Servers[otherLink.ServerName]; !slices.Equal(otherEntry.Args, adapters.CoordinatorArgs(f.sup.root, "site")) {
+		t.Fatalf("second coordinator args: %v", otherEntry.Args)
+	}
+	if preserved, err := os.ReadFile(path); err != nil || string(preserved) != string(data) {
+		t.Fatalf("first project config changed: %s, %v", preserved, err)
 	}
 
 	// A remote entry bearing the same name must never be claimed as our stdio server.

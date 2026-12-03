@@ -2,7 +2,11 @@ package broker
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,6 +49,9 @@ func TestTeamProtocolScope(t *testing.T) {
 			t.Fatalf("team key accepted by %s", path)
 		}
 	}
+	if code := send(networkTeamPath, key, networkTeamRequest{Action: "team-status"}); code != http.StatusUnauthorized {
+		t.Fatalf("team credential at network setup: %d", code)
+	}
 	for _, q := range []any{
 		TeamCall{Version: 2, Action: "sync"},
 		TeamCall{Version: 1, Action: "admin"},
@@ -59,5 +66,79 @@ func TestTeamProtocolScope(t *testing.T) {
 	}
 	if code := send("/v1/team", key, TeamCall{Version: 1, Action: "sync", Offer: TeamOffer{Name: "Host", Network: "Local"}}); code == 200 {
 		t.Fatal("revoked membership accepted")
+	}
+}
+
+func TestPairedTeamEnrollment(t *testing.T) {
+	host := newService(t, t.TempDir())
+	if err := host.Enable(ScopeLocal, freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	pair := func(name string) *Service {
+		t.Helper()
+		code, err := host.Invite(host.Status().Host.Addresses[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		member := newService(t, t.TempDir())
+		if err := member.Connect(ctx(t), code.Code, name); err != nil {
+			t.Fatal(err)
+		}
+		return member
+	}
+	first, second := pair("Laptop"), pair("Desktop")
+	// Both computers can act for the network, but only one team can be created.
+	errs := make(chan error, 2)
+	for _, member := range []*Service{first, second} {
+		n, _ := member.Network()
+		go func(m *Service, n Network) {
+			_, err := m.PairedTeam(context.Background(), n, "team-create", "Studio", "")
+			errs <- err
+		}(member, n)
+	}
+	var accepted, already int
+	for i := 0; i < 2; i++ {
+		err := <-errs
+		switch {
+		case err == nil:
+			accepted++
+		case err.Error() == errTeamJoined.Error():
+			already++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if accepted != 1 || already != 1 {
+		t.Fatalf("created %d, already joined %d", accepted, already)
+	}
+	c, err := host.TeamConnection()
+	if err != nil || !c.Owner || c.Name != "Studio" {
+		t.Fatal("host membership missing", err)
+	}
+	host.Close()
+	host.Start()
+	n, _ := first.Network()
+	view, err := first.PairedTeam(ctx(t), n, "team-status", "", "")
+	if err != nil || view.Invitation != c.Link() || view.Gateway != host.Status().Host.Addresses[0] {
+		t.Fatal("incorrect invitation on member", err)
+	}
+	if err := host.Revoke(n.Self); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.PairedTeam(ctx(t), n, "team-status", "", ""); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("revoked device: %v", err)
+	}
+}
+
+func TestPairedTeamOlderHost(t *testing.T) {
+	old := httptest.NewTLSServer(http.NotFoundHandler())
+	defer old.Close()
+	pin := sha256.Sum256(old.Certificate().Raw)
+	member := newService(t, t.TempDir())
+	member.member = &Connection{Address: strings.TrimPrefix(old.URL, "https://"), Fingerprint: hex.EncodeToString(pin[:]), BrokerID: "brk-0000000000000001", DeviceID: "dev-0000000000000001"}
+	n, _ := member.Network()
+	_, err := member.PairedTeam(ctx(t), n, "team-status", "", "")
+	if err == nil || !strings.Contains(err.Error(), "Обновите Kotel на сервере") {
+		t.Fatalf("older server: %v", err)
 	}
 }

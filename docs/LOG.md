@@ -2,6 +2,22 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-426 — Wake coordinators on project events
+
+Codex integrated T-425 and the paired team setup changes, added owner-scoped watches, connected Codex queue delivery, and updated the coordinator skill for native completion notifications. The local Codex fixture finished its first turn, ignored a second project's event, and completed a second turn in the original thread on its own project report. The test used a local model fixture. Two fresh real-model chats also ended their turns and read the expected synthetic worker report. Grok Build used a shell output notification. Antigravity CLI 1.5.23 used command completion and requested permission for the event read. A foreign-project report produced no acknowledgement in either chat. Existing project sessions continued running.
+
+## 2026-12-03 — T-425 — Clarify Antigravity coordinator waiting
+
+Codex updated the MCP guidance to prefer the current waiting mode over handoff instructions about background watches or timers. The protocol fixture now verifies Antigravity and agy at initialization and in task and wait replies. [PR #340](https://github.com/kolotiloff/kotel/pull/340).
+
+## 2026-12-03 — T-425 — Separate Antigravity MCP connections by project
+
+Codex made Antigravity registration use a stable name derived from the project key. Existing coordinator registrations keep their names and permissions. Fixtures cover two projects, existing entries and project-specific removal. The installed app was left running with its existing connections.
+
+## 2026-12-03 — Issue #323 — Set up a team from a paired computer
+
+Codex added authenticated create, join and status requests to the department server. Chromium and WebKit created a team from one paired desktop and joined it from another department's desktop. The same fixture then assigned a task, returned its report and transferred the gateway. Broker checks covered simultaneous creation, restart, revoked access and the update message for an older host.
+
 ## 2026-12-03 — T-421 — Publish Kotel 1.0.23
 
 [Build 252](https://github.com/kolotiloff/kotel/releases/tag/v1.0.23) published from [PR #338](https://github.com/kolotiloff/kotel/pull/338). The [signed release run](https://github.com/kolotiloff/kotel/actions/runs/47091411741) verified upgrades from build 251 on macOS arm64, Windows x64 and ARM64, and Linux x64 and ARM64. The public channel check passed in GitHub Actions after retrying an API rate limit, and passed independently from the Mac. The merged tree passed the full local checks and its Chromium and WebKit team and dictation fixtures.

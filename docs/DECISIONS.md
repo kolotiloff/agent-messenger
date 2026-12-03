@@ -349,7 +349,7 @@ Until a task is accepted, the window says «Нет ответа от «X»», no
 
 2026-11-14, Codex, after the owner reported that the Codex coordinator only responded to worker questions after an owner message. The observed chat received events through Messenger and its background watch exited, but that shell completion did not resume the idle chat. T-120's unconditional promise that ending the turn would be followed by a wake-up was wrong for this client.
 
-Only the known `claude-code` MCP client receives background-watch guidance and the `watch` command. Codex, unknown clients and connections without a watch command receive active-wait guidance: keep the turn active while following authorized work, call `wait` with a 30-second timeout, process events, and continue waiting. An empty timeout is not completion. End monitoring when the owner stops it, the chat is superseded, or the requested work finishes; if a turn must end, disclose that automatic monitoring stops. The mode is repeated in tool results so truncated initialization instructions do not hide it. There is no new idle-chat wake integration, external message sender or automatic worker retry. Real Codex acceptance remains outstanding.
+Only the known `claude-code` MCP client receives background-watch guidance and the `watch` command. Google Antigravity, Codex, Grok Build, unknown clients and connections without a watch command receive active-wait guidance: keep the turn active while following authorized work, call `wait` with a 30-second timeout, process events, and continue waiting. An empty timeout is not completion. End monitoring when the owner stops it, the chat is superseded, or the requested work finishes; if a turn must end, disclose that automatic monitoring stops. The mode is repeated in tool results so truncated initialization instructions do not hide it. Use the current MCP mode if a handoff suggests a background watcher or a timer. There is no new idle-chat wake integration, external message sender or automatic worker retry. Real Codex acceptance remains outstanding.
 
 
 ## D-125 — Cursor can coordinate through the project MCP configuration (T-162)
@@ -1491,3 +1491,17 @@ Creating a team requires its name and a running local network server. The server
 ## D-353 — Add Russian Vosk models to offline dictation (T-424)
 
 Keep the three Whisper downloads and their existing selections. Offer Vosk Small and Vosk Large in the same recognition roster on macOS, with their download sizes and a note about accuracy and memory use. Vosk recognizes Russian and uses its model language. Keep the saved speech-language preference for Whisper when switching engines. Ship a pinned Vosk runtime with the Mac app. Download model weights on explicit request, verify each pinned archive before unzipping, and publish the extracted directory only after installation succeeds. Use the recording's selected recognizer for the existing local PCM-to-text flow.
+
+## D-354 — Set up team membership from a paired computer (issue #323)
+
+The owner may create or join a team from any computer paired to their network. The network server uses its own advertised address and persists one membership for the whole network. Its authenticated device API accepts enrollment and membership reads. A paired computer can copy the gateway invitation. Team identity keys, admission policy, task execution and gateway handoff stay on the department host. An older server requires an update for remote setup. After an uncertain response, the window reads the current membership.
+
+## D-355 — Use distinct Antigravity MCP server names per project (T-425)
+
+Antigravity reused the `kotel` connection across two open projects on the owner's Mac. Install a stable, project-specific server name in each new Antigravity workspace configuration. Derive it from the exact routing key so case, display titles and characters in project names cannot merge the names through normalization. The command still receives the routing key in `--project`.
+
+Keep existing verified entries and their permissions, including `kotel`, `messenger` and the project-named format used for the local workaround. Explicit removal deletes only the single verified entry for that project. A conflicting registration requires owner resolution. The global Antigravity config and other coordinator providers keep their existing behavior.
+
+## D-356 — Wake the owning coordinator on a project event (T-426)
+
+Extend D-124 with a one-shot event watch tied to the chat that owns the project. Grok Build and Antigravity use their conversation's native notifications where available. Codex checks the shell thread on its local App Server before arming and delivering a cursor-only wake through the queue. A quiet project generates no model turns. Delivery does not claim ownership, acknowledge events or retry an uncertain result.

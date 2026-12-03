@@ -64,7 +64,7 @@ var (
 )
 
 // T-161: a background shell session is not a promise to resume an idle chat.
-const activeWaitInstructions = `Waiting mode: active wait. Background command completion is not a verified wake-up mechanism for this client (including Codex and Grok Build). While the owner wants you to follow running workers, keep this turn active: call wait with your last cursor and timeout_seconds 30, handle events, then wait again. An empty timeout is not completion. Use commentary for progress and respond to owner messages between calls. Do not end your turn merely because workers are still running or a shell command returned a session id. If the owner stops monitoring or you must end the turn, say that automatic monitoring stops; events remain saved for the next wait. On the owner's next message, read wait with your last cursor and timeout_seconds 1 first. Stop waiting if superseded or no work remains that the owner asked you to follow.
+const activeWaitInstructions = `Waiting mode: active wait. Follow this server guidance if a handoff suggests coordinator-watch or timers. A background command completing does not resume this chat through Kotel. While the owner wants you to follow running workers, keep this turn active: call wait with your last cursor and timeout_seconds 30, handle events, then wait again. An empty timeout is not completion. Use commentary for progress and respond to owner messages between calls. Do not end your turn merely because workers are still running or a shell command returned a session id. If the owner stops monitoring or you must end the turn, say that automatic monitoring stops; events remain saved for the next wait. On the owner's next message, read wait with your last cursor and timeout_seconds 1 first. Stop waiting if superseded or no work remains that the owner asked you to follow.
 `
 
 const backgroundWaitInstructions = `Waiting mode: background watch for Claude Code. Once tasks are started or answered, run the watch command with the shell tool's background-task notification mechanism, then end your turn. A plain detached process is not enough. When notified, call wait with your last cursor and timeout_seconds 1, handle events, then start the watch again with the new cursor. If background completion notifications are unavailable, keep your turn active with wait (timeout_seconds 30) instead. After an owner message, read wait first. Stop watching if superseded or the owner stops monitoring.
@@ -122,10 +122,8 @@ type coordinator struct {
 	store   *core.Store
 	project string
 	// watch is the background watch command with CURSOR in it, or "".
-	watch string
-	// backgroundWatch is enabled only for the known Claude Code client.
-	backgroundWatch bool
-	clientName      string
+	watch      string
+	clientName string
 	// dataRoot is the data directory, where an export goes when there is
 	// no Downloads folder.
 	dataRoot string
@@ -151,7 +149,7 @@ type coordinator struct {
 }
 
 // acting tools make this chat the project's coordinator (T-090).
-var actingTools = map[string]bool{"wait": true, "start_task": true, "answer": true, "continue_task": true, "note_task": true, "archive_task": true, "cancel": true, "update_messenger": true, "cancel_messenger_update": true}
+var actingTools = map[string]bool{"start_task": true, "answer": true, "continue_task": true, "note_task": true, "archive_task": true, "cancel": true, "update_messenger": true, "cancel_messenger_update": true}
 
 // claim makes this chat the active coordinator of its project. The new chat
 // is told it replaced another only while that chat's process still runs:
@@ -314,7 +312,6 @@ func (c *coordinator) serve(in io.Reader) error {
 				p.ProtocolVersion = "2025-06-18"
 			}
 			c.mu.Lock()
-			c.backgroundWatch = c.task == nil && strings.EqualFold(p.ClientInfo.Name, "claude-code")
 			if c.task == nil {
 				c.clientName = p.ClientInfo.Name
 			}
@@ -464,6 +461,7 @@ func coordinatorTools() []map[string]any {
 		{"name": "wait", "description": "Return the events of this project's tasks after the cursor; with none, block until one arrives or timeout_seconds pass (default 60, at most 120). Costs no tokens while blocked. Follow the returned waiting instructions: a background shell session alone does not wake an idle chat. Always pass after. Returns a bounded batch; more: true means further events are ready, so call wait again at once with the new cursor.",
 			"inputSchema": obj(map[string]any{
 				"after":           map[string]any{"type": "integer", "minimum": 0, "description": "cursor from the previous wait"},
+				"if_owner":        map[string]any{"type": "boolean", "description": "after a watch notification, read only while this chat still owns the project"},
 				"timeout_seconds": map[string]any{"type": "integer", "minimum": 1, "maximum": coordinatorMaxWait},
 			})},
 		{"name": "tasks", "description": "List this project's open tasks (not done, failed or cancelled), newest first, with any open question for you, the event cursor and a list version. state: \"all\" lists every task, or name one state. Open tasks show the last action and worker observations, including a running Codex command when known. Every task shows the tokens it used so far. Pass if_version from the previous call to get unchanged: true instead of the same list again.",
@@ -655,6 +653,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		return out, nil
 	case "wait":
 		var a struct {
+			IfOwner bool   `json:"if_owner"`
 			After   *int64 `json:"after"`
 			Timeout int    `json:"timeout_seconds"`
 		}
@@ -674,6 +673,17 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		}
 		if c.task != nil && timeout > 30 {
 			timeout = 30
+		}
+		if a.IfOwner {
+			owner, err := c.store.CoordinatorChat(c.project)
+			if err != nil {
+				return nil, err
+			}
+			if owner != c.chat {
+				return map[string]any{"events": []core.TaskEvent{}, "cursor": after, "superseded": true, "next": supersededNote}, nil
+			}
+		} else {
+			c.claim()
 		}
 		return c.wait(ctx, after, time.Duration(timeout)*time.Second, p.Meta.ProgressToken)
 	case "tasks":
@@ -1274,29 +1284,48 @@ func watchNote(watch string) string {
 	return "Background watch command (put your cursor in place of CURSOR; run it in the background with your shell tool): " + watch + "\n"
 }
 
-// waitingInstructions is client-specific; initialize may be repeated while
-// a tool call runs, so the mode uses the same lock as other connection state.
-func (c *coordinator) waitingInstructions() string {
+// The client must arm a delivery mechanism before the coordinator ends its turn.
+func (c *coordinator) watchMode() (string, string) {
 	c.mu.Lock()
-	background := c.backgroundWatch
+	client := strings.ToLower(c.clientName)
 	c.mu.Unlock()
-	if background && c.watch != "" {
-		return watchNote(c.watch) + backgroundWaitInstructions
+	if c.watch == "" || c.task != nil {
+		return "", activeWaitInstructions
 	}
-	return activeWaitInstructions
+	if client == "claude-code" {
+		return c.watch, backgroundWaitInstructions
+	}
+	if !validChatID(c.chat) {
+		return "", activeWaitInstructions
+	}
+	command := c.watch + " --owner-chat " + shellWord(c.chat)
+	const follow = " After an event notification, call wait with if_owner true, the saved cursor and timeout_seconds 1. Handle the events and rearm once if work remains. Cancel the watch when the owner stops monitoring. If another coordinator owns the project, stop. If unavailable, report that automatic wake is unavailable in this client. Use active wait only if the owner accepts that mode.\n"
+	switch client {
+	case "codex", "codex desktop", "codex-mcp-client", "codex_cli_rs":
+		return command + " --wake-codex", "Run the returned command in this Codex chat's shell as a background job that survives the turn. Keep its job handle. End the turn once it prints Kotel watch armed. It queues a wake in the current thread on a project event. Use the thread identity inherited by the shell." + follow
+	case "cursor", "cursor-agent", "grok", "grok-build", "grok build", "cursor-vscode":
+		return command, "Run the returned command in the background using the Shell tool's notify_on_output with pattern ^Kotel: and reason Kotel worker event, or attach the native Grok Build monitor to its stdout. If the shell explicitly supports end-of-turn completion notifications, that also works. End the turn once a notification is registered." + follow
+	case "google antigravity", "antigravity", "antigravity-client", "agy":
+		return command, "Run the returned command as an Antigravity background task with completion notifications to this conversation. Retain the task ID and end the turn once registered. If the client requires a schedule condition, bind it to that exact task ID so its completion wakes this conversation. A recurring timer is unnecessary." + follow
+	}
+	return "", activeWaitInstructions
 }
 
-// Repeat the mode in results, since clients can truncate initialize instructions.
+func (c *coordinator) waitingInstructions() string {
+	command, guidance := c.watchMode()
+	return watchNote(command) + guidance
+}
+
 func (c *coordinator) withWatch(result map[string]any, cursor int64) map[string]any {
-	c.mu.Lock()
-	background := c.backgroundWatch
-	c.mu.Unlock()
-	if background && c.watch != "" {
-		result["watch"] = strings.ReplaceAll(c.watch, "CURSOR", strconv.FormatInt(cursor, 10))
-		result["waiting"] = backgroundWaitInstructions
-	} else {
-		result["waiting"] = activeWaitInstructions
+	command, guidance := c.watchMode()
+	if command != "" {
+		i := strings.LastIndex(command, "CURSOR")
+		if i >= 0 {
+			command = command[:i] + strconv.FormatInt(cursor, 10) + command[i+len("CURSOR"):]
+		}
+		result["watch"] = command
 	}
+	result["waiting"] = guidance
 	return result
 }
 

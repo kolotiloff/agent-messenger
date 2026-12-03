@@ -284,6 +284,14 @@ func (s *Service) startLocked() error {
 		}
 		return err
 	}
+	b.teamAddress = func() string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if addrs := s.addressesLocked(); len(addrs) != 0 {
+			return "https://" + addrs[0]
+		}
+		return ""
+	}
 	ctx, cancel := context.WithCancel(s.base)
 	done := make(chan struct{})
 	s.broker, s.stop, s.done, s.hostErr = b, cancel, done, ""

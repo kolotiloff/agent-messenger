@@ -1,4 +1,4 @@
-// Exercise the embedded window against three isolated loopback supervisors.
+// Exercise three isolated loopback networks and two paired desktop clients.
 // KOTEL_TEST_BINARY is cmd/messenger; KOTEL_TEAM_WORKER is the compiled
 // internal/supervisor test binary. Both must be built from the same checkout.
 const {strict: assert} = require('node:assert');
@@ -29,7 +29,7 @@ async function freePort() {
   const run=await fs.mkdtemp(path.join(base,'team-ui-'));
   const children=[];
   const browser=await playwright[process.env.BROWSER_ENGINE || 'chromium'].launch();
-  async function network(label,computer){
+  async function network(label,computer,parent){
     const home=path.join(run,label), root=path.join(home,'data'), checkout=path.join(home,'game');
     await fs.mkdir(checkout,{recursive:true});
     await fs.writeFile(path.join(checkout,'REVISION'),'fixture-r17');
@@ -56,7 +56,7 @@ async function freePort() {
     }
     assert(up,'supervisor unavailable');
     const port=await freePort();
-    if(label!=='Source')await cli('server','enable','--port',String(port));
+    if(!parent&&label!=='Source')await cli('server','enable','--port',String(port));
     await cli('server','rename','--name',computer);
     const ui=start('ui');
     const [url]=await once(ui.stdout,'data');
@@ -67,6 +67,14 @@ async function freePort() {
     await page.locator('#settings-open').click();
     await page.locator('#settings-menu-open').click();
     await page.getByRole('button',{name:'Сеть',exact:true}).click();
+    if(parent){
+      const {stdout}=await parent.cli('server','invite');
+      const code=stdout.match(/^am1:\S+$/m)?.[0];
+      assert(code,'device invitation missing');
+      await page.locator('#member-code').fill(code);
+      await page.locator('#member-connect').click();
+      await page.locator('#member-joined').waitFor();
+    }
     await page.locator('#team-tab-shared').click();
     if(label==='Source'){
       await page.locator('#team-tab-create').click();
@@ -77,7 +85,7 @@ async function freePort() {
       await cli('server','enable','--port',String(port));
       await notice.waitFor({state:'hidden'});
     }
-    return {page,port,home};
+    return {page,port,home,cli};
   }
   async function choose(page,id,name){
     await page.locator('[aria-controls="'+id+'-menu"]').click();
@@ -99,16 +107,22 @@ async function freePort() {
     assert.equal(await name.inputValue(),'');
     assert.equal(await a.page.locator('#team-create-form input').count(),1);
     assert.equal((await name.boundingBox()).width,networkWidth);
-    await name.fill('Fixture team');
+    const creator=await network('DesignLaptop','Design Laptop',a);
+    await creator.page.locator('#team-tab-create').click();
+    await creator.page.locator('#team-create-form [name=team]').fill('Fixture team');
     const [created]=await Promise.all([
-      a.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-create'),
-      a.page.locator('#team-create-form button').click()
+      creator.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-create'),
+      creator.page.locator('#team-create-form button').click()
     ]);
-    assert.deepEqual(created.request().postDataJSON(),{action:'team-create',name:'Fixture team'});
+    assert(created.ok());
+    assert.equal(created.request().postDataJSON().name,'Fixture team');
+    await creator.page.locator('#team-join-link').waitFor();
     await a.page.locator('#team-join-link').waitFor();
     await nameNetwork(a.page,'Design');
     const share=a.page.locator('#team-share');
     const invitation=await share.textContent();
+    assert.equal(await creator.page.locator('#team-share').textContent(),invitation);
+    assert(await creator.page.locator('#team-grant-card').isHidden());
     assert.equal(new URL(invitation).origin,'https://127.0.0.1:'+a.port);
     const lineStyle=node=>{
       const {whiteSpace,overflowX,textOverflow}=getComputedStyle(node);
@@ -127,7 +141,8 @@ async function freePort() {
     await a.page.waitForResponse(r=>r.url().endsWith('/api/server'));
     assert.equal(await share.textContent(),invitation);
     assert(await share.evaluate(link=>getSelection().toString()===link.textContent),'manual copy selection survives polling');
-    const joinInput=b.page.locator('#team-join-form [name=invitation]');
+    const joiner=await network('ArtLaptop','Art Laptop',b);
+    const joinInput=joiner.page.locator('#team-join-form [name=invitation]');
     assert.equal(await joinInput.getAttribute('type'),'text');
     await joinInput.fill(invitation);
     await joinInput.blur();
@@ -136,7 +151,12 @@ async function freePort() {
     assert(['hidden','clip'].includes(overflow),'native input clips its text');
     assert.equal(textOverflow,'ellipsis');
     assert((await joinInput.inputValue())===invitation,'paste preserves the whole invitation');
-    await b.page.locator('#team-join-form button').click();
+    await joiner.page.locator('#team-join-form button').click();
+    await joiner.page.locator('#team-joined').waitFor();
+    assert.equal(await joiner.page.locator('[data-team-connected-name]').textContent(),'Fixture team');
+    await joiner.page.waitForResponse(r=>r.url().endsWith('/api/server?team=1'));
+    assert(await joiner.page.locator('#team-joined').isVisible());
+    console.log('Verified team creation and joining from paired computers, including the reusable host invitation.');
     await b.page.locator('#team-joined').waitFor();
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();
     await choose(b.page,'team-policy','Спрашивать каждый раз');
