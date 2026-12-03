@@ -1829,6 +1829,13 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 
 #am-concept :is(#team-local,#team-shared) { gap:var(--am-gap-section); }
 #am-concept .am-team-card-title { margin:0; font-size:var(--am-text-m); }
+#am-concept .am-network-roster-card {
+  padding-block:var(--am-gap-content);
+  gap:var(--am-gap-control);
+}
+#am-concept .am-network-roster-card:has(> table:not([hidden])) {
+  padding-block-end:calc(var(--am-gap-content) - var(--am-row-pad-block));
+}
 #am-concept .am-network-roster-heading { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); min-block-size:var(--am-control-compact); }
 #am-concept .am-network-roster { inline-size:100%; border-spacing:0; text-align:start; }
 #am-concept .am-network-roster :is(th,td) { padding:var(--am-row-pad-block) var(--am-row-pad-inline); }

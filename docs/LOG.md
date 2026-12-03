@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-431 — Balance the computer table spacing
+
+Both computer rosters use the standard horizontal card inset and compact vertical spacing. Chromium and WebKit measured the space above the title, between the title and columns, and below the last computer at 1100 and 600 px.
+
 ## 2026-12-03 — T-431 — Match the network and team computer tables
 
 Codex applied the shared computer table to Team, kept its network groups, and added compatible build reporting to team presence. My Network has its own heading and a symmetric circular-arrow release check. Team rows are read-only. Both tables mark an unavailable version Unknown.
