@@ -239,11 +239,11 @@ const shots = process.env.SCREENSHOT_DIR;
       await models({...whisperReady,models:bothInstalled});
       assert.deepEqual(await rosterGeometry(),before,'restore Whisper selection at '+width);
     }
-    await page.setViewportSize({width:1200,height:800});
     await trigger.press('ArrowDown');
-    await menu.getByRole('option',{name:'Vosk Small',exact:true}).focus();
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     assert.deepEqual(await last(),{action:'select',model:voskSmall.id});
+    await page.setViewportSize({width:1200,height:800});
     const ready={...whisperReady,selected:voskSmall.id,modelLanguage:'ru',models:bothInstalled};
     await models(ready);
     await page.locator('#voice-language-row').waitFor({state:'hidden'});
