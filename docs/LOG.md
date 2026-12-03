@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — Issue #323 — Show team invitations on one line
+
+Codex made the gateway invitation and the connection field single-line controls in [PR #335](https://github.com/kolotiloff/kotel/pull/335). Long links use an ellipsis, and copying and joining still use the complete invitation.
+
 ## 2026-12-02 — Issue #323 — Simplify team creation
 
 Codex simplified team creation to a single name field with a neutral hint and the network name input width. Gateway immediately shows the reusable invitation with the local server's advertised address. Chromium and WebKit verified the server requirement, field width, invitation copying, and two networks joining with the same link. The team race tests passed. See D-352.

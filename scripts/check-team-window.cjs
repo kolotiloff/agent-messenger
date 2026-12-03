@@ -107,16 +107,35 @@ async function freePort() {
     assert.deepEqual(created.request().postDataJSON(),{action:'team-create',name:'Fixture team'});
     await a.page.locator('#team-join-link').waitFor();
     await nameNetwork(a.page,'Design');
-    const invitation=await a.page.locator('#team-share').textContent();
+    const share=a.page.locator('#team-share');
+    const invitation=await share.textContent();
     assert.equal(new URL(invitation).origin,'https://127.0.0.1:'+a.port);
+    const lineStyle=node=>{
+      const {whiteSpace,overflowX,textOverflow}=getComputedStyle(node);
+      return [whiteSpace,overflowX,textOverflow];
+    };
+    assert.deepEqual(await share.evaluate(lineStyle),['nowrap','hidden','ellipsis']);
+    assert(await share.evaluate(link=>link.scrollWidth>link.clientWidth),'long link is clipped within the card');
+    await a.page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{
+      configurable:true,value:{writeText:async value=>{window.copiedInvitation=value;}}
+    }));
+    await a.page.locator('[data-team-copy]').click();
+    assert(await a.page.evaluate(expected=>window.copiedInvitation===expected,invitation),'copy uses the whole invitation');
     await a.page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new DOMException('disabled','NotAllowedError');}}}));
     await a.page.locator('[data-team-copy]').click();
     await a.page.locator('[data-team-copy-status]').getByText('Ссылка выделена. Скопируйте её вручную.').waitFor();
-    const share=a.page.locator('#team-share');
     await a.page.waitForResponse(r=>r.url().endsWith('/api/server'));
     assert.equal(await share.textContent(),invitation);
     assert(await share.evaluate(link=>getSelection().toString()===link.textContent),'manual copy selection survives polling');
-    await b.page.locator('[name=invitation]').fill(invitation);
+    const joinInput=b.page.locator('#team-join-form [name=invitation]');
+    assert.equal(await joinInput.getAttribute('type'),'text');
+    await joinInput.fill(invitation);
+    await joinInput.blur();
+    const [whiteSpace,overflow,textOverflow]=await joinInput.evaluate(lineStyle);
+    assert.equal(whiteSpace,'nowrap');
+    assert(['hidden','clip'].includes(overflow),'native input clips its text');
+    assert.equal(textOverflow,'ellipsis');
+    assert((await joinInput.inputValue())===invitation,'paste preserves the whole invitation');
     await b.page.locator('#team-join-form button').click();
     await b.page.locator('#team-joined').waitFor();
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();

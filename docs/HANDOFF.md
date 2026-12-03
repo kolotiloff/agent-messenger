@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-Issue #323 creates a team from its name and opens its reusable invitation in Gateway. The name input matches the network name width and uses a neutral example. The invitation uses the running local server's advertised address. A notice directs the user to the network host when setup requires it. Queue for the next functional release.
+Issue #323 creates a team from its name and opens its reusable invitation in Gateway. The name input matches the network name width and uses a neutral example. The invitation uses the running local server's advertised address. Gateway and Connection show long invitations on one line and preserve the complete link for copying and joining. A notice directs the user to the network host when setup requires it. Queue for the next functional release.
 
 [Kotel 1.0.22, build 251](https://github.com/kolotiloff/kotel/releases/tag/v1.0.22) is the latest stable release. [PR #333](https://github.com/kolotiloff/kotel/pull/333) merged PRs #330, #331 and #332 at `173ed6c208538ef2a25f3bf0da8260107d52fe5f`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/46978270331) verified signed upgrades from build 250 on all five targets. The previous public Mac client found and downloaded build 251, and its Sparkle appcast served the signed archive. Both browser engines passed the team, archive list and archive scroll scenarios. The repository overview and setup guide show the updated window with fictional data.
 
