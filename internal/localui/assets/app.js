@@ -7167,16 +7167,15 @@
     }catch(_){return '';}
   }
   function limitResetLabel(reset,now){
-    const date=new Date(reset),today=new Date(now);
-    const time=date.toLocaleTimeString(amLocale,{hour:'2-digit',minute:'2-digit'});
-    if(sameDay(date,today))return tr('Сброс в {time}').replace('{time}',time);
-    const nextWeek=new Date(today);
-    nextWeek.setDate(today.getDate()+7);
-    nextWeek.setHours(0,0,0,0);
-    const day=date<nextWeek
-      ?date.toLocaleDateString(amLocale,{weekday:'short'})
-      :date.toLocaleDateString(amLocale,{day:'numeric',month:'short'});
-    return tr('Сброс {day} в {time}').replace('{day}',day).replace('{time}',time);
+    const minutes=Math.max(1,Math.floor((reset-now)/60000));
+    const hours=Math.floor(minutes/60),days=Math.floor(hours/24);
+    const day=tr('{count}д').replace('{count}',days);
+    const hour=tr('{count}ч').replace('{count}',hours%24);
+    const minute=tr('{count}м').replace('{count}',minutes%60);
+    const remaining=days
+      ?day+(hours%24?' '+hour:'')
+      :[hours&&hour,minutes%60&&minute].filter(Boolean).join(' ');
+    return tr('Сброс через {duration}').replace('{duration}',remaining);
   }
   const limitsTrigger=$('limits-open'),limitsMenu=$('agent-limits'),limitsComputer=$('limits-computer'),limitsBody=$('agent-limits-body');
   const limitsFilter=enhanceSelect(limitsComputer,false,computerFilterIcon);
@@ -7208,8 +7207,8 @@
         const provider=el('section',undefined,'am-agent-limits-provider');
         const head=el('header'),plan=limitPlan(limit);
         const agentName=el('span',(names[agent]||agent)+(plan?',':''));
+        if(plan)agentName.append(' ',el('span',plan,'am-small am-muted'));
         head.append(providerIcon(agent),agentName);
-        if(plan)head.append(el('span',plan,'am-small am-muted'));
         provider.append(head);
         for(const window of limit.windows?.length?limit.windows:[limit]){
           const row=el('div'),meta=el('div',undefined,'am-agent-limits-meta');
@@ -7231,8 +7230,10 @@
           if(Number.isFinite(used)){
             const share=Math.min(100,Math.max(0,used));
             const percent=(used/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
-            if(detail!==meta)detail.append(el('span',', ','am-muted'));
-            detail.append(el('span',percent,'am-agent-limits-percent'));
+            const usage=detail===meta?el('span'):detail;
+            usage.append(el('span',detail===meta?tr('Исп. '):tr(', исп. '),'am-muted'));
+            usage.append(el('span',percent,'am-agent-limits-percent'));
+            if(detail===meta)meta.append(usage);
             const fill=el('span',undefined,'am-agent-limits-fill');
             fill.dataset.level=stale?'stale':limitLevel(window);
             fill.style.inlineSize=share+'%';
@@ -8129,9 +8130,10 @@
   }
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
   let editingGrant=false,grantRevision='',grantOwner='',requestedTeamTask=null;
-  function teamRow(name,available){
-    const row=el('li',undefined,'am-team-computer');
-    row.append(machinePresence(available),el('span',name),el('span',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-good':'am-muted')));
+  function teamRow(name,available,host=false){
+    const row=el('li',undefined,'am-team-computer'),label=el('span',name);
+    if(host)label.append(el('span',', '+tr('сервер'),'am-muted'));
+    row.append(machinePresence(available),label,el('span',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-good':'am-muted')));
     return row;
   }
   function renderTeamSettings(){
@@ -8152,8 +8154,9 @@
     note.hidden=!policy.value||policy.value==='deny';
     note.textContent=legacy?tr('Сохранено разрешение для проекта «')+grant.project+'».':tr('Для всех проектов с рабочей копией в вашей сети.');
     $('team-legacy-grant').hidden=!legacy;
-    $('team-local-roster').replaceChildren(teamRow(view?.computer_name||tr('Этот компьютер'),online),
-      ...(server.peers||[]).map(p=>teamRow(p.name||p.id,peerFresh(p))));
+    const localHost=server.host.running&&server.host.scope!=='local';
+    $('team-local-roster').replaceChildren(teamRow(view?.computer_name||tr('Этот компьютер'),online,localHost),
+      ...(server.peers||[]).map(p=>teamRow(p.name||p.id,peerFresh(p),p.host)));
     const shared=$('team-shared'),connected=!!setup.name;
     const pairedStatus=$('team-paired-status');
     let pairedText='';

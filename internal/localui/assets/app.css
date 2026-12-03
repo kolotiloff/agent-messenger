@@ -309,7 +309,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-agent-limits-header h2 { margin:0; font-size:var(--am-text-m); }
 #am-concept .am-agent-limits-body { display:grid; gap:var(--am-gap-control); min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:var(--am-gap-control); }
 #am-concept .am-agent-limits-body:focus-visible { outline:1px solid var(--am-check); outline-offset:-1px; }
-#am-concept .am-agent-limits-group { padding-inline:var(--am-gap-content); border:1px solid var(--am-limits-border); border-radius:var(--am-radius-s); background:var(--am-limits-card); }
+#am-concept .am-agent-limits-group { padding-inline:var(--am-gap-content); border-radius:var(--am-radius-s); background:var(--am-limits-card); }
 #am-concept .am-agent-limits-group > h3 { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:var(--am-gap-line) var(--am-gap-control); margin:0; padding-block:var(--am-gap-control) var(--am-space-1); font-size:var(--am-text-m); }
 #am-concept .am-agent-limits-empty { margin:0; padding:var(--am-space-3) var(--am-space-4) var(--am-space-4); }
 #am-concept .am-agent-limits-provider {

@@ -128,7 +128,9 @@ Standard dialogs share the 44 px header with 4 px vertical and 16 px horizontal 
 
 In a dialog or popover with an overflowing list, keep the title, search and filters in a fixed header. Scroll only the content below the header. Keep the scrollbar inside the content area, clear of the top edge and the rounded corners. The model picker and agent limits follow this pattern.
 
-The limits popover uses one card per computer. Draw inset rules between providers and balance the visible space between the previous progress track and the next provider mark. Use the sidebar metadata type for usage details. Keep a gray track for each usage row and fill it only when there is a usable measurement. The popover dismisses on an outside click, including in an embedded chat pane.
+In My Network, append the server role after the computer name with a comma and muted text.
+
+The limits popover uses one borderless card per computer. Show time remaining before a reset and label the measured percentage as used. Draw inset rules between providers and balance the visible space between the previous progress track and the next provider mark. Use the sidebar metadata type for usage details. Keep a gray track for each usage row and fill it only when there is a usable measurement. The popover dismisses on an outside click, including in an embedded chat pane.
 
 Button hints use the compact radius, borderless light or dark surface, small shadow and 4 by 8 px padding. Separate label fragments with commas. Show the first hint after 250 ms of mouse hover and show nearby hints immediately for 500 ms after dismissal. Keyboard focus shows the hint immediately. Keep the archive toggle and filter at the same trailing inset.
 

@@ -131,7 +131,7 @@ if (require.main === module) (async()=>{
   const chat=(page,name)=>page.locator('#thread').getByText('Сообщение из '+name);
   const total=async(page,n)=>page.waitForFunction(value=>document.querySelector('#stats-total-title').textContent.split(' токен')[0].replace(/[^0-9]/g,'')===value,n);
   try{
-    const nextLimitReset=iso(-185),weeklyLimitReset=iso(-2880);
+    const nextLimitReset=iso(-189.5),weeklyLimitReset=iso(-(6*1440+150));
     let grokSignedIn=true;
     const limitChecks=[];
     const limitsPage=await open(projects,{width:1200,height:800},'dark',(url,p,req)=>{
@@ -144,8 +144,8 @@ if (require.main === module) (async()=>{
       }
       if(url.pathname==='/api/window')return {json:{...fixture,agents:[
         {...agents[0],cli:'/fixtures/codex',limit:{state:'ok',reported:'{"planType":"pro"}',windows:[
-          {window:'5h',used_percent:28,resets_at:nextLimitReset},
-          {window:'7d',resets_at:weeklyLimitReset},
+          {window:'5h',used_percent:5.6,resets_at:nextLimitReset},
+          {window:'7d',used_percent:9.7,resets_at:weeklyLimitReset},
           {window:'7d',used_percent:72,resets_at:iso(60)}
         ]}},
         {...agents[1],cli:'/fixtures/claude',limit:{state:'ok',window:'7d',resets_at:iso(60)}},
@@ -163,18 +163,17 @@ if (require.main === module) (async()=>{
     const limits=limitsPage.getByRole('dialog',{name:'Лимиты агентов'});
     const limitsButton=limitsPage.getByRole('button',{name:'Лимиты агентов'});
     await limitsButton.click();
-    await limits.getByText('Pro',{exact:true}).waitFor();
+    const plan=limits.getByText('Pro',{exact:true});
+    await plan.waitFor();
+    assert.equal(await plan.locator('..').textContent(),'Codex, Pro');
     await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
-    assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['28%','0%']);
-    assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','stale']);
-    const resetLabels=await limits.evaluate((_,resets)=>resets.map(reset=>{
-      const date=new Date(reset),now=new Date();
-      const day=date.toDateString()===now.toDateString()?'':' '+date.toLocaleDateString('ru',{weekday:'short'});
-      return 'Сброс'+day+' в '+date.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
-    }),[nextLimitReset,weeklyLimitReset]);
-    await limits.getByText(resetLabels[0],{exact:true}).waitFor();
-    await limits.getByText(resetLabels[1],{exact:true}).waitFor();
-    assert.match(await limits.locator('.am-agent-limits-meta').first().textContent(),/, 28\s?%$/);
+    assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['5,6%','9,7%','0%']);
+    assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good','stale']);
+    await limits.getByText('Сброс через 3ч 9м',{exact:true}).waitFor();
+    await limits.getByText('Сброс через 6д 2ч',{exact:true}).waitFor();
+    assert.match(await limits.locator('.am-agent-limits-meta').nth(0).textContent(),/Сброс через 3ч 9м, исп\. 5,6\s?%$/);
+    assert.match(await limits.locator('.am-agent-limits-meta').nth(1).textContent(),/Сброс через 6д 2ч, исп\. 9,7\s?%$/);
+    assert.match(await limits.locator('.am-agent-limits-meta').last().textContent(),/Нет данных о лимите$/);
     await limits.getByText('Ожидаем новый замер',{exact:true}).waitFor();
     const localLimits=limits.locator('.am-agent-limits-group').filter({has:limitsPage.getByRole('heading',{name:'Мак',exact:true})});
     await localLimits.getByText('Grok Build',{exact:true}).waitFor();
@@ -194,11 +193,12 @@ if (require.main === module) (async()=>{
         const style=getComputedStyle(provider);
         return [style.paddingBlockStart,style.paddingBlockEnd,style.borderBlockStartStyle];
       });
-      return {insets:[groupStyle.paddingInlineStart,groupStyle.paddingInlineEnd],headingDivider:getComputedStyle(group.firstElementChild).borderBlockEndStyle,providers};
+      return {insets:[groupStyle.paddingInlineStart,groupStyle.paddingInlineEnd],outline:groupStyle.borderTopWidth,headingDivider:getComputedStyle(group.firstElementChild).borderBlockEndStyle,providers};
     }));
     assert.ok(limitSpacing.some(group=>group.providers.length>1));
     for(const group of limitSpacing){
       assert.deepEqual(group.insets,['12px','12px']);
+      assert.equal(group.outline,'0px');
       assert.equal(group.headingDivider,'none');
       for(const [agent,provider] of group.providers.entries()){
         assert.deepEqual(provider,['8px','10px',agent?'solid':'none']);
@@ -1045,6 +1045,7 @@ if (require.main === module) (async()=>{
     }finally{await pendingUpdate.close();}
     let toolArchiveState='',toolArchiveVersion=0,pendingPick,pendingStart,pendingFirstFeed,toolsAntigravity=false;
     const archiveChanges=[];
+    let draftHostsNetwork=false;
     const editableProjects=projects.map(project=>({...project}));
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
       if(p==='game'&&url.pathname==='/api/window'){
@@ -1082,6 +1083,10 @@ if (require.main === module) (async()=>{
         const result=reply(url,p,projects);
         const cursor=result.peers.find(peer=>peer.id==='pc1').agents.find(agent=>agent.agent==='cursor');
         cursor.models.push(...Array.from({length:12},(_,index)=>'test-model-'+index));
+        if(draftHostsNetwork){
+          Object.assign(result.host,{running:true,scope:'lan'});
+          result.peers.find(peer=>peer.id==='vps').host=false;
+        }
         return {json:result};
       }
       if(url.pathname==='/api/self-update')return {json:{installed_version:'1.0.9',version:'1.0.10',state:'available'}};
@@ -1464,6 +1469,13 @@ if (require.main === module) (async()=>{
           const card=await screen.locator('#team-local > .am-card').first().boundingBox();
           assert.equal(card.y-scope.y-scope.height,16,'space below network tabs');
           assert.equal(await screen.locator('#network-roster').count(),0);
+          const names=screen.locator('#team-local-roster .am-team-computer > :nth-child(2)');
+          assert.deepEqual(await names.allTextContents(),['Мак','ПК-1','ПК-2','Ноут-Linux','VPS-PC2, сервер']);
+          draftHostsNetwork=true;
+          await names.filter({hasText:'Мак, сервер'}).waitFor({timeout:10000});
+          assert.deepEqual(await names.allTextContents(),['Мак, сервер','ПК-1','ПК-2','Ноут-Linux','VPS-PC2']);
+          draftHostsNetwork=false;
+          await names.filter({hasText:'VPS-PC2, сервер'}).waitFor({timeout:10000});
           await screen.getByRole('tab',{name:'Свой сервер'}).click();
           assert.equal(await screen.locator('#member-panel').isVisible(),false);
           for(const selector of ['#computer-name','#host-scope + .am-select-trigger','#host-port','#host-enable']){
