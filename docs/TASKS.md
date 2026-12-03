@@ -231,6 +231,8 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 ## Next
 
+- Issue #323 gateway setup: create from the team name, use the running local server's advertised address, and show the copyable invitation in Gateway after creation. Display long team and device invitations on one line when showing or entering them. Implemented and queued for the next functional release.
+
 Issue #323 — The audit added regression coverage for grant withdrawal during composition, delivery after a recipient leaves, and custom model identifiers through 80 characters. The first two-network assignment shipped in 1.0.22 with [PR #330](https://github.com/kolotiloff/kotel/pull/330). Settings, team enrollment, scoped admission, checkout reservation and report recovery are connected. Three loopback networks verified planned gateway transfer, a pending delivery and bidirectional work after the creator left. The embedded window follows all four sidebar groupings, keeps Team and network headings in every grouping, and uses the standard settings menus with a single Leave action. Physical-network and real-provider acceptance, additional executors and multiple grants remain open. [Verification](reports/2026-12-02-team-networks.md).
 
 - Settings follow-up in PR 316 (T-412). The notification check has a row label and a Run action. The network update list draws dividers between entries only. General keeps the version and network update rows grouped without a visible Update heading.
@@ -401,6 +403,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 | ID | Task | PR |
 |---|---|---|
+| T-424 | Add Russian Vosk Small and Large to the macOS offline dictation roster. | [PR #337](https://github.com/kolotiloff/kotel/pull/337) (D-353). Apple Silicon native recorded-audio and browser acceptance passed. Physical microphone and Intel Mac acceptance remain open. |
 | T-418 | Show one copy when an executor's question arrives as both public reply text and a recorded owner question from the same run. | [PR #312](https://github.com/kolotiloff/kotel/pull/312). Store, Chromium, and WebKit fixtures verified the duplicate, live and reopened rendering, and the answer path. The active owner question shows “Waiting for a reply” and matches the task row color in both themes. |
 | T-388 | Discover and execute supported provider actions in the composer. | [PR #280](https://github.com/kolotiloff/kotel/pull/280). Local Codex worker drafts offer `/reasoning` using the provider catalog. Local `/usage` requires a working account RPC. Browser and fake app-server checks passed. Installed acceptance is pending. See D-279. Published in build 204. |
 | T-367 | Refresh the GitHub README and show parallel work across projects and agents. | The README covers split conversations and current reply and file controls. The light and dark screenshots use three fictional projects and show Codex, Claude Code and Cursor working in parallel. |
@@ -483,7 +486,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-027 | Mac acceptance with real models. preview.23: Codex and Claude tasks, owner questions, reports through `wait` (with the owner). preview.24 with the fixes (D-028–D-032): owner tested it on the Mac and reported that everything works (2026-11-07); no separate written report of each case. | [PR #37](https://github.com/kolotiloff/kotel/pull/37), [PR #38](https://github.com/kolotiloff/kotel/pull/38) |
 | T-029 | Task window: project switcher, computers with agents, three-line task list, task feed, owner answers, agent cards with trust. Mac app not yet checked. | [PR #36](https://github.com/kolotiloff/kotel/pull/36) |
 | T-026 | Worker profile, trust check, runs on real CLIs with fake models ([report](reports/2026-11-06-task-workers-linux.md)). | [PR #36](https://github.com/kolotiloff/kotel/pull/36) |
-| T-025 | Coordinator MCP with `wait` (`messenger coordinator --project`), skill. | [PR #36](https://github.com/kolotiloff/kotel/pull/36) |
+| T-025 | Coordinator MCP with `wait` (`messenger coordinator --project`), skill. | [PR #36](https://github.com/kolotiloff/kotel/pull/36). Guidance refreshed on `codex/t025-coordinator-guidance` for executor environments, Team admission and the current tool set. |
 | T-024 | Task core on one computer: projects and folders, tasks, runs, worker tools, verification, events ([TASK_MODEL.md](TASK_MODEL.md)). | [PR #36](https://github.com/kolotiloff/kotel/pull/36) |
 | T-022 | Publish a reply only after verification (held replies and sends). | [PR #36](https://github.com/kolotiloff/kotel/pull/36) |
 | T-023 | Coordinator wait pilot ([experiments/wait_probe](https://github.com/kolotiloff/kotel/tree/41e0e6e7e3f20275d480f6b064a881e7b5f4cf9e/experiments/wait_probe/README.md)): passed in the Claude app on the Mac ([report](reports/2026-11-06-wait-pilot-claude-mac.md)). Codex as coordinator deferred by the owner. | branch `claude/vigilant-darwin-34d88b` |

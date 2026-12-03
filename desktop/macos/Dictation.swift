@@ -1,16 +1,34 @@
 import AVFoundation
 import CryptoKit
 
+private enum DictationRecognizer: String {
+    case whisper = "whisper-cli"
+    case vosk = "vosk-transcribe"
+}
+
 private struct DictationModel {
     let id: String
     let name: String
     let size: Int64
     let sha256: String
+    var recognizer: DictationRecognizer = .whisper
+    var description: String? = nil
 
-    var fileName: String { "ggml-\(id.dropFirst("whisper-".count)).bin" }
+    var fileName: String {
+        switch recognizer {
+        case .whisper: return "ggml-\(id.dropFirst("whisper-".count)).bin"
+        case .vosk: return id
+        }
+    }
+
     var downloadURL: URL {
-        URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/")!
-            .appendingPathComponent(fileName)
+        switch recognizer {
+        case .whisper:
+            return URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/")!
+                .appendingPathComponent(fileName)
+        case .vosk:
+            return URL(string: "https://alphacephei.com/vosk/models/")!.appendingPathComponent("\(id).zip")
+        }
     }
 }
 
@@ -89,6 +107,10 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
                        sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"),
         DictationModel(id: "whisper-small", name: "Whisper Small", size: 487_601_967,
                        sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"),
+        DictationModel(id: "vosk-model-small-ru-0.22", name: "Vosk Small", size: 46_236_750,
+                       sha256: "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4", recognizer: .vosk, description: "vosk-small"),
+        DictationModel(id: "vosk-model-ru-0.42", name: "Vosk Large", size: 1_937_602_113,
+                       sha256: "00eb9e5ed8230492da1acf702cd3548e1282256a5fdde8f188253e77217e9429", recognizer: .vosk, description: "vosk-large"),
     ]
     private static let enabledKey = "voiceDictationEnabled"
     private static let modelKey = "voiceDictationModel"
@@ -99,6 +121,7 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
         let task: URLSessionDownloadTask
         let staging: URL
         var bytesDownloaded: Int64 = 0
+        var installing = false
     }
 
     private lazy var downloads = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: .main)
@@ -109,14 +132,20 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
     private var id: String?
     private var engine: AVAudioEngine?
     private var audio: DictationAudio?
-    private var modelForRecording: URL?
+    private struct Recognition {
+        let model: DictationModel
+        let weights: URL
+        let executable: URL
+    }
+
+    private var modelForRecording: Recognition?
+    private var processModels: [ObjectIdentifier: URL] = [:]
     private var microphoneTest = false
     private var language = "auto"
     private var process: Process?
-    private var processDirectory: URL?
 
-    private var executable: URL? {
-        guard let url = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("whisper-cli"),
+    private func executable(_ recognizer: DictationRecognizer) -> URL? {
+        guard let url = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent(recognizer.rawValue),
               files.isExecutableFile(atPath: url.path) else { return nil }
         return url
     }
@@ -131,22 +160,38 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
     private var selected: String? { UserDefaults.standard.string(forKey: Self.modelKey) }
 
     private func installedURL(_ model: DictationModel) -> URL? {
-        guard let url = modelDirectory?.appendingPathComponent(model.fileName),
-              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true, values.fileSize.map(Int64.init) == model.size else { return nil }
+        guard let url = modelDirectory?.appendingPathComponent(model.fileName) else { return nil }
+        switch model.recognizer {
+        case .whisper:
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true, values.fileSize.map(Int64.init) == model.size else { return nil }
+        case .vosk:
+            guard Self.isVoskModel(at: url) else { return nil }
+        }
         return url
     }
 
-    private var selectedURL: URL? {
-        Self.catalog.first(where: { $0.id == selected }).flatMap(installedURL)
+    private static func isVoskModel(at url: URL) -> Bool {
+        func containsFile(_ path: String) -> Bool {
+            (try? url.appendingPathComponent(path).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        }
+        return ["am/final.mdl", "conf/model.conf", "conf/mfcc.conf"].allSatisfy(containsFile)
+            && (containsFile("graph/HCLG.fst") || ["graph/HCLr.fst", "graph/Gr.fst"].allSatisfy(containsFile))
+    }
+
+    private var selectedRecognition: Recognition? {
+        guard let model = Self.catalog.first(where: { $0.id == selected }),
+              let weights = installedURL(model), let executable = executable(model.recognizer) else { return nil }
+        return Recognition(model: model, weights: weights, executable: executable)
     }
 
     func reportModels() {
-        let supported = executable != nil
-        let models: [[String: Any]] = Self.catalog.map { model in
+        let recognition = selectedRecognition
+        let models: [[String: Any]] = Self.catalog.filter { executable($0.recognizer) != nil }.map { model in
             var row: [String: Any] = ["id": model.id, "name": model.name, "size": model.size]
+            row["description"] = model.description
             if let job = activeDownloads[model.id] {
-                row["state"] = "downloading"
+                row["state"] = job.installing && model.recognizer == .vosk ? "installing" : "downloading"
                 row["bytesDownloaded"] = job.bytesDownloaded
             } else if installedURL(model) != nil {
                 row["state"] = "installed"
@@ -160,8 +205,9 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
             return row
         }
         onModels?([
-            "enabled": enabled, "ready": supported && enabled && selectedURL != nil,
-            "supported": supported, "selected": selected as Any? ?? NSNull(), "models": models,
+            "enabled": enabled, "ready": enabled && recognition != nil,
+            "supported": !models.isEmpty, "selected": selected as Any? ?? NSNull(), "models": models,
+            "modelLanguage": recognition?.model.recognizer == .vosk ? "ru" as Any : NSNull(),
         ])
     }
 
@@ -172,7 +218,8 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
     }
 
     func selectModel(_ id: String) {
-        guard let model = Self.catalog.first(where: { $0.id == id }), installedURL(model) != nil else {
+        guard let model = Self.catalog.first(where: { $0.id == id }),
+              executable(model.recognizer) != nil, installedURL(model) != nil else {
             reportModels()
             return
         }
@@ -184,7 +231,7 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
         removalErrors[id] = nil
         defer { reportModels() }
         guard let model = Self.catalog.first(where: { $0.id == id }), let url = installedURL(model) else { return }
-        guard modelForRecording != url else {
+        guard modelForRecording?.weights != url, !processModels.values.contains(url) else {
             removalErrors[id] = "recording"
             return
         }
@@ -197,14 +244,14 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
     }
 
     func downloadModel(_ id: String) {
-        guard executable != nil, let model = Self.catalog.first(where: { $0.id == id }),
+        guard let model = Self.catalog.first(where: { $0.id == id }), executable(model.recognizer) != nil,
               activeDownloads[id] == nil, installedURL(model) == nil else { reportModels(); return }
         do {
             guard let directory = modelDirectory else { throw CocoaError(.fileNoSuchFile) }
-            try files.createDirectory(at: directory, withIntermediateDirectories: true,
+            let staging = directory.appendingPathComponent(".\(UUID().uuidString).download", isDirectory: true)
+            try files.createDirectory(at: staging, withIntermediateDirectories: true,
                                       attributes: [.posixPermissions: 0o700])
             let task = downloads.downloadTask(with: model.downloadURL)
-            let staging = directory.appendingPathComponent(".\(UUID().uuidString).download")
             activeDownloads[id] = Download(task: task, staging: staging)
             downloadErrors[id] = nil
             task.resume()
@@ -217,7 +264,8 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
     func cancelDownload(_ id: String) {
         guard let job = activeDownloads.removeValue(forKey: id) else { reportModels(); return }
         job.task.cancel()
-        try? files.removeItem(at: job.staging)
+        // The installer owns staging until it finishes reading and extracting the archive.
+        if !job.installing { try? files.removeItem(at: job.staging) }
         reportModels()
     }
 
@@ -240,34 +288,62 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let model = downloadModel(for: downloadTask), let job = activeDownloads[model.id] else { return }
+        guard let model = downloadModel(for: downloadTask), var job = activeDownloads[model.id] else { return }
         guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
             finishDownload(model, error: "download-failed")
             return
         }
+        let payload = job.staging.appendingPathComponent("payload")
         do {
-            try files.moveItem(at: location, to: job.staging)
+            try files.moveItem(at: location, to: payload)
         } catch {
             finishDownload(model, error: "storage-error")
             return
         }
+        job.bytesDownloaded = model.size
+        job.installing = true
+        activeDownloads[model.id] = job
+        reportModels()
+        let staging = job.staging
         worker.async {
             let validationError: String?
             do {
-                validationError = try Self.verify(job.staging, model: model) ? nil : "checksum-failed"
+                if try Self.verify(payload, model: model) {
+                    if model.recognizer == .vosk { try Self.unpackModel(model, payload: payload, staging: staging) }
+                    validationError = nil
+                } else {
+                    validationError = "checksum-failed"
+                }
             } catch {
                 validationError = "storage-error"
             }
             DispatchQueue.main.async {
-                guard self.activeDownloads[model.id]?.task === downloadTask else { return }
+                guard self.activeDownloads[model.id]?.task === downloadTask else {
+                    try? self.files.removeItem(at: staging)
+                    return
+                }
                 self.finishDownload(model, error: validationError)
             }
         }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if error != nil, let model = downloadModel(for: task) {
+        if error != nil, let model = downloadModel(for: task), activeDownloads[model.id]?.installing == false {
             finishDownload(model, error: "download-failed")
+        }
+    }
+
+    private static func unpackModel(_ model: DictationModel, payload: URL, staging: URL) throws {
+        // Only unpack the exact pinned vendor archive, already verified above.
+        let unpack = Process()
+        unpack.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        unpack.arguments = ["-x", "-k", payload.path, staging.path]
+        unpack.standardOutput = FileHandle.nullDevice
+        unpack.standardError = FileHandle.nullDevice
+        try unpack.run()
+        unpack.waitUntilExit()
+        guard unpack.terminationStatus == 0, isVoskModel(at: staging.appendingPathComponent(model.fileName)) else {
+            throw CocoaError(.fileReadCorruptFile)
         }
     }
 
@@ -288,13 +364,14 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
         }
         guard error == nil else { downloadErrors[model.id] = error; return }
         do {
+            let source = job.staging.appendingPathComponent(model.recognizer == .whisper ? "payload" : model.fileName)
             let destination = job.staging.deletingLastPathComponent().appendingPathComponent(model.fileName)
             if files.fileExists(atPath: destination.path) {
-                _ = try files.replaceItemAt(destination, withItemAt: job.staging)
+                _ = try files.replaceItemAt(destination, withItemAt: source)
             } else {
-                try files.moveItem(at: job.staging, to: destination)
+                try files.moveItem(at: source, to: destination)
             }
-            if selectedURL == nil { UserDefaults.standard.set(model.id, forKey: Self.modelKey) }
+            if selectedRecognition == nil { UserDefaults.standard.set(model.id, forKey: Self.modelKey) }
         } catch {
             downloadErrors[model.id] = "storage-error"
         }
@@ -303,7 +380,7 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
     func start(_ id: String, language: String, silence: Int) {
         cancel()
         self.id = id
-        guard enabled, executable != nil, let model = selectedURL else {
+        guard enabled, let model = selectedRecognition else {
             complete(id, event: "model-not-ready")
             return
         }
@@ -315,7 +392,7 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
         cancel()
         self.id = id
         microphoneTest = true
-        modelForRecording = selectedURL
+        modelForRecording = selectedRecognition
         requestRecording(id, language: language, silence: 0)
     }
 
@@ -373,8 +450,7 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
         guard self.id == id, let audio else { return }
         let isTest = microphoneTest
         let model = modelForRecording
-        let executable = self.executable
-        guard isTest || (model != nil && executable != nil) else {
+        guard isTest || model != nil else {
             complete(id, event: "model-not-ready")
             return
         }
@@ -395,8 +471,8 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
                 DispatchQueue.main.async {
                     guard self.id == id else { try? self.files.removeItem(at: directory); return }
                     if let playback { self.onEvent?(id, "microphone-audio", playback) }
-                    if let executable, let model {
-                        self.transcribe(id, executable: executable, model: model, language: language, directory: directory, wave: wave)
+                    if let model {
+                        self.transcribe(id, recognition: model, language: language, directory: directory, wave: wave)
                     } else {
                         try? self.files.removeItem(at: directory)
                         self.complete(id, event: "microphone-ready")
@@ -450,27 +526,33 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
         try file.write(from: output)
     }
 
-    private func transcribe(_ id: String, executable: URL, model: URL, language: String, directory: URL, wave: URL) {
+    private func transcribe(_ id: String, recognition: Recognition, language: String, directory: URL, wave: URL) {
         let process = Process()
-        let output = directory.appendingPathComponent("transcript")
-        process.executableURL = executable
-        process.arguments = [
-            "-m", model.path, "-f", wave.path, "-l", language, "-ng", "-np", "-nt", "-sns",
-            "-otxt", "-of", output.path,
-        ]
+        let output = directory.appendingPathComponent("transcript.txt")
+        process.executableURL = recognition.executable
+        switch recognition.model.recognizer {
+        case .whisper:
+            process.arguments = [
+                "-m", recognition.weights.path, "-f", wave.path, "-l", language, "-ng", "-np", "-nt", "-sns",
+                "-otxt", "-of", output.deletingPathExtension().path,
+            ]
+        case .vosk:
+            process.arguments = [recognition.weights.path, wave.path, output.path]
+        }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] finished in
             let text = finished.terminationStatus == 0
-                ? (try? String(contentsOf: output.appendingPathExtension("txt"), encoding: .utf8))?
+                ? (try? String(contentsOf: output, encoding: .utf8))?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 : nil
             try? FileManager.default.removeItem(at: directory)
             DispatchQueue.main.async {
-                guard let self, self.id == id, self.process === finished else { return }
+                guard let self else { return }
+                self.processModels.removeValue(forKey: ObjectIdentifier(finished))
+                guard self.id == id, self.process === finished else { return }
                 self.process = nil
-                self.processDirectory = nil
                 guard let text else { self.complete(id, event: "failed"); return }
                 self.complete(id, event: text.isEmpty ? "empty" : "text", text: text.isEmpty ? nil : text)
             }
@@ -478,7 +560,7 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
         do {
             try process.run()
             self.process = process
-            processDirectory = directory
+            processModels[ObjectIdentifier(process)] = recognition.weights
         } catch {
             try? files.removeItem(at: directory)
             complete(id, event: "failed")
@@ -511,7 +593,5 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
         audio = nil
         if process?.isRunning == true { process?.terminate() }
         process = nil
-        if let processDirectory { try? files.removeItem(at: processDirectory) }
-        processDirectory = nil
     }
 }

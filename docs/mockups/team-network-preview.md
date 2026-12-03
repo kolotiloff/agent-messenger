@@ -1,9 +1,9 @@
 # Team network settings preview
 
-Issue #323. The screenshots below record the approved prototype in `scripts/preview-team-network.cjs`. Open Settings → Network in the running application for the connected implementation. The [two-network acceptance report](../reports/2026-12-02-team-networks.md) includes instructions for reproducing the window scenario.
+Issue #323. The screenshots below record the original prototype. Open Settings → Network in the running application for the connected implementation. The [two-network acceptance report](../reports/2026-12-02-team-networks.md) includes instructions for reproducing the window scenario.
 
 - **My network** shows the two existing settings cards and a third card with the local computers.
-- **Team → Gateway** asks for the team server address when creating a team on an existing gateway. An owner sees a reusable invitation in the gateway card with the existing copy icon. A joining network pastes the same link in Connection. The connected card displays the team name, gateway address and connection date.
+- **Team → Gateway** creates a team from its name. The running local network server supplies the address. An owner sees a reusable invitation in the gateway card with the existing copy icon. A joining network pastes the same link in Connection. The connected card displays the team name, gateway address and connection date.
 - The team computer list represents membership and connection status. Task policy applies to the receiving computer and is independent of whether the computer is listed. The composer design shows only eligible online targets. Ask and Always allow determine whether a confirmation is needed.
 - The proposed left sidebar lists network names as plain headings and aligns computer and task rows with their local equivalents. The proposed composer groups team computers after local ones.
 
