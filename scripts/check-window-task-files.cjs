@@ -1,8 +1,11 @@
 // File actions with synthetic reply and file content. Does not start a client.
 const {strict: assert} = require('node:assert');
+const fs = require('node:fs');
 const path = require('node:path');
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
+const windowHTML = fs.readFileSync(path.join(assets,'index.html'),'utf8');
+const folderTemplate = windowHTML.match(/<template id="closed-folder-icon">[\s\S]*?<\/template>/)[0];
 const engine = process.env.BROWSER_ENGINE || 'chromium';
 const script = 'public class Fixture {\n  /* start\n  comment */\n  string Label = "<tag>";\n  int Count = 42;\n}\n';
 const html = `<!doctype html><style>button { color: rgb(10, 20, 30) }</style>
@@ -37,7 +40,7 @@ const html = `<!doctype html><style>button { color: rgb(10, 20, 30) }</style>
       if (file === '/') return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta charset="utf-8">
         <link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/file-viewer.css">
         <div id="am-concept" class="am-task-sidebar-preview" data-chat-font="inter"><div id="task-layout" class="am-chat-layout am-queue-collapsed"><header class="am-task-toolbar"><h3 class="am-chat-head">Отчёт о проверке</h3><span></span></header><div class="am-chat"><div class="am-chat-body"><div id="report" class="am-thread"></div></div></div></div></div>
-        <script src="/i18n.js"></script><script src="/file-viewer.js"></script>`});
+        ${folderTemplate}<script src="/i18n.js"></script><script src="/file-viewer.js"></script>`});
       return route.fulfill({path:path.join(assets,file.slice(1))});
     });
     await page.goto('http://localhost/');
@@ -112,7 +115,9 @@ const html = `<!doctype html><style>button { color: rgb(10, 20, 30) }</style>
     await viewer.getByRole('heading',{name:'Plan',exact:true}).waitFor();
     await fileActions.click();
     await menu.getByRole('menuitem',{name:'Открыть в текстовом редакторе'}).waitFor();
-    await menu.getByRole('menuitem',{name:'Показать в папке'}).waitFor();
+    const reveal=menu.getByRole('menuitem',{name:'Показать в папке'});
+    await reveal.waitFor();
+    assert(await reveal.locator('svg').evaluate(svg=>svg.isEqualNode(document.getElementById('closed-folder-icon').content.firstElementChild)));
     await fileActions.click();
     const downloadPromise = page.waitForEvent('download');
     await action('Сохранить как…');

@@ -2461,8 +2461,7 @@
       appendSidebarRows(rows,items);
     }
   }
-  const projectFolderRear='M5 20Q2 20 2 17V7Q2 4 5 4h3.4c1.8 0 2.8 2.5 4.6 2.5h4';
-  const closedProjectFolder=[projectFolderRear,'M17 6.5h2q3 0 3 3V17q0 3-3 3H5 M2 11h20'];
+  const closedProjectFolder=[...$('closed-folder-icon').content.querySelectorAll('path')].map(path=>path.getAttribute('d'));
   const openProjectFront='M17 6.5q3 0 3 3V11 M2.6 18.8l2.8-6.1Q6.2 11 8.1 11H20q2 0 2 1.5 0 .5-.3 1.2l-2 4.5Q19 20 17 20H5';
   function appendProjectFolders(container,items,computer,appendRows=appendSidebarRows,projects=[]){
     const folders=new Map(projects.map(name=>[name,[]]));

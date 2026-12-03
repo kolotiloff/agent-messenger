@@ -534,10 +534,10 @@ window.taskFiles = (() => {
     copy:'M8 8h12v12H8zM16 8V4H4v12h4',
     download:'M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4',
     edit:'M4 20l5-1 11-11-4-4L5 15zM13 7l4 4',
-    folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
   };
 
   function actionGlyph(icon) {
+    if (icon === 'folder') return document.getElementById('closed-folder-icon').content.firstElementChild.cloneNode(true);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
