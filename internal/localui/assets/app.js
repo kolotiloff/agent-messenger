@@ -1766,9 +1766,10 @@
   // with the server status and show as notices in the window;
   // the card only says while it is under way.
   async function requestUpdate(peer){
+    const network=updateNetwork();
     try{
       const answer=await postAPI('/api/server-action',{action:'update',device:peer.id},28000);
-      if(answer?.result)server=answer.result;
+      if(answer?.result&&network===updateNetwork())server=answer.result;
       return '';
     }catch(error){
       addNotice('refused-'+peer.id+'-'+Date.now(),'bad',(peer.name||'')+tr(' не обновлён'),capital(error.message));
@@ -2633,6 +2634,7 @@
   }
   function renderMachines(){
     renderNetworkRoster();
+    renderNetworkInstall();
     if(draggedMachine||paneDragging)return;
     collectNotices();
     pickedComputers=new Set();
@@ -8177,7 +8179,7 @@
     const localHost=server.host.running&&server.host.scope!=='local';
     const roster=$('team-local-roster'),nextRoster=roster.cloneNode(false);
     const installedHere=localInstalledVersion||clientInfo?.window_version;
-    const localOffer=checkedLocalUpdate&&checkedLocalUpdate===knownUpdate&&versionOlder(installedHere,checkedLocalUpdate)&&!localUpdateRunning()&&!updateInProgress(updateMark(null));
+    const localOffer=localUpdateAvailable(knownUpdate);
     nextRoster.append(networkComputerRow('local',view?.computer_name||tr('Этот компьютер'),online,localHost,installedHere,
       localOffer?rosterUpdateButton(checkedLocalUpdate,startCheckedLocalUpdate):null),
       ...(server.peers||[]).map(p=>{
@@ -9293,11 +9295,65 @@
   // release check or updater can establish a version to offer to peers.
   let knownUpdate='';
   let updateCheckScope='',checkedLocalUpdate='';
+  let checkedNetwork=null,sendingNetworkUpdates=false;
+  function currentNetworkCheck(check){
+    return check&&check.network===updateNetwork()&&networkCheckAvailable()&&check.version===knownUpdate;
+  }
+  function localUpdateAvailable(version){
+    return !!version&&checkedLocalUpdate===version&&versionOlder(localInstalledVersion,version)&&
+      !localUpdateRunning()&&!updateInProgress(updateMark(null));
+  }
+  function networkUpdateTargets(check){
+    if(!currentNetworkCheck(check))return [];
+    const targets=(server.peers||[]).filter(peer=>peerUpdateStatus(peer,check.version).available)
+      .sort((a,b)=>Number(!!a.host)-Number(!!b.host)).map(peer=>({id:peer.id,name:peer.name||tr('Компьютер')}));
+    // Dispatch to peers before this window's own updater can restart it.
+    if(localUpdateAvailable(check.version))targets.push({id:null,name:view?.computer_name||tr('Этот компьютер')});
+    return targets;
+  }
+  function renderNetworkInstall(){
+    if(!currentNetworkCheck(checkedNetwork))checkedNetwork=null;
+    const install=$('network-update-install');
+    install.hidden=!networkUpdateTargets(checkedNetwork).length;
+    install.disabled=sendingNetworkUpdates||serverBusy||!!updateCheckScope;
+  }
+  function confirmNetworkInstall(){
+    const check=checkedNetwork,targets=networkUpdateTargets(check);
+    if(!targets.length||sendingNetworkUpdates||updateCheckScope)return;
+    const names=targets.map(target=>target.name).join(', ');
+    const label=tr('Установить обновления');
+    askConfirm(label+'?',tr('Компьютеры для обновления: ')+names,label,async()=>{
+      if(checkedNetwork!==check||sendingNetworkUpdates)return;
+      checkedNetwork=null;
+      sendingNetworkUpdates=true;
+      renderManualUpdateControls();
+      try{
+        if(!await loadServer()||!currentNetworkCheck(check)){
+          updateNotice('info',tr('Пропущено: состояние изменилось'));
+          return;
+        }
+        let sent=0;
+        for(const target of targets){
+          if(!currentNetworkCheck(check))break;
+          if(target.id===null){
+            if(localUpdateAvailable(check.version)){startCheckedLocalUpdate();sent++;}
+          }else{
+            const peer=server.peers.find(item=>item.id===target.id);
+            if(peer&&peerUpdateStatus(peer,check.version).available&&!await requestUpdate(peer))sent++;
+          }
+        }
+        updateNotice('info',tr('Отправлено запросов на обновление: ')+sent+'/'+targets.length);
+      }finally{
+        sendingNetworkUpdates=false;
+        renderManualUpdateControls();
+      }
+    },true);
+  }
   function localUpdateRunning(){return !!(updateRun&&!updateRun.error);}
   function renderManualUpdateControls(installed=''){
     if(installed)localInstalledVersion=installed;
     renderNetworkRoster();
-    const disabled=!!updateCheckScope||localUpdateRunning()||updateInProgress(updateMark(null));
+    const disabled=!!updateCheckScope||sendingNetworkUpdates||localUpdateRunning()||updateInProgress(updateMark(null));
     const menuCheck=$('settings-menu-update');
     menuCheck.lastElementChild.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить обновления');
     menuCheck.disabled=disabled;
@@ -9305,10 +9361,12 @@
     $('network-updates').hidden=!available;
     networkCheck.textContent=updateCheckScope==='network'?tr('Проверка обновлений…'):tr('Проверить');
     networkCheck.disabled=!available||serverBusy||disabled;
+    renderNetworkInstall();
     renderDeviceMenuFooter();
   }
   async function manualUpdateCheck(scope){
-    if(updateCheckScope||localUpdateRunning()||(scope==='network'&&!networkCheckAvailable()))return;
+    if(updateCheckScope||sendingNetworkUpdates||localUpdateRunning()||(scope==='network'&&!networkCheckAvailable()))return;
+    if(scope==='network')checkedNetwork=null;
     const network=updateNetwork();
     const target=scope==='local'?null:server?.peers?.find(peer=>peer.id===scope);
     updateCheckScope=scope;
@@ -9324,6 +9382,7 @@
         renderManualUpdateControls(result.installed_version);
         checkedLocalUpdate=versionOlder(result.installed_version,published)?published:'';
         if(scope==='network'){
+          checkedNetwork={network,version:published};
           const outdated=(server?.peers||[]).filter(peer=>peerUpdateStatus(peer,published).available).length;
           updateNotice('info',tr('Проверка обновлений завершена'),tr('Компьютеров с доступным обновлением: ')+(outdated+Number(!!checkedLocalUpdate)));
         }else if(checkedLocalUpdate)updateNotice('info',tr('Доступна версия ')+versionName(published),'',startCheckedLocalUpdate);
@@ -9365,6 +9424,7 @@
     if(versionOlder(installed,published))return {available:true};
     return {status:tr('Установлена последняя версия')};
   }
+  $('network-update-install').onclick=confirmNetworkInstall;
   $('network-update-check').onclick=()=>void manualUpdateCheck('network');
   // The update icon names the action or shows its active progress.
   function updateTip(version,busy){
