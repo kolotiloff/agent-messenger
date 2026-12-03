@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-431 — Bring network updates into the computer roster
+
+Codex added installed builds and connection status to the computer table in My Network. Individual updates reuse the download and progress icons. The card header opens the existing network update review, which moved from General in PR #347. The current page polls network status and installed versions every five seconds while visible.
+
 ## 2026-12-03 — T-431 — Show time remaining before a limit reset
 
 Codex updated the limits popover to show compact relative reset times and label the used percentage. The computer cards use their tinted surface and inset provider separators. The plan label uses one space after the comma. My Network identifies the local or paired server by appending its role and uses green and muted text for online and offline status labels. Its computer rows highlight like the sidebar and open the shared version and update menu.

@@ -1523,3 +1523,7 @@ For a saved Unix installer release under `~/.local/share/cursor-agent/versions/<
 Show a provider after a positive status check for its enabled CLI and profile. On the local computer, reuse the window's qualified diagnostics and recheck older results when opening the popover. Paired computers send a positive confirmation from their recent status probe. Older brokers still receive compatible presence and limit data. The popover omits agents with unconfirmed sign-in and stops displaying expired percentages while awaiting an updated measurement.
 
 The installed Grok Build launcher's status and account information contain no quota fields. A running task can use the account while leaving its current quota unknown to Kotel. A structured account-usage source is still required for live percentages.
+
+## D-361 — Put network updates beside the computer roster (T-431)
+
+General contains the local update control. In My Network, show the name, installed build and connection status of each computer. Keep the last reported build visible for an offline computer and show a dash for an unknown build. Refresh the roster through the existing presence polling and use the confirmed version from the update stream when it is newer. Reuse the per-peer update arrow and the context menu with confirmation. The header action checks the published release and opens the existing review before requesting updates. This replaces the placement of the network control in D-332.

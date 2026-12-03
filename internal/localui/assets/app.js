@@ -2615,6 +2615,7 @@
   }
   function renderMachines(){
     renderNetworkUpdateReview();
+    renderNetworkRoster();
     if(draggedMachine||paneDragging)return;
     collectNotices();
     pickedComputers=new Set();
@@ -8130,14 +8131,29 @@
   }
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
   let editingGrant=false,grantRevision='',grantOwner='',requestedTeamTask=null;
-  function teamRow(name,available,host=false){
-    const row=el('li',undefined,'am-team-computer'),label=el('span',name);
-    if(host)label.append(el('span',', '+tr('сервер'),'am-muted'));
-    row.append(machinePresence(available),label,el('span',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
+  function teamRow(name,available){
+    const row=el('li',undefined,'am-team-computer');
+    row.append(machinePresence(available),el('span',name),computerStatus('span',available));
     return row;
   }
-  function networkComputerRow(device,name,available,host){
-    const row=teamRow(name,available,host);
+  function computerStatus(tag,available){
+    return el(tag,available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted'));
+  }
+  function installedVersionLabel(version){
+    return version&&version!=='dev'?'v'+version.replace(/^v/,''):'—';
+  }
+  let localInstalledVersion='';
+  function networkComputerRow(device,name,available,host,version,update){
+    const row=el('tr'),cell=el('td'),identity=el('div',undefined,'am-network-roster-name'),label=el('span',name);
+    if(host)label.append(el('span',', '+tr('сервер'),'am-muted'));
+    identity.append(machinePresence(available),label);
+    cell.append(identity);
+    const versionCell=el('td',undefined,'am-small am-muted'),versionGroup=el('div',undefined,'am-version-row am-network-roster-version');
+    const action=el('span',undefined,'am-network-roster-action');
+    if(update)action.append(update);
+    versionGroup.append(action,el('span',installedVersionLabel(version)));
+    versionCell.append(versionGroup);
+    row.append(cell,versionCell,computerStatus('td',available));
     row.dataset.device=device;
     row.tabIndex=0;
     row.title=tr('Щёлкните правой кнопкой мыши, чтобы открыть меню');
@@ -8152,6 +8168,27 @@
       popMenu(bounds.left,bounds.bottom,[],null,device,row);
     });
     return row;
+  }
+  function renderNetworkRoster(){
+    if(!server||tab!=='server')return;
+    const localHost=server.host.running&&server.host.scope!=='local';
+    const roster=$('team-local-roster'),nextRoster=roster.cloneNode(false);
+    nextRoster.append(networkComputerRow('local',view?.computer_name||tr('Этот компьютер'),online,localHost,localInstalledVersion||clientInfo?.window_version),
+      ...(server.peers||[]).map(p=>{
+        const installed=peerInstalledVersion(p);
+        return networkComputerRow(p.id,p.name||p.id,peerConnected(p),p.host,installed,peerUpdateButton(p,installed));
+      }));
+    if(roster.isEqualNode(nextRoster))return;
+    const active=document.activeElement,focused=roster.contains(active)?active.closest('tr'):null;
+    const menu=$('device-menu'),invoker=roster.contains(menu?.returnFocus)?menu.returnFocus:null;
+    roster.replaceChildren(...nextRoster.children);
+    const findRow=row=>roster.querySelector('[data-device="'+CSS.escape(row.dataset.device)+'"]');
+    if(focused){
+      const row=findRow(focused);
+      const action=active===focused?null:row?.querySelector('button');
+      (action||row)?.focus({preventScroll:true});
+    }
+    if(invoker)menu.returnFocus=findRow(invoker);
   }
   function renderTeamSettings(){
     const team=server.team||{},peers=teamPeers(),paired=server.member.connected;
@@ -8171,12 +8208,6 @@
     note.hidden=!policy.value||policy.value==='deny';
     note.textContent=legacy?tr('Сохранено разрешение для проекта «')+grant.project+'».':tr('Для всех проектов с рабочей копией в вашей сети.');
     $('team-legacy-grant').hidden=!legacy;
-    const localHost=server.host.running&&server.host.scope!=='local';
-    const roster=$('team-local-roster'),nextRoster=roster.cloneNode(false);
-    nextRoster.append(networkComputerRow('local',view?.computer_name||tr('Этот компьютер'),online,localHost),
-      ...(server.peers||[]).map(p=>networkComputerRow(p.id,p.name||p.id,peerConnected(p),p.host)));
-    // Keep the focused row in place when polling leaves the roster unchanged.
-    if(!roster.isEqualNode(nextRoster))roster.replaceChildren(...nextRoster.children);
     const shared=$('team-shared'),connected=!!setup.name;
     const pairedStatus=$('team-paired-status');
     let pairedText='';
@@ -9252,11 +9283,10 @@
   let networkUpdateReview=null;
   function localUpdateRunning(){return !!(updateRun&&!updateRun.error);}
   function renderManualUpdateControls(installed=''){
-    const version=$('settings-program-version');
-    if(version){
-      const current=installed||clientInfo?.window_version||'';
-      if(current||!version.textContent)version.textContent=current?versionName(current):'—';
-    }
+    if(installed)localInstalledVersion=installed;
+    const version=$('settings-program-version'),current=localInstalledVersion||clientInfo?.window_version||'';
+    version.textContent=current?versionName(current):'—';
+    renderNetworkRoster();
     const local=$('settings-update-check');
     if(local){
       local.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить обновления');
@@ -9267,12 +9297,11 @@
       $('settings-update-install').hidden=!checkedLocalUpdate;
       $('settings-update-install').disabled=local.disabled;
     }
-    const network=$('settings-network-update-check');
-    if(network){
-      $('settings-network-update-row').hidden=!updateNetwork()||!(server?.peers||[]).length;
-      network.textContent=updateCheckScope==='network'?tr('Проверка обновлений…'):tr('Проверить обновления');
-      network.disabled=!!updateCheckScope||localUpdateRunning()||serverBusy||networkUpdatesSending;
-    }
+    const network=$('network-update-check');
+    network.hidden=!updateNetwork()||!(server?.peers||[]).length;
+    network.title=updateCheckScope==='network'?tr('Проверка обновлений…'):tr('Проверить обновления в сети');
+    network.setAttribute('aria-label',network.title);
+    network.disabled=!!updateCheckScope||localUpdateRunning()||serverBusy||networkUpdatesSending;
     renderDeviceMenuFooter();
   }
   async function manualUpdateCheck(scope){
@@ -9393,8 +9422,7 @@
         button.onclick=()=>void send([id]);
         outcome.append(button);
       }
-      const installedLabel=installed&&installed!=='dev'?'v'+installed.replace(/^v/,''):'—';
-      row.append(el('span',name),el('span',installedLabel,'am-muted'),outcome);
+      row.append(el('span',name),el('span',installedVersionLabel(installed),'am-muted'),outcome);
       rows.append(row);
     }
     $('network-update-note').textContent=note;
@@ -9429,7 +9457,7 @@
   }
   $('settings-update-check').onclick=()=>void manualUpdateCheck('local');
   $('settings-update-install').onclick=startCheckedLocalUpdate;
-  $('settings-network-update-check').onclick=()=>void manualUpdateCheck('network');
+  $('network-update-check').onclick=()=>void manualUpdateCheck('network');
   $('network-update-close').onclick=()=>$('network-update-dialog').close();
   $('network-update-dialog').addEventListener('close',()=>{
     if(!$('network-update-dialog').open)networkUpdateReview=null;
@@ -9829,7 +9857,7 @@
   const updates=el('section',undefined,'am-card');
   updates.setAttribute('aria-label',tr('Обновление'));
   const updateRows=el('div',undefined,'am-prefs');
-  updateRows.append($('settings-program-version').closest('.am-theme-setting'),$('settings-network-update-row'));
+  updateRows.append($('settings-program-version').closest('.am-theme-setting'));
   updates.append(updateRows);
   settingsBody.append(updates);
   if(taskSidebarPreview){
