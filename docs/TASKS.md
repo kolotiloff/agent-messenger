@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-428 | Show Grok Build to coordinators and follow the installed launcher after a CLI update. | worker / MCP | D-358. macOS fixtures cover registration, deleted releases, saved tasks, model-free version requests and compatible task IDs. Pending release. |
 | T-426 | Wake the same coordinator conversation on worker events after its turn ends. | MCP | `codex/t426-coordinator-event-wake`. D-356. Same-thread acceptance passed on macOS with Codex App Server and a local model fixture, and in new interactive Grok Build and Antigravity CLI chats with real models. |
 | T-425 | Give new Antigravity coordinator connections a distinct MCP server name per project. | MCP | D-355. Two-project installation, existing registrations, removal and Antigravity active-wait guidance verified with fixtures. Installed-build acceptance is pending. |
 | T-423 | Add the Antigravity CLI as a registered task worker. | agent | Implemented in [PR #324](https://github.com/kolotiloff/kotel/pull/324). Four starter models ordered from lighter to stronger. The settings catalog includes 20 selections from CLI 1.5.21, with effort levels grouped by family and the enabled-model limit labelled separately (D-348). Model search uses known IDs and allows removing legacy selections. Neon Medium is the suggested model when available. Live acceptance is pending. Released in Kotel 1.0.21 (build 250). |

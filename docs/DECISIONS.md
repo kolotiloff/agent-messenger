@@ -1505,3 +1505,9 @@ Keep existing verified entries and their permissions, including `kotel`, `messen
 ## D-356 — Wake the owning coordinator on a project event (T-426)
 
 Extend D-124 with a one-shot event watch tied to the chat that owns the project. Grok Build and Antigravity use their conversation's native notifications where available. Codex checks the shell thread on its local App Server before arming and delivering a cursor-only wake through the queue. A quiet project generates no model turns. Delivery does not claim ownership, acknowledge events or retry an uncertain result.
+
+## D-358 — Identify Grok Build to coordinators and follow its installer command (T-428)
+
+Expose the product name in coordinator responses and accept `grok-build` for task and version requests. Resolve the alias before idempotency checks and network routing. Keep `cursor` in stored provider identities and the peer protocol (D-339).
+
+For a saved Unix installer release under `~/.local/share/cursor-agent/versions/<release>/cursor-agent`, use `~/.local/bin/cursor-agent` when it resolves to an executable in that same release tree. Apply this at registration and when preparing a task or launching a saved run. This handles updates that already removed the previous release. Recovery of a failed task still requires an explicit request.

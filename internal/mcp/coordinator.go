@@ -436,13 +436,14 @@ func coordinatorTools() []map[string]any {
 		}
 		return schema
 	}
+	agent := map[string]any{"type": "string", "enum": []string{"claude", "codex", "grok-build", "antigravity", "cursor"}, "description": "Use grok-build for Grok Build. The legacy cursor ID is also accepted."}
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	return []map[string]any{
 		{"name": "list_agents", "description": "List this project's computers (this one, its own network and eligible executors from other team networks), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",
 			"inputSchema": obj(map[string]any{})},
 		{"name": "agent_version", "description": "Check the installed CLI version of one registered Claude Code, Codex, Grok Build or Google Antigravity agent. Defaults to this computer. On another computer, waits up to 20 seconds; if waiting, pass only the returned request_id to read the reply.",
 			"inputSchema": obj(map[string]any{
-				"agent":      map[string]any{"type": "string", "enum": []string{"claude", "codex", "cursor", "antigravity"}},
+				"agent":      agent,
 				"computer":   str("computer id from list_agents in your own network; omit for this computer"),
 				"request_id": str("id of a waiting version request; use without agent or computer"),
 			})},
@@ -450,7 +451,7 @@ func coordinatorTools() []map[string]any {
 			"inputSchema": obj(map[string]any{
 				"access":            map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer and is unavailable for team assignments."},
 				"op_id":             str("unique id of this operation, for safe retries"),
-				"agent":             map[string]any{"type": "string", "enum": []string{"claude", "codex", "cursor", "antigravity"}},
+				"agent":             agent,
 				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText, "description": "the task: what to do and what to report"},
 				"title":             map[string]any{"type": "string", "maxLength": core.MaxTaskTitle, "description": "short title shown in the window"},
 				"computer":          str("executor id from list_agents: this computer (the default), another computer on your network, or an eligible team- id"),
@@ -537,6 +538,10 @@ func (c *coordinator) messageSender(model string) core.MessageSender {
 	c.mu.Lock()
 	client := strings.ToLower(strings.TrimSpace(c.clientName))
 	c.mu.Unlock()
+	switch client {
+	case "grok", "grok-build", "grok build":
+		return core.MessageSender{Agent: "cursor", Model: model}
+	}
 	if client == "agy" || strings.Contains(client, "antigravity") {
 		return core.MessageSender{Agent: "antigravity", Model: model}
 	}
@@ -610,7 +615,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := strict(&a); err != nil {
 			return nil, err
 		}
-		return c.agentVersion(ctx, a.Computer, a.Agent, a.RequestID)
+		return c.agentVersion(ctx, a.Computer, adapters.ProviderID(a.Agent), a.RequestID)
 	case "start_task":
 		var a struct {
 			Access      string `json:"access"`
@@ -630,6 +635,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := strict(&a); err != nil {
 			return nil, err
 		}
+		a.Agent = adapters.ProviderID(a.Agent)
 		sender := c.messageSender(a.SenderModel)
 		id, created, err := c.store.StartTask(core.StartTaskRequest{Project: c.project, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
 		if err != nil {
@@ -976,6 +982,7 @@ func describeTaskModel(requested, reported string) taskModelInfo {
 }
 
 type coordinatorTask struct {
+	AgentName string `json:"agent_name"`
 	taskModelInfo
 	ID       string             `json:"task_id"`
 	Title    string             `json:"title"`
@@ -1083,7 +1090,7 @@ func (c *coordinator) tasks(state string, limit int, ifVersion string) (any, err
 			more = true
 			break
 		}
-		item := coordinatorTask{ID: t.ID, Title: t.Title, Agent: t.Provider, Computer: t.Computer, State: t.State, CreatedAt: t.CreatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess, taskModelInfo: describeTaskModel(t.Model, t.RanModel)}
+		item := coordinatorTask{ID: t.ID, Title: t.Title, Agent: t.Provider, AgentName: adapters.ProviderTitle(t.Provider), Computer: t.Computer, State: t.State, CreatedAt: t.CreatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess, taskModelInfo: describeTaskModel(t.Model, t.RanModel)}
 		if closedTaskStates[t.State] && t.SenderAgent != core.AudienceOwner {
 			archived, version := t.Archive()
 			item.Archived, item.ArchiveVersion = archived, &version

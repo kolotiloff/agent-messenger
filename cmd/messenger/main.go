@@ -232,7 +232,7 @@ func run(root string, args []string) error {
 		return nil
 	case "check-cli":
 		fs := flag.NewFlagSet("check-cli", flag.ContinueOnError)
-		provider := fs.String("provider", "", "claude|codex|cursor|antigravity")
+		provider := fs.String("provider", "", "claude|codex|grok-build|antigravity")
 		cli := fs.String("cli", "", "explicit absolute executable path")
 		environment := fs.String("environment", "", "explicit existing profile directory")
 		asJSON := fs.Bool("json", false, "machine-readable check report")
@@ -242,7 +242,7 @@ func run(root string, args []string) error {
 		if fs.NArg() != 0 {
 			return errors.New("лишние аргументы check-cli")
 		}
-		report, err := diagnostics.CheckCLI(context.Background(), *provider, *cli, *environment)
+		report, err := diagnostics.CheckCLI(context.Background(), adapters.ProviderID(*provider), *cli, *environment)
 		if err != nil {
 			return err
 		}
@@ -395,7 +395,7 @@ func request(args []string) control.Request {
 	}
 	req := control.Request{
 		Cmd: args[0], Alias: flags["alias"], MessageID: flags["id"], Sender: flags["from"], Text: flags["text"],
-		Confirmation: flags["confirm"], Provider: flags["provider"], Environment: flags["environment"],
+		Confirmation: flags["confirm"], Provider: adapters.ProviderID(flags["provider"]), Environment: flags["environment"],
 		ConversationID: flags["conversation-id"], CLI: flags["cli"], Workspace: flags["workspace"],
 	}
 	if args[0] == "resolve" && len(args) > 1 && !strings.HasPrefix(args[1], "--") {
@@ -507,7 +507,7 @@ func usage() {
   messenger --root КАТАЛОГ serve [--allow-model-calls] [--claude-stream] [--allow-tasks]
   messenger --root КАТАЛОГ start [--allow-model-calls] [--claude-stream] [--allow-tasks]
   messenger --root КАТАЛОГ doctor [--json]
-  messenger check-cli --provider claude|codex|cursor|antigravity --cli ФАЙЛ --environment ПРОФИЛЬ [--json]
+  messenger check-cli --provider claude|codex|grok-build|antigravity --cli ФАЙЛ --environment ПРОФИЛЬ [--json]
   messenger --root КАТАЛОГ create-claude-session --environment КАТАЛОГ --alias ИМЯ --cli ФАЙЛ --workspace КАТАЛОГ
   messenger --root КАТАЛОГ create-codex-session --environment УПРАВЛЯЕМЫЙ_ПРОФИЛЬ --alias ИМЯ --cli ФАЙЛ
   messenger recover-failed --confirm actions-may-repeat
@@ -515,7 +515,7 @@ func usage() {
   messenger --root КАТАЛОГ project-add --name ИМЯ --folder ПАПКА
   messenger --root КАТАЛОГ project-folder --name ИМЯ --folder ПАПКА
   messenger --root КАТАЛОГ projects
-  messenger --root КАТАЛОГ agent-set --provider claude|codex|cursor|antigravity --cli ФАЙЛ [--environment ПРОФИЛЬ] [--profile worker|messenger-only]
+  messenger --root КАТАЛОГ agent-set --provider claude|codex|grok-build|antigravity --cli ФАЙЛ [--environment ПРОФИЛЬ] [--profile worker|messenger-only]
   messenger --root КАТАЛОГ tasks [--project ИМЯ]
   messenger --root КАТАЛОГ task-answer --task ID --question ID --op ID --text ТЕКСТ
   messenger --root КАТАЛОГ task-cancel --task ID
@@ -526,7 +526,7 @@ func usage() {
   messenger --root КАТАЛОГ coordinator-watch --project ИМЯ --after КУРСОР [--minutes 30]
   messenger --root КАТАЛОГ recover-codex --alias ИМЯ --confirm preserve-uncertain
   messenger recover-missing-root --confirm preserve-uncertain
-  messenger --root КАТАЛОГ register-session --provider claude|codex|cursor --environment КАТАЛОГ --conversation-id ID --alias ИМЯ --cli ФАЙЛ [--workspace КАТАЛОГ]
+  messenger --root КАТАЛОГ register-session --provider claude|codex|grok-build --environment КАТАЛОГ --conversation-id ID --alias ИМЯ --cli ФАЙЛ [--workspace КАТАЛОГ]
   messenger --root КАТАЛОГ status
   messenger --root КАТАЛОГ server run      (клиент в терминале, для службы на сервере без экрана)
   messenger --root КАТАЛОГ server enable [--internet [--public АДРЕС] | --lan] [--port 47100]

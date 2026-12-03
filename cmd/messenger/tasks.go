@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/mcp"
@@ -127,7 +128,7 @@ func runTaskCommand(root string, args []string) (bool, error) {
 		return true, err
 	case "agent-set":
 		fs := flag.NewFlagSet("agent-set", flag.ContinueOnError)
-		provider := fs.String("provider", "", "claude|codex|cursor|antigravity")
+		provider := fs.String("provider", "", "claude|codex|grok-build|antigravity")
 		cli := fs.String("cli", "", "absolute path of the agent program")
 		environment := fs.String("environment", "", "profile directory; empty means the standard one")
 		profile := fs.String("profile", "worker", "worker|messenger-only")
@@ -139,7 +140,7 @@ func runTaskCommand(root string, args []string) (bool, error) {
 			return true, err
 		}
 		defer st.Close()
-		err = st.SetComputerAgent(*provider, *cli, *environment, *profile)
+		err = st.SetComputerAgent(adapters.ProviderID(*provider), *cli, *environment, *profile)
 		if err == nil {
 			fmt.Println("готово; модель не вызывалась")
 		}

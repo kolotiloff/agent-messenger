@@ -24,12 +24,13 @@ var agentLinkDirs = func() []string {
 	return dirs
 }
 
-// agentLinkFor returns the agent's command link that points at cli right
-// now, or "" when cli is itself a link, or no known link points there
-// (T-207). The link then follows the agent's own updates.
+// agentLinkFor finds a stable installer command for a saved executable.
 func agentLinkFor(provider, cli string) string {
 	if runtime.GOOS == "windows" || cli == "" {
 		return ""
+	}
+	if link := grokBuildCLI(provider, cli); link != cli {
+		return link
 	}
 	if info, err := os.Lstat(cli); err != nil || info.Mode()&os.ModeSymlink != 0 {
 		return ""
@@ -47,4 +48,28 @@ func agentLinkFor(provider, cli string) string {
 		}
 	}
 	return ""
+}
+
+// grokBuildCLI follows the installer-owned launcher for saved release paths,
+// including a release already removed by an update. Custom installs keep their path.
+func grokBuildCLI(provider, cli string) string {
+	if provider != "cursor" || runtime.GOOS == "windows" || filepath.Base(cli) != "cursor-agent" {
+		return cli
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return cli
+	}
+	versions := filepath.Join(home, ".local", "share", "cursor-agent", "versions")
+	isRelease := func(path string) bool {
+		return filepath.Dir(filepath.Dir(path)) == versions && filepath.Base(path) == "cursor-agent"
+	}
+	if !isRelease(cli) {
+		return cli
+	}
+	link := filepath.Join(home, ".local", "bin", "cursor-agent")
+	if target, err := canonicalCLI(link); err == nil && isRelease(target) {
+		return link
+	}
+	return cli
 }
