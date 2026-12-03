@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // T-120: the background watch exits when an event of its project arrives,
@@ -203,7 +205,7 @@ func TestWatchCommandComesFirstAndInResults(t *testing.T) {
 	if note := watchNote(watch); !strings.HasPrefix(note, "Background watch command") || !strings.Contains(note, watch) {
 		t.Fatalf("note %q", note)
 	}
-	c := &coordinator{watch: watch, backgroundWatch: true}
+	c := &coordinator{watch: watch, clientName: "claude-code"}
 	got := c.withWatch(map[string]any{"cursor": int64(42)}, 42)["watch"]
 	if got != "messenger coordinator-watch --project 'Game' --after 42" {
 		t.Fatalf("watch %v", got)
@@ -213,46 +215,42 @@ func TestWatchCommandComesFirstAndInResults(t *testing.T) {
 	}
 }
 
-// Only Claude Code receives the command and guidance for background wake-up.
+// Each provider gets the current cursor and its own event delivery instructions.
 func TestCoordinatorWaitingMode(t *testing.T) {
-	for _, name := range []string{"codex", "Codex Desktop", "cursor", "cursor-agent", "Google Antigravity", "agy", "claude-code", "unknown", ""} {
+	for name, mechanism := range map[string]string{"codex": "--wake-codex", "Codex Desktop": "--wake-codex", "codex-mcp-client": "--wake-codex", "grok-build": "native Grok Build monitor", "cursor": "native Grok Build monitor", "Google Antigravity": "exact task ID", "agy": "exact task ID", "antigravity-client": "exact task ID", "cursor-vscode": "notify_on_output", "claude-code": "background watch for Claude Code", "unknown": "", "": ""} {
 		t.Run(name, func(t *testing.T) {
 			st := newCoordinatorStore(t)
-			watch := "messenger coordinator-watch --after CURSOR"
-			client := startCoordinatorWithWatch(t, st, "Game", watch)
-			client.send(1, "initialize", map[string]any{"clientInfo": map[string]any{"name": name}})
+			client := startCoordinatorWithWatch(t, st, "Game", "messenger coordinator-watch --after CURSOR")
+			client.send(1, "initialize", map[string]any{"clientInfo": map[string]string{"name": name}})
 			response, _ := client.expect(1, 2*time.Second)
 			instructions := response["result"].(map[string]any)["instructions"].(string)
-			want := activeWaitInstructions
-			prefix := want
-			if name == "claude-code" {
-				want = backgroundWaitInstructions
-				prefix = watchNote(watch) + want
+			if mechanism != "" && !strings.Contains(instructions, mechanism) {
+				t.Fatal(instructions)
 			}
-			if !strings.HasPrefix(instructions, prefix) {
-				t.Fatal("wrong initialize waiting guidance")
-			}
-			if name == "Google Antigravity" || name == "agy" {
-				for _, phrase := range []string{"Google Antigravity", "Follow this server guidance if a handoff suggests coordinator-watch or timers", "timeout_seconds 30"} {
-					if !strings.Contains(instructions, phrase) {
-						t.Fatalf("Antigravity guidance missing %q", phrase)
+			check := func(result map[string]any) {
+				command, ok := result["watch"].(string)
+				if mechanism == "" {
+					if ok || result["waiting"] != activeWaitInstructions {
+						t.Fatal(result)
 					}
+					return
+				}
+				if !ok || !strings.Contains(command, fmt.Sprintf("--after %v", result["cursor"])) || !strings.Contains(instructions, result["waiting"].(string)) {
+					t.Fatal(result)
+				}
+				if (name != "claude-code") != strings.Contains(command, "--owner-chat") || strings.Contains(command, "--wake-codex") != (mechanism == "--wake-codex") {
+					t.Fatal(command)
 				}
 			}
-			var tasks map[string]any
-			if _, ok := client.tool("tasks", map[string]any{}, &tasks); !ok || tasks["waiting"] != want {
-				t.Fatalf("wrong task waiting guidance: %v", tasks)
+			var tasks, waited map[string]any
+			if _, ok := client.tool("tasks", map[string]any{}, &tasks); !ok {
+				t.Fatal(tasks)
 			}
-			if (tasks["watch"] != nil) != (name == "claude-code") {
-				t.Fatalf("wrong background watch availability: %v", tasks)
+			check(tasks)
+			if _, ok := client.tool("wait", map[string]any{"after": tasks["cursor"], "timeout_seconds": 1}, &waited); !ok {
+				t.Fatal(waited)
 			}
-			var waited map[string]any
-			if _, ok := client.tool("wait", map[string]any{"after": tasks["cursor"], "timeout_seconds": 1}, &waited); !ok || waited["waiting"] != want {
-				t.Fatalf("wrong wait guidance: %v", waited)
-			}
-			if (waited["watch"] != nil) != (name == "claude-code") {
-				t.Fatalf("wrong background watch availability: %v", waited)
-			}
+			check(waited)
 		})
 	}
 	c := &coordinator{watch: "messenger coordinator-watch --after CURSOR"}
@@ -267,7 +265,7 @@ func TestCursorCoordinatorReceivesQuestionAndReport(t *testing.T) {
 	c.send(1, "initialize", map[string]any{"clientInfo": map[string]any{"name": "cursor"}})
 	c.expect(1, 2*time.Second)
 	var started map[string]any
-	if _, ok := c.tool("start_task", map[string]any{"op_id": "cursor-start", "agent": "codex", "text": "Build a fixture"}, &started); !ok || started["waiting"] != activeWaitInstructions {
+	if _, ok := c.tool("start_task", map[string]any{"op_id": "cursor-start", "agent": "codex", "text": "Build a fixture"}, &started); !ok || !strings.Contains(fmt.Sprint(started["waiting"]), "native Grok Build monitor") {
 		t.Fatal(started)
 	}
 	task := started["task_id"].(string)
@@ -283,12 +281,71 @@ func TestCursorCoordinatorReceivesQuestionAndReport(t *testing.T) {
 		t.Fatal(question)
 	}
 	var answered map[string]any
-	if _, ok := c.tool("answer", map[string]any{"task_id": task, "question_id": question.Events[0].QuestionID, "op_id": "cursor-answer", "text": "The small fixture"}, &answered); !ok || answered["waiting"] != activeWaitInstructions {
+	if _, ok := c.tool("answer", map[string]any{"task_id": task, "question_id": question.Events[0].QuestionID, "op_id": "cursor-answer", "text": "The small fixture"}, &answered); !ok || !strings.Contains(fmt.Sprint(answered["waiting"]), "native Grok Build monitor") {
 		t.Fatal(answered)
 	}
 	finishRun(t, st, task, core.DispositionReport, "Fixture built")
 	var report waitResult
 	if _, ok := c.tool("wait", map[string]any{"after": question.Cursor, "timeout_seconds": 1}, &report); !ok || len(report.Events) != 1 || report.Events[0].Kind != "report" || report.Cursor <= question.Cursor {
 		t.Fatal(report)
+	}
+}
+
+func TestEventWatchStopsWhenProjectOwnerChanges(t *testing.T) {
+	root := t.TempDir()
+	st := newCoordinatorStoreAt(t, root)
+	chat, err := core.NewChatID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = st.ClaimCoordinator("Game", chat, platform.Observation{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--project", "Game", "--after", "0", "--owner-chat", chat}
+	db := filepath.Join(root, "queue.sqlite")
+	lockPath := filepath.Join(root, "watch-"+chat+".lock")
+	held, err := platform.Acquire(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate := CoordinatorWatchMain(db, args, io.Discard)
+	if err := held.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(duplicate, platform.ErrAlreadyRunning) {
+		t.Fatalf("second watch: %v", duplicate)
+	}
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	done := make(chan error, 1)
+	go func() { done <- CoordinatorWatchMain(db, args, &out) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(lockPath); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("watch did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	other, err := core.NewChatID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = st.ClaimCoordinator("Game", other, platform.Observation{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err == nil || out.Len() != 0 {
+			t.Fatalf("superseded watch: %v %q", err, out.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("superseded watch still running")
 	}
 }

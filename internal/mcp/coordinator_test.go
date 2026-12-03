@@ -1260,8 +1260,16 @@ func TestSecondCoordinatorChatTakesOver(t *testing.T) {
 	if !strings.Contains(string(raw), `\"superseded\":true`) {
 		t.Fatalf("old chat's wait: %s", raw)
 	}
-	if chat, _ := st.CoordinatorChat("Game"); chat == "" {
-		t.Fatal("no active chat")
+	owner, err := st.CoordinatorChat("Game")
+	if err != nil || owner == "" {
+		t.Fatal("no active chat", err)
+	}
+	var late map[string]any
+	if _, ok := a.tool("wait", map[string]any{"after": 0, "timeout_seconds": 1, "if_owner": true}, &late); !ok || late["superseded"] != true {
+		t.Fatal(late)
+	}
+	if got, err := st.CoordinatorChat("Game"); err != nil || got != owner {
+		t.Fatal("late notification claimed the project", err)
 	}
 }
 

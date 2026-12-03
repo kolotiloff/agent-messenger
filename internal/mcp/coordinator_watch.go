@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -43,6 +45,8 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 	project := fs.String("project", "", "project name")
 	after := fs.Int64("after", -1, "cursor from the last wait")
 	minutes := fs.Int("minutes", int(coordinatorWatchLimit/time.Minute), "how long to watch at most")
+	owner := fs.String("owner-chat", "", "watch until an event while this coordinator owns the project")
+	wakeCodex := fs.Bool("wake-codex", false, "notify the current Codex thread through its local App Server")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -61,9 +65,48 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 		return err
 	}
 	defer reader.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	ctx := context.Background()
+	var cancel context.CancelFunc
+	if *owner == "" {
+		if *wakeCodex {
+			return errors.New("Codex wake requires the owning coordinator chat")
+		}
+		ctx, cancel = context.WithTimeout(ctx, limit)
+	} else {
+		if !validChatID(*owner) {
+			return errors.New("invalid coordinator chat")
+		}
+		ctx, cancel = context.WithCancel(ctx)
+	}
+
 	defer cancel()
+	checkOwner := func() error {
+		if *owner == "" {
+			return nil
+		}
+		owns, err := reader.CoordinatorOwnsProject(ctx, *project, *owner)
+		if err != nil {
+			return err
+		}
+		if !owns {
+			return errors.New("this chat does not own the project watch")
+		}
+		return nil
+	}
+	if err := checkOwner(); err != nil {
+		return err
+	}
+	if *owner != "" {
+		lock, err := platform.Acquire(filepath.Join(filepath.Dir(dbPath), "watch-"+*owner+".lock"))
+		if err != nil {
+			return fmt.Errorf("acquire coordinator watch: %w", err)
+		}
+		defer lock.Release()
+	}
 	read := func(ctx context.Context, project, audience string, after int64, limit int) ([]core.TaskEvent, int64, error) {
+		if err := checkOwner(); err != nil {
+			return nil, after, err
+		}
 		events, cursor, err := reader.TaskEvents(ctx, project, audience, after, limit)
 		if err != nil || len(events) > 0 {
 			return events, cursor, err
@@ -81,7 +124,33 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 		}
 		return nil, after, err
 	}
-	return watchCoordinator(ctx, read, *project, *after, out, coordinatorEventSignal(ctx, filepath.Dir(dbPath), *project, *after))
+	var target *codexWakeTarget
+	if *wakeCodex {
+		target, err = currentCodexWakeTarget()
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(out, "Kotel watch armed"); err != nil {
+			return err
+		}
+	}
+	var notice bytes.Buffer
+	err = watchCoordinator(ctx, read, *project, *after, &notice, coordinatorEventSignal(ctx, filepath.Dir(dbPath), *project, *after))
+	if err != nil {
+		return err
+	}
+	if err := checkOwner(); err != nil {
+		return err
+	}
+	if target != nil {
+		return target.notify(*project, *after)
+	}
+	if *owner != "" {
+		_, err = fmt.Fprintf(out, "Kotel: an event or notice is ready for project %q. Call wait with if_owner=true, after=%d and timeout_seconds=1.\n", *project, *after)
+		return err
+	}
+	_, err = io.Copy(out, &notice)
+	return err
 }
 
 func waitingEvents(store *core.Store, project string, after int64) ([]core.TaskEvent, error) {

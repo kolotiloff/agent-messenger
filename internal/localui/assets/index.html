@@ -181,7 +181,7 @@
   </section>
 </div>
 <div id="team-shared" class="am-sub" role="tabpanel" aria-labelledby="team-tab-shared" hidden>
-  <section class="am-card" aria-label="Настройки моей сети в команде">
+  <section id="team-grant-card" class="am-card" aria-label="Настройки моей сети в команде">
     <label class="am-field am-inline-setting" for="team-local-name">
       <span class="am-access-title">Название сети</span>
       <input id="team-local-name" type="text" maxlength="64" autocomplete="off">
@@ -202,6 +202,7 @@
     </div>
   </section>
   <p id="team-status" class="am-form-status am-small" role="status"></p>
+  <p id="team-paired-status" class="am-small am-muted" role="status" hidden></p>
   <section class="am-card" id="team-connection" aria-label="Подключение команды">
     <div class="am-sub" data-team-view="setup">
       <div class="am-network-mode">

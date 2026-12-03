@@ -102,6 +102,9 @@ type Broker struct {
 	now         func() time.Time
 	lock        *platform.Lock
 
+	teamEnroll  sync.Mutex
+	teamAddress func() string
+
 	limit    sync.Mutex
 	failedAt map[string][]time.Time
 
@@ -810,6 +813,7 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/pair/start", b.handlePairStart)
 	mux.HandleFunc("/v1/pair/finish", b.handlePairFinish)
 	mux.HandleFunc("/v1/team", b.teamHTTP)
+	mux.HandleFunc(networkTeamPath, b.networkTeamHTTP)
 	mux.HandleFunc("/v1/presence", b.handlePresence)
 	mux.HandleFunc("/v1/tasks", b.handleSharedTasks)
 	mux.HandleFunc("/v1/send", b.handleSend)

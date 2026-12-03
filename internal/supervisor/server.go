@@ -44,6 +44,8 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, serverNetworkTimeout)
 	defer cancel()
+	var paired *broker.NetworkTeam
+	var network broker.Network
 	switch action {
 	case "update-watch":
 		return s.server.WatchUpdates(ctx, in.Cursor)
@@ -51,7 +53,27 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if _, err := s.store.CancelObservedUpdate(in.Device, in.Broker, in.RequestID); err != nil {
 			return nil, err
 		}
-	case "team-create", "team-join", "team-policy", "team-decide", "team-leave":
+	case "team-create", "team-join", "team-status":
+		network, _ = s.server.Network()
+		if (in.Broker != "" || in.Device != "") && (in.Broker != network.BrokerID || in.Device != network.Self) {
+			return nil, broker.ErrNetworkChanged
+		}
+		if network.Self != "" && network.Self != broker.HostPeer {
+			result, err := s.server.PairedTeam(ctx, network, action, in.Name, in.Code)
+			if err != nil {
+				if action != "team-status" {
+					return nil, err
+				}
+				result.Problem = err.Error()
+			}
+			paired = &result
+			break
+		}
+		if action == "team-status" {
+			break
+		}
+		fallthrough
+	case "team-policy", "team-decide", "team-leave":
 		if err := s.teamAction(ctx, action, in.Name, in.Address, in.Code, in.Scope, in.Device, in.Project, in.RequestID, in.On); err != nil {
 			return nil, err
 		}
@@ -140,6 +162,9 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		s.setNetworkProblem("")
 	}
 	st := s.server.Status()
+	if paired != nil && (st.Member.BrokerID != network.BrokerID || st.Member.DeviceID != network.Self) {
+		return nil, broker.ErrNetworkChanged
+	}
 	accept, err := s.store.NetAccept()
 	if err != nil {
 		return nil, err
@@ -180,7 +205,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	return serverView{Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	return serverView{PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -281,7 +306,8 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
-	Team teamView `json:"team"`
+	Team       teamView            `json:"team"`
+	PairedTeam *broker.NetworkTeam `json:"paired_team,omitempty"`
 	broker.Status
 	// NetFullAccess: tasks of other computers may use «Любые команды» (T-094).
 	NetFullAccess bool `json:"net_full_access"`

@@ -65,7 +65,7 @@ curl -fsSL https://github.com/kolotiloff/kotel/releases/latest/download/install-
 3. Use **Sign in** on the agent card and complete the provider's sign-in. If Codex asks to trust the project folder, choose **Trust folder** on its card and confirm the exact folder in the terminal.
 4. Under **Settings → Projects → MCP plugins**, select the project and install the connection for Claude Code, Codex, Grok Build or Google Antigravity. Open a **new local chat** in that folder, ask it to run `list_agents`, and approve Kotel's tools when prompted.
 
-Keep existing coordinator entries while using chats with saved permissions. If the tools are missing, reopen the project chat after enabling the source. The coordinator needs access to local project tools. Claude Code can use background notifications while waiting. Other coordinators receive updates by calling `wait` during an active turn.
+Keep existing coordinator entries while using chats with saved permissions. If the tools are missing, reopen the project chat after enabling the source. The coordinator needs access to local project tools. Compatible clients can wake the same chat on a project event. Follow the MCP server’s instructions for the current client. Codex requires a loaded thread on its reachable local Unix App Server. Grok Build and Antigravity require native conversation notifications.
 
 ## Connect more computers
 
@@ -80,8 +80,8 @@ For computers in different networks, use a reachable address in **Интерне
 
 ## Connect department networks
 
-1. Start a Kotel server in each department. In **Settings → Network → Team**, the first department creates the team with a gateway address the other server can reach.
-2. Give the team invitation to the other department. Its server joins from the same Team tab.
+1. Start a Kotel server in each department. Its advertised address must be reachable from the other department. Open **Settings → Network → Team → Gateway**, enter the team name and copy the invitation.
+2. In the other department, open **Team → Connection** and paste the invitation. The whole network joins. In 1.0.23 these two actions run from the server computer. The next release also supports a paired computer when its network server has been updated.
 3. On the receiving host, choose the source network and a local project. Select **Ask every time** for individual approval or **Always allow** for a standing grant, then save the permission.
 4. Choose the offered host under its network in the task composer. The receiving host runs the restricted Claude task profile. The report returns to the conversation that assigned the work.
 

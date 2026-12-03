@@ -308,7 +308,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			// The owner chooses in the system's own dialog.
 			deadline = pickerDeadline
 		}
-		if r.URL.Path == "/api/shared-task-chat" {
+		if r.URL.Path == "/api/shared-task-chat" || (r.URL.Path == "/api/server" && r.URL.Query().Get("team") == "1") {
 			deadline = 18 * time.Second
 		}
 		if r.URL.Path == "/api/shared-task-note" {
@@ -581,6 +581,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			req.Cmd = "overview"
 		case "/api/server":
 			req.Cmd, req.Action = "server", "status"
+			if r.URL.Query().Get("team") == "1" {
+				req.Action = "team-status"
+			}
 		case "/api/project-activity":
 			req.Cmd, req.Project = "project-activity", r.URL.Query().Get("project")
 			req.Action, req.Provider = r.URL.Query().Get("history"), r.URL.Query().Get("agent")

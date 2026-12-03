@@ -88,6 +88,20 @@ func (r *TaskEventReader) selectGeneration() error {
 	return err
 }
 
+// CoordinatorOwnsProject checks the active chat without claiming the project.
+func (r *TaskEventReader) CoordinatorOwnsProject(ctx context.Context, project, chat string) (bool, error) {
+	if err := r.selectGeneration(); err != nil {
+		return false, err
+	}
+	db := r.db
+	if r.computer != nil {
+		db = r.computer
+	}
+	var owns bool
+	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM coordinator_chats WHERE project=? AND chat=?)", project, chat).Scan(&owns)
+	return owns, err
+}
+
 func (r *TaskEventReader) PendingProjectNotice(ctx context.Context, project string) (bool, error) {
 	if r.computer == nil {
 		return false, nil

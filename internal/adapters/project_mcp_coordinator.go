@@ -42,7 +42,9 @@ func AntigravityCoordinatorLink(path, messenger, root, project string) (state, s
 }
 
 func EnsureAntigravityCoordinator(path, messenger, root, project string) error {
-	return ensureJSONCoordinator(path, messenger, root, project, map[string]json.RawMessage{}, antigravityCoordinatorNames(project)...)
+	return ensureJSONCoordinator(path, messenger, root, project, map[string]json.RawMessage{
+		"tools": json.RawMessage(`{"tasks":{"eager":true},"wait":{"eager":true}}`),
+	}, antigravityCoordinatorNames(project)...)
 }
 
 // RemoveAntigravityCoordinator removes the verified entry for this project.

@@ -203,6 +203,7 @@ func TestConnectAntigravityWritesOnlySelectedProjectConfig(t *testing.T) {
 			Command   string
 			Args      []string
 			ServerURL string
+			Tools     map[string]struct{ Eager bool }
 		} `json:"mcpServers"`
 		Extra json.Number
 	}
@@ -210,6 +211,9 @@ func TestConnectAntigravityWritesOnlySelectedProjectConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := cfg.Servers[siteServer]
+	if !entry.Tools["tasks"].Eager || !entry.Tools["wait"].Eager {
+		t.Fatal("initial discovery tools missing", entry.Tools)
+	}
 	if entry.Command != f.messenger || !slices.Equal(entry.Args, adapters.CoordinatorArgs(f.sup.root, "Site")) {
 		t.Fatalf("unexpected Kotel entry: %+v", entry)
 	}

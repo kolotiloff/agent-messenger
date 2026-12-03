@@ -1492,9 +1492,16 @@ Creating a team requires its name and a running local network server. The server
 
 Keep the three Whisper downloads and their existing selections. Offer Vosk Small and Vosk Large in the same recognition roster on macOS, with their download sizes and a note about accuracy and memory use. Vosk recognizes Russian and uses its model language. Keep the saved speech-language preference for Whisper when switching engines. Ship a pinned Vosk runtime with the Mac app. Download model weights on explicit request, verify each pinned archive before unzipping, and publish the extracted directory only after installation succeeds. Use the recording's selected recognizer for the existing local PCM-to-text flow.
 
+## D-354 — Set up team membership from a paired computer (issue #323)
+
+The owner may create or join a team from any computer paired to their network. The network server uses its own advertised address and persists one membership for the whole network. Its authenticated device API accepts enrollment and membership reads. A paired computer can copy the gateway invitation. Team identity keys, admission policy, task execution and gateway handoff stay on the department host. An older server requires an update for remote setup. After an uncertain response, the window reads the current membership.
 
 ## D-355 — Use distinct Antigravity MCP server names per project (T-425)
 
 Antigravity reused the `kotel` connection across two open projects on the owner's Mac. Install a stable, project-specific server name in each new Antigravity workspace configuration. Derive it from the exact routing key so case, display titles and characters in project names cannot merge the names through normalization. The command still receives the routing key in `--project`.
 
 Keep existing verified entries and their permissions, including `kotel`, `messenger` and the project-named format used for the local workaround. Explicit removal deletes only the single verified entry for that project. A conflicting registration requires owner resolution. The global Antigravity config and other coordinator providers keep their existing behavior.
+
+## D-356 — Wake the owning coordinator on a project event (T-426)
+
+Extend D-124 with a one-shot event watch tied to the chat that owns the project. Grok Build and Antigravity use their conversation's native notifications where available. Codex checks the shell thread on its local App Server before arming and delivering a cursor-only wake through the queue. A quiet project generates no model turns. Delivery does not claim ownership, acknowledge events or retry an uncertain result.
