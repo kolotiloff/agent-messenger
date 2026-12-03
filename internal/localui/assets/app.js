@@ -2587,7 +2587,7 @@
     return confirmed&&(!peer.version||versionOlder(peer.version,confirmed))?confirmed:peer.version;
   }
   function peerUpdateOffer(peer,installed,mark){
-    return peerFresh(peer)&&!updateInProgress(mark)&&installed&&installed!=='dev'&&versionOlder(installed,knownUpdate)?versionName(knownUpdate):'';
+    return peerFresh(peer)&&!peer.reconnecting&&!updateInProgress(mark)&&installed&&installed!=='dev'&&versionOlder(installed,knownUpdate)?versionName(knownUpdate):'';
   }
   function confirmPeerUpdate(peer,newest){
     askConfirm(tr('Обновить ')+(peer.name||tr('компьютер'))+tr(' до ')+newest+'?',tr('Программа на том компьютере обновится и перезапустится. Задачи и история сохранятся.')+(peer.host?' '+tr('На нём работает сервер сети: пока он перезапускается, компьютеры не видят друг друга. Если там попросят подтверждение, сервер не вернётся, пока кто-нибудь не ответит у того компьютера.'):''),tr('Обновить'),()=>requestUpdate(peer),true);
@@ -2597,12 +2597,15 @@
     if(updateInProgress(mark))return updateControl(peer,mark);
     const newest=peerUpdateOffer(peer,installed,mark);
     if(!newest)return null;
+    return rosterUpdateButton(newest,()=>confirmPeerUpdate(peer,newest));
+  }
+  function rosterUpdateButton(version,install){
     const label=tr('Обновить версию');
     const b=el('button',undefined,'am-update-icon am-peer-update');
     b.type='button';b.title=label;b.setAttribute('aria-label',label);
-    b.dataset.targetVersion=newest;
+    b.dataset.targetVersion=version;
     appendUpdateGlyphs(b);
-    b.addEventListener('click',event=>{event.stopPropagation();confirmPeerUpdate(peer,newest);});
+    b.addEventListener('click',event=>{event.stopPropagation();install();});
     b.addEventListener('keydown',event=>event.stopPropagation());
     return b;
   }
@@ -8124,7 +8127,7 @@
 
   // Server tab: the broker hosted by this client and this computer's
   // connection to a broker. Messages stay next to the section they belong to.
-  let server=null,serverBusy=false,serverGen=0,serverPolling=false,serverEdited=false,nameFilled=false,invitation=null,inviteTimer=0,revokeAsk='',revokeTimer=0;
+  let server=null,serverBusy=false,serverGen=0,serverPolling=null,serverEdited=false,nameFilled=false,invitation=null,inviteTimer=0,revokeAsk='',revokeTimer=0;
   const notes={host:null,member:null,accept:null},noteTimers={};
   function teamPeers(){
     return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
@@ -8153,7 +8156,10 @@
     if(!server||tab!=='server')return;
     const localHost=server.host.running&&server.host.scope!=='local';
     const roster=$('team-local-roster'),nextRoster=roster.cloneNode(false);
-    nextRoster.append(networkComputerRow('local',view?.computer_name||tr('Этот компьютер'),online,localHost,localInstalledVersion||clientInfo?.window_version),
+    const installedHere=localInstalledVersion||clientInfo?.window_version;
+    const localOffer=checkedLocalUpdate&&checkedLocalUpdate===knownUpdate&&versionOlder(installedHere,checkedLocalUpdate)&&!localUpdateRunning()&&!updateInProgress(updateMark(null));
+    nextRoster.append(networkComputerRow('local',view?.computer_name||tr('Этот компьютер'),online,localHost,installedHere,
+      localOffer?rosterUpdateButton(checkedLocalUpdate,startCheckedLocalUpdate):null),
       ...(server.peers||[]).map(p=>{
         const installed=peerInstalledVersion(p);
         return networkComputerRow(p.id,p.name||p.id,peerConnected(p),p.host,installed,peerUpdateButton(p,installed));
@@ -8388,9 +8394,13 @@
     catch(error){$('auto-update-status').textContent=capital(error.message);}
     finally{autoUpdateBusy=false;serverGen++;renderAutoUpdate();}
   }
-  async function loadServer(){
-    if(serverBusy||serverPolling)return;
-    serverPolling=true;const gen=serverGen;
+  function loadServer(){
+    if(serverBusy)return Promise.resolve(false);
+    if(!serverPolling)serverPolling=refreshServer().finally(()=>{serverPolling=null;});
+    return serverPolling;
+  }
+  async function refreshServer(){
+    const gen=serverGen;
     const cancelAttempts=[...updateCancelAttempts];
     const pairedSetup=server?.member.connected&&$('team-shared').getClientRects().length>0;
     try{
@@ -8415,6 +8425,7 @@
           renderTaskList();
           if(selectedShared)renderThread();
         }
+        return true;
       }
     }
     catch(error){
@@ -8423,7 +8434,7 @@
         $('host-state').textContent=error.message;$('member-state').textContent='';
       }
     }
-    finally{serverPolling=false;}
+    return false;
   }
   // A note is the owner's last action result in a section. A success fades;
   // an error stays until the section's state changes or the next action.
@@ -9265,15 +9276,16 @@
   function localUpdateRunning(){return !!(updateRun&&!updateRun.error);}
   function renderManualUpdateControls(installed=''){
     if(installed)localInstalledVersion=installed;
-    const version=$('settings-program-version'),current=localInstalledVersion||clientInfo?.window_version||'';
-    version.textContent=current?versionName(current):'—';
     renderNetworkRoster();
     const local=$('settings-update-check');
     if(local){
-      local.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить обновления');
+      local.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить');
       local.disabled=!!updateCheckScope||localUpdateRunning()||updateInProgress(updateMark(null));
       const menuCheck=$('settings-menu-update');
-      menuCheck.lastElementChild.textContent=local.textContent;
+      const networkCheck=$('network-update-check');
+      networkCheck.textContent=updateCheckScope==='network'?tr('Проверка обновлений…'):tr('Проверить');
+      networkCheck.disabled=local.disabled;
+      menuCheck.lastElementChild.textContent=updateCheckScope==='local'?local.textContent:tr('Проверить обновления');
       menuCheck.disabled=local.disabled;
       $('settings-update-install').hidden=!checkedLocalUpdate;
       $('settings-update-install').disabled=local.disabled;
@@ -9291,11 +9303,15 @@
       const result=await postAPI('/api/update-check',{},24500);
       const published=result.version;
       if(typeof published!=='string'||!published)throw Error(tr('Не удалось проверить обновления.'));
-      if(scope==='local'){
+      if(scope==='local'||scope==='network'){
         if(typeof result.installed_version!=='string'||!result.installed_version)throw Error(tr('Версия неизвестна'));
         renderManualUpdateControls(result.installed_version);
         checkedLocalUpdate=versionOlder(result.installed_version,published)?published:'';
-        if(checkedLocalUpdate)updateNotice('info',tr('Доступна версия ')+versionName(published),'',startCheckedLocalUpdate);
+        if(scope==='network'){
+          if(!await loadServer()||(network&&updateNetwork()!==network))throw Error(tr('Сеть недоступна.'));
+          const outdated=(server?.peers||[]).filter(peer=>peerUpdateStatus(peer,published).available).length;
+          updateNotice('info',tr('Проверка обновлений завершена'),tr('Компьютеров с доступным обновлением: ')+(outdated+Number(!!checkedLocalUpdate)));
+        }else if(checkedLocalUpdate)updateNotice('info',tr('Доступна версия ')+versionName(published),'',startCheckedLocalUpdate);
         else updateNotice('info',tr('Установлена последняя версия'));
       }else{
         await loadServer();
@@ -9334,6 +9350,7 @@
     if(versionOlder(installed,published))return {available:true};
     return {status:tr('Установлена последняя версия')};
   }
+  $('network-update-check').onclick=()=>void manualUpdateCheck('network');
   $('settings-update-check').onclick=()=>void manualUpdateCheck('local');
   $('settings-update-install').onclick=startCheckedLocalUpdate;
   // The update icon names the action or shows its active progress.
@@ -9730,7 +9747,7 @@
   const updates=el('section',undefined,'am-card');
   updates.setAttribute('aria-label',tr('Обновление'));
   const updateRows=el('div',undefined,'am-prefs');
-  updateRows.append($('settings-program-version').closest('.am-theme-setting'));
+  updateRows.append($('settings-update-check').closest('.am-theme-setting'));
   updates.append(updateRows);
   settingsBody.append(updates);
   if(taskSidebarPreview){
