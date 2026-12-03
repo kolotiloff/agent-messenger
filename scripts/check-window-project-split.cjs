@@ -1497,20 +1497,16 @@ if (require.main === module) (async()=>{
           await draftPage.locator('#confirm-dialog').getByText('Обновить ПК-1 до v1.0.10?').waitFor();
           await draftPage.locator('#confirm-cancel').click();
           const status=peer.getByText('В сети',{exact:true});
+          const cellBackgrounds=()=>peer.getByRole('cell').evaluateAll(cells=>cells.map(cell=>getComputedStyle(cell).backgroundColor));
+          await draftPage.mouse.move(0,0);
+          const idleBackgrounds=await cellBackgrounds();
           await status.hover();
-          assert(await peer.evaluate(row=>{
-            const sample=document.createElement('span');
-            sample.style.backgroundColor='var(--am-list-row-hover)';
-            sample.style.borderRadius='var(--am-radius-s)';
-            row.cells[0].append(sample);
-            const expected=getComputedStyle(sample);
-            const cells=[...row.cells].map(cell=>getComputedStyle(cell));
-            const matches=cells.every(cell=>cell.backgroundColor===expected.backgroundColor)
-              &&cells[0].borderStartStartRadius===expected.borderRadius
-              &&cells.at(-1).borderStartEndRadius===expected.borderRadius;
-            sample.remove();
-            return matches;
-          }));
+          assert.deepEqual(await cellBackgrounds(),idleBackgrounds);
+          const arrowBackground=()=>arrow.evaluate(button=>getComputedStyle(button).backgroundColor);
+          const idleArrow=await arrowBackground();
+          await arrow.hover();
+          assert.notEqual(await arrowBackground(),idleArrow);
+          assert.deepEqual(await cellBackgrounds(),idleBackgrounds);
           await status.click({button:'right'});
           assert.equal(await menu.count(),0);
           assert.equal(await peer.getAttribute('tabindex'),null);
