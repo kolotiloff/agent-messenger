@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-03 — T-431 — Match the network and team computer tables
 
-Codex applied the shared computer table to Team, kept its network groups, and added compatible build reporting to team presence. My Network has its own heading and a symmetric circular-arrow release check. Team rows are read-only.
+Codex applied the shared computer table to Team, kept its network groups, and added compatible build reporting to team presence. My Network has its own heading and a symmetric circular-arrow release check. Team rows are read-only. Both tables mark an unavailable version Unknown.
 
 ## 2026-12-03 — T-431 — Remove the duplicate roster menu
 

@@ -8131,8 +8131,8 @@
   }
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
   let editingGrant=false,grantRevision='',grantOwner='',requestedTeamTask=null;
-  function installedVersionLabel(version){
-    return version&&version!=='dev'?'v'+version.replace(/^v/,''):'—';
+  function installedVersionLabel(version,unknown='—'){
+    return version&&version!=='dev'?'v'+version.replace(/^v/,''):unknown;
   }
   let localInstalledVersion='';
   function networkComputerRow(device,name,available,host,version,update){
@@ -8143,7 +8143,7 @@
     const versionCell=el('td',undefined,'am-small am-muted'),versionGroup=el('div',undefined,'am-version-row am-network-roster-version');
     const action=el('span',undefined,'am-network-roster-action');
     if(update)action.append(update);
-    versionGroup.append(action,el('span',installedVersionLabel(version)));
+    versionGroup.append(action,el('span',installedVersionLabel(version,tr('Не определена'))));
     versionCell.append(versionGroup);
     row.append(cell,versionCell,el('td',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
     row.dataset.device=device;

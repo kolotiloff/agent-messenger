@@ -736,6 +736,7 @@
   'Щёлкните правой кнопкой мыши, чтобы открыть меню':'Right-click to open the menu',
   'Установлена ':'Installed ',
   'Версия неизвестна':'Version unknown',
+  'Не определена':'Unknown',
   'Настройки проекта':'Project settings',
   'Удалить локальный проект':'Remove local project',
   ' на ':' on ',

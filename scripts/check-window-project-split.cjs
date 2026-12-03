@@ -1511,7 +1511,7 @@ if (require.main === module) (async()=>{
           await names.filter({hasText:'Мак, сервер'}).waitFor({timeout:10000});
           assert.deepEqual(await names.allTextContents(),['Мак, сервер','ПК-1','ПК-2','Ноут-Linux','VPS-PC2']);
           assert.equal(await version(computer('VPS-PC2')).textContent(),'v1.0.8-preview.110');
-          assert.equal(await version(computer('ПК-2')).textContent(),'—');
+          assert.equal(await version(computer('ПК-2')).textContent(),'Не определена');
           assert.equal(await version(computer('Ноут-Linux')).textContent(),'v1.0.5');
           assert.equal(await computer('Ноут-Linux').getByRole('button',{name:'Обновить версию'}).count(),0);
           await computer('Ноут-Linux').click({button:'right'});
