@@ -8,6 +8,14 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-421 prepares Kotel 1.0.23 (signed build 252) with PRs #335, #336 and #337. The release combines name-only team creation and compact invitations, current coordinator guidance and two offline Russian Vosk models for macOS dictation.
+
+[PR #337](https://github.com/kolotiloff/kotel/pull/337) (T-424) adds two Russian Vosk models to the macOS Dictation roster alongside the three Whisper choices. The app downloads and checks model archives, extracts them into local storage, remembers the selected model, and sends composer audio to the selected recognizer. The Apple Silicon acceptance harness installed Vosk Small from the vendor and Vosk Large from a loopback copy of the verified vendor archive. Both recognized the same Russian recording after restart. Chromium and WebKit exercised settings and composer insertion. The physical microphone and a physical Intel Mac remain outside this run.
+
+T-025 updates the coordinator skill, both MCP coordinator entry points and the tool reference for current executor environments and Team permissions (issue #323). The standalone coordinator and opted-in Kotel chats share the same routing guidance. MCP handshake tests and the two-network assignment fixture passed on macOS with fake executors.
+
+Issue #323 creates a team from its name and opens its reusable invitation in Gateway. The name input matches the network name width and uses a neutral example. The invitation uses the running local server's advertised address. Team and My network show long invitations on one line and preserve the complete value for copying and joining. A notice directs the user to the network host when team setup requires it.
+
 [Kotel 1.0.22, build 251](https://github.com/kolotiloff/kotel/releases/tag/v1.0.22) is the latest stable release. [PR #333](https://github.com/kolotiloff/kotel/pull/333) merged PRs #330, #331 and #332 at `173ed6c208538ef2a25f3bf0da8260107d52fe5f`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/46978270331) verified signed upgrades from build 250 on all five targets. The previous public Mac client found and downloaded build 251, and its Sparkle appcast served the signed archive. Both browser engines passed the team, archive list and archive scroll scenarios. The repository overview and setup guide show the updated window with fictional data.
 
 T-395 keeps existing archive rows mounted when Show More loads history, centers the chat activity mark with balanced footer spacing, and appends the batch below the visible rows. The first added row comes into view if the reader stays at the footer. Chromium and WebKit verified the delayed request and retry. A read-only WebKit run through the local desktop binary verified ten additional rows from each of two projects. The owner accepted the combined arm64 preview `b6c6ce067caa084c898e596ced29d0e86c814daf`, which also includes T-413.

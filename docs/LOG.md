@@ -2,6 +2,28 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-421 — Integrate Kotel 1.0.23
+
+Combined PRs #335, #336 and #337 for signed build 252. Preserved the separate team and dictation decisions and reconciled the shared handoff and log sections.
+
+## 2026-12-03 — T-424 — Add Vosk to macOS dictation
+
+[PR #337](https://github.com/kolotiloff/kotel/pull/337) passed the browser settings and composer flows on Chromium and WebKit. On Apple Silicon, an isolated Swift harness installed Vosk Small from the official URL and Vosk Large from a loopback copy of the official archive. Both produced the Russian fixture transcript through the capture-to-result code after a process restart. The fixture replaced the microphone input only. Removing the large model cleared selection. The Intel helper recognized the same fixture with Vosk Small under Rosetta. The arm64 package passed signature and archive verification. Whisper Tiny installed from its existing URL and transcribed after restart. The Go race suite passed on arm64, and cross-builds passed for both Mac targets, Linux amd64 and Windows amd64.
+
+## 2026-12-03 — T-025 — Refresh coordinator guidance
+
+Updated the coordinator skill, MCP initialization and tool descriptions, and the task model reference. External coordinators and opted-in Kotel chats share guidance on executor environments, Team discovery and receiving-network admission. Verified both MCP handshakes and the two-network approval, refusal, and report path with fake executors on macOS. The skill validator passed.
+
+## 2026-12-03 — Issue #323 — Show team invitations on one line
+
+Codex made the gateway invitation and the connection field single-line controls in [PR #335](https://github.com/kolotiloff/kotel/pull/335). Long links use an ellipsis, and copying and joining still use the complete invitation.
+
+The same controls display long device invitations in My network, both in the invitation dialog and in the connection field. The short local code keeps its existing presentation. Chromium and WebKit verified the ellipsis, copying the full code, and successful device enrollment.
+
+## 2026-12-02 — Issue #323 — Simplify team creation
+
+Codex simplified team creation to a single name field with a neutral hint and the network name input width. Gateway immediately shows the reusable invitation with the local server's advertised address. Chromium and WebKit verified the server requirement, field width, invitation copying, and two networks joining with the same link. The team race tests passed. See D-352.
+
 ## 2026-12-02 — T-358 / T-421 — Publish Kotel 1.0.22 and refresh the GitHub overview
 
 Codex merged the three PRs through [#333](https://github.com/kolotiloff/kotel/pull/333). The [release run](https://github.com/kolotiloff/kotel/actions/runs/46978270331) verified signed upgrades from 1.0.21 on five native targets and published build 251. Independent downloads verified all five installer checksums. The previous Mac updater found and fetched the release, and its Sparkle appcast served the expected signed archive. The README and first steps now show the current window, archive, team permissions, statistics and setup with fictional data. Cross-network and real-provider acceptance of the team pilot remains open.

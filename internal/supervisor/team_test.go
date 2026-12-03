@@ -52,7 +52,10 @@ func TestTeamAssignment(t *testing.T) {
 				check(e)
 				return v.(serverView)
 			}
-			created := invoke(a, "team-create", map[string]any{"name": "Studio", "address": "https://" + a.server.Status().Host.Addresses[0]})
+			created := invoke(a, "team-create", map[string]any{"name": "Studio"})
+			if created.Team.Gateway != a.server.Status().Host.Addresses[0] {
+				t.Fatalf("default team gateway = %q", created.Team.Gateway)
+			}
 			invoke(b, "team-join", map[string]any{"code": created.Team.Invitation})
 			ca, err := a.server.TeamConnection()
 			check(err)

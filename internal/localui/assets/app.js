@@ -8125,6 +8125,17 @@
     $('team-local-roster').replaceChildren(teamRow(view?.computer_name||tr('Этот компьютер'),online),
       ...(server.peers||[]).map(p=>teamRow(p.name||p.id,peerFresh(p))));
     const shared=$('team-shared'),connected=!!team.name;
+    const requirement=$('team-create-requirement');
+    let requirementText='';
+    if(!server.host.running){
+      requirementText=server.member.connected
+        ?tr('Откройте настройки команды на компьютере, где запущен сервер вашей сети.')
+        :tr('Чтобы создать команду, запустите сервер в разделе «Моя сеть» → «Свой сервер».');
+    }else if(!server.host.addresses.length){
+      requirementText=tr('У сервера сети пока нет адреса для приглашений. Проверьте настройки в разделе «Моя сеть» → «Свой сервер».');
+    }
+    requirement.hidden=!requirementText;
+    if(requirement.textContent!==requirementText)requirement.textContent=requirementText;
     $('team-join-form').hidden=connected;$('team-create-form').hidden=connected;
     $('team-joined').hidden=!connected;$('team-gateway-ready').hidden=!connected;
     $('team-connected-settings').hidden=!connected||team.leaving;
@@ -8169,7 +8180,7 @@
     try{
       const answer=await postAPI('/api/server-action',fields,28000);
       server=answer.result;editingGrant=false;return true;
-    }catch(error){$('team-status').textContent=error.message;return false;}
+    }catch(error){$('team-status').textContent=tr(error.message);return false;}
     finally{serverBusy=false;serverGen++;renderServer();if(draftOpen)renderTaskDraft();}
   }
   function saveTeamGrant(){
@@ -8203,8 +8214,8 @@
   const teamCreate=$('team-create-form'),teamJoin=$('team-join-form');
   teamCreate.onsubmit=async event=>{
     event.preventDefault();
-    if(await teamAction({action:'team-create',address:teamCreate.elements.gateway.value,name:teamCreate.elements.team.value})){
-      teamCreate.reset();$('team-tab-join').click();
+    if(await teamAction({action:'team-create',name:teamCreate.elements.team.value})){
+      teamCreate.reset();teamCopy.focus({preventScroll:true});
     }
   };
   teamJoin.oninput=()=>{
@@ -8408,7 +8419,10 @@
     $('member-address').textContent=m.address||'';
     $('member-since').textContent=connectionTimestamp(m.connected_at)||'—';
     const buttons=root.querySelectorAll('[data-screen=server] button');buttons.forEach(b=>b.disabled=serverBusy);
-    if(!serverBusy)$('host-invite').disabled=!h.addresses.length;
+    if(!serverBusy){
+      $('host-invite').disabled=!h.addresses.length;
+      teamCreate.querySelector('[type=submit]').disabled=!h.running||!h.addresses.length;
+    }
     renderManualUpdateControls();
     renderHostToggle();
     syncSelects();renderNotes();
@@ -9985,8 +9999,13 @@
     const modelList=$('voice-models');
     const rows=new Map();
     const sizes=new Intl.NumberFormat(amLocale,{style:'unit',unit:'megabyte',maximumFractionDigits:0});
+    const gigabytes=new Intl.NumberFormat(amLocale,{style:'unit',unit:'gigabyte',maximumFractionDigits:2});
     const megabytes=new Intl.NumberFormat(amLocale,{maximumFractionDigits:0});
     const percentages=new Intl.NumberFormat(amLocale,{style:'percent'});
+    const descriptions={
+      'vosk-small':tr('Русский · компактная модель'),
+      'vosk-large':tr('Русский · выше точность, больше расход памяти'),
+    };
     let snapshot=null;
     enabled.addEventListener('click',()=>{
       if(!snapshot?.supported||enabled.getAttribute('aria-disabled')==='true')return;
@@ -9997,10 +10016,11 @@
       const row=el('div',undefined,'am-setting-row');
       const details=el('div',undefined,'am-access-text am-voice-model-details');
       const title=el('p',undefined,'am-access-title');
+      const description=el('p',undefined,'am-access-note');
       const subtitle=el('p',undefined,'am-access-note');
       const progress=el('p',undefined,'am-access-note');
       progress.setAttribute('role','progressbar');
-      details.append(title,subtitle,progress);
+      details.append(title,description,subtitle,progress);
       const size=el('span',undefined,'am-small am-muted');
       const button=el('button');
       button.type='button';
@@ -10019,7 +10039,7 @@
       selectedLabel.append(svgIcon(['M5 12l4 4L19 6']),selection);
       const actions=el('div',undefined,'am-actions am-actions-end');
       actions.append(remove,selectedLabel,button);
-      const item={row,title,subtitle,progress,size,button,remove,selectedLabel,selection,action:''};
+      const item={row,title,description,subtitle,progress,size,button,remove,selectedLabel,selection,action:''};
       button.addEventListener('click',()=>{
         if(button.getAttribute('aria-disabled')==='true')return;
         button.setAttribute('aria-disabled','true');
@@ -10040,18 +10060,22 @@
         tr('Речь распознаётся на этом компьютере');
       $('voice-models-section').hidden=!state.supported||!state.models.length;
       for(const id of ['voice-shortcut-row','voice-mode-row','voice-microphone'])$(id).hidden=!state.supported;
+      $('voice-language-row').hidden=state.modelLanguage==='ru';
       for(const model of state.models){
         const item=rows.get(model.id)||createRow(model);
         const installed=model.state==='installed';
         const selected=installed&&state.selected===model.id;
         const downloading=model.state==='downloading';
+        const installing=model.state==='installing';
         const total=sizes.format(model.size/1e6);
-        item.size.textContent=total;
+        item.size.textContent=model.size>=1e9?gigabytes.format(model.size/1e9):total;
         item.title.textContent=model.name;
+        item.description.textContent=descriptions[model.description]||'';
+        item.description.hidden=!item.description.textContent;
         const removalError=model.removalError==='recording'?tr('Завершите запись перед удалением модели'):
           model.removalError?tr('Не удалось удалить модель'):'';
         item.subtitle.textContent=removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
-          installed&&!selected?tr('Скачана'):'');
+          installing?tr('Проверка и установка…'):installed&&!selected?tr('Скачана'):'');
         item.subtitle.hidden=!item.subtitle.textContent;
         item.subtitle.classList.toggle('am-status-bad',model.state==='error'||!!removalError);
         item.progress.hidden=!downloading;
@@ -10067,8 +10091,8 @@
           item.progress.setAttribute('aria-valuenow',String(percent));
           item.progress.setAttribute('aria-valuetext',progress);
         }
-        item.action=downloading?'cancel-download':model.state==='installed'?'select':'download';
-        const label=downloading?tr('Отменить'):model.state==='installed'?tr('Выбрать'):
+        item.action=downloading||installing?'cancel-download':model.state==='installed'?'select':'download';
+        const label=downloading||installing?tr('Отменить'):model.state==='installed'?tr('Выбрать'):
           model.state==='error'?tr('Повторить'):tr('Загрузить');
         if(item.button.textContent!==label)item.button.textContent=label;
         item.button.setAttribute('aria-label',`${label} ${model.name}`);

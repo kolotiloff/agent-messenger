@@ -429,9 +429,14 @@ func (s *Service) EnrollTeam(ctx context.Context, address, name, link string) er
 	defer s.op.Unlock()
 	s.mu.Lock()
 	b := s.broker
+	if b != nil && link == "" && address == "" {
+		if addresses := s.addressesLocked(); len(addresses) > 0 {
+			address = "https://" + addresses[0]
+		}
+	}
 	s.mu.Unlock()
 	if b == nil {
-		return errors.New("для команды запустите сервер своей сети")
+		return errors.New("Откройте настройки команды на компьютере, где запущен сервер вашей сети.")
 	}
 	old, err := s.TeamConnection()
 	if err != nil {
@@ -447,13 +452,19 @@ func (s *Service) EnrollTeam(ctx context.Context, address, name, link string) er
 			return err
 		}
 	} else {
-		u, e := url.Parse(address)
-		if e != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || validAddress(u.Host) != nil || !validDeviceName(name) {
-			return errors.New("укажите название и адрес HTTPS с портом своего сервера")
+		if !validDeviceName(name) {
+			return errors.New("Укажите название команды.")
 		}
+		if address == "" {
+			return errors.New("У сервера сети пока нет адреса для приглашений. Проверьте настройки в разделе «Моя сеть» → «Свой сервер».")
+		}
+		u, e := url.Parse(address)
+		if e != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || validAddress(u.Host) != nil {
+			return errors.New("укажите адрес HTTPS с портом своего сервера")
+		}
+		c.Address = u.Host
 		c.Name = name
 		c.Owner = true
-		c.Address = u.Host
 		c.BrokerID = b.id
 		c.Fingerprint = b.fingerprint
 	}
