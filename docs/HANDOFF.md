@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-428 keeps chat activity captions on one line in the running and expanded views. Long captions use a width-based ellipsis and reveal the full caption on hover or keyboard focus. The chevron and running timer stay on the row. Chromium and WebKit verified the layout at 1100 and 600 px, tooltip content, keyboard disclosure, and the original command and search text in the expanded rows.
+
 T-426 integrates PRs #340 and #341 and adds project-event wake for coordinators. On macOS a finished Codex thread received a second turn through the built watcher with a local model fixture. An event in another project left it asleep. Two new interactive Grok Build and Antigravity CLI chats also ended their turns and read matching worker reports after their native notifications. Both ignored another project. Antigravity required tool permission, and initially needed the lazy MCP call wrapper. New Antigravity registrations expose tasks and wait eagerly.
 
 T-425 gives each new Antigravity coordinator registration a stable project-specific server name. Existing verified names stay active, including the local workaround. Fixtures cover two project folders, case-distinct keys, compatibility and safe removal. The active-wait guidance names Antigravity and directs it to follow the current MCP mode when a handoff suggests a background watcher or a timer. Verify the new build with two Antigravity projects during an isolated acceptance run.

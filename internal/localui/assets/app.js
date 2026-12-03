@@ -20,12 +20,24 @@
   tooltip.setAttribute('aria-hidden','true');
   root.append(tooltip);
   let tooltipAnchor,tooltipTitle,tooltipTimer,lastTooltipAt=-Infinity;
+  function activityTooltipCaption(anchor){
+    if(anchor?.matches('.am-turn-phase'))return anchor;
+    return anchor?.matches('.am-action-label,.am-tool-group-label')
+      ?anchor.querySelector('.am-activity-caption'):null;
+  }
+  function tooltipContent(anchor,caption){
+    const title=anchor?.dataset.tooltip??anchor?.getAttribute('title');
+    if(caption&&caption.scrollWidth>caption.clientWidth)
+      return title?caption.textContent+'\n'+title:caption.textContent;
+    return title;
+  }
   const tooltipObserver=new MutationObserver(()=>{
     if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]')){
       hideTooltip();return;
     }
-    const title=tooltipAnchor.dataset.tooltip??tooltipAnchor.getAttribute('title');
-    if(title==='')return;
+    const caption=activityTooltipCaption(tooltipAnchor);
+    const title=tooltipContent(tooltipAnchor,caption);
+    if(title===''&&!caption)return;
     tooltipTitle=title;
     if(!title){hideTooltip();return;}
     if(!tooltipAnchor.hasAttribute('data-tooltip'))tooltipAnchor.setAttribute('title','');
@@ -61,7 +73,8 @@
       return;
     }
     hideTooltip();
-    const title=anchor?.dataset.tooltip??anchor?.getAttribute('title');
+    const caption=activityTooltipCaption(anchor);
+    const title=tooltipContent(anchor,caption);
     if(!title||anchor.matches('iframe,[aria-haspopup][aria-expanded="true"]'))return;
     tooltipAnchor=anchor;
     tooltipTitle=title;
@@ -71,7 +84,9 @@
     }
     // An empty title suppresses the system tooltip, including inherited titles.
     if(!anchor.hasAttribute('data-tooltip'))anchor.setAttribute('title','');
-    tooltipObserver.observe(anchor,{attributes:true,attributeFilter:['data-tooltip','title','hidden','aria-expanded']});
+    tooltipObserver.observe(anchor,{attributes:true,attributeFilter:['data-tooltip','title','hidden','aria-expanded'],
+      childList:caption===anchor});
+    if(caption&&caption!==anchor)tooltipObserver.observe(caption,{childList:true});
     for(let parent=anchor.parentElement;parent;parent=parent.parentElement){
       tooltipObserver.observe(parent,{childList:true});
     }
@@ -4939,12 +4954,6 @@
     const c=m[1].trim(),q=c[0];
     return (q==="'"||q==='"')&&c.endsWith(q)&&c.length>1?c.slice(1,-1):c;
   }
-  function shortCommand(command){
-    if(!command)return '';
-    const text=commandText(command);
-    const line=text.split(/\r?\n/,1)[0];
-    return line===text&&line.length<=72?line:line.slice(0,71)+'…';
-  }
   // Each view box centers the painted mark within the activity icon slot.
   const actionKinds={
     search:{
@@ -5088,7 +5097,7 @@
       return actionTitle(labels[recognized[1]],name);
     }
     const line=command.split(/\r?\n/,1)[0];
-    const short=line===command&&line.length<=72?line:line.slice(0,71)+'…';
+    const short=line===command?line:line+'…';
     return (active?tr('Выполняется {command}'):tr('Выполнено {command}')).replace('{command}',()=>short);
   }
   function isCommandTool(name){return ['bash',"команда",'shell'].includes(name);}
@@ -5140,7 +5149,7 @@
       }else label=it.title||tr('Вызвать инструмент');
     }
     const caption=name==='applied_file_change'||coordinatorTool?label:(it.description?.trim()||label);
-    return {kind,label:caption.length>120?caption.slice(0,119)+'…':caption,coordinatorTool,source};
+    return {kind,label:caption,coordinatorTool,source};
   }
   // This is a display-only tokenizer. Keep the original command intact
   // for selection and copying, including quotes, spaces and line breaks.
@@ -5167,8 +5176,8 @@
     const icon=actionIcon(action.kind);
     const row=el(it.text?'details':'div',undefined,'am-tool');
     const label=el(it.text?'summary':'div',undefined,'am-action-label');
-    if(action.source)label.title=action.source;
-    label.append(icon,el('span',action.label,'am-tool-name'));
+    label.dataset.tooltip=action.source||'';
+    label.append(icon,el('span',action.label,'am-tool-name am-activity-caption'));
     row.append(label);
     if(it.text){
       const body=el('pre',it.text);
@@ -6184,7 +6193,7 @@
             label=actionSummary(tools.counts)||label;
           }
           const heading=el('span',undefined,'am-tool-group-title');
-          const caption=el('span',label,liveCommand?'am-activity-sweep':'');
+          const caption=el('span',label,'am-activity-caption'+(liveCommand?' am-activity-sweep':''));
           if(liveCommand)caption.setAttribute('role','status');
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
@@ -6199,6 +6208,7 @@
           const iconKind=currentKind||latest?.kind||tools.icon||notable||(usesIntegration?'integration':commandsOnly?'command':'group');
           const icon=actionIcon(iconKind);
           summary.className='am-tool-group-label';
+          summary.dataset.tooltip='';
           summary.append(icon,heading);
           box.append(summary);
           if(lines.length){
@@ -6375,7 +6385,7 @@
         if(active){
           batch.active++;
           batch.activeKind=action?.kind;
-          batch.activeCommand=shortCommand(it.text);
+          batch.activeCommand=commandText(it.text||'');
           batch.start=Number.isFinite(commandStart)?commandStart:0;
         }
         continue;
@@ -6444,7 +6454,7 @@
           appliedFiles.set(it.run,files);
         }
         if(batch.active&&!batch.activeCommand&&isCommandTool((it.title||'').toLowerCase()))
-          batch.activeCommand=shortCommand(it.text);
+          batch.activeCommand=commandText(it.text||'');
         appendTool(batch,it,it.sourceIndex);
         continue;
       }
@@ -6648,7 +6658,9 @@
     const progress=chatStatus(undefined,'am-turn-progress');
     progress.dataset.feedKey='phase';
     if(thinking)progress.append(activityMark());
-    progress.append(el('span',text,'am-turn-phase'+(working?' am-activity-sweep':'')));
+    const phase=el('span',text,'am-turn-phase'+(working?' am-activity-sweep':''));
+    phase.dataset.tooltip='';
+    progress.append(phase);
     progress.setAttribute('role','status');
     if(t.quiet?.final_at&&quiet?.dataset.showAfter)progress.dataset.hideAfter=quiet.dataset.showAfter;
     return progress;
