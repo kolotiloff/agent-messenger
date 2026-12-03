@@ -13,22 +13,19 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
-func jsonCoordinatorLink(path, messenger, root, project string) (state, serverName string, err error) {
+func jsonCoordinatorLink(path, messenger, root, project string, names ...string) (state, serverName string, err error) {
 	raw, _, err := readJSONCoordinatorConfig(path)
 	if err != nil {
 		return LinkUnknown, "", err
 	}
-	state, _, servers, _, err := classifyJSONCoordinator(raw, messenger, root, project)
+	state, name, _, _, _, err := classifyJSONCoordinator(raw, messenger, root, project, names)
 	if state == LinkConnected {
-		serverName = CoordinatorServerName
-		if _, legacy := servers[legacyCoordinatorName]; legacy {
-			serverName = legacyCoordinatorName
-		}
+		serverName = name
 	}
 	return state, serverName, err
 }
 
-func ensureJSONCoordinator(path, messenger, root, project string, newEntry map[string]json.RawMessage) error {
+func ensureJSONCoordinator(path, messenger, root, project string, newEntry map[string]json.RawMessage, names ...string) error {
 	if !filepath.IsAbs(path) || !filepath.IsAbs(messenger) {
 		return errors.New("MCP config and messenger need absolute paths")
 	}
@@ -36,7 +33,7 @@ func ensureJSONCoordinator(path, messenger, root, project string, newEntry map[s
 	if err != nil {
 		return err
 	}
-	state, top, servers, entry, err := classifyJSONCoordinator(raw, messenger, root, project)
+	state, name, top, servers, entry, err := classifyJSONCoordinator(raw, messenger, root, project, names)
 	if err != nil {
 		return err
 	}
@@ -48,26 +45,21 @@ func ensureJSONCoordinator(path, messenger, root, project string, newEntry map[s
 		entry["args"], _ = json.Marshal(CoordinatorArgs(root, project))
 	}
 	entry["command"], _ = json.Marshal(messenger)
-	name := CoordinatorServerName
-	if _, legacy := servers[legacyCoordinatorName]; legacy {
-		name = legacyCoordinatorName
-	}
 	servers[name], _ = json.Marshal(entry)
 	return writeJSONCoordinatorConfig(path, raw, mode, top, servers)
 }
 
-// RemoveJSONCoordinator removes only a project entry proven to start this coordinator.
-func RemoveJSONCoordinator(path, messenger, root, project string) error {
+// removeJSONCoordinator removes only a project entry proven to start this coordinator.
+func removeJSONCoordinator(path, messenger, root, project string, names ...string) error {
 	raw, mode, err := readJSONCoordinatorConfig(path)
 	if err != nil {
 		return err
 	}
-	state, top, servers, _, err := classifyJSONCoordinator(raw, messenger, root, project)
+	state, name, top, servers, _, err := classifyJSONCoordinator(raw, messenger, root, project, names)
 	if err != nil || (state != LinkConnected && state != LinkStale) {
 		return err
 	}
-	delete(servers, CoordinatorServerName)
-	delete(servers, legacyCoordinatorName) // The classifier rejects a collision.
+	delete(servers, name)
 	return writeJSONCoordinatorConfig(path, raw, mode, top, servers)
 }
 
@@ -182,7 +174,7 @@ func mcpConfigObject(raw []byte) (map[string]json.RawMessage, error) {
 	return result, nil
 }
 
-func classifyJSONCoordinator(raw []byte, messenger, root, project string) (state string, top, servers, entry map[string]json.RawMessage, err error) {
+func classifyJSONCoordinator(raw []byte, messenger, root, project string, names []string) (state, name string, top, servers, entry map[string]json.RawMessage, err error) {
 	state = LinkUnknown
 	top, servers = map[string]json.RawMessage{}, map[string]json.RawMessage{}
 	if raw != nil {
@@ -197,18 +189,24 @@ func classifyJSONCoordinator(raw []byte, messenger, root, project string) (state
 			return
 		}
 	}
-	_, current := servers[CoordinatorServerName]
-	_, legacy := servers[legacyCoordinatorName]
-	name, err := configuredCoordinatorName(current, legacy)
-	if err != nil {
-		state = LinkOther
+	// The first name is used for new entries. Any existing supported name
+	// keeps its namespace and the permissions attached to it.
+	for _, candidate := range names {
+		if _, ok := servers[candidate]; !ok || candidate == name {
+			continue
+		}
+		if name != "" {
+			state = LinkOther
+			err = fmt.Errorf("both %q and %q coordinator entries exist", name, candidate)
+			return
+		}
+		name = candidate
+	}
+	if name == "" {
+		state, name = LinkMissing, names[0]
 		return
 	}
-	value, ok := servers[name]
-	if !ok {
-		state = LinkMissing
-		return
-	}
+	value := servers[name]
 	entry, err = mcpConfigObject(value)
 	if err != nil {
 		return

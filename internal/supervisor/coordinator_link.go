@@ -138,11 +138,8 @@ func (s *Supervisor) RemoveCoordinator(project, agent string) (any, error) {
 	if !ok {
 		return CoordinatorLinkView{State: linkFailed, Detail: "Настройки проекта недоступны. " + view.Detail}, nil
 	}
-	var path string
 	read := s.readClaudeLocalLink
-	remove := func() error {
-		return adapters.RemoveJSONCoordinator(path, t.messenger, s.root, project)
-	}
+	var remove func() error
 	switch agent {
 	case "claude":
 		remove = func() error {
@@ -165,9 +162,15 @@ func (s *Supervisor) RemoveCoordinator(project, agent string) (any, error) {
 			return adapters.RemoveCodexCoordinator(adapters.CodexProjectConfig(t.folder), t.messenger, s.root, project)
 		}
 	case "cursor":
-		read, path = s.readCursorLink, adapters.CursorProjectConfig(t.folder)
+		read = s.readCursorLink
+		remove = func() error {
+			return adapters.RemoveCursorCoordinator(adapters.CursorProjectConfig(t.folder), t.messenger, s.root, project)
+		}
 	case "antigravity":
-		read, path = s.readAntigravityLink, adapters.AntigravityProjectConfig(t.folder)
+		read = s.readAntigravityLink
+		remove = func() error {
+			return adapters.RemoveAntigravityCoordinator(adapters.AntigravityProjectConfig(t.folder), t.messenger, s.root, project)
+		}
 	default:
 		return nil, errors.New("неизвестный MCP-плагин")
 	}

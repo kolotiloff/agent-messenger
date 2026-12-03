@@ -1491,3 +1491,10 @@ Creating a team requires its name and a running local network server. The server
 ## D-353 — Add Russian Vosk models to offline dictation (T-424)
 
 Keep the three Whisper downloads and their existing selections. Offer Vosk Small and Vosk Large in the same recognition roster on macOS, with their download sizes and a note about accuracy and memory use. Vosk recognizes Russian and uses its model language. Keep the saved speech-language preference for Whisper when switching engines. Ship a pinned Vosk runtime with the Mac app. Download model weights on explicit request, verify each pinned archive before unzipping, and publish the extracted directory only after installation succeeds. Use the recording's selected recognizer for the existing local PCM-to-text flow.
+
+
+## D-355 — Use distinct Antigravity MCP server names per project (T-425)
+
+Antigravity reused the `kotel` connection across two open projects on the owner's Mac. Install a stable, project-specific server name in each new Antigravity workspace configuration. Derive it from the exact routing key so case, display titles and characters in project names cannot merge the names through normalization. The command still receives the routing key in `--project`.
+
+Keep existing verified entries and their permissions, including `kotel`, `messenger` and the project-named format used for the local workaround. Explicit removal deletes only the single verified entry for that project. A conflicting registration requires owner resolution. The global Antigravity config and other coordinator providers keep their existing behavior.

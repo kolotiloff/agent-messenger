@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-425 gives each new Antigravity coordinator registration a stable project-specific server name. Existing verified names stay active, including the local workaround. Fixtures cover two project folders, case-distinct keys, compatibility and safe removal. Verify the new build with two Antigravity projects during an isolated acceptance run.
+
 [Kotel 1.0.23, build 252](https://github.com/kolotiloff/kotel/releases/tag/v1.0.23) is the latest stable release. [PR #338](https://github.com/kolotiloff/kotel/pull/338) merged PRs #335, #336 and #337 at `71003acc4273ac5ff267ea2f312ba0500701caf2`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47091411741) verified signed upgrades from build 251 and the public update channel on all five targets. The release combines name-only team creation and compact invitations, current coordinator guidance and two offline Russian Vosk models for macOS dictation.
 
 [PR #337](https://github.com/kolotiloff/kotel/pull/337) (T-424) adds two Russian Vosk models to the macOS Dictation roster alongside the three Whisper choices. The app downloads and checks model archives, extracts them into local storage, remembers the selected model, and sends composer audio to the selected recognizer. The Apple Silicon acceptance harness installed Vosk Small from the vendor and Vosk Large from a loopback copy of the verified vendor archive. Both recognized the same Russian recording after restart. Chromium and WebKit exercised settings and composer insertion. The physical microphone and a physical Intel Mac remain outside this run.
