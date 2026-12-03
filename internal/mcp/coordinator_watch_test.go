@@ -213,9 +213,9 @@ func TestWatchCommandComesFirstAndInResults(t *testing.T) {
 	}
 }
 
-// A Codex/unknown client must not be told a detached watch will wake its chat.
+// Only Claude Code receives the command and guidance for background wake-up.
 func TestCoordinatorWaitingMode(t *testing.T) {
-	for _, name := range []string{"codex", "Codex Desktop", "cursor", "cursor-agent", "claude-code", "unknown", ""} {
+	for _, name := range []string{"codex", "Codex Desktop", "cursor", "cursor-agent", "Google Antigravity", "agy", "claude-code", "unknown", ""} {
 		t.Run(name, func(t *testing.T) {
 			st := newCoordinatorStore(t)
 			watch := "messenger coordinator-watch --after CURSOR"
@@ -232,6 +232,13 @@ func TestCoordinatorWaitingMode(t *testing.T) {
 			if !strings.HasPrefix(instructions, prefix) {
 				t.Fatal("wrong initialize waiting guidance")
 			}
+			if name == "Google Antigravity" || name == "agy" {
+				for _, phrase := range []string{"Google Antigravity", "Follow this server guidance if a handoff suggests coordinator-watch or timers", "timeout_seconds 30"} {
+					if !strings.Contains(instructions, phrase) {
+						t.Fatalf("Antigravity guidance missing %q", phrase)
+					}
+				}
+			}
 			var tasks map[string]any
 			if _, ok := client.tool("tasks", map[string]any{}, &tasks); !ok || tasks["waiting"] != want {
 				t.Fatalf("wrong task waiting guidance: %v", tasks)
@@ -242,6 +249,9 @@ func TestCoordinatorWaitingMode(t *testing.T) {
 			var waited map[string]any
 			if _, ok := client.tool("wait", map[string]any{"after": tasks["cursor"], "timeout_seconds": 1}, &waited); !ok || waited["waiting"] != want {
 				t.Fatalf("wrong wait guidance: %v", waited)
+			}
+			if (waited["watch"] != nil) != (name == "claude-code") {
+				t.Fatalf("wrong background watch availability: %v", waited)
 			}
 		})
 	}

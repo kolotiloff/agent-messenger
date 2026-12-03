@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-425 — Clarify Antigravity coordinator waiting
+
+Codex updated the MCP guidance to prefer the current waiting mode over handoff instructions about background watches or timers. The protocol fixture now verifies Antigravity and agy at initialization and in task and wait replies. [PR #340](https://github.com/kolotiloff/kotel/pull/340).
+
 ## 2026-12-03 — T-425 — Separate Antigravity MCP connections by project
 
 Codex made Antigravity registration use a stable name derived from the project key. Existing coordinator registrations keep their names and permissions. Fixtures cover two projects, existing entries and project-specific removal. The installed app was left running with its existing connections.
