@@ -162,6 +162,15 @@ async function freePort() {
     assert.equal(await share.textContent(),invitation);
     assert(await share.evaluate(link=>getSelection().toString()===link.textContent),'manual copy selection survives polling');
     const joiner=await network('ArtLaptop','Art Laptop',b);
+    // The status read can fail while the network host still accepts enrollment.
+    const teamStatusURL='**/api/server?team=1';
+    const statusProblem='Проверка команды временно недоступна.';
+    await joiner.page.route(teamStatusURL,async route=>{
+      const response=await route.fetch();
+      const status=await response.json();
+      await route.fulfill({response,json:{...status,paired_team:{problem:statusProblem}}});
+    });
+    await joiner.page.locator('#team-paired-status').getByText(statusProblem,{exact:true}).waitFor();
     const joinInput=joiner.page.locator('#team-join-form [name=invitation]');
     assert.equal(await joinInput.getAttribute('type'),'text');
     await joinInput.fill(invitation);
@@ -171,8 +180,12 @@ async function freePort() {
     assert(['hidden','clip'].includes(overflow),'native input clips its text');
     assert.equal(textOverflow,'ellipsis');
     assert((await joinInput.inputValue())===invitation,'paste preserves the whole invitation');
-    await joiner.page.locator('#team-join-form button').click();
+    await joiner.page.locator('[data-team-invite-preview]').getByText('Подключиться к команде «Fixture team»?',{exact:true}).waitFor();
+    const joinButton=joiner.page.locator('#team-join-form button');
+    assert(await joinButton.isEnabled(),'a failed status check must not disable Connect');
+    await joinButton.click();
     await joiner.page.locator('#team-joined').waitFor();
+    await joiner.page.unroute(teamStatusURL);
     assert.equal(await joiner.page.locator('[data-team-connected-name]').textContent(),'Fixture team');
     await joiner.page.waitForResponse(r=>r.url().endsWith('/api/server?team=1'));
     assert(await joiner.page.locator('#team-joined').isVisible());
