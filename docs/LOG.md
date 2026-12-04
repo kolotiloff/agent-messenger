@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-04 — T-437 — Disconnect a network from its team
+
+Codex added departure from a paired desktop through its authenticated network server. The Team panel uses the shared confirmation with Cancel on the left and Disconnect on the right. The test fixture exercises leaving, cancelling, rejoining, and transferring the original gateway from a paired desktop. Team-wide policy selection now works before the first roster refresh after enrollment.
+
 ## 2026-12-04 — T-436 — Correct overlapping command statuses
 
 Codex verified that a long command remained open while later commands completed. Each single-command group retains the command name as later commands start and finish. The timer measures elapsed time within its own group. A synthetic regression exercises two overlapping groups, both completion orders through the existing fixtures, and the final removal of the timer.

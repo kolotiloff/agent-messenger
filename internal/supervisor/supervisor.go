@@ -240,6 +240,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	server := broker.NewService(ctx, root)
 	sup.server = server
 	server.SetTeamPolicyHandler(sup.pairedTeamPolicy)
+	server.SetTeamLeaveHandler(sup.leaveTeam)
 	server.SetTeamNetworkName(sup.teamNetworkName)
 	defer server.Close()
 	ln, err := control.Listen(socketRoot)
