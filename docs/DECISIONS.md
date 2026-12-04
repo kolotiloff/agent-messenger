@@ -1535,3 +1535,7 @@ The gear menu contains the local update check. General omits the duplicate contr
 ## D-362 — Show the paired Team connection with the shared status label (T-432)
 
 Use the green Connected label and keep the connection date when the paired computer's network host confirms team membership. A failed status read or gateway departure does not show a green connection on the paired computer. The network host continues to show its own gateway reachability.
+
+## D-363 — Keep Network settings cards stable during status refreshes (T-433)
+
+Show a loading message in the connection card until the first snapshot determines the mode. A paired computer waits for its first Team response before offering an invitation form. Retain the last confirmed membership across ordinary snapshots while both pairing identifiers match. Show loss of contact on the existing Team status line and disable Team changes until the paired server responds successfully. Use the window notification layer for action errors. Show policy help for the confirmed choice while a save is pending.

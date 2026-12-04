@@ -1769,7 +1769,7 @@
     const network=updateNetwork();
     try{
       const answer=await postAPI('/api/server-action',{action:'update',device:peer.id},28000);
-      if(answer?.result&&network===updateNetwork())server=answer.result;
+      if(answer?.result?.member&&network===updateNetwork())setServerSnapshot(answer.result);
       return '';
     }catch(error){
       addNotice('refused-'+peer.id+'-'+Date.now(),'bad',(peer.name||'')+tr(' не обновлён'),capital(error.message));
@@ -7484,7 +7484,7 @@
     if(!server)return;
     const on=!server.net_full_access,toggle=$('net-full-toggle');
     toggle.disabled=true;toggle.setAttribute('aria-checked',String(on));
-    try{const answer=await postAPI('/api/server-action',{action:'net_full_access',on},28000);if(answer?.result)server=answer.result;}
+    try{const answer=await postAPI('/api/server-action',{action:'net_full_access',on},28000);if(answer?.result)setServerSnapshot(answer.result);}
     catch(error){showError(error);}
     finally{renderAccessBar();}
   }
@@ -8145,6 +8145,21 @@
   // Server tab: the broker hosted by this client and this computer's
   // connection to a broker. Messages stay next to the section they belong to.
   let server=null,serverBusy=false,serverGen=0,serverPolling=null,serverEdited=false,nameFilled=false,invitation=null,inviteTimer=0,revokeAsk='',revokeTimer=0;
+  let pairedTeamProblem='';
+  function setServerSnapshot(next,pairedRead=false){
+    const prior=server?.member,member=next.member;
+    const samePair=member.connected&&member.broker_id&&member.device_id&&prior?.connected&&
+      member.broker_id===prior.broker_id&&member.device_id===prior.device_id;
+    if(!samePair)pairedTeamProblem='';
+    if(next.paired_team||pairedRead){
+      pairedTeamProblem=next.paired_team?.problem||(!next.paired_team?tr('Не удалось проверить команду на сервере сети.'):'');
+      if(pairedTeamProblem)delete next.paired_team;
+    }
+    // The regular network view omits team details. Keep the last confirmed
+    // membership only while both identities still describe the same pairing.
+    if(!next.paired_team&&samePair&&server.paired_team)next.paired_team=server.paired_team;
+    server=next;
+  }
   const notes={host:null,member:null,accept:null},noteTimers={};
   function teamPeers(){
     return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
@@ -8194,6 +8209,7 @@
   function renderTeamSettings(){
     const team=server.team||{},peers=teamPeers(),paired=server.member.connected;
     const setup=paired?(server.paired_team||{}):team,grant=setup.grant;
+    const savedPolicy=grant?.policy||(paired?'':'deny');
     const owner=paired?server.member.broker_id+'/'+server.member.device_id:'local';
     if(grantOwner!==owner){editingGrant=false;grantOwner=owner;}
     const local=$('team-local-name'),policy=$('team-policy');
@@ -8201,30 +8217,34 @@
     if(!paired&&document.activeElement!==local)local.value=grant?.network||view?.computer_name||'';
     if(!editingGrant){
       grantRevision=(paired?grant?.revision:setup.revision)||'';
-      policy.value=grant?.policy||(paired?'':'deny');
+      policy.value=savedPolicy;
     }
-    policy.disabled=serverBusy||!!setup.leaving||!setup.name||(paired&&!grant);
-    const legacy=!!grant?.project&&policy.value!=='deny'&&!editingGrant;
+    policy.disabled=serverBusy||!!setup.leaving||!setup.name||(paired&&(!grant||!!pairedTeamProblem));
+    const legacy=!!grant?.project&&savedPolicy!=='deny';
     const note=$('team-grant-note');
-    note.hidden=!policy.value||policy.value==='deny';
-    note.textContent=legacy?tr('Сохранено разрешение для проекта «')+grant.project+'».':tr('Для всех проектов с рабочей копией в вашей сети.');
+    const policyHint=!paired||!server.paired_team?'':!setup.name
+      ?tr('Для настройки разрешений подключите сеть к команде.')
+      :!grant&&!setup.leaving?tr('Обновите Kotel на сервере сети, чтобы менять разрешения команды.'):'';
+    note.hidden=!policyHint&&(!savedPolicy||savedPolicy==='deny');
+    note.textContent=policyHint||(legacy?tr('Сохранено разрешение для проекта «')+grant.project+'».':tr('Для всех проектов с рабочей копией в вашей сети.'));
     $('team-legacy-grant').hidden=!legacy;
     const shared=$('team-shared'),connected=!!setup.name;
-    const pairedStatus=$('team-paired-status');
-    let pairedText='';
-    if(paired){
-      if(!server.paired_team)pairedText=tr('Проверяем команду на сервере сети…');
-      else if(setup.problem)pairedText=tr(setup.problem);
-      else if(!connected)pairedText=tr('Для настройки разрешений подключите сеть к команде.');
-      else if(!grant&&!setup.leaving)pairedText=tr('Обновите Kotel на сервере сети, чтобы менять разрешения команды.');
+    const pairedStatus=$('team-paired-status'),known=!paired||!!server.paired_team;
+    const modeTabs=$('team-mode-tabs');
+    modeTabs.hidden=!known;
+    for(const button of modeTabs.querySelectorAll('[role=tab]')){
+      $(button.getAttribute('aria-controls')).hidden=!known||button.getAttribute('aria-selected')!=='true';
     }
-    pairedStatus.hidden=!pairedText;
-    pairedStatus.textContent=pairedText;
+    pairedStatus.hidden=known;
+    if(!known){
+      const message=pairedTeamProblem?tr(pairedTeamProblem):tr('Проверяем команду на сервере сети…');
+      if(pairedStatus.textContent!==message)pairedStatus.textContent=message;
+    }
     const requirement=$('team-create-requirement');
     let requirementText='';
     if(!paired&&!server.host.running){
       requirementText=tr('Чтобы создать команду, запустите сервер в разделе «Моя сеть» → «Свой сервер».');
-    }else if(paired&&server.paired_team&&!setup.problem&&!setup.can_create){
+    }else if(paired&&server.paired_team&&!setup.can_create){
       requirementText=tr('У сервера вашей сети пока нет адреса для приглашений.');
     }else if(!paired&&!server.host.addresses.length){
       requirementText=tr('У сервера сети пока нет адреса для приглашений. Проверьте настройки в разделе «Моя сеть» → «Свой сервер».');
@@ -8237,11 +8257,15 @@
     shared.querySelector('[data-team-connected-name]').textContent=setup.name||'';
     shared.querySelector('[data-team-gateway]').textContent=setup.gateway||'';
     shared.querySelector('[data-team-member-gateway]').textContent=setup.gateway||'';
-    const teamConnected=paired?connected&&!setup.problem&&!setup.leaving:!!team.reachable;
+    const teamConnected=paired?connected&&!pairedTeamProblem&&!setup.leaving:!!team.reachable;
     const teamStatus=$('team-link-status');
-    teamStatus.textContent=teamConnected?tr('Подключено'):tr('Нет связи');
+    const connectionText=teamConnected?tr('Подключено'):tr('Нет связи');
+    if(teamStatus.textContent!==connectionText)teamStatus.textContent=connectionText;
     teamStatus.classList.toggle('am-good',teamConnected);
-    teamStatus.title=setup.problem||'';
+    const connectionProblem=paired?tr(pairedTeamProblem):team.problem||'';
+    teamStatus.title=connectionProblem;
+    if(connectionProblem)teamStatus.setAttribute('aria-description',connectionProblem);
+    else teamStatus.removeAttribute('aria-description');
     shared.querySelector('[data-team-open=leave]').hidden=!!setup.leaving||paired;
     $('team-transfer-status').hidden=!setup.leaving;
     const since=shared.querySelector('[data-team-since]');
@@ -8282,17 +8306,19 @@
     if(server?.member.connected&&(fields.action==='team-create'||fields.action==='team-join')){
       fields={...fields,broker:server.member.broker_id,device:server.member.device_id};
     }
-    serverBusy=true;serverGen++;$('team-status').textContent='';
+    serverBusy=true;serverGen++;showError(null);
     renderServer();
     try{
       const answer=await postAPI('/api/server-action',fields,28000);
-      server=answer.result;editingGrant=false;return true;
-    }catch(error){if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;$('team-status').textContent=tr(error.message);return false;}
-    finally{serverBusy=false;serverGen++;renderServer();if(draftOpen)renderTaskDraft();}
+      setServerSnapshot(answer.result);editingGrant=false;return true;
+    }catch(error){
+      if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;
+      showError({...error,message:tr(error.message)});return false;
+    }finally{serverBusy=false;serverGen++;renderServer();if(draftOpen)renderTaskDraft();}
   }
   function saveTeamGrant(){
     if(server?.member.connected){
-      if(!grantRevision||!server.paired_team?.grant)return;
+      if(!grantRevision||!server.paired_team?.grant||pairedTeamProblem)return;
       return teamAction({action:'team-paired-policy',revision:grantRevision,broker:server.member.broker_id,device:server.member.device_id,
         source:'*',scope:$('team-policy').value});
     }
@@ -8412,25 +8438,35 @@
   async function toggleAutoUpdate(){
     if(!server||autoUpdateBusy)return;
     const on=!server.auto_update;autoUpdateBusy=true;serverGen++;$('auto-update-status').textContent='';renderAutoUpdate();
-    try{const answer=await postAPI('/api/server-action',{action:'auto_update',on},28000);server=answer.result;renderServer();}
+    try{const answer=await postAPI('/api/server-action',{action:'auto_update',on},28000);setServerSnapshot(answer.result);renderServer();}
     catch(error){$('auto-update-status').textContent=capital(error.message);}
     finally{autoUpdateBusy=false;serverGen++;renderAutoUpdate();}
   }
+  function wantsPairedTeam(){
+    return server?.member.connected&&$('team-shared').getClientRects().length>0;
+  }
   function loadServer(){
     if(serverBusy)return Promise.resolve(false);
-    if(!serverPolling)serverPolling=refreshServer().finally(()=>{serverPolling=null;});
+    if(!serverPolling){
+      const pairedSetup=wantsPairedTeam();
+      serverPolling=refreshServer(pairedSetup).then(ok=>{
+        serverPolling=null;
+        // Opening Team can overlap a regular network read, including the
+        // first read that tells us this computer is paired.
+        return ok&&!pairedSetup&&wantsPairedTeam()?loadServer():ok;
+      });
+    }
     return serverPolling;
   }
-  async function refreshServer(){
+  async function refreshServer(pairedSetup){
     const gen=serverGen;
     const cancelAttempts=[...updateCancelAttempts];
-    const pairedSetup=server?.member.connected&&$('team-shared').getClientRects().length>0;
     try{
       const next=pairedSetup?await api('/api/server?team=1',20000):await api('/api/server');
       if(gen===serverGen&&!serverBusy){
         const sharedRuns=()=>JSON.stringify([view,taskListView(passiveProject())].flatMap(snapshot=>(snapshot?.shared||[]).flatMap(p=>p.tasks.filter(t=>(!t.started_at||t.pending_launch||!peerFresh(p))&&sharedWorkerRunning(t)).map(t=>t.id))));
         const previous=sharedRuns(),previousPeers=welcomePeerCount(),wasHosting=!!server?.host?.running;
-        server=next;
+        setServerSnapshot(next,pairedSetup);
         if(selectedTaskRow())answerControls();
         forEachPaneWindow(child=>child.messengerPaneServerChanged?.());
         updateOpenAgentLimits();
@@ -8452,8 +8488,11 @@
     }
     catch(error){
       if(gen===serverGen&&!serverBusy){
-        if(pairedSetup){server.paired_team={problem:error.message};renderServer();}
-        $('host-state').textContent=error.message;$('member-state').textContent='';
+        if(pairedSetup){pairedTeamProblem=error.message;renderServer();}
+        else if(!server){
+          $('network-load-status').textContent=error.message;
+          $('team-paired-status').textContent=error.message;
+        }
       }
     }
     return false;
@@ -8504,7 +8543,10 @@
   }
   function renderServer(){
     renderAccessBar();renderAutoUpdate();watchUpdateBoard();
-    if(!server)return;renderTeamSettings();const h=server.host,m=server.member;
+    if(!server)return;
+    $('network-mode-tabs').hidden=false;
+    $('network-load-status').hidden=true;
+    renderTeamSettings();const h=server.host,m=server.member;
     const focused=document.activeElement?.dataset?.key||'';
     const hostBadge=$('host-badge');
     hostBadge.hidden=!h.running&&!h.enabled;
@@ -8537,7 +8579,6 @@
     $('member-blocked').hidden=!hostOn||m.connected;
     $('host-blocked').hidden=hostOn||!m.connected;
     $('host-panel').querySelector('.am-server-grid').hidden=!hostOn&&m.connected;
-    $('member-state').textContent='';
     const cn=$('computer-name');if(view?.computer_name&&document.activeElement!==cn&&!cn.dataset.edited)cn.value=view.computer_name;
     $('member-address').textContent=m.address||'';
     $('member-since').textContent=connectionTimestamp(m.connected_at)||'—';
@@ -8546,8 +8587,10 @@
       $('host-invite').disabled=!h.addresses.length;
       $('team-grant-save').disabled=$('team-policy').disabled;
       const paired=server.paired_team;
-      teamCreate.querySelector('[type=submit]').disabled=m.connected?!paired?.can_create:!h.running||!h.addresses.length;
-      teamJoin.querySelector('[type=submit]').disabled=m.connected&&(!paired||!!paired.problem);
+      const create=teamCreate.querySelector('[type=submit]'),join=teamJoin.querySelector('[type=submit]');
+      create.disabled=m.connected?!!pairedTeamProblem||!paired?.can_create:!h.running||!h.addresses.length;
+      join.disabled=m.connected&&(!paired||!!pairedTeamProblem);
+      create.title=join.title=m.connected?tr(pairedTeamProblem):'';
     }
     renderManualUpdateControls();
     renderHostToggle();
@@ -8566,7 +8609,7 @@
     try{
       const answer=await postAPI('/api/server-action',body,28000);
       result=answer.result;
-      if(body.action!=='invite')server=result;
+      if(body.action!=='invite')setServerSnapshot(result);
       if(body.action==='check'){const m=server.member;note(section,m.reachable?tr('Связь есть, устройство на сервере.'):(m.error||tr('Связи нет.')),!m.reachable,m.reachable);}
       else note(section,done,false,true);
     }catch(error){note(section,error.message,true);}
@@ -10027,7 +10070,7 @@
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
-  enhanceSelect($('team-policy'));
+  $('team-policy').selectedIndex=-1;enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){
     enhanceSelect($('stats-computer'));

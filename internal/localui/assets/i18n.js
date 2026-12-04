@@ -1196,6 +1196,8 @@
   'У компьютера нет адреса в локальной сети. Подключитесь к сети или выберите «Только этот компьютер».':'The computer has no local network address. Join a network or choose «This computer only».',
   'Сеть':'Network',
   'Режим подключения':'Connection mode',
+  'Загружаем состояние сети…':'Loading network status…',
+  'Не удалось проверить команду на сервере сети.':'Could not check the team on the network server.',
   'Подключение':'Join a server',
   'Свой сервер':'Host a server',
   'Подключено':'Connected',

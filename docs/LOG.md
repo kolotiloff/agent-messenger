@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-433 — Stabilize Network settings while loading
+
+Codex kept the first loading messages inside their connection cards and preserved paired Team details on regular reads. Chromium and WebKit measured both Team cards during reopening, a pending or rejected write, and loss of contact. The browser fixture also checks that a new pairing starts with its own loading state. The Chromium window suite and the local three-network acceptance passed.
+
 
 ## 2026-12-03 — T-427 / T-431 — Refresh live roster update actions
 

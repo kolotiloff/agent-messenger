@@ -1856,4 +1856,3 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-select-option.am-team-target {
   padding-inline-start:calc(var(--am-space-3) + var(--am-space-6));
 }
-#am-concept #team-status:empty { display:none; }
