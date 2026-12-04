@@ -156,11 +156,12 @@ type Service struct {
 
 	// presence reports this computer's agents; peers is the member's last
 	// list of computers from its broker.
-	teamPolicy   func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
-	presence     func() (Presence, error)
-	presenceWake chan struct{}
-	peers        []Peer
-	peersAt      time.Time
+	teamNetworkName func() string
+	teamPolicy      func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
+	presence        func() (Presence, error)
+	presenceWake    chan struct{}
+	peers           []Peer
+	peersAt         time.Time
 
 	// interfaces lists this computer's addresses; replaced in tests.
 	interfaces func() ([]net.Addr, error)
@@ -287,6 +288,7 @@ func (s *Service) startLocked() error {
 		return err
 	}
 	b.teamPolicy = s.teamPolicy
+	b.teamNetworkName = s.teamNetworkName
 	b.teamAddress = func() string {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -727,6 +729,11 @@ func (s *Service) Summary() string {
 		return "connected"
 	}
 	return "not_configured"
+}
+
+// SetTeamNetworkName installs the host name reader before the service starts.
+func (s *Service) SetTeamNetworkName(fn func() string) {
+	s.teamNetworkName = fn
 }
 
 // SetTeamPolicyHandler installs the host callback before the service starts.

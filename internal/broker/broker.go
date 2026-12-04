@@ -102,9 +102,10 @@ type Broker struct {
 	now         func() time.Time
 	lock        *platform.Lock
 
-	teamEnroll  sync.Mutex
-	teamAddress func() string
-	teamPolicy  func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
+	teamEnroll      sync.Mutex
+	teamAddress     func() string
+	teamNetworkName func() string
+	teamPolicy      func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
 
 	limit    sync.Mutex
 	failedAt map[string][]time.Time

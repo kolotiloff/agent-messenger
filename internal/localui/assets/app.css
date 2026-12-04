@@ -1643,17 +1643,13 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-file-change-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; column-gap:var(--am-gap-control); overflow-wrap:anywhere; }
 #am-concept .am-file-change-row:not(:has(> .am-file-counts)) { grid-template-columns:minmax(0,1fr); }
 #am-concept .am-file-change-name { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; min-inline-size:0; }
-#am-concept .am-file-change-name:has(> .am-file-unavailable) {
-  grid-template-columns:minmax(min(7ch,25%),1fr) minmax(0,max-content);
-  align-items:baseline; column-gap:var(--am-gap-control);
-}
-#am-concept .am-file-unavailable {
-  justify-self:end; max-inline-size:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-}
 #am-concept .am-file-change-name > .am-html-preview { min-inline-size:0; max-inline-size:100%; }
 #am-concept .am-file-change-name .am-file-path {
   display:block; min-block-size:0; max-inline-size:100%;
   direction:rtl; unicode-bidi:isolate; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#am-concept .am-file-change-name .am-file-path-missing {
+  inline-size:100%; direction:ltr; text-align:left; text-overflow:clip;
 }
 #am-concept .am-file-counts { display:inline-flex; flex:none; gap:var(--am-space-1); font-variant-numeric:tabular-nums; }
 #am-concept .am-file-changes-more[open] { display:flex; flex-direction:column; }
