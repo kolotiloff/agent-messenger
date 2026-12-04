@@ -359,7 +359,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       item('command_start',10,{title:'quick',text:'go version'}));
     chatFeed.task.updated_at=at(10);
     await page.evaluate(()=>window.messengerRefresh());
-    const earlierRun=thread.getByText('Предыдущая команда ещё выполняется',{exact:true});
+    const earlierRun=thread.getByText('Выполняется '+command,{exact:true});
     await earlierRun.waitFor();
     const timer=thread.locator('.am-tool-timer');
     await thread.getByText('Выполняется go version',{exact:true}).waitFor();

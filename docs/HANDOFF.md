@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-436 corrects overlapping command statuses. Earlier groups keep their pending status until the matching end arrives. The current timer uses its own group’s start. The chat-work regression passed in Chromium and WebKit. Queued for a subsequent release.
+T-436 corrects overlapping command statuses. Earlier groups keep the command name and running status until the matching end arrives. The current timer uses its own group’s start. The chat-work regression passed in Chromium and WebKit. Queued for a subsequent release.
 
 [Kotel 1.0.27, build 256](https://github.com/kolotiloff/kotel/releases/tag/v1.0.27) shipped PRs #351 and #352 at `b44d0e548f36a2b99a814a564c74c1d1decb790a`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47313068933) verified signed upgrades on five targets and the public update channel.
 

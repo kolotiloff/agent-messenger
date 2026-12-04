@@ -6174,12 +6174,8 @@
     const out=[];let group=null,lastWorkerContent=null,tools=null;
     const appliedFiles=new Map();
     const pending=new Map(), unfinished=new Set(), commandIssues=new Map();
-    let latestCommandStart=-1;
     for(const [index,it] of items.entries()){
-      if(it.kind==='command_start'){
-        latestCommandStart=index;
-        pending.set(commandIdentity(it),index);unfinished.add(index);
-      }
+      if(it.kind==='command_start'){pending.set(commandIdentity(it),index);unfinished.add(index);}
       if(it.kind==='command_end'){
         const key=commandIdentity(it);
         const start=pending.get(key);
@@ -6244,9 +6240,6 @@
             label=active===1&&current
               ?commandCaption(current,tools.activity,true)
               :(active===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(active));
-            if(tools.lastStart<latestCommandStart){
-              label=active===1?tr('Предыдущая команда ещё выполняется'):tr('Ещё выполняются {commands}').replace('{commands}',commandCount(active));
-            }
           }else if(tools.issues){
             label=count===1?(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')):(actionSummary(tools.counts)||label)+', '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
           }else if(!unfinished&&count===1&&tools.command){
@@ -6444,7 +6437,6 @@
         if(commandIssues.has(index)){batch.issues++;batch.issue=commandIssues.get(index);}
         batch.at??=it.at;
         if(unfinished.has(index))batch.unfinished++;
-        batch.lastStart=index;
         const active=live.has(index);
         const action=it.text?appendTool(batch,it.commandResult||{title:'Bash',text:it.text},it.sourceIndex,it.description):undefined;
         if(it.text&&commandIssues.has(index)){

@@ -995,8 +995,6 @@
   'Думал {duration}':'Thought for {duration}',
   'Размышляю':'Thinking',
   'Выполняется {commands}':'Running {commands}',
-  'Предыдущая команда ещё выполняется':'Earlier command still running',
-  'Ещё выполняются {commands}':'Still running {commands}',
   'Выполняются {commands}':'Running {commands}',
   ' с':' s',
   'команда':'command',
