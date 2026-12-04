@@ -19,11 +19,12 @@ const networkTeamPath = "/v1/network/team"
 const networkTeamTimeout = 16 * time.Second
 
 type NetworkTeamRequest struct {
-	Membership string               `json:"membership,omitempty"`
-	Grant      *TeamPolicySelection `json:"grant,omitempty"`
-	Action     string               `json:"action"`
-	Name       string               `json:"name,omitempty"`
-	Invitation string               `json:"invitation,omitempty"`
+	PreviousName string               `json:"previous_name,omitempty"`
+	Membership   string               `json:"membership,omitempty"`
+	Grant        *TeamPolicySelection `json:"grant,omitempty"`
+	Action       string               `json:"action"`
+	Name         string               `json:"name,omitempty"`
+	Invitation   string               `json:"invitation,omitempty"`
 }
 
 // TeamPolicySelection refers to a grant on the receiving network host.
@@ -36,6 +37,7 @@ type TeamPolicySelection struct {
 
 // NetworkTeam contains only the membership details shown to a paired device.
 type NetworkTeam struct {
+	CanRename  bool                 `json:"can_rename,omitempty"`
 	Membership string               `json:"membership,omitempty"`
 	Grant      *TeamPolicySelection `json:"grant,omitempty"`
 	Name       string               `json:"name,omitempty"`
@@ -77,6 +79,8 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 	switch in.Action {
 	case "team-policy":
 		ok = in.Grant != nil && in.Grant.Revision != "" && in.Name == "" && in.Invitation == ""
+	case "team-rename-network":
+		ok = b.teamRename != nil && in.PreviousName != "" && (in.Name == "" || validDeviceName(in.Name)) && in.Invitation == "" && in.Grant == nil
 	case "team-leave":
 		ok = in.Membership != "" && b.teamLeave != nil && in.Name == "" && in.Invitation == "" && in.Grant == nil
 	case "team-status":
@@ -89,12 +93,19 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		ok = false
 	}
-	if !ok || (in.Action != "team-leave" && in.Membership != "") {
+	if !ok || (in.Action != "team-rename-network" && in.PreviousName != "") || (in.Action != "team-leave" && in.Membership != "") {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	reply := networkTeamReply{BrokerID: b.id, DeviceID: device.ID}
-	if in.Action != "team-status" && in.Action != "team-policy" {
+	if in.Action == "team-rename-network" {
+		if err := b.teamRename(in.PreviousName, in.Name); err != nil {
+			reply.Team.Problem = err.Error()
+			writeJSON(w, http.StatusOK, reply)
+			return
+		}
+	}
+	if in.Action == "team-create" || in.Action == "team-join" || in.Action == "team-leave" {
 		ctx, cancel := context.WithTimeout(r.Context(), networkTeamTimeout)
 		defer cancel()
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(networkTeamTimeout + time.Second))
@@ -120,7 +131,7 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	reply.Team = NetworkTeam{Name: c.Name, Gateway: c.Address, Since: c.Since, Leaving: c.Leaving, CanCreate: address != ""}
+	reply.Team = NetworkTeam{CanRename: b.teamRename != nil, Name: c.Name, Gateway: c.Address, Since: c.Since, Leaving: c.Leaving, CanCreate: address != ""}
 	if c.Key != "" && b.teamLeave != nil {
 		reply.Team.Membership = c.ID()
 	}
@@ -185,6 +196,9 @@ func (s *Service) PairedTeam(ctx context.Context, n Network, in NetworkTeamReque
 	case http.StatusUnauthorized:
 		return NetworkTeam{}, ErrRevoked
 	case http.StatusBadRequest:
+		if in.Action == "team-rename-network" {
+			return NetworkTeam{}, errors.New("Проверьте название сети и версию Kotel на сервере.")
+		}
 		if in.Action == "team-policy" {
 			return NetworkTeam{}, errors.New("Сервер вашей сети не поддерживает изменение разрешения. Обновите Kotel на сервере.")
 		}

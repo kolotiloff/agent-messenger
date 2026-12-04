@@ -24,20 +24,21 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		return nil, errors.New("сервер недоступен в этом клиенте")
 	}
 	var in struct {
-		Source    string `json:"source"`
-		Revision  string `json:"revision"`
-		Project   string `json:"project"`
-		Cursor    string `json:"cursor"`
-		RequestID string `json:"request_id"`
-		Broker    string `json:"broker"`
-		Scope     string `json:"scope"`
-		Port      int    `json:"port"`
-		Address   string `json:"address"`
-		Public    string `json:"public_address"`
-		Device    string `json:"device"`
-		Code      string `json:"code"`
-		Name      string `json:"name"`
-		On        bool   `json:"on"`
+		PreviousName string `json:"previous_name"`
+		Source       string `json:"source"`
+		Revision     string `json:"revision"`
+		Project      string `json:"project"`
+		Cursor       string `json:"cursor"`
+		RequestID    string `json:"request_id"`
+		Broker       string `json:"broker"`
+		Scope        string `json:"scope"`
+		Port         int    `json:"port"`
+		Address      string `json:"address"`
+		Public       string `json:"public_address"`
+		Device       string `json:"device"`
+		Code         string `json:"code"`
+		Name         string `json:"name"`
+		On           bool   `json:"on"`
 	}
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &in); err != nil {
@@ -55,13 +56,19 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if _, err := s.store.CancelObservedUpdate(in.Device, in.Broker, in.RequestID); err != nil {
 			return nil, err
 		}
-	case "team-create", "team-join", "team-status", "team-paired-policy", "team-paired-leave":
+	case "team-create", "team-join", "team-status", "team-paired-policy", "team-paired-leave", "team-rename-network":
 		network, _ = s.server.Network()
 		if (in.Broker != "" || in.Device != "") && (in.Broker != network.BrokerID || in.Device != network.Self) {
 			return nil, broker.ErrNetworkChanged
 		}
 		if network.Self != "" && network.Self != broker.HostPeer {
 			req := broker.NetworkTeamRequest{Action: action, Name: in.Name, Invitation: in.Code}
+			if action == "team-rename-network" {
+				if in.Broker != network.BrokerID || in.Device != network.Self {
+					return nil, broker.ErrNetworkChanged
+				}
+				req.PreviousName = in.PreviousName
+			}
 			if action == "team-paired-leave" || action == "team-paired-policy" {
 				if in.Broker != network.BrokerID || in.Device != network.Self || in.Revision == "" {
 					return nil, broker.ErrNetworkChanged
@@ -85,6 +92,12 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		}
 		if action == "team-paired-policy" || action == "team-paired-leave" {
 			return nil, broker.ErrNetworkChanged
+		}
+		if action == "team-rename-network" {
+			if err := s.renameTeamNetwork(in.PreviousName, in.Name); err != nil {
+				return nil, err
+			}
+			break
 		}
 		if action == "team-status" {
 			break

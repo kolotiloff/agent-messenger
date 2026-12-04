@@ -1,4 +1,4 @@
-// Exercise three isolated loopback networks and two paired desktop clients.
+// Exercise three isolated loopback networks and three paired desktop clients.
 // KOTEL_TEST_BINARY is cmd/messenger; KOTEL_TEAM_WORKER is the compiled
 // internal/supervisor test binary. Both must be built from the same checkout.
 const {strict: assert} = require('node:assert');
@@ -94,7 +94,7 @@ async function freePort() {
   async function nameNetwork(page,name){
     const field=page.locator('#team-local-name');
     await field.fill(name);
-    const saved=page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-policy');
+    const saved=page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-rename-network');
     await field.blur();
     assert((await saved).ok());
   }
@@ -110,7 +110,12 @@ async function freePort() {
     const creator=await network('DesignLaptop','Design Laptop',a);
     const pairedName=creator.page.locator('#team-local-name');
     await pairedName.waitFor();
-    assert(!(await pairedName.isEditable()));
+    await creator.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Workstation');
+    const observer=await network('Observer','Second paired desktop',a);
+    await nameNetwork(creator.page,'Studio before enrollment');
+    await observer.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Studio before enrollment');
+    await a.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Studio before enrollment');
+    await nameNetwork(observer.page,'');
     await creator.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Workstation');
     await creator.page.locator('#team-tab-create').click();
     await creator.page.locator('#team-create-form [name=team]').fill('Fixture team');
@@ -122,14 +127,22 @@ async function freePort() {
     assert.equal(created.request().postDataJSON().name,'Fixture team');
     await creator.page.locator('#team-join-link').waitFor();
     await a.page.locator('#team-join-link').waitFor();
-    await nameNetwork(a.page,'Design');
+    await pairedName.fill('Concurrent edit');
+    await nameNetwork(a.page,'Host rename');
+    await creator.page.waitForResponse(r=>r.url().endsWith('/api/server?team=1'));
+    assert.equal(await pairedName.inputValue(),'Concurrent edit');
+    await pairedName.blur();
+    await creator.page.locator('#team-status').getByText('Название сети изменилось. Проверьте текущее название.').waitFor();
+    await creator.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Host rename');
+    await nameNetwork(creator.page,'Design');
+    await observer.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Design');
     const share=a.page.locator('#team-share');
     const invitation=await share.textContent();
     assert.equal(await creator.page.locator('#team-share').textContent(),invitation);
     assert(await creator.page.locator('#team-grant-card').isVisible());
     await creator.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Design');
     assert(await pairedName.isVisible());
-    assert(!(await pairedName.isEditable()));
+    assert(await pairedName.isEditable());
     assert.equal(new URL(invitation).origin,'https://127.0.0.1:'+a.port);
     const lineStyle=node=>{
       const {whiteSpace,overflowX,textOverflow}=getComputedStyle(node);
@@ -170,7 +183,7 @@ async function freePort() {
     console.log('Verified team creation and joining from paired computers, including the reusable host invitation.');
     await b.page.locator('#team-joined').waitFor();
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();
-    await nameNetwork(b.page,'Art');
+    await nameNetwork(joiner.page,'Art');
     await joiner.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Art');
     const savePaired=async(mode)=>{
       const response=joiner.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-paired-policy');

@@ -8194,6 +8194,7 @@
     return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
   }
   function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
+  let networkNameEdit=null;
   let editingGrant=false,grantRevision='',grantOwner='',requestedTeamTask=null;
   function installedVersionLabel(version){
     return version&&version!=='dev'?'v'+version.replace(/^v/,''):tr('Не определена');
@@ -8241,10 +8242,12 @@
     const owner=paired?server.member.broker_id+'/'+server.member.device_id:'local';
     if(grantOwner!==owner){editingGrant=false;grantOwner=owner;}
     const local=$('team-local-name'),policy=$('team-policy');
-    local.readOnly=paired;
-    local.title=paired?tr('Название можно изменить на сервере вашей сети.'):'';
+    local.disabled=serverBusy;
+    local.readOnly=paired&&(!setup.can_rename||!!setup.problem);
+    local.title=paired&&setup.network&&!setup.can_rename?tr('Обновите Kotel на сервере сети, чтобы менять название с этого компьютера.'):'';
+    if(networkNameEdit?.owner!==owner)networkNameEdit=null;
     local.placeholder=paired?tr('Название недоступно'):'';
-    if(paired||document.activeElement!==local)local.value=paired?(setup.network||''):(grant?.network||view?.computer_name||'');
+    if(!networkNameEdit||local.readOnly)local.value=paired?(setup.network||''):(grant?.network||view?.computer_name||'');
     if(!editingGrant){
       grantRevision=(paired?grant?.revision:setup.revision)||'';
       policy.value=grant?.policy||(paired?'':'deny');
@@ -8291,7 +8294,6 @@
     teamStatus.title=setup.problem||'';
     const leave=shared.querySelector('[data-team-open=leave]');
     leave.hidden=!!setup.leaving;
-    leave.disabled=serverBusy||(paired&&!setup.membership);
     $('team-transfer-status').hidden=!setup.leaving;
     const since=shared.querySelector('[data-team-since]');
     since.dateTime=setup.since||'';since.textContent=setup.since?connectionTimestamp(setup.since):'';
@@ -8345,7 +8347,7 @@
       return teamAction({action:'team-paired-policy',revision:grantRevision,broker:server.member.broker_id,device:server.member.device_id,
         source:'*',scope:$('team-policy').value});
     }
-    return teamAction({action:'team-policy',revision:grantRevision,name:$('team-local-name').value,scope:$('team-policy').value,
+    return teamAction({action:'team-policy',revision:grantRevision,scope:$('team-policy').value,
       device:'*'});
   }
   for(const list of root.querySelectorAll('[data-team-tabs]')){
@@ -8371,7 +8373,19 @@
     saveTeamGrant();
   };
   $('team-grant-save').onclick=saveTeamGrant;
-  $('team-local-name').onchange=()=>{if(!server?.member.connected&&!editingGrant)teamAction({action:'team-policy',scope:'rename',revision:grantRevision,name:$('team-local-name').value});};
+  const networkNameField=$('team-local-name');
+  networkNameField.onfocus=()=>{
+    if(!server||networkNameField.readOnly)return;
+    const member=server.member;
+    networkNameEdit={owner:grantOwner,previous_name:networkNameField.value,
+      broker:member.connected?member.broker_id:'',device:member.connected?member.device_id:''};
+  };
+  networkNameField.onchange=()=>{
+    if(!networkNameEdit||networkNameField.readOnly)return;
+    const {previous_name,broker,device}=networkNameEdit;
+    teamAction({action:'team-rename-network',name:networkNameField.value,previous_name,broker,device});
+  };
+  networkNameField.onblur=()=>{networkNameEdit=null;};
   const teamCreate=$('team-create-form'),teamJoin=$('team-join-form');
   teamCreate.onsubmit=async event=>{
     event.preventDefault();
@@ -8597,6 +8611,7 @@
       $('host-invite').disabled=!h.addresses.length;
       $('team-grant-save').disabled=$('team-policy').disabled;
       const paired=server.paired_team;
+      root.querySelector('[data-team-open=leave]').disabled=m.connected&&!paired?.membership;
       teamCreate.querySelector('[type=submit]').disabled=m.connected?!paired?.can_create:!h.running||!h.addresses.length;
       teamJoin.querySelector('[type=submit]').disabled=m.connected&&(!paired||!!paired.problem);
     }
