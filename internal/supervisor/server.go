@@ -55,19 +55,23 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if _, err := s.store.CancelObservedUpdate(in.Device, in.Broker, in.RequestID); err != nil {
 			return nil, err
 		}
-	case "team-create", "team-join", "team-status", "team-paired-policy":
+	case "team-create", "team-join", "team-status", "team-paired-policy", "team-paired-leave":
 		network, _ = s.server.Network()
 		if (in.Broker != "" || in.Device != "") && (in.Broker != network.BrokerID || in.Device != network.Self) {
 			return nil, broker.ErrNetworkChanged
 		}
 		if network.Self != "" && network.Self != broker.HostPeer {
 			req := broker.NetworkTeamRequest{Action: action, Name: in.Name, Invitation: in.Code}
-			if action == "team-paired-policy" {
+			if action == "team-paired-leave" || action == "team-paired-policy" {
 				if in.Broker != network.BrokerID || in.Device != network.Self || in.Revision == "" {
 					return nil, broker.ErrNetworkChanged
 				}
-				req.Action = "team-policy"
-				req.Grant = &broker.TeamPolicySelection{Revision: in.Revision, Policy: in.Scope, Source: in.Source, Project: in.Project}
+				if action == "team-paired-leave" {
+					req.Action, req.Membership = "team-leave", in.Revision
+				} else {
+					req.Action = "team-policy"
+					req.Grant = &broker.TeamPolicySelection{Revision: in.Revision, Policy: in.Scope, Source: in.Source, Project: in.Project}
+				}
 			}
 			result, err := s.server.PairedTeam(ctx, network, req)
 			if err != nil {
@@ -79,15 +83,19 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 			paired = &result
 			break
 		}
-		if action == "team-paired-policy" {
+		if action == "team-paired-policy" || action == "team-paired-leave" {
 			return nil, broker.ErrNetworkChanged
 		}
 		if action == "team-status" {
 			break
 		}
 		fallthrough
-	case "team-policy", "team-decide", "team-leave":
+	case "team-policy", "team-decide":
 		if err := s.teamAction(ctx, action, in.Name, in.Address, in.Code, in.Scope, in.Device, in.Project, in.RequestID, in.Revision, in.On); err != nil {
+			return nil, err
+		}
+	case "team-leave":
+		if err := s.leaveTeam(ctx, in.Revision); err != nil {
 			return nil, err
 		}
 	case "status":

@@ -8262,6 +8262,7 @@
       if(!server.paired_team)pairedText=tr('Проверяем команду на сервере сети…');
       else if(setup.problem)pairedText=tr(setup.problem);
       else if(!connected)pairedText=tr('Для настройки разрешений подключите сеть к команде.');
+      else if(!setup.membership&&!setup.leaving)pairedText=tr('Обновите Kotel на сервере сети, чтобы отключить сеть от команды.');
       else if(!grant&&!setup.leaving)pairedText=tr('Обновите Kotel на сервере сети, чтобы менять разрешения команды.');
     }
     pairedStatus.hidden=!pairedText;
@@ -8288,7 +8289,9 @@
     teamStatus.textContent=teamConnected?tr('Подключено'):tr('Нет связи');
     teamStatus.classList.toggle('am-good',teamConnected);
     teamStatus.title=setup.problem||'';
-    shared.querySelector('[data-team-open=leave]').hidden=!!setup.leaving||paired;
+    const leave=shared.querySelector('[data-team-open=leave]');
+    leave.hidden=!!setup.leaving;
+    leave.disabled=serverBusy||(paired&&!setup.membership);
     $('team-transfer-status').hidden=!setup.leaving;
     const since=shared.querySelector('[data-team-since]');
     since.dateTime=setup.since||'';since.textContent=setup.since?connectionTimestamp(setup.since):'';
@@ -8409,12 +8412,14 @@
       teamCopyStatus.textContent=tr('Ссылка выделена. Скопируйте её вручную.');
     }
   };
-  function teamSetup(name){
-    for(const panel of root.querySelectorAll('[data-team-view]'))panel.hidden=panel.dataset.teamView!==name;
-  }
-  for(const b of root.querySelectorAll('[data-team-open]'))b.onclick=()=>teamSetup(b.dataset.teamOpen);
-  root.querySelector('[data-team-disconnect]').onclick=async()=>{
-    if(await teamAction({action:'team-leave'})){teamSetup('setup');delete teamCopy.dataset.copied;}
+  root.querySelector('[data-team-open=leave]').onclick=()=>{
+    const fields=server.member.connected
+      ? {action:'team-paired-leave',broker:server.member.broker_id,device:server.member.device_id,revision:server.paired_team.membership}
+      : {action:'team-leave',revision:server.team.revision.split('/')[0]};
+    askConfirm(tr('Отключить всю сеть от команды?'),tr('Остальные сети смогут продолжить работу. Перед выходом дождитесь результатов своих активных командных задач.'),tr('Отключить'),async()=>{
+      if(!await teamAction(fields))throw Error($('team-status').textContent||tr('Сервер занят.'));
+      delete teamCopy.dataset.copied;
+    });
   };
   root.append($('team-request'));
   $('team-request').onclose=async()=>{

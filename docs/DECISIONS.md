@@ -1547,3 +1547,7 @@ Show the Network name field on the Team tab for every computer on the network. T
 ## D-366 — Show overlapping commands in their own groups (T-436)
 
 Pair start and end events by run and command ID. Count open commands within each group. When a later group starts, keep the command name visible in each single-command running group. Only the newest group with an open command shows the animated status and timer. Its elapsed time uses the earliest open command in that group. A completed group of tracked commands shows the recorded outcome even while the task continues.
+
+## D-367 — Disconnect the whole network from a paired computer (T-437)
+
+Any computer paired to the network can request departure from its current team. The shared confirmation dialog identifies the whole network as the scope. The network host validates the observed membership and runs the same departure, grant reset and gateway handoff as a local request. Device pairing survives. Older hosts advertise no departure capability and the window explains the required host update. Team-wide task permission can be set immediately after enrollment. Admission still verifies the source against the current roster.

@@ -112,6 +112,23 @@ func (s *Supervisor) pairedTeamPolicy(teamID string, change *broker.TeamPolicySe
 	return v, nil
 }
 
+func (s *Supervisor) leaveTeam(ctx context.Context, membership string) error {
+	s.teamOp.Lock()
+	defer s.teamOp.Unlock()
+	// The team loop shares teamOp. Preserve the current grant if departure fails.
+	if err := s.server.LeaveTeam(ctx, membership); err != nil {
+		return err
+	}
+	g, err := s.store.TeamGrant()
+	if err != nil {
+		return err
+	}
+	if err = s.store.SetTeamGrant(core.TeamGrant{Network: g.Network, Policy: "deny"}); err != nil {
+		return err
+	}
+	return s.store.SetTeamRoster(core.TeamRoster{})
+}
+
 func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code, policy, source, project, task, revision string, on bool) error {
 	s.teamOp.Lock()
 	defer s.teamOp.Unlock()
@@ -131,19 +148,6 @@ func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code
 			code = ""
 		}
 		return s.server.EnrollTeam(ctx, strings.TrimSpace(address), strings.TrimSpace(name), strings.TrimSpace(code))
-	case "team-leave":
-		// The team loop shares teamOp. Preserve the current grant if departure fails.
-		if err = s.server.LeaveTeam(ctx); err != nil {
-			return err
-		}
-		g, err := s.store.TeamGrant()
-		if err != nil {
-			return err
-		}
-		if err = s.store.SetTeamGrant(core.TeamGrant{Network: g.Network, Policy: "deny"}); err != nil {
-			return err
-		}
-		return s.store.SetTeamRoster(core.TeamRoster{})
 	case "team-policy":
 		current, err := s.store.TeamGrant()
 		if err != nil {

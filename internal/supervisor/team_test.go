@@ -367,6 +367,9 @@ func testTeamDeparture(t *testing.T, creator bool) {
 	}
 	syncTeam := func(s *Supervisor) { t.Helper(); check(s.teamRound(ctx, conn(s))) }
 	check(action(a, "team-create", map[string]any{"name": "Session", "address": "https://" + a.server.Status().Host.Addresses[0]}))
+	if err := action(a, "team-leave", map[string]any{"revision": "stale-membership"}); err == nil || conn(a).Key == "" {
+		t.Fatal("a stale departure confirmation must preserve the current membership")
+	}
 	old := conn(a)
 	for _, s := range []*Supervisor{b, c} {
 		check(action(s, "team-join", map[string]any{"code": old.Link()}))
@@ -420,6 +423,22 @@ func testTeamDeparture(t *testing.T, creator bool) {
 		if !ack.Recorded {
 			t.Fatal("active recipient's start was not delivered")
 		}
+		check(action(c, "team-join", map[string]any{"code": old.Link()}))
+		rejoined := conn(c)
+		if rejoined.ID() == cc.ID() {
+			t.Fatal("rejoined network reused its revoked membership")
+		}
+		if err := c.leaveTeam(ctx, cc.ID()); err == nil {
+			t.Fatal("stale leave disconnected a rejoined network")
+		}
+		current, err := c.pairedTeamPolicy(rejoined.ID(), nil)
+		check(err)
+		if current.Policy != "deny" {
+			t.Fatal("old grant survived departure")
+		}
+		_, err = c.pairedTeamPolicy(rejoined.ID(), &broker.TeamPolicySelection{Revision: current.Revision, Policy: "ask", Source: "*"})
+		check(err)
+		syncTeam(c)
 		return
 	}
 	first := start(bCoordinator, "before-leave", cc.ID())

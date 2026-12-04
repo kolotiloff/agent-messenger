@@ -157,6 +157,7 @@ type Service struct {
 	// presence reports this computer's agents; peers is the member's last
 	// list of computers from its broker.
 	teamNetworkName func() string
+	teamLeave       func(context.Context, string) error
 	teamPolicy      func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
 	presence        func() (Presence, error)
 	presenceWake    chan struct{}
@@ -288,6 +289,7 @@ func (s *Service) startLocked() error {
 		return err
 	}
 	b.teamPolicy = s.teamPolicy
+	b.teamLeave = s.teamLeave
 	b.teamNetworkName = s.teamNetworkName
 	b.teamAddress = func() string {
 		s.mu.Lock()
@@ -739,6 +741,11 @@ func (s *Service) SetTeamNetworkName(fn func() string) {
 // SetTeamPolicyHandler installs the host callback before the service starts.
 func (s *Service) SetTeamPolicyHandler(fn func(string, *TeamPolicySelection) (*TeamPolicySelection, error)) {
 	s.teamPolicy = fn
+}
+
+// SetTeamLeaveHandler installs the host departure callback before startup.
+func (s *Service) SetTeamLeaveHandler(fn func(context.Context, string) error) {
+	s.teamLeave = fn
 }
 
 // SetPresence sets how this computer describes its agents to its network.

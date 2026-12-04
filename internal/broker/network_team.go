@@ -19,6 +19,7 @@ const networkTeamPath = "/v1/network/team"
 const networkTeamTimeout = 16 * time.Second
 
 type NetworkTeamRequest struct {
+	Membership string               `json:"membership,omitempty"`
 	Grant      *TeamPolicySelection `json:"grant,omitempty"`
 	Action     string               `json:"action"`
 	Name       string               `json:"name,omitempty"`
@@ -35,6 +36,7 @@ type TeamPolicySelection struct {
 
 // NetworkTeam contains only the membership details shown to a paired device.
 type NetworkTeam struct {
+	Membership string               `json:"membership,omitempty"`
 	Grant      *TeamPolicySelection `json:"grant,omitempty"`
 	Name       string               `json:"name,omitempty"`
 	Network    string               `json:"network,omitempty"`
@@ -75,6 +77,8 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 	switch in.Action {
 	case "team-policy":
 		ok = in.Grant != nil && in.Grant.Revision != "" && in.Name == "" && in.Invitation == ""
+	case "team-leave":
+		ok = in.Membership != "" && b.teamLeave != nil && in.Name == "" && in.Invitation == "" && in.Grant == nil
 	case "team-status":
 		ok = in.Grant == nil && in.Name == "" && in.Invitation == ""
 	case "team-create":
@@ -85,19 +89,24 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		ok = false
 	}
-	if !ok {
+	if !ok || (in.Action != "team-leave" && in.Membership != "") {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	reply := networkTeamReply{BrokerID: b.id, DeviceID: device.ID}
-	if in.Action == "team-create" || in.Action == "team-join" {
+	if in.Action != "team-status" && in.Action != "team-policy" {
 		ctx, cancel := context.WithTimeout(r.Context(), networkTeamTimeout)
 		defer cancel()
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(networkTeamTimeout + time.Second))
-		err := b.enrollTeam(ctx, address, in.Name, in.Invitation)
+		var err error
+		if in.Action == "team-leave" {
+			err = b.teamLeave(ctx, in.Membership)
+		} else {
+			err = b.enrollTeam(ctx, address, in.Name, in.Invitation)
+		}
 		if err != nil {
 			switch {
-			case errors.Is(err, errTeamJoined), errors.Is(err, errTeamAddress):
+			case in.Action == "team-leave", errors.Is(err, errTeamJoined), errors.Is(err, errTeamAddress):
 				reply.Team.Problem = err.Error()
 			default:
 				reply.Team.Problem = "Сервер сети не подтвердил подключение команды. Проверьте состояние команды и доступность шлюза."
@@ -112,6 +121,9 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply.Team = NetworkTeam{Name: c.Name, Gateway: c.Address, Since: c.Since, Leaving: c.Leaving, CanCreate: address != ""}
+	if c.Key != "" && b.teamLeave != nil {
+		reply.Team.Membership = c.ID()
+	}
 	if b.teamNetworkName != nil {
 		reply.Team.Network = b.teamNetworkName()
 	}

@@ -82,18 +82,19 @@ func (s *Store) SetTeamGrant(g TeamGrant) error {
 	return s.tx(func(tx *sql.Tx) error {
 		folder := ""
 		if g.Policy != "deny" {
-			var roster TeamRoster
-			if err := readTeamJSON(tx, "team_roster", &roster); err != nil {
-				return err
-			}
-			found := g.Source == allTeamSources
-			for _, p := range roster.Peers {
-				if p.ID == g.Source {
-					found = true
-				}
-			}
-			if !found || roster.Route != g.Route || g.Route == "" {
+			if g.Route == "" {
 				return errors.New("выберите сеть отправителя")
+			}
+			// A team-wide choice can be saved before the first roster arrives.
+			// Admission still requires the sender to appear on the current route.
+			if g.Source != allTeamSources {
+				var roster TeamRoster
+				if err := readTeamJSON(tx, "team_roster", &roster); err != nil {
+					return err
+				}
+				if roster.Route != g.Route || !slices.ContainsFunc(roster.Peers, func(p broker.TeamPeer) bool { return p.ID == g.Source }) {
+					return errors.New("выберите сеть отправителя")
+				}
 			}
 			if !g.allProjects() {
 				id, err := localComputer(tx)

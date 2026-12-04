@@ -162,12 +162,18 @@ func readTransferPage(tx *sql.Tx, owner string, after int64) (*transferPage, err
 	return p, rows.Err()
 }
 
-func (s *Service) LeaveTeam(ctx context.Context) error {
+func (s *Service) LeaveTeam(ctx context.Context, membership string) error {
 	s.op.Lock()
 	defer s.op.Unlock()
 	c, err := s.TeamConnection()
-	if err != nil || c.Key == "" {
+	if err != nil {
 		return err
+	}
+	if membership != "" && (c.Key == "" || c.ID() != membership) {
+		return errors.New("Подключение команды изменилось. Откройте настройки ещё раз.")
+	}
+	if c.Key == "" {
+		return nil
 	}
 	s.mu.Lock()
 	b := s.broker

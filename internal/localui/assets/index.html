@@ -211,7 +211,7 @@
   <p id="team-status" class="am-form-status am-small" role="status"></p>
   <p id="team-paired-status" class="am-small am-muted" role="status" hidden></p>
   <section class="am-card" id="team-connection" aria-label="Подключение команды">
-    <div class="am-sub" data-team-view="setup">
+    <div class="am-sub">
       <div class="am-network-mode">
         <span id="team-mode-label" class="am-access-title">Режим подключения</span>
         <div class="am-segmented-tabs" role="tablist" aria-labelledby="team-mode-label" data-team-tabs="setup" data-animated>
@@ -235,7 +235,7 @@
             <dt class="am-network-status am-good" id="team-link-status">Подключено</dt><dd><time data-team-since></time></dd>
           </dl>
           <div class="am-actions">
-            <button type="button" data-team-open="leave">Выйти из команды</button>
+            <button type="button" data-team-open="leave">Отключить</button>
           </div>
           <p id="team-transfer-status" class="am-small am-muted" role="status" hidden>Передаём шлюз. Оставьте сервер включённым до завершения выхода.</p>
         </div>
@@ -263,14 +263,6 @@
           </div>
           <p class="am-small am-muted" id="team-gateway-member">Команда уже подключена через <span data-team-member-gateway></span>.</p>
         </div>
-      </div>
-    </div>
-    <div class="am-sub" data-team-view="leave" hidden>
-      <strong id="team-leave-title">Выйти из команды?</strong>
-      <p class="am-small am-muted" id="team-leave-detail">Остальные сети смогут продолжить работу. Перед выходом дождитесь результатов своих активных командных задач.</p>
-      <div class="am-actions">
-        <button class="am-danger" type="button" data-team-disconnect>Выйти из команды</button>
-        <button type="button" data-team-open="setup">Отмена</button>
       </div>
     </div>
   </section>

@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-437 adds Disconnect on paired computers and uses the standard confirmation dialog. Both the network server and the initiating desktop need the update. A paired departure uses the existing gateway transfer and keeps the local network paired. Team-wide permission can be selected immediately after rejoining. Chromium and WebKit verified the three-network scenario with two paired clients, including cancellation, rejoining, task approval and gateway transfer. The shared dialog kept 16 px padding, a 12 px gap and the same button order in light and dark at 1100 and 600 px. Target release 1.0.29, build 258.
+
 T-436 corrects overlapping command statuses. Earlier groups keep the command name and running status until the matching end arrives. The current timer uses its own group’s start. The chat-work regression passed in Chromium and WebKit. Queued for a subsequent release.
 
 [Kotel 1.0.27, build 256](https://github.com/kolotiloff/kotel/releases/tag/v1.0.27) shipped PRs #351 and #352 at `b44d0e548f36a2b99a814a564c74c1d1decb790a`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47313068933) verified signed upgrades on five targets and the public update channel.
