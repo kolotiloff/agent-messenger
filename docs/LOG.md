@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-04 — T-436 — Correct overlapping command statuses
+
+Codex verified that a long command remained open while later commands completed. The window now distinguishes those groups and measures the timer from its own group. A synthetic regression exercises two overlapping groups, both completion orders through the existing fixtures, and the final removal of the timer.
+
 ## 2026-12-04 — T-434 / T-435 — Prepare Kotel 1.0.27
 
 Codex integrated PRs #351 and #352 and preserved both sets of task and decision records. The task-pane fixture measures the expanded panel and its workspace in the same layout frame after the expansion state is visible. The Release Kotel workflow verifies signed updates before publishing.

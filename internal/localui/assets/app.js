@@ -6174,8 +6174,12 @@
     const out=[];let group=null,lastWorkerContent=null,tools=null;
     const appliedFiles=new Map();
     const pending=new Map(), unfinished=new Set(), commandIssues=new Map();
+    let latestCommandStart=-1;
     for(const [index,it] of items.entries()){
-      if(it.kind==='command_start'){pending.set(commandIdentity(it),index);unfinished.add(index);}
+      if(it.kind==='command_start'){
+        latestCommandStart=index;
+        pending.set(commandIdentity(it),index);unfinished.add(index);
+      }
       if(it.kind==='command_end'){
         const key=commandIdentity(it);
         const start=pending.get(key);
@@ -6186,8 +6190,7 @@
     }
     const running=t.state==='running'&&!t.pending_launch&&!t.remote?.unaccepted&&!taskUnreachable(t)&&!stopProgress(t)&&!t.quiet?.final_at&&online;
     const live=new Set(running?pending.values():[]);
-    const liveIndices=[...live],lastLive=liveIndices.at(-1);
-    const commandStart=liveIndices.length?Math.min(...liveIndices.map(index=>Date.parse(items[index].at)||Infinity)):0;
+    const lastLive=[...live].at(-1);
     const collectTools=key=>tools??={key,lines:[],counts:new Map(),commandsOnly:true,reads:0,searches:0,unfinished:0,active:0,start:0,tracked:0,issues:0};
     const countAction=(counts,kind)=>counts.set(kind,(counts.get(kind)||0)+1);
     const actionSummary=counts=>{
@@ -6230,16 +6233,20 @@
           const count=Math.max([...tools.counts.values()].reduce((sum,n)=>sum+n,0),tracked);
           const commandCount=n=>actionCount(n,[tr('команда'),tr('команды'),tr('команд')]);
           let label=commandsOnly?commandCount(count):actionCount(count,[tr('действие'),tr('действия'),tr('действий')]);
-          const latest=tail&&running&&(!active||tools.latestKind==='wait')&&!tools.issues
+          const completedCommands=tracked>0&&tracked===count&&commandsOnly&&!unfinished;
+          const latest=tail&&running&&!completedCommands&&(!active||tools.latestKind==='wait')&&!tools.issues
             ?tools.latestAction:undefined;
           const liveCommand=active&&!latest;
           if(latest){
             label=latest.label;
           }else if(active){
             const current=tools.activeCommand;
-            label=live.size===1&&current
+            label=active===1&&current
               ?commandCaption(current,tools.activity,true)
-              :(live.size===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(live.size));
+              :(active===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(active));
+            if(tools.lastStart<latestCommandStart){
+              label=active===1?tr('Предыдущая команда ещё выполняется'):tr('Ещё выполняются {commands}').replace('{commands}',commandCount(active));
+            }
           }else if(tools.issues){
             label=count===1?(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')):(actionSummary(tools.counts)||label)+', '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
           }else if(!unfinished&&count===1&&tools.command){
@@ -6255,16 +6262,16 @@
             label=actionSummary(tools.counts)||label;
           }
           const heading=el('span',undefined,'am-tool-group-title');
-          const caption=el('span',label,'am-activity-caption'+(liveCommand?' am-activity-sweep':''));
-          if(liveCommand)caption.setAttribute('role','status');
+          const caption=el('span',label,'am-activity-caption'+(liveCommand&&tools.current?' am-activity-sweep':''));
+          if(liveCommand&&tools.current)caption.setAttribute('role','status');
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
-          if(start&&liveCommand){
+          if(start&&liveCommand&&tools.current){
             const timer=el('span',' '+commandElapsed(start),'am-tool-timer');
             timer.dataset.commandStart=start;
             heading.append(timer);
           }
-          const currentKind=liveCommand&&live.size===1?tools.activeKind:undefined;
+          const currentKind=liveCommand&&active===1?tools.activeKind:undefined;
           const notable=['edit','read','search','webSearch','webPage','folder','test','subtask','plan'].find(kind=>tools.counts.has(kind));
           const usesIntegration=['integration','kotel','wait'].some(kind=>tools.counts.has(kind));
           const iconKind=currentKind||latest?.kind||tools.icon||notable||(usesIntegration?'integration':commandsOnly?'command':'group');
@@ -6437,7 +6444,8 @@
         if(commandIssues.has(index)){batch.issues++;batch.issue=commandIssues.get(index);}
         batch.at??=it.at;
         if(unfinished.has(index))batch.unfinished++;
-        const active=index===lastLive;
+        batch.lastStart=index;
+        const active=live.has(index);
         const action=it.text?appendTool(batch,it.commandResult||{title:'Bash',text:it.text},it.sourceIndex,it.description):undefined;
         if(it.text&&commandIssues.has(index)){
           const issue=commandIssues.get(index);
@@ -6448,7 +6456,9 @@
           batch.active++;
           batch.activeKind=action?.kind;
           batch.activeCommand=commandText(it.text||'');
-          batch.start=Number.isFinite(commandStart)?commandStart:0;
+          batch.current=index===lastLive;
+          const started=Date.parse(it.at);
+          if(Number.isFinite(started))batch.start=batch.start?Math.min(batch.start,started):started;
         }
         continue;
       }

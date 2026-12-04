@@ -1543,3 +1543,7 @@ Render an unavailable file as muted text in the same path column as the links. S
 ## D-365 — Show the host's network name on paired computers (T-435)
 
 Show the Network name field on the Team tab for every computer on the network. The authenticated host returns the saved network label, or its computer name when no label is set, independently of team enrollment. A paired computer displays the name read-only and gets changes through the existing Team status refresh. Rename the network in Team settings on its host. An older or unreachable host leaves the name unavailable.
+
+## D-366 — Show overlapping commands in their own groups (T-436)
+
+Pair start and end events by run and command ID. Count open commands within each group. When a later group starts, identify earlier commands that still lack an end. Only the newest group with an open command shows the animated status and timer. Its elapsed time uses the earliest open command in that group. A completed group of tracked commands shows the recorded outcome even while the task continues.

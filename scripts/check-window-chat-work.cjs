@@ -354,6 +354,28 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const expandedCommand=runningRow.locator('..').locator('.am-tool > summary');
     await expandedCommand.press('Enter');
     assert.equal(await expandedCommand.locator('..').locator('pre').textContent(),command);
+    // An earlier command can outlive several commands after a progress message.
+    chatFeed.items.push(item('text',8,{title:'commentary',text:'Continuing the audit.'}),
+      item('command_start',10,{title:'quick',text:'go version'}));
+    chatFeed.task.updated_at=at(10);
+    await page.evaluate(()=>window.messengerRefresh());
+    const earlierRun=thread.getByText('Предыдущая команда ещё выполняется',{exact:true});
+    await earlierRun.waitFor();
+    const timer=thread.locator('.am-tool-timer');
+    await thread.getByText('Выполняется go version',{exact:true}).waitFor();
+    assert.equal(await timer.count(),1);
+    assert.equal(await timer.getAttribute('data-command-start'),String(Date.parse(at(10))));
+    chatFeed.items.push(finish('quick','',11));
+    chatFeed.task.updated_at=at(11);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText('Выполнено go version',{exact:true}).waitFor();
+    await earlierRun.waitFor();
+    assert.equal(await timer.getAttribute('data-command-start'),String(Date.parse(at(5))));
+    chatFeed.items.push(finish('long-command','',12));
+    chatFeed.task.updated_at=at(12);
+    await page.evaluate(()=>window.messengerRefresh());
+    await timer.waitFor({state:'detached'});
+    assert.equal(await earlierRun.count(),0);
     assert.deepEqual(browserErrors,[]);
     console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {
