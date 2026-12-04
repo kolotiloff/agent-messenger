@@ -6,6 +6,10 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 Codex cancelled the first 1.0.29 build before publication to include paired network rename in the same release. The server owns the displayed label and compares the previous name before saving. The Team window preserves the current edit during status refreshes.
 
+## 2026-12-04 — T-439 — Restore team invitation submission
+
+Codex reproduced the disabled Connect button by making a paired desktop's team-status read report a problem. The form now sends one authenticated enrollment request on submission and retains the invitation if the server reports an error. Chromium and WebKit verified enrollment in the isolated three-network fixture.
+
 ## 2026-12-04 — T-437 — Disconnect a network from its team
 
 Codex added departure from a paired desktop through its authenticated network server. The Team panel uses the shared confirmation with Cancel on the left and Disconnect on the right. The test fixture exercises leaving, cancelling, rejoining, and transferring the original gateway from a paired desktop. Team-wide policy selection now works before the first roster refresh after enrollment.

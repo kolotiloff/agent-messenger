@@ -1555,3 +1555,7 @@ Any computer paired to the network can request departure from its current team. 
 ## D-368 — Edit the network name from any paired computer (T-438)
 
 The Team settings field edits the network label before and after team enrollment. The network server compares the name displayed at the start of the edit and saves the new label without changing the team, computer name or task policy. An empty label restores the server computer name. Paired computers on an older server retain a read-only field with an update hint. This extends D-365.
+
+## D-369 — Let the network server decide whether it can join a team (T-439)
+
+In the Team tab, a failed or pending status read on a paired desktop does not block invitation submission. The explicit submission uses the selected network's authenticated server and reports the result of that request. Only a confirmed enrollment clears the invitation. A status read may reconcile an uncertain result without repeating the enrollment.

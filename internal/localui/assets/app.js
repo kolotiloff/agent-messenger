@@ -8613,7 +8613,6 @@
       const paired=server.paired_team;
       root.querySelector('[data-team-open=leave]').disabled=m.connected&&!paired?.membership;
       teamCreate.querySelector('[type=submit]').disabled=m.connected?!paired?.can_create:!h.running||!h.addresses.length;
-      teamJoin.querySelector('[type=submit]').disabled=m.connected&&(!paired||!!paired.problem);
     }
     renderManualUpdateControls();
     renderHostToggle();
