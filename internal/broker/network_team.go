@@ -37,6 +37,7 @@ type TeamPolicySelection struct {
 type NetworkTeam struct {
 	Grant      *TeamPolicySelection `json:"grant,omitempty"`
 	Name       string               `json:"name,omitempty"`
+	Network    string               `json:"network,omitempty"`
 	Gateway    string               `json:"gateway,omitempty"`
 	Since      string               `json:"since,omitempty"`
 	Invitation string               `json:"invitation,omitempty"`
@@ -111,6 +112,9 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply.Team = NetworkTeam{Name: c.Name, Gateway: c.Address, Since: c.Since, Leaving: c.Leaving, CanCreate: address != ""}
+	if b.teamNetworkName != nil {
+		reply.Team.Network = b.teamNetworkName()
+	}
 	if c.Owner && !c.Leaving {
 		reply.Team.Invitation = c.Link()
 	}

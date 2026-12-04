@@ -858,10 +858,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     for(const tile of [scriptPane,guidePane,cell(first)]){
       const positions=await Promise.all([scriptPane,guidePane,cell(first)].map(pane=>pane.boundingBox()));
       await expandControl(tile).click();
-      const area=await page.locator('#task-layout').boundingBox();
-      const bounds=await tile.boundingBox();
-      assert(Math.abs(bounds.x-area.x)<1&&Math.abs(bounds.width-area.width)<1);
-      assert(Math.abs(bounds.y-area.y)<1&&Math.abs(bounds.height-area.height)<1);
+      await tile.locator('xpath=self::*[@data-expanded-pane]').waitFor();
+      const {area,bounds}=await tile.evaluate(async pane=>{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        return {area:pane.closest('#task-layout').getBoundingClientRect().toJSON(),
+          bounds:pane.getBoundingClientRect().toJSON()};
+      });
+      assert(Math.abs(bounds.x-area.x)<1&&Math.abs(bounds.width-area.width)<1,JSON.stringify({area,bounds}));
+      assert(Math.abs(bounds.y-area.y)<1&&Math.abs(bounds.height-area.height)<1,JSON.stringify({area,bounds}));
       await restoreControl(tile).click();
       assert.deepEqual(await Promise.all([scriptPane,guidePane,cell(first)].map(pane=>pane.boundingBox())),positions);
     }

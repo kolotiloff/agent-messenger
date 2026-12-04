@@ -17,6 +17,8 @@
   'Компьютеры в сети':'Network computers',
   'Компьютеры моей сети':'Computers on my network',
   'Название сети':'Network name',
+  'Название недоступно':'Name unavailable',
+  'Название можно изменить на сервере вашей сети.':'You can change the name on your network host.',
   'Применить ко всем проектам':'Apply to all projects',
   'Для всех проектов с рабочей копией в вашей сети.':'For all projects with a checkout in your network.',
   'Сохранено разрешение для проекта «':'Permission is saved for project “',

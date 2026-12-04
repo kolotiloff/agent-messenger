@@ -108,6 +108,10 @@ async function freePort() {
     assert.equal(await a.page.locator('#team-create-form input').count(),1);
     assert.equal((await name.boundingBox()).width,networkWidth);
     const creator=await network('DesignLaptop','Design Laptop',a);
+    const pairedName=creator.page.locator('#team-local-name');
+    await pairedName.waitFor();
+    assert(!(await pairedName.isEditable()));
+    await creator.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Workstation');
     await creator.page.locator('#team-tab-create').click();
     await creator.page.locator('#team-create-form [name=team]').fill('Fixture team');
     const [created]=await Promise.all([
@@ -123,7 +127,9 @@ async function freePort() {
     const invitation=await share.textContent();
     assert.equal(await creator.page.locator('#team-share').textContent(),invitation);
     assert(await creator.page.locator('#team-grant-card').isVisible());
-    assert(await creator.page.locator('#team-local-name').isHidden());
+    await creator.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Design');
+    assert(await pairedName.isVisible());
+    assert(!(await pairedName.isEditable()));
     assert.equal(new URL(invitation).origin,'https://127.0.0.1:'+a.port);
     const lineStyle=node=>{
       const {whiteSpace,overflowX,textOverflow}=getComputedStyle(node);
@@ -165,7 +171,7 @@ async function freePort() {
     await b.page.locator('#team-joined').waitFor();
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();
     await nameNetwork(b.page,'Art');
-    await joiner.page.waitForResponse(r=>r.url().endsWith('/api/server?team=1'));
+    await joiner.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Art');
     const savePaired=async(mode)=>{
       const response=joiner.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-paired-policy');
       await choose(joiner.page,'team-policy',mode);

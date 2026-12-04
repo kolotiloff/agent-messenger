@@ -2,10 +2,17 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-04 — T-434 / T-435 — Prepare Kotel 1.0.27
+
+Codex integrated PRs #351 and #352 and preserved both sets of task and decision records. The task-pane fixture measures the expanded panel and its workspace in the same layout frame after the expansion state is visible. The Release Kotel workflow verifies signed updates before publishing.
+
+## 2026-12-04 — T-435 — Show the network name on paired computers
+
+Codex restored the Network name field in Team settings on paired computers. The authenticated host response supplies the same label used in team offers. Chromium and WebKit verified the default host name before enrollment and custom names after host-side renames.
+
 ## 2026-12-03 — T-434 — Align missing file paths
 
 Codex moved the unavailable-file explanation to the row tooltip and left the path in muted type. Long paths start with an aligned ellipsis and retain the filename when space permits. The context menu still copies the complete path. The task-pane fixture passed in Chromium and WebKit.
-
 
 ## 2026-12-03 — T-427 / T-431 — Refresh live roster update actions
 
