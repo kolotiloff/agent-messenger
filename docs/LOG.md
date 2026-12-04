@@ -10,6 +10,8 @@ Codex cancelled the first 1.0.29 build before publication to include paired netw
 
 Codex reproduced the disabled Connect button by making a paired desktop's team-status read report a problem. The form now sends one authenticated enrollment request on submission and retains the invitation if the server reports an error. Chromium and WebKit verified enrollment in the isolated three-network fixture.
 
+[PR #359](https://github.com/kolotiloff/kotel/pull/359) shipped in Kotel 1.0.30 (build 259). All five signed installation jobs passed in the [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47407753164). GitHub rate-limited the workflow's post-publication request. The same public-channel script then passed locally for all five targets.
+
 ## 2026-12-04 — T-437 — Disconnect a network from its team
 
 Codex added departure from a paired desktop through its authenticated network server. The Team panel uses the shared confirmation with Cancel on the left and Disconnect on the right. The test fixture exercises leaving, cancelling, rejoining, and transferring the original gateway from a paired desktop. Team-wide policy selection now works before the first roster refresh after enrollment.
