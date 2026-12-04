@@ -624,7 +624,8 @@ if (require.main === module) (async()=>{
     await capture('cursor-02-command-running');
 
     cursorEvent('command_end',{title:'revision'});
-    await commandHeading.getByText('Сверить последнюю ревизию',{exact:true}).waitFor();
+    await commandHeading.getByText('Выполнено git log -1 --oneline',{exact:true}).waitFor();
+    assert.equal(await commands.getByText('Сверить последнюю ревизию',{exact:true}).count(),1);
     await cursorPhase.getByText('Размышляю',{exact:true}).waitFor();
     const mark=cursorPhase.locator('.am-activity-mark');
     await cursorPage.evaluate(async()=>{
