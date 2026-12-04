@@ -1967,9 +1967,11 @@ if (require.main === module) (async()=>{
       await conversation.getByText('Проверяю настройки',{exact:true}).waitFor();
       const changed=conversation.locator('.am-file-changes');
       await changed.getByText('+8',{exact:true}).waitFor();
-      await changed.getByText('Файл отсутствует на этом компьютере',{exact:true}).first().waitFor();
+      await changed.locator('.am-file-path-missing').first().waitFor();
       assert.equal(await changed.getByRole('button',{name:'a.md',exact:true}).count(),1);
       assert.equal(await changed.getByRole('button',{name:'b.md',exact:true}).count(),0);
+      assert(await changed.locator('.am-file-path-missing').getByText('b.md',{exact:true}).isVisible());
+      assert(await changed.locator('.am-file-path-missing[data-file-path="b.md"] > span').isHidden());
       assert.equal(await changed.getByText('b.md',{exact:true}).isVisible(),true);
       assert.equal(await changed.getByRole('button',{name:'c.md',exact:true}).count(),1);
       assert.equal(await changed.getByText('d.md',{exact:true}).isVisible(),false);

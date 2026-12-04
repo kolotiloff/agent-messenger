@@ -1535,3 +1535,7 @@ The gear menu contains the local update check. General omits the duplicate contr
 ## D-362 — Show the paired Team connection with the shared status label (T-432)
 
 Use the green Connected label and keep the connection date when the paired computer's network host confirms team membership. A failed status read or gateway departure does not show a green connection on the paired computer. The network host continues to show its own gateway reachability.
+
+## D-364 — Put the missing file explanation on hover (T-434)
+
+Render an unavailable file as muted text in the same path column as the links. Short paths appear in full. When a path overflows, place an explicit ellipsis at the leading edge and fit the trailing graphemes into the remaining width. Keep the original path for Copy Path. Put the unavailable-file explanation in the shared row tooltip.

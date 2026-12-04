@@ -1015,9 +1015,9 @@ window.taskFiles = (() => {
     const name = path.split(slash).pop();
     return name ? fileButton(label, reference(path) || {path, name, line:0}, source) : document.createTextNode(label);
   }
-  function pathMenu(event, target) {
+  function pathMenu(event, target, path) {
     event.preventDefault();
-    showLinkMenu({path:target.title}, null, target, event.clientX, event.clientY);
+    showLinkMenu({path}, null, target, event.clientX, event.clientY);
   }
   return {paragraph, link, pathMenu, open, openSeparate, htmlSnippet, sameHTMLPreviewContent, showChat, syncDock, saved, reportFileList, dropInPane, dropOnTab, finishDrag, restoreReader, dragged:() => dragged};
 })();

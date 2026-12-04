@@ -153,7 +153,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             originalSecondDate=json.items[0].at;
             json.task.owner_question={id:'fixture-question',text:'Подтвердите проверку'};
             json.items.push({kind:'report',verified:true,run:1,at:reportAt,text:'See [Guide](Docs/Guide.md), [Script](Docs/script.js) and [Photo](Art/Fit.jpg).',
-              file_changes:['One','Two','Three','Four','Five'].map(name=>({path:name==='One'?longMissingPath:'D:\\Project\\Source\\'+name+'.cs',counts:'+2 −1'}))});
+              file_changes:['Two','One','Three','Four','Five'].map(name=>({path:name==='One'?longMissingPath:'D:\\Project\\Source\\'+name+'.cs',counts:'+2 −1'}))});
           }
         }
         return route.fulfill({json});
@@ -276,42 +276,28 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const reportedFiles=content(first).locator('.am-file-changes');
     await reportedFiles.getByText('Файлы из отчёта (4)',{exact:true}).waitFor();
     async function checkMissingFile(card,path,withCounts){
-      const row=card.locator('.am-file-change-row').filter({hasText:path});
-      const note=row.getByText('Файл отсутствует на этом компьютере',{exact:true});
-      await note.waitFor();
+      const missingPath=card.locator('.am-file-path-missing').and(card.locator('[data-file-path='+JSON.stringify(path)+']'));
+      const row=missingPath.locator('xpath=../..');
+      const tooltip='Файл отсутствует на этом компьютере';
+      await missingPath.waitFor();
       assert.equal(await row.getByRole('button').count(),0);
-      const missingPath=row.locator('.am-file-path');
-      assert.equal(await missingPath.getAttribute('title'),path);
-      const measure=([note])=>{
-        if(!note)return null;
-        const row=note.closest('.am-file-change-row');
-        const path=row.querySelector('.am-file-path');
-        const nameBox=path.getBoundingClientRect(),noteBox=note.getBoundingClientRect();
-        const rowBox=row.getBoundingClientRect(),countBox=row.querySelector('.am-file-counts')?.getBoundingClientRect();
-        if(!row.isConnected||!noteBox.width||!rowBox.width)return null;
-        const full=path.querySelector('bdi').firstChild;
-        const range=document.createRange();
-        range.setStart(full,full.length-'One.cs'.length);
-        range.setEnd(full,full.length);
-        const tail=range.getBoundingClientRect();
-        range.setStart(full,0);
+      assert.equal(await row.getByText(tooltip,{exact:true}).count(),0);
+      assert.equal(await row.getAttribute('data-tooltip'),tooltip);
+      await missingPath.locator('span:not([hidden])').waitFor();
+      const geometry=await missingPath.evaluate(node=>{
+        const row=node.closest('.am-file-change-row');
+        const nameBox=node.getBoundingClientRect(),rowBox=row.getBoundingClientRect();
+        const marker=node.firstElementChild.getBoundingClientRect();
+        const text=node.lastElementChild.getBoundingClientRect();
+        const countBox=row.querySelector('.am-file-counts')?.getBoundingClientRect();
         return {
-          aligned:Math.abs(nameBox.y-noteBox.y)<1&&nameBox.right<noteBox.left,
-          fits:note.scrollWidth<=note.clientWidth+1,
-          right:!countBox&&Math.abs(noteBox.right-rowBox.right)<1,
-          counts:!!countBox&&noteBox.right<countBox.left&&Math.abs(countBox.right-rowBox.right)<1,
-          tail:range.getBoundingClientRect().left<nameBox.left&&tail.left>=nameBox.left&&tail.right<=nameBox.right+1,
+          aligned:Math.abs(marker.left-rowBox.left)<1&&Math.abs(nameBox.left-rowBox.left)<1,
+          fits:text.right<=nameBox.right+1,
+          tail:node.lastElementChild.textContent.endsWith('One.cs')&&node.lastElementChild.textContent!==node.dataset.filePath,
+          counts:!!countBox&&nameBox.right<countBox.left&&Math.abs(countBox.right-rowBox.right)<1,
         };
-      };
-      let geometry;
-      const deadline=Date.now()+5000;
-      while(!geometry&&Date.now()<deadline){
-        await note.waitFor();
-        geometry=await note.evaluateAll(measure);
-      }
-      assert(geometry,'missing file row must have a visible layout');
-      assert(geometry.aligned&&geometry.fits&&(withCounts?geometry.counts:geometry.right),JSON.stringify(geometry));
-      assert(geometry.tail,'the file name stays visible when a long path is cut on the left');
+      });
+      assert(geometry.aligned&&geometry.fits&&geometry.tail&&geometry.counts===withCounts,JSON.stringify(geometry));
       return missingPath;
     }
     const reportedPath=await checkMissingFile(reportedFiles,reportedMissingPath,false);
@@ -321,10 +307,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     try {
       await reportedPath.scrollIntoViewIfNeeded();
       await reportedFiles.locator('.am-card-head').hover();
-      await reportedPath.hover();
+      const row=reportedPath.locator('xpath=../..');
+      const box=await row.boundingBox();
+      await row.hover({position:{x:box.width-2,y:box.height/2}});
       const pathTooltip=content(first).locator('.am-button-tooltip:popover-open');
       await pathTooltip.waitFor();
-      assert.equal(await pathTooltip.textContent(),reportedMissingPath);
+      assert.equal(await pathTooltip.textContent(),'Файл отсутствует на этом компьютере');
+      if(output)await reportedFiles.screenshot({path:path.join(output,'missing-file-tooltip-'+engine+'.png'),animations:'disabled'});
     } finally {
       await reportedPath.evaluate(()=>{window.pauseFixturePolling=false;});
     }
@@ -731,6 +720,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await changedFiles.getByText('Изменённые файлы (5)',{exact:true}).waitFor();
     await checkFileSpacing(changedFiles);
     const missingPath=await checkMissingFile(changedFiles,longMissingPath,true);
+    if(output)await changedFiles.screenshot({path:path.join(output,'missing-file-row-'+engine+'.png')});
     await missingPath.dispatchEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:100});
     const pathMenu=content(second).locator('.am-context-menu:popover-open');
     await pathMenu.waitFor();

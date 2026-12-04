@@ -5589,6 +5589,41 @@
     files.set(path,file);
   }
   const fileAvailability=new Map();
+  const missingPathMeasure=document.createElement('canvas').getContext('2d');
+  const pathGraphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+  let missingPathFrame=0;
+  function layoutMissingFilePaths(){
+    if(missingPathFrame)return;
+    missingPathFrame=requestAnimationFrame(()=>{
+      missingPathFrame=0;
+      for(const node of root.querySelectorAll('.am-file-path-missing')){
+        const width=node.getBoundingClientRect().width;
+        if(!width)continue;
+        const path=node.dataset.filePath,ellipsis=node.firstElementChild,label=node.lastElementChild;
+        missingPathMeasure.font=getComputedStyle(node).font;
+        const fits=missingPathMeasure.measureText(path).width<=width;
+        ellipsis.hidden=fits;
+        let caption=path;
+        if(!fits){
+          const available=width-missingPathMeasure.measureText('…').width;
+          const offsets=Array.from(pathGraphemes.segment(path),part=>part.index);
+          offsets.push(path.length);
+          let left=0,right=offsets.length-1;
+          while(left<right){
+            const middle=Math.floor((left+right)/2);
+            if(missingPathMeasure.measureText(path.slice(offsets[middle])).width<=available)right=middle;
+            else left=middle+1;
+          }
+          caption=path.slice(offsets[left]);
+        }
+        if(label.textContent!==caption)label.textContent=caption;
+      }
+    });
+  }
+  root.addEventListener('toggle',event=>{
+    if(event.target.tagName==='DETAILS'&&event.target.open)layoutMissingFilePaths();
+  },true);
+  document.fonts.ready.then(layoutMissingFilePaths);
   function markMissingFiles(source,links){
     const now=Date.now();
     const unchecked=new Set();
@@ -5613,14 +5648,21 @@
       const path=link.title;
       fileAvailability.get(fileKey(path))?.missing.then(missing=>{
         if(!missing||!link.isConnected)return;
-        const text=el('span',undefined,'am-file-path');
-        text.title=path;
-        text.append(...link.childNodes);
-        text.addEventListener('contextmenu',event=>window.taskFiles.pathMenu(event,text));
-        const note=el('span',tr('Файл отсутствует на этом компьютере'),'am-muted am-file-unavailable');
-        note.title=note.textContent;
         const target=link.closest('.am-html-preview')||link;
-        target.replaceWith(text,note);
+        const row=target.closest('.am-file-change-row');
+        if(!row)return;
+        const hint=tr('Файл отсутствует на этом компьютере');
+        const text=el('span',undefined,'am-file-path am-file-path-missing am-muted');
+        const ellipsis=el('span','…');
+        ellipsis.hidden=true;
+        ellipsis.setAttribute('aria-hidden','true');
+        text.dataset.filePath=path;
+        text.setAttribute('aria-description',hint);
+        text.append(ellipsis,...link.childNodes);
+        text.addEventListener('contextmenu',event=>window.taskFiles.pathMenu(event,text,path));
+        row.dataset.tooltip=hint;
+        target.replaceWith(text);
+        layoutMissingFilePaths();
       });
     }
     while(fileAvailability.size>1024)fileAvailability.delete(fileAvailability.keys().next().value);
@@ -10872,6 +10914,7 @@
   }
   const chatSizeObserver=new ResizeObserver(()=>requestAnimationFrame(()=>{
     updateNoticeTooltips();
+    layoutMissingFilePaths();
     if(sharedChat&&sharedChatCurrent(sharedChat)){
       if(sharedChat.followEnd)positionSharedEnd(sharedChat);
       else layoutChatFooter(false);

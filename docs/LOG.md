@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-03 — T-434 — Align missing file paths
+
+Codex moved the unavailable-file explanation to the row tooltip and left the path in muted type. Long paths start with an aligned ellipsis and retain the filename when space permits. The context menu still copies the complete path. The task-pane fixture passed in Chromium and WebKit.
+
 
 ## 2026-12-03 — T-427 / T-431 — Refresh live roster update actions
 
