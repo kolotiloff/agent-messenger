@@ -14,7 +14,9 @@ T-437 adds Disconnect on paired computers and uses the standard confirmation dia
 
 T-436 corrects overlapping command statuses. Earlier groups keep the command name and running status until the matching end arrives. The current timer uses its own group’s start. The chat-work regression passed in Chromium and WebKit. Queued for a subsequent release.
 
-T-439 keeps Connect available on a paired desktop during a pending or failed team-status read. The authenticated network host validates the invitation when submitted. The regression failed on 1.0.29 and passed with the fix in Chromium and WebKit, including confirmed enrollment after a status error. Target release 1.0.30, build 259.
+[Kotel 1.0.30, build 259](https://github.com/kolotiloff/kotel/releases/tag/v1.0.30) published T-439 at `f77d575060f2a90c8710e4582e2e1021787e44c6`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47407753164) verified signed upgrades from 1.0.29 on macOS arm64 and both Windows and Linux architectures. GitHub rate-limited the workflow's post-publication request. Running `scripts/check-release-channel.py` separately verified the public route, archive hashes and signatures on all five targets.
+
+T-439 keeps Connect available on a paired desktop during a pending or failed team-status read. The authenticated network host validates the invitation when submitted. The regression failed on 1.0.29 and passed with the fix in Chromium and WebKit, including confirmed enrollment after a status error.
 
 [Kotel 1.0.27, build 256](https://github.com/kolotiloff/kotel/releases/tag/v1.0.27) shipped PRs #351 and #352 at `b44d0e548f36a2b99a814a564c74c1d1decb790a`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47313068933) verified signed upgrades on five targets and the public update channel.
 

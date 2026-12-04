@@ -52,7 +52,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 | T-438 | Rename the network from any paired desktop. | network / window | D-368. Shared name with conflict detection and host-name fallback. Target 1.0.29 with T-437. |
 | T-437 | Disconnect the whole network from any paired computer. | network / window | D-367. Shared confirmation and host-validated departure. Target 1.0.29. |
 | T-436 | Show overlapping commands with their names, status and elapsed time. | window | D-366. Tested matching late ends and the timer in Chromium and WebKit. Pending release. |
-| T-439 | Allow invitation submission when the paired network's team status is unavailable. | network / window | D-369. Target 1.0.30, build 259. |
+| T-439 | Allow invitation submission when the paired network's team status is unavailable. | network / window | D-369. Published in 1.0.30 (build 259), PR #359. |
 | T-434 | Align missing file paths and move the explanation to hover. | window | `codex/t-434-align-shortened-file-paths`, D-364. Chromium and WebKit verified the leading ellipsis, muted row, tooltip and context menu. Published in Kotel 1.0.27 (build 256). |
 | T-435 | Show the network name in Team settings on paired computers. | window / network | `codex/t-435-show-paired-network-name`, D-365. Chromium and WebKit verified the read-only host name before and after enrollment and its refresh after renaming. Published in Kotel 1.0.27 (build 256). |
 | T-432 | Show the paired Team connection status in green. | window | D-362. The Team panel uses the shared connection label and keeps the date. |
