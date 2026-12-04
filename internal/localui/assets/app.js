@@ -8197,8 +8197,10 @@
     const owner=paired?server.member.broker_id+'/'+server.member.device_id:'local';
     if(grantOwner!==owner){editingGrant=false;grantOwner=owner;}
     const local=$('team-local-name'),policy=$('team-policy');
-    local.closest('label').hidden=paired;
-    if(!paired&&document.activeElement!==local)local.value=grant?.network||view?.computer_name||'';
+    local.readOnly=paired;
+    local.title=paired?tr('Название можно изменить на сервере вашей сети.'):'';
+    local.placeholder=paired?tr('Название недоступно'):'';
+    if(paired||document.activeElement!==local)local.value=paired?(setup.network||''):(grant?.network||view?.computer_name||'');
     if(!editingGrant){
       grantRevision=(paired?grant?.revision:setup.revision)||'';
       policy.value=grant?.policy||(paired?'':'deny');
@@ -8322,7 +8324,7 @@
     saveTeamGrant();
   };
   $('team-grant-save').onclick=saveTeamGrant;
-  $('team-local-name').onchange=()=>{if(!editingGrant)teamAction({action:'team-policy',scope:'rename',revision:grantRevision,name:$('team-local-name').value});};
+  $('team-local-name').onchange=()=>{if(!server?.member.connected&&!editingGrant)teamAction({action:'team-policy',scope:'rename',revision:grantRevision,name:$('team-local-name').value});};
   const teamCreate=$('team-create-form'),teamJoin=$('team-join-form');
   teamCreate.onsubmit=async event=>{
     event.preventDefault();

@@ -1535,3 +1535,7 @@ The gear menu contains the local update check. General omits the duplicate contr
 ## D-362 — Show the paired Team connection with the shared status label (T-432)
 
 Use the green Connected label and keep the connection date when the paired computer's network host confirms team membership. A failed status read or gateway departure does not show a green connection on the paired computer. The network host continues to show its own gateway reachability.
+
+## D-365 — Show the host's network name on paired computers (T-435)
+
+Show the Network name field on the Team tab for every computer on the network. The authenticated host returns the saved network label, or its computer name when no label is set, independently of team enrollment. A paired computer displays the name read-only and gets changes through the existing Team status refresh. Rename the network in Team settings on its host. An older or unreachable host leaves the name unavailable.

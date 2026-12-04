@@ -64,6 +64,19 @@ func (s *Supervisor) teamView() (v teamView, err error) {
 	return v, err
 }
 
+// teamNetworkName is the label offered to the team by the network host.
+func (s *Supervisor) teamNetworkName() string {
+	g, err := s.store.TeamGrant()
+	if err != nil {
+		return ""
+	}
+	if g.Network != "" {
+		return g.Network
+	}
+	name, _ := s.store.ComputerName()
+	return name
+}
+
 // pairedTeamPolicy reads the host's policy and applies a device's choice on
 // the same serialized path as local admission, including the checkout checks.
 func (s *Supervisor) pairedTeamPolicy(teamID string, change *broker.TeamPolicySelection) (*broker.TeamPolicySelection, error) {
