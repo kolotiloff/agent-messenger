@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -197,6 +198,9 @@ func (s *Supervisor) teamRound(ctx context.Context, c broker.TeamConnection) err
 	offer, err := s.store.TeamOffer(route, network, name)
 	if err != nil {
 		return err
+	}
+	if buildinfo.Version != "dev" {
+		offer.Version = buildinfo.Version
 	}
 	cursor, err := s.store.NetCursor(route)
 	if err != nil {

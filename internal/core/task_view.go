@@ -555,6 +555,7 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 					rows.Close()
 					return err
 				}
+				a.CLI = grokBuildCLI(a.Agent, a.CLI)
 				a.Models = splitModels(models)
 				a.Limit = parseAgentLimit(limit)
 				v.Agents = append(v.Agents, a)
@@ -1064,11 +1065,12 @@ func (s *Store) WindowAnswer(task, question, opID, text string) error {
 // AgentPresence is one agent program of this computer as other computers
 // see it: how many of its tasks run and how many wait for the owner.
 type AgentPresence struct {
-	Agent   string
-	Running int
-	Waiting int
-	Models  []string
-	Limit   *AgentLimit
+	Agent            string
+	CLI, Environment string
+	Running          int
+	Waiting          int
+	Models           []string
+	Limit            *AgentLimit
 }
 
 // Presence summarizes this computer's agents for the server's list of
@@ -1091,14 +1093,14 @@ func (s *Store) Presence() (agents []AgentPresence, coordinator string, err erro
 		query := `SELECT a.provider,
  (SELECT COUNT(*) FROM tasks t WHERE t.computer=a.computer AND t.provider=a.provider AND t.state='running'),
  (SELECT COUNT(*) FROM tasks t WHERE t.computer=a.computer AND t.provider=a.provider AND t.state='waiting_owner'),
- a.models, a.limit_state
+ a.models, a.limit_state, a.cli_path, a.environment
  FROM computer_agents a WHERE a.computer=? AND a.paused=0 ORDER BY a.provider`
 		if s.split != nil {
 			activity, err = s.splitAgentActivity(tx, "", computer)
 			if err != nil {
 				return err
 			}
-			query = `SELECT provider,0,0,models,limit_state FROM computer_agents WHERE computer=? AND paused=0 ORDER BY provider`
+			query = `SELECT provider,0,0,models,limit_state,cli_path,environment FROM computer_agents WHERE computer=? AND paused=0 ORDER BY provider`
 		}
 		rows, err := tx.Query(query, computer)
 		if err != nil {
@@ -1107,13 +1109,14 @@ func (s *Store) Presence() (agents []AgentPresence, coordinator string, err erro
 		for rows.Next() {
 			var a AgentPresence
 			var models, limit string
-			if err := rows.Scan(&a.Agent, &a.Running, &a.Waiting, &models, &limit); err != nil {
+			if err := rows.Scan(&a.Agent, &a.Running, &a.Waiting, &models, &limit, &a.CLI, &a.Environment); err != nil {
 				rows.Close()
 				return err
 			}
 			if s.split != nil {
 				a.Running, a.Waiting = activity[a.Agent].Running, activity[a.Agent].WaitingOwner
 			}
+			a.CLI = grokBuildCLI(a.Agent, a.CLI)
 			a.Models = splitModels(models)
 			a.Limit = parseAgentLimit(limit)
 			agents = append(agents, a)

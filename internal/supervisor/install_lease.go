@@ -3,8 +3,9 @@ package supervisor
 import (
 	"bytes"
 	"errors"
-	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"os"
+
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // WithInstallationLease refuses activation while any controller, pending startup
@@ -28,7 +29,7 @@ func WithInstallationLease(install func() error) error {
 	if err != nil {
 		return err
 	}
-	raw, err := os.ReadFile(registry)
+	raw, err := platform.ReadFile(registry)
 	if err == nil {
 		trimmed := bytes.TrimSpace(raw)
 		if len(trimmed) == 0 || trimmed[0] != '[' {

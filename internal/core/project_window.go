@@ -80,6 +80,7 @@ func (s *Store) splitWindowAgents(machine *sql.Tx, project, today, computer stri
 			rows.Close()
 			return nil, err
 		}
+		a.CLI = grokBuildCLI(a.Agent, a.CLI)
 		a.Models, a.Limit = splitModels(models), parseAgentLimit(limit)
 		byName[a.Agent] = len(agents)
 		agents = append(agents, a)

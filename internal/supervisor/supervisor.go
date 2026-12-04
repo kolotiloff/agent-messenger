@@ -95,6 +95,7 @@ type Supervisor struct {
 	streamOpening        atomic.Int32
 	beforeSignal         func()
 	limitRead            sync.Mutex
+	agentAuthentication  agentAuthenticationCache
 	dispatch             sync.Mutex
 	stopping             atomic.Bool
 	starting             atomic.Bool
@@ -337,6 +338,11 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	go func() {
 		defer wg.Done()
 		sup.runAgentVersionChecks(ctx)
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sup.checkAgentAuthentication(ctx)
 	}()
 	if options.CheckLimits {
 		wg.Add(1)

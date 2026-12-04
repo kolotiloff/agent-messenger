@@ -34,6 +34,7 @@ type TeamPeer struct {
 	ID       string   `json:"id"`
 	Network  string   `json:"network"`
 	Name     string   `json:"name"`
+	Version  string   `json:"version,omitempty"`
 	Seen     int64    `json:"seen"`
 	Project  string   `json:"project,omitempty"`
 	Projects []string `json:"projects,omitempty"`
@@ -42,6 +43,7 @@ type TeamPeer struct {
 type TeamOffer struct {
 	Network  string   `json:"network"`
 	Name     string   `json:"name"`
+	Version  string   `json:"version,omitempty"`
 	Source   string   `json:"source,omitempty"`
 	Project  string   `json:"project,omitempty"`
 	Projects []string `json:"projects,omitempty"`
@@ -271,7 +273,8 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 			}
 		}
 		p := q.Offer
-		if !validDeviceName(p.Name) || !validDeviceName(p.Network) || len(p.Models) > 128 || (p.Source != "" && (!teamMemberID.MatchString(p.Source) || !validDeviceName(p.Project))) {
+		if !validDeviceName(p.Name) || !validDeviceName(p.Network) || len(p.Models) > 128 || (p.Source != "" && (!teamMemberID.MatchString(p.Source) || !validDeviceName(p.Project))) ||
+			(p.Version != "" && !versionName.MatchString(p.Version)) {
 			return out, errTeam
 		}
 		for _, project := range p.Projects {
@@ -304,7 +307,7 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 				rows.Close()
 				return out, e
 			}
-			peer.Name, peer.Network = offer.Name, offer.Network
+			peer.Name, peer.Network, peer.Version = offer.Name, offer.Network, offer.Version
 			// A complete offer without a source is visible to every member.
 			// Earlier gateways skip this offer and continue ordinary synchronization.
 			if offer.Source == from || (offer.Source == "" && validDeviceName(offer.Project) && len(offer.Models) > 0) {

@@ -127,7 +127,8 @@ type Service struct {
 	updateRequestSkip    time.Time
 	updateInstallingSkip time.Time
 	// limitSkip is the same for the checked limit fields (T-191).
-	limitSkip time.Time
+	limitSkip          time.Time
+	authenticationSkip time.Time
 	// usageSkip is the same for usage. usageSent is the version of this
 	// computer's usage that usageTo (broker/device) last accepted, at
 	// usageAt; usageCopies holds the other computers' usage from there.
@@ -827,6 +828,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if !p.UpdatePending || time.Now().Before(s.updateRequestSkip) {
 		p.UpdateRequestID = ""
 	}
+	if time.Now().Before(s.authenticationSkip) {
+		p.Agents = withoutAgentAuthentication(p.Agents)
+	}
 	if time.Now().Before(s.limitSkip) {
 		p.Agents = plainLimits(p.Agents)
 	}
@@ -851,6 +855,14 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		p.Ready = nil
 	}
 	peers, err := Report(call, *c, p)
+	if errors.Is(err, errPresenceRefused) && hasAgentAuthentication(p.Agents) {
+		// Preserve existing limit windows when a host only lacks auth status.
+		s.mu.Lock()
+		s.authenticationSkip = time.Now().Add(readyRetry)
+		s.mu.Unlock()
+		p.Agents = withoutAgentAuthentication(p.Agents)
+		peers, err = Report(call, *c, p)
+	}
 	if errors.Is(err, errPresenceRefused) && p.UpdateInstalling {
 		s.mu.Lock()
 		s.updateInstallingSkip = time.Now().Add(readyRetry)

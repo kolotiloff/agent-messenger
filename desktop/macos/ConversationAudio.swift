@@ -105,7 +105,7 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
                 let current = downloading?.id == voice.id
                 let runtimeSize = current ? runtimeTransfer : engine == nil ? Self.runtimeBytes : 0
                 let modelSize = model(in: directory(voice)) == nil ? voice.bytes : 0
-                return ["id": voice.id, "name": voice.name, "language": voice.language, "size": modelSize + runtimeSize,
+                return ["id": voice.id, "name": voice.name, "language": voice.language, "size": modelSize + runtimeSize, "package_size": voice.bytes,
                         "installed": installed(voice), "downloading": current,
                         "transferred": current ? transferred : 0] as [String: Any]
             }
@@ -136,6 +136,7 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
         case "remove":
             guard let voice, installed(voice), downloading?.id != id else { return }
             if selected == id { stop(); defaults.removeObject(forKey: "conversationSpeechVoice") }
+            else if playing == "sample:" + id { stop() }
             do { try files.removeItem(at: directory(voice)); downloadError = false }
             catch { downloadError = true }
             state()

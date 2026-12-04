@@ -502,7 +502,7 @@ async function assertOpening(loader) {
       assert.deepEqual(iconLayout, {width: 12, height: 12, ellipsis: true, afterTitle: true, atEdge: true});
       const markColor = () => coordinatorMark.evaluate(node => getComputedStyle(node).color);
       const activeMarkColor = scheme === 'dark' ? 'rgb(140, 205, 166)' : 'rgb(35, 116, 73)';
-      const coordinatorTitleStyle = () => coordinatorRow.locator('.am-sidebar-task-title').evaluate(title => {
+      const coordinatorTitleStyle = () => coordinatorRow.locator('.am-sidebar-task-title').evaluateAll(([title]) => {
         const {color, animationName} = getComputedStyle(title);
         return {color, animationName, sweep: Boolean(title.querySelector('.am-activity-sweep'))};
       });
@@ -964,38 +964,67 @@ async function assertOpening(loader) {
         {id:'downloadable',name:'Dmitri',language:'ru',size:21129441},
       ]}));
       assert.equal(await sample.getAttribute('aria-label'),'Остановить озвучку');
+      const sampleIcon=button=>button.locator('svg').evaluate(svg=>({
+        paths:[...svg.querySelectorAll('path')].map(p=>p.getAttribute('d')),
+        width:svg.getBoundingClientRect().width,height:svg.getBoundingClientRect().height,
+        filled:getComputedStyle(svg.firstElementChild).fill===getComputedStyle(svg).color,
+        stroked:getComputedStyle(svg.firstElementChild).stroke===getComputedStyle(svg).color,
+      }));
+      const stopIcon=await sampleIcon(sample);
+      assert.equal(stopIcon.filled,true);
+      assert.equal(stopIcon.stroked,false);
       await sample.click();
       assert.deepEqual(await page.evaluate(()=>window.audioActions.at(-1)),{action:'stop'});
       await page.evaluate(()=>window.kotelConversationAudio({voices:[
         {id:'installed',name:'Denis',language:'ru',installed:true},
         {id:'downloadable',name:'Dmitri',language:'ru',size:21129441},
       ]}));
-      const voices = speech.getByRole('region', {name: 'Голоса для скачивания'});
+      const voices = speech.getByRole('region', {name: 'Голоса озвучки'});
       assert.equal(await voices.locator('.am-settings-card-title').evaluate(node => getComputedStyle(node).borderBottomWidth), '1px');
       assert.deepEqual(await voices.locator('#speech-models > .am-setting-row').evaluateAll(nodes =>
         nodes.map(node => getComputedStyle(node).borderTopWidth)), ['0px', '1px']);
       if(shots&&scheme==='dark')await voices.screenshot({path:path.join(shots,'settings-voice-roster.png')});
-      const buttons = voices.locator('#speech-models button');
-      assert.deepEqual(await buttons.allTextContents(), ['Удалить', 'Скачать']);
-      const layout = button => button.evaluate(node => {
-        const bounds = node.getBoundingClientRect(), row = node.parentElement.getBoundingClientRect();
-        const css = getComputedStyle(node);
-        const rowRight = row.right - parseFloat(getComputedStyle(node.parentElement).paddingRight);
-        const text = document.createRange();
-        text.selectNodeContents(node);
-        const padded = text.getBoundingClientRect().width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)
-          + parseFloat(css.borderLeftWidth) + parseFloat(css.borderRightWidth);
-        return {right: bounds.right, rowRight, width: bounds.width, padded};
+      const buttons=voices.locator('#speech-models button[data-action]');
+      assert.deepEqual(await buttons.allTextContents(),['','']);
+      const rowSample=voices.getByRole('button',{name:'Прослушать пример Denis'});
+      await rowSample.focus();
+      assert.equal(await rowSample.evaluate(node=>getComputedStyle(node).opacity),'1');
+      await rowSample.press('Enter');
+      assert.deepEqual(await page.evaluate(()=>window.audioActions.at(-1)),{
+        action:'speak',id:'sample:installed',voice:'installed',text:'Так звучит этот голос.',
       });
+      assert.equal(await voiceRow.locator('select').inputValue(),'system');
+      const publishSample=playing=>page.evaluate(playing=>window.kotelConversationAudio({playing,voices:[
+        {id:'installed',name:'Denis',language:'ru',installed:true},
+        {id:'downloadable',name:'Dmitri',language:'ru',size:21129441},
+      ]}),playing);
+      await publishSample('sample:installed');
+      assert.equal(await sample.getAttribute('data-playback'),'play');
+      const stopRow=voices.getByRole('button',{name:'Остановить озвучку Denis'});
+      assert.deepEqual(await sampleIcon(stopRow),stopIcon);
+      await stopRow.click();
+      assert.deepEqual(await page.evaluate(()=>window.audioActions.at(-1)),{action:'stop'});
+      await publishSample('sample:installed');
+      await sample.click();
+      assert.equal(await page.evaluate(()=>window.audioActions.at(-1).id),'sample');
+      await publishSample('sample');
+      assert.equal(await rowSample.getAttribute('data-playback'),'play');
+      await publishSample('');
+      assert.deepEqual(await sampleIcon(rowSample),await sampleIcon(sample));
       for (const width of [1100, 600]) {
         await page.setViewportSize({width, height: 700});
         const [voiceBounds,sampleBounds]=await Promise.all([voiceSelect.boundingBox(),sample.boundingBox()]);
         assert(Math.abs(voiceBounds.x-sampleBounds.x-sampleBounds.width-8)<1);
         assert(Math.abs(voiceBounds.y+voiceBounds.height/2-sampleBounds.y-sampleBounds.height/2)<1);
-        for (const button of await buttons.all()) {
-          const {right, rowRight, width, padded} = await layout(button);
-          assert(Math.abs(right - rowRight) < 1 && Math.abs(width - padded) < 1, 'voice action fits its label and aligns right');
-        }
+        const [first,second]=await Promise.all([buttons.first().boundingBox(),buttons.last().boundingBox()]);
+        assert.equal(first.x,second.x);
+        assert.equal(first.width,first.height);
+        assert.equal(first.width,second.width);
+        const row=voices.locator('.am-setting-row').first();
+        const speaker=await rowSample.boundingBox(),size=await row.locator('.am-small').boundingBox();
+        assert(speaker.x+speaker.width<=size.x && size.x+size.width<=first.x);
+        const right=await row.evaluate(node=>node.getBoundingClientRect().right-parseFloat(getComputedStyle(node).paddingRight));
+        assert(Math.abs(first.x+first.width-right)<1,'download and delete align to the trailing inset');
         if (shots) await speech.screenshot({path: path.join(shots, `speech-${scheme}-${width}.png`)});
       }
       await buttons.last().click();
@@ -1005,18 +1034,18 @@ async function assertOpening(loader) {
         {id: 'downloadable', name: 'Dmitri', language: 'ru', size: 21129441, downloading: transferred >= 0, transferred},
       ]}), transferred);
       await progress(0);
-      const cancelVoice = speech.getByRole('button', {name: 'Отменить', exact: true});
+      const cancelVoice = speech.getByRole('button', {name:'Отменить загрузку Dmitri',exact:true});
       await cancelVoice.hover();
       await cancelVoice.focus();
       const cancelBeforeTick = await cancelVoice.elementHandle();
-      await progress(2958122);
-      assert.equal(await speech.getByText('Скачивание 14 %', {exact: true}).isVisible(), true);
+      await progress(2958123);
+      assert.match(await speech.getByRole('progressbar',{name:'Загрузка голоса Dmitri'}).textContent(),/Загрузка, 3 из 21\s+МБ \(14\s*%\)/);
       assert(await cancelBeforeTick.evaluate(node => node.isConnected && node === document.activeElement && node.matches(':hover')),
         'progress keeps the Cancel button connected, focused and hovered');
       await cancelVoice.click();
       assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)), {action: 'cancel', id: 'downloadable'});
       await progress(-1);
-      assert.equal(await speech.getByRole('button', {name: 'Скачать', exact: true}).isEnabled(), true);
+      assert.equal(await speech.getByRole('button', {name:'Загрузить Dmitri',exact:true}).isEnabled(), true);
       await buttons.first().click();
       assert.deepEqual(await page.evaluate(() => window.audioActions.at(-1)), {action: 'remove', id: 'installed'});
       await speech.locator('#speech-auto').evaluate(field => {

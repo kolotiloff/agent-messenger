@@ -100,7 +100,7 @@ if (require.main === module) (async()=>{
       if(url.pathname.startsWith('/api/')){
         seen.push({path:url.pathname,params:url.searchParams,body:req.postData()});
         const p=url.searchParams.get('project')||available[0].name;
-        const override=await beforeReply(url,p);
+        const override=await beforeReply(url,p,req);
         return route.fulfill(override||{json:reply(url,p,available)});
       }
       const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','application/javascript'],'/i18n.js':['i18n.js','application/javascript'],'/file-viewer.js':['file-viewer.js','application/javascript'],'/file-viewer.css':['file-viewer.css','text/css'],'/app.css':['app.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml'],
@@ -131,43 +131,59 @@ if (require.main === module) (async()=>{
   const chat=(page,name)=>page.locator('#thread').getByText('Сообщение из '+name);
   const total=async(page,n)=>page.waitForFunction(value=>document.querySelector('#stats-total-title').textContent.split(' токен')[0].replace(/[^0-9]/g,'')===value,n);
   try{
-    const nextLimitReset=iso(-185),weeklyLimitReset=iso(-2880);
-    const limitsPage=await open(projects,{width:1200,height:800},'dark',(url,p)=>{
+    const nextLimitReset=iso(-189.5),weeklyLimitReset=iso(-(6*1440+150));
+    let grokSignedIn=true;
+    const limitChecks=[];
+    const limitsPage=await open(projects,{width:1200,height:800},'dark',(url,p,req)=>{
       const fixture=reply(url,p,projects);
+      if(url.pathname==='/api/check-cli'){
+        const {provider}=req.postDataJSON();
+        limitChecks.push(provider);
+        const state=provider==='claude'?'not_authenticated':provider==='cursor'&&!grokSignedIn?'unknown':'authenticated';
+        return {json:{ok:true,check:{authentication:{state}}}};
+      }
       if(url.pathname==='/api/window')return {json:{...fixture,agents:[
-        {...agents[0],limit:{state:'ok',reported:'{"planType":"pro"}',windows:[
-          {window:'5h',used_percent:28,resets_at:nextLimitReset},
-          {window:'7d',resets_at:weeklyLimitReset},
+        {...agents[0],cli:'/fixtures/codex',limit:{state:'ok',reported:'{"planType":"pro"}',windows:[
+          {window:'5h',used_percent:5.6,resets_at:nextLimitReset},
+          {window:'7d',used_percent:9.7,resets_at:weeklyLimitReset},
           {window:'7d',used_percent:72,resets_at:iso(60)}
         ]}},
-        agents[1]
+        {...agents[1],cli:'/fixtures/claude',limit:{state:'ok',window:'7d',resets_at:iso(60)}},
+        {agent:'cursor',cli:'/fixtures/grok-build'},
+        {agent:'antigravity',cli:'/fixtures/agy',paused:true}
       ]}};
       if(url.pathname==='/api/server')return {json:{...fixture,peers:[
-        {...fixture.peers[0],age:100,agents:[{agent:'cursor',limit:{state:'ok',window:'7d',used_percent:0}}]},
+        {...fixture.peers[0],age:100,agents:[{agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d',used_percent:0}},{agent:'claude',limit:{state:'ok',window:'7d',resets_at:iso(60)}}]},
         {id:'empty',name:'Без замеров',age:0,agents:[]},
         ...Array.from({length:6},(_,index)=>({id:'limits-'+index,name:'Компьютер '+index,age:0,agents:[
-          {agent:'cursor',limit:{state:'ok',window:'7d'}}
+          {agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d'}}
         ]}))
       ]}};
     },true);
     const limits=limitsPage.getByRole('dialog',{name:'Лимиты агентов'});
     const limitsButton=limitsPage.getByRole('button',{name:'Лимиты агентов'});
     await limitsButton.click();
-    await limits.getByText('Pro',{exact:true}).waitFor();
+    const plan=limits.getByText('Pro',{exact:true});
+    await plan.waitFor();
+    assert.equal(await plan.locator('..').textContent(),'Codex, Pro');
     await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
-    assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['28%','0%']);
-    assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','stale']);
-    const resetLabels=await limits.evaluate((_,resets)=>resets.map(reset=>{
-      const date=new Date(reset),now=new Date();
-      const day=date.toDateString()===now.toDateString()?'':' '+date.toLocaleDateString('ru',{weekday:'short'});
-      return 'Сброс'+day+' в '+date.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
-    }),[nextLimitReset,weeklyLimitReset]);
-    await limits.getByText(resetLabels[0],{exact:true}).waitFor();
-    await limits.getByText(resetLabels[1],{exact:true}).waitFor();
-    assert.match(await limits.locator('.am-agent-limits-meta').first().textContent(),/, 28\s?%$/);
-    await limits.getByText('Срок сброса прошёл',{exact:true}).waitFor();
-    await limits.locator('.am-agent-limits-provider').filter({hasText:'Claude Code'}).getByText('Лимит не определён',{exact:true}).waitFor();
-    assert.equal(await limits.locator('.am-agent-limits-provider').filter({hasText:'Grok Build'}).getByText('Лимит не определён',{exact:true}).count(),6);
+    assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['5,6%','9,7%','0%']);
+    assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good','stale']);
+    await limits.getByText('Сброс через 3ч 9м',{exact:true}).waitFor();
+    await limits.getByText('Сброс через 6д 2ч',{exact:true}).waitFor();
+    assert.match(await limits.locator('.am-agent-limits-meta').nth(0).textContent(),/Сброс через 3ч 9м, исп\. 5,6\s?%$/);
+    assert.match(await limits.locator('.am-agent-limits-meta').nth(1).textContent(),/Сброс через 6д 2ч, исп\. 9,7\s?%$/);
+    assert.match(await limits.locator('.am-agent-limits-meta').last().textContent(),/Нет данных о лимите$/);
+    await limits.getByText('Ожидаем новый замер',{exact:true}).waitFor();
+    const localLimits=limits.locator('.am-agent-limits-group').filter({has:limitsPage.getByRole('heading',{name:'Мак',exact:true})});
+    await localLimits.getByText('Grok Build',{exact:true}).waitFor();
+    assert.ok(limitChecks.includes('claude'));
+    assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
+    assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),0);
+    const unknownLimits=limits.getByText('Нет данных о лимите',{exact:true}).locator('../..');
+    assert.equal(await unknownLimits.count(),7);
+    assert.equal(await unknownLimits.locator('.am-agent-limits-track').count(),0);
+    assert.equal(await localLimits.locator('.am-agent-limits-track').count(),3);
     assert.equal(await limitsButton.locator('svg > circle.am-usage-ring-track').count(),1);
     assert.ok((await limits.boundingBox()).y<(await limitsButton.boundingBox()).y);
     const limitsHeader=limits.locator('.am-agent-limits-header');
@@ -180,11 +196,12 @@ if (require.main === module) (async()=>{
         const style=getComputedStyle(provider);
         return [style.paddingBlockStart,style.paddingBlockEnd,style.borderBlockStartStyle];
       });
-      return {insets:[groupStyle.paddingInlineStart,groupStyle.paddingInlineEnd],headingDivider:getComputedStyle(group.firstElementChild).borderBlockEndStyle,providers};
+      return {insets:[groupStyle.paddingInlineStart,groupStyle.paddingInlineEnd],outline:groupStyle.borderTopWidth,headingDivider:getComputedStyle(group.firstElementChild).borderBlockEndStyle,providers};
     }));
     assert.ok(limitSpacing.some(group=>group.providers.length>1));
     for(const group of limitSpacing){
       assert.deepEqual(group.insets,['12px','12px']);
+      assert.equal(group.outline,'0px');
       assert.equal(group.headingDivider,'none');
       for(const [agent,provider] of group.providers.entries()){
         assert.deepEqual(provider,['8px','10px',agent?'solid':'none']);
@@ -217,15 +234,17 @@ if (require.main === module) (async()=>{
     await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
     await select(limitsPage,'limits-computer','Без замеров');
-    await limits.getByText('Замеров лимитов пока нет.').waitFor();
+    await limits.getByText('Нет включённых агентов с подтверждённым входом.').waitFor();
     await select(limitsPage,'limits-computer','Все компьютеры');
     assert.equal(await limits.locator('.am-agent-limits-group').count(),8);
     assert.ok(await limitsContent.evaluate(node=>node.scrollHeight>node.clientHeight));
     await limitsPage.keyboard.press('Escape');
     await limits.waitFor({state:'hidden'});
     assert.equal(await limitsButton.evaluate(button=>button===document.activeElement),true);
+    grokSignedIn=false;
     await limitsButton.click();
     await limits.waitFor();
+    await localLimits.getByText('Grok Build',{exact:true}).waitFor({state:'hidden'});
     const outside=await limitsPage.locator('#thread').boundingBox();
     await limitsPage.mouse.click(outside.x+outside.width-20,outside.y+20);
     await limits.waitFor({state:'hidden'});
@@ -1029,6 +1048,7 @@ if (require.main === module) (async()=>{
     }finally{await pendingUpdate.close();}
     let toolArchiveState='',toolArchiveVersion=0,pendingPick,pendingStart,pendingFirstFeed,toolsAntigravity=false;
     const archiveChanges=[];
+    let draftHostsNetwork=false;
     const editableProjects=projects.map(project=>({...project}));
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
       if(p==='game'&&url.pathname==='/api/window'){
@@ -1066,6 +1086,12 @@ if (require.main === module) (async()=>{
         const result=reply(url,p,projects);
         const cursor=result.peers.find(peer=>peer.id==='pc1').agents.find(agent=>agent.agent==='cursor');
         cursor.models.push(...Array.from({length:12},(_,index)=>'test-model-'+index));
+        if(draftHostsNetwork){
+          Object.assign(result.host,{running:true,scope:'lan'});
+          Object.assign(result.peers.find(peer=>peer.id==='vps'),{host:false,version:'1.0.8-preview.110'});
+          delete result.peers.find(peer=>peer.id==='pc2').version;
+          result.peers.find(peer=>peer.id==='linux').age=100;
+        }
         return {json:result};
       }
       if(url.pathname==='/api/self-update')return {json:{installed_version:'1.0.9',version:'1.0.10',state:'available'}};
@@ -1448,6 +1474,72 @@ if (require.main === module) (async()=>{
           const card=await screen.locator('#team-local > .am-card').first().boundingBox();
           assert.equal(card.y-scope.y-scope.height,16,'space below network tabs');
           assert.equal(await screen.locator('#network-roster').count(),0);
+          const roster=screen.locator('#team-local-roster');
+          const columns=screen.getByRole('table',{name:'Компьютеры моей сети'}).getByRole('columnheader');
+          assert.deepEqual(await columns.allTextContents(),['Название','Версия','Статус']);
+          const rosterCard=screen.getByRole('region',{name:'Компьютеры моей сети'});
+          assert.deepEqual(await rosterCard.evaluate(card=>{
+            const heading=card.querySelector('h3').getBoundingClientRect();
+            const row=card.querySelector('thead tr');
+            const first=row.cells[0], last=row.cells[row.cells.length-1];
+            return [first.getBoundingClientRect().left-heading.left,
+              heading.right-last.getBoundingClientRect().right,
+              getComputedStyle(first).paddingInlineStart,getComputedStyle(last).paddingInlineEnd];
+          }),[0,0,'0px','0px']);
+          const computer=name=>roster.getByRole('row').filter({hasText:name});
+          const names=roster.locator('.am-network-roster-name > :last-child');
+          const version=row=>row.getByRole('cell').nth(1);
+          assert.deepEqual(await names.allTextContents(),['Мак','ПК-1','ПК-2','Ноут-Linux','VPS-PC2, сервер']);
+          const menu=draftPage.locator('#device-menu:popover-open');
+          const peer=computer('ПК-1');
+          const arrow=peer.getByRole('button',{name:'Обновить версию'});
+          await arrow.click();
+          await draftPage.locator('#confirm-dialog').getByText('Обновить ПК-1 до v1.0.10?').waitFor();
+          await draftPage.locator('#confirm-cancel').click();
+          const status=peer.getByText('В сети',{exact:true});
+          const cellBackgrounds=()=>peer.getByRole('cell').evaluateAll(cells=>cells.map(cell=>getComputedStyle(cell).backgroundColor));
+          await draftPage.mouse.move(0,0);
+          const idleBackgrounds=await cellBackgrounds();
+          await status.hover();
+          assert.deepEqual(await cellBackgrounds(),idleBackgrounds);
+          const arrowBackground=()=>arrow.evaluate(button=>getComputedStyle(button).backgroundColor);
+          // Closing the dialog can return keyboard focus to the update button.
+          await arrow.evaluate(button=>button.blur());
+          const idleArrow=await arrowBackground();
+          await arrow.hover();
+          assert.notEqual(await arrowBackground(),idleArrow);
+          assert.deepEqual(await cellBackgrounds(),idleBackgrounds);
+          await status.click({button:'right'});
+          assert.equal(await menu.count(),0);
+          assert.equal(await peer.getAttribute('tabindex'),null);
+          assert.equal(await version(computer('Мак')).textContent(),'v1.0.9');
+          assert.equal(await version(peer).textContent(),'v1.0.5');
+          await arrow.press('Enter');
+          await draftPage.locator('#confirm-dialog').getByText('Обновить ПК-1 до v1.0.10?').waitFor();
+          await draftPage.locator('#confirm-cancel').click();
+          draftHostsNetwork=true;
+          await names.filter({hasText:'Мак, сервер'}).waitFor({timeout:10000});
+          assert.deepEqual(await names.allTextContents(),['Мак, сервер','ПК-1','ПК-2','Ноут-Linux','VPS-PC2']);
+          assert.equal(await version(computer('VPS-PC2')).textContent(),'v1.0.8-preview.110');
+          assert.equal(await version(computer('ПК-2')).textContent(),'Не определена');
+          assert.equal(await version(computer('Ноут-Linux')).textContent(),'v1.0.5');
+          assert.equal(await computer('Ноут-Linux').getByRole('button',{name:'Обновить версию'}).count(),0);
+          await computer('Ноут-Linux').click({button:'right'});
+          assert.equal(await menu.count(),0);
+          const onlineStatus=roster.getByText('В сети',{exact:true}).first();
+          const offlineStatus=roster.getByText('Не в сети',{exact:true});
+          const usesColor=(node,token)=>{
+            const sample=document.createElement('span');
+            sample.style.color='var('+token+')';
+            node.parentElement.append(sample);
+            const matches=getComputedStyle(node).color===getComputedStyle(sample).color;
+            sample.remove();
+            return matches;
+          };
+          assert(await onlineStatus.evaluate(usesColor,'--am-good'));
+          assert(await offlineStatus.evaluate(usesColor,'--am-muted'));
+          draftHostsNetwork=false;
+          await names.filter({hasText:'VPS-PC2, сервер'}).waitFor({timeout:10000});
           await screen.getByRole('tab',{name:'Свой сервер'}).click();
           assert.equal(await screen.locator('#member-panel').isVisible(),false);
           for(const selector of ['#computer-name','#host-scope + .am-select-trigger','#host-port','#host-enable']){
@@ -2569,18 +2661,28 @@ if (require.main === module) (async()=>{
         const {x,y,width,height}=node.getBBox();
         return [x,y,width,height].map(v=>Math.round(v*100)/100);
       });
-      const machineBounds=await artworkBounds(localMark.locator('svg'));
-      assert.deepEqual(await artworkBounds(localFolderButton.locator('svg')),machineBounds);
+      const folderSvg=localFolderButton.locator('svg');
+      const openBounds=await artworkBounds(folderSvg);
+      assert.deepEqual(openBounds,[2,4,20,16]);
+      const openFrame=await folderSvg.boundingBox();
       const rear=localFolderButton.locator('svg path').first();
       const rearOutline=await rear.getAttribute('d');
       const folderOutline=localFolderButton.locator('svg path').last();
+      assert.equal(await folderSvg.locator('path').count(),2);
       const openedOutline=await folderOutline.getAttribute('d');
       await localFolderButton.click();
       assert.equal(await rear.getAttribute('d'),rearOutline);
-      assert.notEqual(await folderOutline.getAttribute('d'),openedOutline);
-      assert.deepEqual(await artworkBounds(localFolderButton.locator('svg')),machineBounds);
+      assert.equal(await folderSvg.locator('path').count(),1);
+      assert.equal(rearOutline.match(/[Mm]/g).length,1);
+      assert.match(rearOutline,/z$/i);
+      assert.deepEqual(await artworkBounds(folderSvg),openBounds);
+      assert.deepEqual(await folderSvg.boundingBox(),openFrame);
+      const paths=svg=>svg.locator('path').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('d')));
+      assert.deepEqual(await paths(browserPreview.locator('#task-draft-folder svg')),await paths(folderSvg));
       assert.equal(await localFolderButton.locator('.am-sidebar-task-count:visible').textContent(),'2');
       await localFolderButton.click();
+      assert.equal(await folderSvg.locator('path').count(),2);
+      assert.equal(await rear.getAttribute('d'),rearOutline);
       assert.equal(await folderOutline.getAttribute('d'),openedOutline);
       const treeGaps=await card(browserPreview,'local').evaluate(node=>{
         const rows=[...node.querySelectorAll('.am-machine-name,.am-folder-heading,.am-sidebar-task')].map(row=>row.getBoundingClientRect());

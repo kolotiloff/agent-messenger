@@ -2,6 +2,51 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+
+## 2026-12-03 — T-427 / T-431 — Refresh live roster update actions
+
+Integrated PRs #343 and #347. Vosk Small and Large use a comma between the language and model description in Russian and English. The dictation roster keeps a persistent download status, the agent download glyph, a delete action in the same slot, and a Current model selector above the roster. Names and descriptions share the first line. Speech voices share the same rows and download actions. Both lists show Not downloaded, progress or Downloaded on the second line. Downloaded voices can be sampled without changing the saved choice. The sample icon sits before the size and trailing transfer action. The animated download arrow becomes a neutral cancel icon on hover and keyboard focus. The closed folder uses one continuous outline. Expanding adds a raised front flap while keeping the complete outline, baseline and drawing bounds. Only the button that started a voice sample shows the filled stop icon. The gear menu checks the local installation. My Network checks the published Kotel version for the whole roster with one button and offers individual updates and one confirmed batch for all eligible computers. Opening the roster displays the sidebar snapshot immediately. The network check is visible only for a reachable membership or a running network host with an advertised address. Dismissing the result preserves the settings position and focus. The composer controls, folder activity and the file viewer’s Reveal in Folder action reuse the closed outline. The geometry fixture switches between Whisper and Vosk at 1100, 600 and 390 px. Update controls carry the version or cancellation target used by their click handler. Chromium and WebKit passed the open-roster release and request replacement cases and the notification animation check. The browser fixtures separate sidebar focus restoration from pointer hover and wait for the verified conversation after its state badge changes. The Windows stress fixture exposed a transient missing-file result during replacement. The Windows durable-file helpers now share a named mutex for each destination. A child-process regression covers lock timeout, preservation of the staged file and successful replacement after release. Increased the Windows job time budget after its informational step exhausted the job limit on both PRs.
+
+## 2026-12-03 — T-432 — Match the Team connection label
+
+Codex updated the paired Team status label to show Connected in green, with the original timestamp. The browser fixture checks the label, shared green status class and date. Attached to PR #347 at the owner's request.
+
+## 2026-12-03 — T-431 — Keep computer table rows static
+
+My Network and Team omit full-row hover and focus highlights. The per-computer update arrow retains its own feedback.
+
+## 2026-12-03 — T-431 — Align the computer tables and keep individual updates
+
+My Network and Team align their outer columns with the card heading and leave more space between Version and Status. My Network uses the per-computer update action. The combined network update dialog is retired.
+
+## 2026-12-03 — T-431 — Hide tracks for unknown limits
+
+The limits popover shows only the missing-data label for an unknown limit. Reported windows retain their tracks, including when the app is waiting for a fresh measurement.
+
+## 2026-12-03 — T-431 — Balance the computer table spacing
+
+Both computer rosters use the standard horizontal card inset and compact vertical spacing. Chromium and WebKit measured the space above the title, between the title and columns, and below the last computer at 1100 and 600 px.
+
+## 2026-12-03 — T-431 — Match the network and team computer tables
+
+Codex applied the shared computer table to Team, kept its network groups, and added compatible build reporting to team presence. My Network has its own heading and a symmetric circular-arrow release check. Team rows are read-only. Both tables mark an unavailable version Unknown.
+
+## 2026-12-03 — T-431 — Remove the duplicate roster menu
+
+Codex removed the computer context menu and its row tab stop from My Network in PR #347. The roster update button remains available to the mouse and keyboard, and the sidebar retains its computer menu.
+
+## 2026-12-03 — T-431 — Bring network updates into the computer roster
+
+Codex added installed builds and connection status to the computer table in My Network. Individual updates reuse the download and progress icons. The card header opens the existing network update review, which moved from General in PR #347. The current page polls network status and installed versions every five seconds while visible.
+
+## 2026-12-03 — T-431 — Show time remaining before a limit reset
+
+Codex updated the limits popover to show compact relative reset times and label the used percentage. The computer cards use their tinted surface and inset provider separators. The plan label uses one space after the comma. My Network identifies the local or paired server by appending its role and uses green and muted text for online and offline status labels. Its computer rows highlight like the sidebar and open the shared version and update menu.
+
+## 2026-12-03 — T-431 — Filter the agent limits by sign-in
+
+Codex reused the local CLI diagnostics and added recent sign-in confirmation to paired presence, with a compatibility fallback for older brokers. The popover hides paused agents and agents without a positive status check, and asks for an updated measurement after a reset. A read-only check on the Mac confirmed that the installed Grok Build launcher is signed in and supplies no quota in its status or account information. Chromium and WebKit passed the limits and project-split scenarios. Go fixtures verified authentication expiry and profile matching, installer launcher repair, and old broker fallback.
+
 ## 2026-12-03 — T-428 — Keep chat activity on one line
 
 Codex made action, group and live activity captions fit the chat width with an ellipsis and full text in the shared tooltip. Chromium and WebKit verified long searches, running commands and disclosure behavior at both preview widths.
@@ -9,6 +54,10 @@ Codex made action, group and live activity captions fit the chat width with an e
 ## 2026-12-03 — T-430 — Identify Grok Build and follow its installed launcher
 
 Codex added coordinator-facing names, a compatible Grok Build tool argument and repair of saved installer paths at launch. macOS regression fixtures exercised a removed release, a queued task, custom paths and repeated requests through both provider IDs. A built coordinator reported the installed command’s version through the new alias. Linux and Windows amd64 command builds also passed.
+
+## 2026-12-03 — T-427 — Animate the download arrow into its tray
+
+Codex reused the existing download artwork for the active update indicator. Chromium and WebKit fixtures verified downward motion, the stationary tray, reduced motion and cancellation. A preview with fictional data displayed the sidebar footer and notification at 1100 and 600 px in both themes.
 
 ## 2026-12-03 — T-426 — Wake coordinators on project events
 

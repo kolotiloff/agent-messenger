@@ -142,6 +142,24 @@ func TestGrokBuildInstallerUpdate(t *testing.T) {
 	if err := os.Remove(old); err != nil {
 		t.Fatal(err)
 	}
+	window, err := f.st.WindowView("Game", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range window.Agents {
+		if agent.Agent == "cursor" && agent.CLI != link {
+			t.Fatalf("window uses %q, want %q", agent.CLI, link)
+		}
+	}
+	presence, _, err := f.st.Presence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range presence {
+		if agent.Agent == "cursor" && agent.CLI != link {
+			t.Fatalf("presence checks %q, want %q", agent.CLI, link)
+		}
+	}
 	runs, err := f.st.TaskRuns(id)
 	if err != nil || len(runs) != 1 {
 		t.Fatalf("saved runs %v: %v", runs, err)

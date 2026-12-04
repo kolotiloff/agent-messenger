@@ -1508,6 +1508,10 @@ Keep existing verified entries and their permissions, including `kotel`, `messen
 
 Extend D-124 with a one-shot event watch tied to the chat that owns the project. Grok Build and Antigravity use their conversation's native notifications where available. Codex checks the shell thread on its local App Server before arming and delivering a cursor-only wake through the queue. A quiet project generates no model turns. Delivery does not claim ownership, acknowledge events or retry an uncertain result.
 
+## D-357 — Move the update arrow into the tray (T-427)
+
+Revise the active glyph from D-219. Use the existing download artwork for update activity in the computer indicators and notification, with the shared action-icon stroke weight. The arrow moves vertically down toward the stationary tray and fades between cycles. Reduced motion displays the complete static glyph.
+
 ## D-358 — Keep chat activity on one line (T-428)
 
 Use the available width to shorten chat activity captions with an ellipsis. Reserve space for the icon, disclosure chevron and live command timer. The existing window tooltip shows the full caption when clipped. Expanded action details keep the recorded text.
@@ -1517,3 +1521,17 @@ Use the available width to shorten chat activity captions with an ellipsis. Rese
 Expose the product name in coordinator responses and accept `grok-build` for task and version requests. Resolve the alias before idempotency checks and network routing. Keep `cursor` in stored provider identities and the peer protocol (D-339).
 
 For a saved Unix installer release under `~/.local/share/cursor-agent/versions/<release>/cursor-agent`, use `~/.local/bin/cursor-agent` when it resolves to an executable in that same release tree. Apply this at registration and when preparing a task or launching a saved run. This handles updates that already removed the previous release. Recovery of a failed task still requires an explicit request.
+
+## D-360 — Require confirmed sign-in in the limits popover (T-431)
+
+Show a provider after a positive status check for its enabled CLI and profile. On the local computer, reuse the window's qualified diagnostics and recheck older results when opening the popover. Paired computers send a positive confirmation from their recent status probe. Older brokers still receive compatible presence and limit data. The popover omits agents with unconfirmed sign-in and stops displaying expired percentages while awaiting an updated measurement.
+
+The installed Grok Build launcher's status and account information contain no quota fields. A running task can use the account while leaving its current quota unknown to Kotel. A structured account-usage source is still required for live percentages. Show the missing-data label without a track for unknown limits.
+
+## D-361 — Put network updates beside the computer roster (T-431)
+
+The gear menu contains the local update check. General omits the duplicate control. In My Network, show the name, installed build and connection status of each computer. Keep the last reported build visible for an offline computer. Refresh the roster through the existing presence polling and use the confirmed version from the update stream when it is newer. Use the per-peer update arrow with confirmation in the roster. Keep the computer context menu in the sidebar. Keep individual peer updates in My Network. A Check button below the My Network roster compares the published Kotel version with local and reachable computers. After a successful network check, offer Install updates for one or more eligible computers. Confirm the computer names once, recheck eligibility before dispatch, send to a remote network host after its peers, and start the local update last. The network check is visible only for a reachable membership or a running network host with an advertised address. The combined installation dialog from D-332 is retired. Computer names, team network labels and status cells align with the shared card inset. Give team computers the same table and retain their network names. Team offers can include the host build for display. A gateway that explicitly rejects the extended format receives the earlier offer, and versions missing from either computer roster are marked Unknown. Team entries have no update controls.
+
+## D-362 — Show the paired Team connection with the shared status label (T-432)
+
+Use the green Connected label and keep the connection date when the paired computer's network host confirms team membership. A failed status read or gateway departure does not show a green connection on the paired computer. The network host continues to show its own gateway reachability.
