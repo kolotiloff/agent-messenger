@@ -77,6 +77,12 @@ func (s *Supervisor) teamNetworkName() string {
 	return name
 }
 
+func (s *Supervisor) renameTeamNetwork(previous, name string) error {
+	s.teamOp.Lock()
+	defer s.teamOp.Unlock()
+	return s.store.RenameTeamNetwork(previous, strings.TrimSpace(name))
+}
+
 // pairedTeamPolicy reads the host's policy and applies a device's choice on
 // the same serialized path as local admission, including the checkout checks.
 func (s *Supervisor) pairedTeamPolicy(teamID string, change *broker.TeamPolicySelection) (*broker.TeamPolicySelection, error) {
@@ -159,6 +165,9 @@ func (s *Supervisor) teamAction(ctx context.Context, action, name, address, code
 		if policy == "rename" {
 			current.Network = strings.TrimSpace(name)
 			return s.store.SetTeamGrant(current)
+		}
+		if revision != "" && name == "" {
+			name = current.Network
 		}
 		route := ""
 		if c.Key != "" {

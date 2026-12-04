@@ -1551,3 +1551,7 @@ Pair start and end events by run and command ID. Count open commands within each
 ## D-367 — Disconnect the whole network from a paired computer (T-437)
 
 Any computer paired to the network can request departure from its current team. The shared confirmation dialog identifies the whole network as the scope. The network host validates the observed membership and runs the same departure, grant reset and gateway handoff as a local request. Device pairing survives. Older hosts advertise no departure capability and the window explains the required host update. Team-wide task permission can be set immediately after enrollment. Admission still verifies the source against the current roster.
+
+## D-368 — Edit the network name from any paired computer (T-438)
+
+The Team settings field edits the network label before and after team enrollment. The network server compares the name displayed at the start of the edit and saves the new label without changing the team, computer name or task policy. An empty label restores the server computer name. Paired computers on an older server retain a read-only field with an update hint. This extends D-365.

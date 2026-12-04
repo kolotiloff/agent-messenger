@@ -105,6 +105,7 @@ type Broker struct {
 	teamEnroll      sync.Mutex
 	teamAddress     func() string
 	teamNetworkName func() string
+	teamRename      func(string, string) error
 	teamLeave       func(context.Context, string) error
 	teamPolicy      func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
 

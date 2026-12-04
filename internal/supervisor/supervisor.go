@@ -241,7 +241,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	sup.server = server
 	server.SetTeamPolicyHandler(sup.pairedTeamPolicy)
 	server.SetTeamLeaveHandler(sup.leaveTeam)
-	server.SetTeamNetworkName(sup.teamNetworkName)
+	server.SetTeamNetworkName(sup.teamNetworkName, sup.renameTeamNetwork)
 	defer server.Close()
 	ln, err := control.Listen(socketRoot)
 	if err != nil {

@@ -72,6 +72,33 @@ func (g TeamGrant) projectFolder(q teamReader, project string) (string, error) {
 	return folder, err
 }
 func (s *Store) TeamGrant() (TeamGrant, error) { return teamGrant(s.db) }
+
+// RenameTeamNetwork compares the displayed label, including the computer-name
+// fallback, in the same transaction that updates the saved label.
+func (s *Store) RenameTeamNetwork(previous, name string) error {
+	if name != "" && !broker.ValidTeamName(name) {
+		return ErrRejected
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		g, err := teamGrant(tx)
+		if err != nil {
+			return err
+		}
+		current := g.Network
+		if current == "" {
+			current, err = computerName(tx)
+			if err != nil {
+				return err
+			}
+		}
+		if current != previous {
+			return errors.New("Название сети изменилось. Проверьте текущее название.")
+		}
+		g.Network = name
+		return writeTeamJSON(tx, "team_grant", g)
+	})
+}
+
 func (s *Store) SetTeamGrant(g TeamGrant) error {
 	if g.Policy != "ask" && g.Policy != "allow" && g.Policy != "deny" {
 		return ErrRejected
