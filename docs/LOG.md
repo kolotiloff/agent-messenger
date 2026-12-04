@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-04 — T-436 — Release Kotel 1.0.28
+
+Codex merged PR #354 at `9341d25daf424bbf30cf5b20c5391e541e985270` and published build 257. [Release run 137](https://github.com/kolotiloff/kotel/actions/runs/47329460728) passed signed upgrade checks from build 256 and verified the public channel on all five targets.
+
 ## 2026-12-04 — T-436 — Correct overlapping command statuses
 
 Codex verified that a long command remained open while later commands completed. Each single-command group retains the command name as later commands start and finish. The timer measures elapsed time within its own group. A synthetic regression exercises two overlapping groups, both completion orders through the existing fixtures, and the final removal of the timer.
