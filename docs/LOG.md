@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-04 — T-437 / T-438 — Release 1.0.29
+
+The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47364316157) published build 258 after signed updates passed on macOS arm64 and Windows and Linux amd64 and arm64. The public channel passed all five target checks. The release contains PRs #356 and #357.
+
 ## 2026-12-04 — T-438 — Edit the network name from any paired computer
 
 Codex cancelled the first 1.0.29 build before publication to include paired network rename in the same release. The server owns the displayed label and compares the previous name before saving. The Team window preserves the current edit during status refreshes.
