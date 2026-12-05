@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-05 — T-440 — Retire proven stale task reservations
+
+Codex added a startup check that matches ordinary task reservations to recorded runs and checks the worker's process evidence. The macOS race fixture confirms explicit continuation in both storage layouts. Linux and Windows amd64 and arm64 binaries compile. Same-boot Windows jobs with uncertain identity are retained. Acceptance on the affected laptops is pending.
+
 ## 2026-12-04 — T-438 — Edit the network name from any paired computer
 
 Codex cancelled the first 1.0.29 build before publication to include paired network rename in the same release. The server owns the displayed label and compares the previous name before saving. The Team window preserves the current edit during status refreshes.

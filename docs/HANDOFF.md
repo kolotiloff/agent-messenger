@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-440 retires proven stale ordinary task reservations during supervisor startup. It preserves interrupted task history and explicit continuation. Windows keeps same-boot reservations when the former job cannot be identified after restart. The macOS race fixture covers both storage layouts and explicit continuation. Linux and Windows builds compile for amd64 and arm64. Acceptance on the affected laptops is pending.
+
 T-438 lets a paired desktop edit its network label in Team settings. Clearing the field restores the host computer name. A concurrent rename produces a conflict and refreshes the field. The first 1.0.29 workflow was cancelled before publication at the owner's request. T-437 and T-438 are queued together. Chromium and WebKit verified edits from two paired computers, clearing the field, concurrent edits, roster propagation, team task permissions and gateway transfer.
 
 T-437 adds Disconnect on paired computers and uses the standard confirmation dialog. Both the network server and the initiating desktop need the update. A paired departure uses the existing gateway transfer and keeps the local network paired. Team-wide permission can be selected immediately after rejoining. Chromium and WebKit verified the three-network scenario with two paired clients, including cancellation, rejoining, task approval and gateway transfer. The shared dialog kept 16 px padding, a 12 px gap and the same button order in light and dark at 1100 and 600 px. Target release 1.0.29, build 258.

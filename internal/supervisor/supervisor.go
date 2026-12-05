@@ -287,6 +287,11 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	if _, err := store.RevokeInherited(); err != nil {
 		return err
 	}
+	if n, err := pruneTaskReservations(root, store); err != nil {
+		journal.Printf("stale task reservations could not be cleaned up: %v", err)
+	} else if n > 0 {
+		journal.Printf("released %d stale task reservation(s)", n)
+	}
 	if n, err := store.FailUnpublishedTasks(); err != nil {
 		return err
 	} else if n > 0 {
