@@ -6,6 +6,8 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 Codex added a startup check that matches ordinary task reservations to recorded runs and checks the worker's process evidence. The macOS race fixture confirms explicit continuation in both storage layouts. Linux and Windows amd64 and arm64 binaries compile. Same-boot Windows jobs with uncertain identity are retained. Acceptance on the affected laptops is pending.
 
+[PR #361](https://github.com/kolotiloff/kotel/pull/361) shipped in [Kotel 1.0.31, build 260](https://github.com/kolotiloff/kotel/releases/tag/v1.0.31) at `5f86c9ff24c65997951bb049486e1e591736fec2`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47508105827) passed signed upgrades from 1.0.30 and checked the public update channel on all five targets.
+
 ## 2026-12-04 — T-438 — Edit the network name from any paired computer
 
 Codex cancelled the first 1.0.29 build before publication to include paired network rename in the same release. The server owns the displayed label and compares the previous name before saving. The Team window preserves the current edit during status refreshes.

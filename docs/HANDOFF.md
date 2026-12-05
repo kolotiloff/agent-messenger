@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-440 retires proven stale ordinary task reservations during supervisor startup. It preserves interrupted task history and explicit continuation. Windows keeps same-boot reservations when the former job cannot be identified after restart. The macOS race fixture covers both storage layouts and explicit continuation. Linux and Windows builds compile for amd64 and arm64. Acceptance on the affected laptops is pending.
+[Kotel 1.0.31, build 260](https://github.com/kolotiloff/kotel/releases/tag/v1.0.31) published T-440 from [PR #361](https://github.com/kolotiloff/kotel/pull/361) at `5f86c9ff24c65997951bb049486e1e591736fec2`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47508105827) verified signed upgrades from 1.0.30 and the public update channel on all five targets.
+
+T-440 retires proven stale ordinary task reservations during supervisor startup. It preserves interrupted task history and explicit continuation. Windows keeps same-boot reservations when the former job cannot be identified after restart. The macOS race fixture covers both storage layouts and explicit continuation. Acceptance on the affected laptops is pending.
 
 T-438 lets a paired desktop edit its network label in Team settings. Clearing the field restores the host computer name. A concurrent rename produces a conflict and refreshes the field. The first 1.0.29 workflow was cancelled before publication at the owner's request. T-437 and T-438 are queued together. Chromium and WebKit verified edits from two paired computers, clearing the field, concurrent edits, roster propagation, team task permissions and gateway transfer.
 
