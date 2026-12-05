@@ -1559,3 +1559,7 @@ The Team settings field edits the network label before and after team enrollment
 ## D-369 — Let the network server decide whether it can join a team (T-439)
 
 In the Team tab, a failed or pending status read on a paired desktop does not block invitation submission. The explicit submission uses the selected network's authenticated server and reports the result of that request. Only a confirmed enrollment clears the invitation. A status read may reconcile an uncertain result without repeating the enrollment.
+
+## D-370 — Retire proven stale task reservations at startup (T-440)
+
+After revoking inherited receipts and before starting the queue, the supervisor may retire an ordinary task reservation in its own data directory. The registry ID, task run ID and full process observation must agree with an interrupted, blocked or terminal run. Linux compares boot UUIDs, Windows requires an advancing OS boot counter, and macOS requires the same host with a different versioned boot session UUID. On the same boot, Unix checks the PID's recorded start token and confirms absence of the process group with the kernel. Windows retains same-boot reservations because a historic job may have lost its name or the name may refer to a newer job. Unknown or mismatched evidence retains the reservation. Write the updated registry through the existing locked, atomic path. Task state, history, follow-up rules and persistent CLI recovery keep their existing behavior.

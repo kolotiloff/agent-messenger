@@ -202,6 +202,53 @@ func forgetRunID(id string) error {
 	return saveRuns(kept)
 }
 
+// pruneTaskReservations runs under the supervisor lock after inherited
+// receipts have been revoked and before the task queue starts.
+func pruneTaskReservations(root string, store *core.Store) (int, error) {
+	runRegistryMu.Lock()
+	defer runRegistryMu.Unlock()
+	runs, err := loadRuns()
+	if err != nil {
+		return 0, err
+	}
+	kept := runs[:0]
+	for _, run := range runs {
+		if !staleTaskReservation(root, store, run) {
+			kept = append(kept, run)
+		}
+	}
+	removed := len(runs) - len(kept)
+	if removed == 0 {
+		return 0, nil
+	}
+	if err := saveRuns(kept); err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
+func staleTaskReservation(root string, store *core.Store, record recordedRun) bool {
+	if record.ID == "" || record.TaskRunID == "" || record.StreamRunID != "" || record.CodexSetupID != "" {
+		return false
+	}
+	reservedRoot, err := core.CanonicalEnvironment(record.Root)
+	if err != nil || reservedRoot != root {
+		return false
+	}
+	run, err := store.TaskRun(record.TaskRunID)
+	if err != nil || run.Reservation != record.ID || run.Observation != (platform.Observation{
+		PID: record.PID, PGID: record.PGID, StartToken: record.StartToken, BootID: record.BootID,
+	}) {
+		return false
+	}
+	switch run.State {
+	case "interrupted", "blocked", "cancelled", "failed", "finished":
+		return platform.TaskReservationStopped(run.Observation, record.Epoch)
+	default:
+		return false
+	}
+}
+
 // runBlocks reports whether a reservation must keep other data directories from starting.
 // A missing PID, an observation error, or a dead parent with a live process group all block.
 // An empty process group is still not proof that a detached descendant has stopped.

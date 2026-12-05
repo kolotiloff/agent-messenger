@@ -134,6 +134,12 @@ func GroupEmpty(pgid int) (bool, error) {
 	return active == 0, nil
 }
 
+func taskReservationProcessesAbsent(_, _ int) bool {
+	// After startup we no longer hold the original job handle. The job name
+	// can disappear before its members exit or be reused for a different job.
+	return false
+}
+
 func jobActive(job windows.Handle) (uint32, error) {
 	var info jobAccounting
 	if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil {
